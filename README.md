@@ -442,3 +442,12 @@ without a clause against automated collection are kept whole. Outlets whose term
 automated collection or AI use are kept as headline, link, date and a 300-character
 summary; the body is dropped even when the feed carries it. Reuters is not collected.
 `ofl news collect` adds only items not seen before. Background: `docs/research/news-sources.md`.
+
+## Versões
+
+Cada push na branch `main` cria sozinho uma tag SemVer `vX.Y.Z` e uma Release no GitHub com as notas geradas (workflow `.github/workflows/version.yml`).
+
+- Sem tags anteriores, a primeira versão é `v0.1.0`. Com tags, a contagem continua da maior `vX.Y.Z`.
+- O incremento vem das mensagens dos commits desde a última tag. Commits `feat:` sobem a versão minor, `tipo!:` ou `BREAKING CHANGE:` sobem a major, e qualquer outra mensagem sobe a patch.
+- Para forçar minor ou major sem seguir Conventional Commits, escreva `[minor]` ou `[major]` na mensagem de algum commit do push.
+- O workflow só cria a tag e a Release. Não altera arquivos de versão do projeto.

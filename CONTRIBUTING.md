@@ -104,3 +104,5 @@ docstring and the README both state numbers that have to stay true.
 Nothing over 5 MB. No data, no `mlruns/`, no `.venv`, no notebook output blobs, no generated
 HTML. No credentials, private hostnames or internal IP addresses — including in docs and in
 committed notebook cell output.
+
+As versões SemVer são criadas sozinhas a cada push em `main`; veja a seção "Versões" do README para forçar minor ou major.
