@@ -10,7 +10,8 @@ sources:
   - {id: bcb-copom-comunicados, name: "BCB comunicados do Copom", tier: official, url: "https://www.bcb.gov.br/api/feed/sitebcb/sitefeeds/comunicadoscopom"}
   - {id: bcb-copom-atas, name: "BCB atas do Copom", tier: official, url: "https://www.bcb.gov.br/api/feed/sitebcb/sitefeeds/atascopom"}
   - {id: bcb-focus, name: "BCB Focus", tier: official, url: "https://www.bcb.gov.br/api/feed/sitebcb/sitefeeds/focus"}
-  - {id: ibge, name: "Agência IBGE", tier: official, url: "https://agenciadenoticias.ibge.gov.br/agencia-rss"}
+  # IBGE's RSS page blocks automated clients; its public news API carries the same items.
+  - {id: ibge, name: "Agência IBGE", tier: official, format: ibge_api, url: "https://servicodados.ibge.gov.br/api/v3/noticias/?qtd=100"}
   - {id: ipea, name: "IPEA", tier: official, url: "https://www.ipea.gov.br/portal/categorias/45-todas-as-noticias/noticias?format=feed&type=rss"}
   - {id: cvm, name: "CVM notícias", tier: official, url: "https://www.gov.br/cvm/pt-br/@@search_rss?portal_type:list=News%20Item&sort_on=Date&sort_order=reverse"}
   - {id: fazenda, name: "Ministério da Fazenda", tier: official, url: "https://www.gov.br/fazenda/pt-br/@@search_rss?portal_type:list=News%20Item&sort_on=Date&sort_order=reverse"}
