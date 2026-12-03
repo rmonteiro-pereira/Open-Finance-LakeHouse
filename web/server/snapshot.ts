@@ -83,6 +83,16 @@ function toLine(rows: Record<string, unknown>[], dateColumn: string, valueColumn
   return line;
 }
 
+/** When the newest snapshot was generated, read from its manifest alone (no marts are downloaded). */
+export async function getSnapshotGeneratedAt(): Promise<string> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+
+  const latest = await getJson<{ manifest: string }>("latest.json");
+  const manifest = await getJson<Manifest>(latest.manifest);
+  return manifest.generated_at;
+}
+
 export async function getDashboard(): Promise<Dashboard> {
   "use cache";
   // The snapshot changes once a day; ten minutes is how late the site may notice.
