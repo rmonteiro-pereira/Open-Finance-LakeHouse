@@ -329,7 +329,9 @@ series:
   reservas_internacionais:
     domain: fiscal
     handler: bacen_sgs
-    sgs_id: 3545
+    # Daily total reserves (liquidity concept). SGS 3545, used until 2026-12-03, is the annual
+    # end-of-year position, which is why this daily series stopped at 2025-01-01.
+    sgs_id: 13621
     name: "International reserves (USD million)"
     category: fiscal
     unit: usd_million
@@ -499,7 +501,10 @@ series:
     # https://api-sandbox.anbima.com.br. OAuth still hits the prod host; only the data
     # host is sandbox. For REAL production data, email anbimafeed@anbima.com.br with the
     # client_id, then drop ANBIMA_BASE_URL from the secret (handler defaults to prod).
-    status: active
+    # Out by the owner's decision of 2026-12-03: there is no ANBIMA access (no credentials on any host,
+    # and the data host was the sandbox). Paused series are not collected, published or judged for freshness.
+    status: paused
+    unavailable_reason: "sem acesso"
   # ANBIMA IMA fixed-income benchmark indices (same OAuth/handler as TPF; the
   # `ima_code` slices the shared resultados-ima payload). ACTIVE against the ANBIMA
   # sandbox (validated on-cluster 2026-06-23: /feed/precos-indices/v1/indices/
@@ -513,7 +518,8 @@ series:
     unit: index
     frequency: daily
     fact: observation
-    status: active
+    status: paused
+    unavailable_reason: "sem acesso"
     freshness_sla: "5d"
     ima_code: "IMA-B"
   anbima_ima_b5:
@@ -524,7 +530,8 @@ series:
     unit: index
     frequency: daily
     fact: observation
-    status: active
+    status: paused
+    unavailable_reason: "sem acesso"
     freshness_sla: "5d"
     ima_code: "IMA-B 5"
   anbima_irf_m:
@@ -535,7 +542,8 @@ series:
     unit: index
     frequency: daily
     fact: observation
-    status: active
+    status: paused
+    unavailable_reason: "sem acesso"
     freshness_sla: "5d"
     ima_code: "IRF-M"
 
