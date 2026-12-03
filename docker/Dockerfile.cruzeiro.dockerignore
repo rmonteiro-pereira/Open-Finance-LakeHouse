@@ -1,0 +1,11 @@
+**
+!web/
+!web/package.json
+!web/bun.lock
+!web/cruzeiro/
+!web/cruzeiro/**
+!web/server/
+!web/server/**
+web/cruzeiro/.next/
+web/cruzeiro/node_modules/
+web/cruzeiro/.env*

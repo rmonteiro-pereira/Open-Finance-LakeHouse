@@ -26,3 +26,17 @@ SNAPSHOT_URL=https://<where the deployment serves the bucket> bun run dev
 
 Licence tiers come from the snapshot, not from this code: a mart marked `download: false`
 is charted but not linked, and a withheld mart is listed with the reason.
+
+## Cruzeiro (`cruzeiro/`)
+
+The product face with the approved Cruzeiro identity, a third Next app beside the public site and `research/`. It shares this package and its lockfile. Today it has a home page (`/`, pt-BR) that says whether the data is current, and `GET /healthz`, which answers `ok` without reading the snapshot.
+
+```bash
+SNAPSHOT_URL=https://<snapshot bucket> bun run cruzeiro:dev     # or cruzeiro:build, then cruzeiro:start
+bun test cruzeiro                                                # the data-status rule
+docker build -f docker/Dockerfile.cruzeiro -t ofl-cruzeiro .     # from the repository root; serves on port 3000
+```
+
+- `SNAPSHOT_URL` is the same setting as above. The home page reads only the manifest through `server/snapshot.ts`: "Dados atualizados em <data>" when the newest snapshot is at most two days old, otherwise "Coleta pausada desde <data>". If the snapshot cannot be read the page says so and still renders.
+- Colours come from `cruzeiro/app/tokens.css` (round-5 tokens, dark and light, following the system theme; the toggle is saved in `localStorage`). The neon line glow and the pulsing end point are not part of the approved identity.
+- Manrope and Geist Mono are not bundled, because the build cannot fetch fonts; the page falls back to system fonts until they are self-hosted.
