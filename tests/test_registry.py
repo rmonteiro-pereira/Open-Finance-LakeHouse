@@ -65,7 +65,16 @@ def test_yahoo_global_and_anbima_ima():
     ima = reg.series["anbima_ima_b"]
     assert ima.handler == "anbima"
     assert ima.extra["ima_code"] == "IMA-B"
-    assert ima.is_active  # validated on-cluster against the ANBIMA sandbox
+    # Paused until real ANBIMA access exists: kept in the registry, not collected.
+    assert ima.status == "paused"
+    assert not ima.is_active
+
+
+def test_reserves_use_the_daily_sgs_series():
+    reg = load_registry("sources/registry.yml")
+    reserves = reg.series["reservas_internacionais"]
+    assert reserves.extra.get("sgs_id", getattr(reserves, "sgs_id", None)) == 13621
+    assert reserves.frequency == "daily"
 
 
 def test_plano_real_floor_resolved_onto_sgs_series():
@@ -84,8 +93,9 @@ def test_active_excludes_planned():
     assert "selic" in active
     # real handlers (ipea replaces old synthetic ipea_receita; b3 via Yahoo)
     assert {"tesouro_direto", "ibge", "ipea_nfsp_primario", "b3"} <= active
-    # anbima TPF + IMA all active against the sandbox (creds registered)
-    assert {"anbima", "anbima_ima_b", "b3_cotahist"} <= active
+    # anbima TPF + IMA are paused until real ANBIMA access exists
+    assert "b3_cotahist" in active
+    assert not {"anbima", "anbima_ima_b", "anbima_ima_b5", "anbima_irf_m"} & active
     # B3 derivatives portal: open interest, settlement quotes, instrument dim
     assert {"b3_oi", "b3_deriv_quotes", "b3_instruments"} <= active
-    assert len(active) == 51
+    assert len(active) == 47
