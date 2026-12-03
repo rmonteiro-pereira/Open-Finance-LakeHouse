@@ -25,6 +25,12 @@
   `MINIO_PASSWORD`, `LAKEHOUSE_BUCKET`, `AWS_REGION`, `OFL_REGISTRY`,
   `OFL_SPARK_DRIVER_MEMORY`. Pods get them from one Secret (default name
   `minio-creds`) via `envFrom`.
+  When Airflow has `OFL_S3_SECRET` (midgard: `ofl-s3-creds`), pods read that platform
+  Secret's `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `LAKEHOUSE_BUCKET` and
+  `AWS_REGION` into the names above, and mount the ConfigMap named by
+  `OFL_S3_CLIENT_CONFIG` (default `s3-client-config`) at `/etc/ofl/s3` as `AWS_CONFIG_FILE`
+  for path-style addressing. Task pods always run as user 10001 with the settings the
+  `restricted` Pod Security level requires.
 - **Public snapshot** (`ofl/publish.py`, `ofl publish`): the cluster accepts no inbound
   traffic, so the pipeline pushes outward. One Parquet per gold mart, the open series,
   `catalog.json` and a `manifest.json` with checksums go to a bucket (by default on the lakehouse's own store) under
