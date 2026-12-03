@@ -133,7 +133,9 @@ _CONTAINER_SECURITY = k8s.V1SecurityContext(
     seccomp_profile=k8s.V1SeccompProfile(type="RuntimeDefault"),
 )
 
-_ENV_FROM = [] if S3_SECRET else [k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name=MINIO_SECRET))]
+# The spark image reads the platform's own S3_* names, the slim image reads MINIO_*; with a platform
+# Secret, pods get both: the Secret as is, plus the MINIO_* names mapped above.
+_ENV_FROM = [k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name=S3_SECRET if S3_SECRET else MINIO_SECRET))]
 _ENV_FROM += [
     # ANBIMA Feed creds (ANBIMA_CLIENT_ID/SECRET) — optional so pods (and clusters
     # without the secret) still start; only the anbima ingest task needs them.
