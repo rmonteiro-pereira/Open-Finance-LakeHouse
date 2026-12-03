@@ -29,6 +29,7 @@ from pydantic import BaseModel
 from ofl.documents import store
 from ofl.documents.feeds import parse_feed, to_text
 from ofl.documents.http import PoliteClient, RobotsDisallowed
+from ofl.documents.ibge_news import parse_ibge_news
 from ofl.documents.sources import sources_dir
 from ofl.platform.logging import get_logger
 
@@ -44,6 +45,11 @@ class NewsSource(BaseModel):
     tier: Literal["official", "feed_fulltext", "headline_only"]
     url: str
     enabled: bool = True
+    # How the answer is read: an RSS or Atom feed, or the IBGE news API (JSON).
+    format: Literal["feed", "ibge_api"] = "feed"
+
+
+PARSERS = {"feed": parse_feed, "ibge_api": parse_ibge_news}
 
 
 def load_sources(path: Path | None = None) -> list[NewsSource]:
@@ -84,7 +90,7 @@ def collect_source(source: NewsSource, *, backend: store.Backend, client: Polite
     try:
         resp = client.get(source.url)
         resp.raise_for_status()
-        raw_items = parse_feed(resp.content)
+        raw_items = PARSERS[source.format](resp.content)
     except (requests.RequestException, RobotsDisallowed, ValueError, SyntaxError) as exc:
         log.warning("news_feed_failed", source=source.id, error=repr(exc)[:200])
         return {"failed": 1}
