@@ -38,7 +38,7 @@ class Series(BaseModel):
 
     max_value: float | None = None
     start_date: str | None = None  # ISO floor for the backfill walk (resolved from handler default)
-    status: str = "active"  # active | planned
+    status: str = "active"  # active | planned | paused (kept in the registry, not collected)
     # Optional per-series freshness budget (e.g. "40d", "72h") for the staleness
     # alert. When unset, the alert rule falls back to a threshold keyed off
     # `frequency` (daily/monthly/...). Irregular release-calendar series
@@ -51,7 +51,7 @@ class Series(BaseModel):
 
     @property
     def is_active(self) -> bool:
-        return self.status != "planned"
+        return self.status == "active"
 
 
 class Registry(BaseModel):
