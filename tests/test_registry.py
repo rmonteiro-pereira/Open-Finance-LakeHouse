@@ -67,6 +67,7 @@ def test_yahoo_global_and_anbima_ima():
     assert ima.extra["ima_code"] == "IMA-B"
     # Paused until real ANBIMA access exists: kept in the registry, not collected.
     assert ima.status == "paused"
+    assert ima.extra["unavailable_reason"] == "sem acesso"
     assert not ima.is_active
 
 
