@@ -33,12 +33,15 @@ def _last_obs_epoch(df: pl.DataFrame) -> float | None:
     return datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp()
 
 
-def land_bronze(series: Series, df: pl.DataFrame, *, mode: str = "overwrite") -> dict:
+def land_bronze(
+    series: Series, df: pl.DataFrame, *, mode: str = "overwrite", predicate: str | None = None
+) -> dict:
     """Land ``df`` to the bronze Delta table for ``series`` with lineage columns.
 
     ``mode='overwrite'`` is safe here because the SGS extractor returns the full
     series each run (small data); switch to ``append`` + watermark for sources
-    that support incremental pulls.
+    that support incremental pulls. With ``mode="overwrite"``, ``predicate``
+    restricts replacement to matching rows using the Delta SQL predicate.
     """
     from deltalake import write_deltalake  # heavy; only needed when actually writing
 
@@ -74,6 +77,7 @@ def land_bronze(series: Series, df: pl.DataFrame, *, mode: str = "overwrite") ->
         uri,
         enriched.to_arrow(),
         mode=mode,
+        predicate=predicate,
         storage_options=delta_storage_options(),
     )
     log.info("bronze_landed", series=series.key, rows=enriched.height, uri=uri, load_id=load_id)
