@@ -3,7 +3,9 @@ from datetime import date
 import pytest
 from structlog.testing import capture_logs
 
+from ofl.ingestion import b3_cotahist
 from ofl.ingestion.b3_cotahist import parse_cotahist
+from ofl.registry import load_registry
 
 # One COTAHIST detail record (TIPREG=01), built field-by-field to the official
 # 245-byte layout. Numeric fields are zero-filled; text fields are space-padded.
@@ -104,4 +106,20 @@ def test_malformed_price_is_null_and_counted():
             "sample": [malformed_price],
             "log_level": "warning",
         }
+    ]
+
+
+def test_ingest_dedup_preserves_known_fields_and_sibling_corrections(monkeypatch):
+    earlier = _record()
+    corrected = earlier[:56] + "00000000X3800" + earlier[69:108] + "0000000004000" + earlier[121:]
+    raw = (earlier + "\r\n" + corrected + "\r\n").encode("latin-1")
+    monkeypatch.setattr(b3_cotahist, "_download", lambda _name: raw)
+    monkeypatch.setattr(b3_cotahist, "_file_names", lambda _extra: ["COTAHIST_A2024.ZIP"])
+    landed = []
+    monkeypatch.setattr(
+        b3_cotahist, "land_bronze", lambda _series, frame, **_kwargs: landed.append(frame)
+    )
+    b3_cotahist.ingest_b3_cotahist(load_registry().series["b3_cotahist"])
+    assert landed[0].select("symbol", "open", "close", "volume").rows() == [
+        ("PETR4", 38.0, 40.0, 5_000_000)
     ]

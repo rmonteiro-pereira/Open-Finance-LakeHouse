@@ -150,6 +150,10 @@ def ingest_b3_cotahist(series: Series) -> dict:
     # the filtered rows a few MiB, so the peak is one year however many are requested.
     frames = [_select(parse_cotahist(_download(n)), extra) for n in names]
     df = pl.concat(frames, how="vertical_relaxed") if frames else pl.DataFrame(schema=_EMPTY)
+    # A later malformed record must not erase a valid field from the same batch.
+    df = df.with_columns(
+        pl.col("open", "high", "low", "close", "volume").forward_fill().over("symbol", "date")
+    )
     df = df.unique(subset=["symbol", "date"], keep="last").sort("symbol", "date")
 
     # Annual backfill replaces the table; a daily pull appends the new day.
