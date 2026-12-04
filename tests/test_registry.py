@@ -1,6 +1,16 @@
 from ofl.registry import load_registry
 
-DOMAINS = {"rates", "inflation", "fx", "fiscal", "credit", "market", "equities", "derivatives", "reference"}
+DOMAINS = {
+    "rates",
+    "inflation",
+    "fx",
+    "fiscal",
+    "credit",
+    "market",
+    "equities",
+    "derivatives",
+    "reference",
+}
 
 
 def test_registry_loads_all_series():
