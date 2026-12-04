@@ -139,7 +139,7 @@ Heavy deps are **extras**, so the core install stays light:
 
 ## Data coverage
 
-**51 registered series across 10 source handlers** — all driven from
+**51 registered series across 10 source handlers** (47 active; four ANBIMA series paused) — all driven from
 [`sources/registry.yml`](sources/registry.yml).
 
 | Domain | Series | What's in it |
@@ -157,7 +157,7 @@ Heavy deps are **extras**, so the core install stays light:
 | Handler | Series | Source |
 |---|---:|---|
 | `bacen_sgs` | 30 | BACEN SGS open API (rates, inflation, FX, fiscal, credit) |
-| `anbima` | 4 | ANBIMA Feed API (OAuth) — currently pointed at the **sandbox** |
+| `anbima` | 4 | ANBIMA Feed API (OAuth) — paused because access is unavailable; excluded from collection, publication and freshness checks |
 | `yahoo` | 4 | Yahoo Finance (ETFs, commodities, currencies, global benchmarks) |
 | `bacen_focus` | 3 | BACEN Focus market-expectations survey (Olinda OData) |
 | `ipea` | 3 | IPEAdata |
@@ -197,8 +197,9 @@ Column-level detail and query recipes live in
 
 - BRL macro series are floored at the **Plano Real (1994-07-01)** — pre-Real cruzeiro/hyperinflation
   data is economically incomparable and trips the quality contracts.
-- **ANBIMA** series run against the ANBIMA **sandbox**: format-real but *fictitious* values. Real
-  production data needs Feed API approval.
+- **ANBIMA** series are paused because Feed API access is unavailable. They remain registered
+  but are excluded from collection, public snapshots and freshness checks. Historical sandbox
+  values are fictitious; real data requires production Feed API access.
 - B3 derivatives cover **futures segments only** (FINANCIAL + AGRIBUSINESS); history starts around
   **October 2019**, the public portal's earliest. Securities lending (`LoanBalance`) is gated to
   B3's paid tier and is not ingested.
@@ -296,7 +297,13 @@ nowhere outside the cluster.
 The parts that make this behave like a system rather than a set of scripts:
 
 - **Idempotency everywhere.** Every silver table is a Delta `MERGE` on its natural key, with
-  latest-ingestion dedup upstream. Re-running any lane — or the whole `ofl_backfill` — converges to
+  latest-ingestion dedup upstream. COTAHIST resolves each OHLCV field to its latest known
+  nonnull value within bronze and preserves known silver fields when a new field is null;
+  nonnull corrections still replace earlier values, and never-known fields remain null.
+  Other price providers retain their existing update policy. Daily international reserves
+  replace obsolete dates only from a nonempty SGS 13621 bronze snapshot carrying complete
+  ingestion provenance and a matching row count. Missing, legacy or incomplete reserves
+  bronze is skipped, preserving silver until a full ingest succeeds. Re-running any lane — or the whole `ofl_backfill` — converges to
   the same state.
 - **Data contracts at the door.** Pandera validates every bronze write; a violation fails that
   series only, records a DQ metric, and withholds its asset so silver never sees bad data.
@@ -391,8 +398,8 @@ The **streaming lane** has shipped — see [Streaming lane](#streaming-lane) abo
   the semantic dictionary.
 - **BI dashboard** — a front end over the gold marts; the contract it builds against is already
   written up in [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
-- **ANBIMA production data** — swap the sandbox host for the production Feed API once credentials
-  are approved.
+- **ANBIMA production data** — keep the series paused until production Feed API access is
+  available and collection is explicitly enabled.
 - **Screenshots** — the Airflow asset graph, a gold mart preview and the per-series Grafana
   panel, captured from the running cluster.
 

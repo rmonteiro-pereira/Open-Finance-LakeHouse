@@ -496,20 +496,12 @@ series:
     unit: mixed
     frequency: daily
     fact: treasury
-    # ACTIVE against the ANBIMA *sandbox* (fictitious TPF data, no prod approval needed):
-    # the k8s `anbima-creds` secret carries ANBIMA_CLIENT_ID/SECRET + ANBIMA_BASE_URL=
-    # https://api-sandbox.anbima.com.br. OAuth still hits the prod host; only the data
-    # host is sandbox. For REAL production data, email anbimafeed@anbima.com.br with the
-    # client_id, then drop ANBIMA_BASE_URL from the secret (handler defaults to prod).
-    # Out by the owner's decision of 2026-12-03: there is no ANBIMA access (no credentials on any host,
-    # and the data host was the sandbox). Paused series are not collected, published or judged for freshness.
+    # Feed access is unavailable. Paused series are excluded from collection,
+    # public snapshots and freshness checks.
     status: paused
     unavailable_reason: "sem acesso"
-  # ANBIMA IMA fixed-income benchmark indices (same OAuth/handler as TPF; the
-  # `ima_code` slices the shared resultados-ima payload). ACTIVE against the ANBIMA
-  # sandbox (validated on-cluster 2026-06-23: /feed/precos-indices/v1/indices/
-  # resultados-ima -> 200, the IMA-B / IMA-B 5 / IRF-M `indice` strings present).
-  # fact: observation (index level = numero_indice).
+  # IMA indices share the TPF handler. The ima_code selects the index level
+  # from the resultados-ima payload when feed access is available.
   anbima_ima_b:
     domain: market
     handler: anbima

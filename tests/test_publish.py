@@ -107,7 +107,8 @@ def test_snapshot_holds_only_what_may_be_shown(con, tmp_path, registry):
         catalog["selic"] | {"rows": 2, "first_date": "2024-01-02", "last_date": "2024-01-03"}
         == catalog["selic"]
     )
-    paused_anbima = {"anbima_tpf", "anbima_ima_b", "anbima_ima_b5", "anbima_irf_m"}
+    paused_anbima = {"anbima", "anbima_ima_b", "anbima_ima_b5", "anbima_irf_m"}
+    assert paused_anbima <= registry.series.keys()
     assert paused_anbima.isdisjoint(catalog)
     assert registry.series["yahoo_global"].is_active
     assert catalog["yahoo_global"]["rows"] is None
