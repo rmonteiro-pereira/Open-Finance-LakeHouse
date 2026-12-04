@@ -70,6 +70,7 @@ def fetch_sgs(
     end: date | None = None,
     since: date | None = None,
     max_retries: int = 2,
+    require_complete: bool = False,
 ) -> pl.DataFrame:
     """Fetch an SGS series as a tidy ``(date, value)`` Polars frame.
 
@@ -79,7 +80,8 @@ def fetch_sgs(
     that keeps failing fails the fetch.
 
     ``since`` floors the walk (bounded backfill / incremental loads); ``None``
-    fetches full history.
+    fetches full history. ``require_complete`` rejects every empty window and
+    walks to that floor without inferring inception from missing data.
     """
     end = end or date.today()
     floor = since or date(_MIN_YEAR, 1, 1)
@@ -89,7 +91,7 @@ def fetch_sgs(
 
     while end >= floor:
         start = _with_year(end, max(floor.year, end.year - window_years + 1))
-        if start < floor:
+        if start < floor or (require_complete and start.year == floor.year):
             start = floor
         status, payload = _get_window(series_id, start, end)
 
@@ -109,6 +111,11 @@ def fetch_sgs(
             )
             end = start - timedelta(days=1)
         elif status == "empty":
+            if require_complete:
+                raise RuntimeError(
+                    f"SGS series {series_id}: window {start}..{end} is empty; "
+                    "complete history is required before replacing reserves"
+                )
             if have_data:
                 break  # walked past the series' first observation
             end = start - timedelta(days=1)  # late-starting series: keep scanning back
@@ -146,7 +153,11 @@ def ingest_bacen_sgs(series: Series) -> dict:
     # Floor the walk at the registry's start_date (Plano Real by default) so pre-Real
     # cruzeiro/hyperinflation history is never fetched and can't trip the contracts.
     since = date.fromisoformat(series.start_date) if series.start_date else None
-    df = fetch_sgs(series.sgs_id, since=since)
+    df = fetch_sgs(
+        series.sgs_id,
+        since=since,
+        require_complete=series.key == "reservas_internacionais",
+    )
     log.info(
         "sgs_fetched", series=series.key, sgs_id=series.sgs_id, rows=df.height, since=str(since)
     )

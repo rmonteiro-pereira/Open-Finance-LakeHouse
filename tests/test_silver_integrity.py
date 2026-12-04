@@ -1,5 +1,6 @@
 """Offline checks for ingest provenance and the silver price update policy."""
 
+import json
 from datetime import date
 
 import duckdb
@@ -26,8 +27,8 @@ def test_reserves_ingest_records_identity_and_upgrades_legacy_bronze(monkeypatch
     assert "sgs_id" not in DeltaTable(path).schema().to_arrow().names
     calls = []
 
-    def fetch(identity, *, since):
-        calls.append((identity, since))
+    def fetch(identity, *, since, require_complete):
+        calls.append((identity, since, require_complete))
         return frame
 
     monkeypatch.setattr(bacen, "fetch_sgs", fetch)
@@ -38,7 +39,7 @@ def test_reserves_ingest_records_identity_and_upgrades_legacy_bronze(monkeypatch
         assert actual[0]["sgs_id"] == sgs_id
         assert actual[0]["snapshot_complete"] is True
         assert actual[0]["snapshot_rows"] == len(actual)
-    assert calls == [(sgs_id, date.fromisoformat(series.start_date))] * 2
+    assert calls == [(sgs_id, date.fromisoformat(series.start_date), True)] * 2
 
 
 def test_reserves_failed_window_never_lands_partial_snapshot(monkeypatch):
@@ -72,3 +73,47 @@ def test_price_update_expressions_preserve_only_cotahist_known_fields(provider):
         else (None, 42.0, None, 40.0, None)
     )
     assert result == (*expected, provider, "new")
+
+
+@pytest.mark.parametrize("empty_status", [200, 404])
+@pytest.mark.parametrize("completed_windows", [0, 1, 3], ids=["latest", "internal", "floor"])
+def test_reserves_empty_window_preserves_existing_bronze(
+    monkeypatch, tmp_path, empty_status, completed_windows
+):
+    class SnapshotDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 4)
+
+    monkeypatch.setattr(bacen, "date", SnapshotDate)
+    series = load_registry().series["reservas_internacionais"]
+    path = str(tmp_path / "reserves")
+    frame = pl.DataFrame({"date": [date(2026, 1, 2)], "value": [20.0]})
+    monkeypatch.setattr(landing, "bronze_uri", lambda *_args: path)
+    monkeypatch.setattr(landing, "delta_storage_options", dict)
+    monkeypatch.setattr(
+        "ofl.platform.metrics.record_ingest_success", lambda *_args, **_kwargs: None
+    )
+    landing.land_bronze(series, frame)
+    previous = DeltaTable(path).to_pyarrow_table()
+    previous_version = DeltaTable(path).version()
+    requests = []
+
+    def reply(_url, *, params, timeout):
+        requests.append(params)
+        response = bacen.requests.Response()
+        has_data = len(requests) <= completed_windows or len(requests) == completed_windows + 2
+        response.status_code = 200 if has_data else empty_status
+        if has_data:
+            payload = [{"data": params["dataFinal"], "valor": "99.0"}]
+        else:
+            payload = []
+        response._content = json.dumps(payload).encode()
+        return response
+
+    monkeypatch.setattr(bacen.requests, "get", reply)
+    with pytest.raises(RuntimeError, match="SGS series 13621.*empty"):
+        bacen.ingest_bacen_sgs(series)
+    assert DeltaTable(path).version() == previous_version
+    assert DeltaTable(path).to_pyarrow_table().equals(previous)
+    assert len(requests) == completed_windows + 1

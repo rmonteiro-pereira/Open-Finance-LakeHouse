@@ -180,3 +180,31 @@ def test_cotahist_dedup_keeps_older_known_fields_in_bronze(spark, lake):
     silver.conform_security_prices(spark, _registry("b3_cotahist"))
     row = spark.read.format("delta").load(str(lake / "silver/fact_security_price")).first()
     assert (row.open, row.close, row.volume, row.low) == (38.0, 40.0, 500.0, None)
+
+
+def test_empty_reserves_fetch_preserves_bronze_and_silver(monkeypatch, spark, lake):
+    from ofl.ingestion import bacen, landing  # noqa: PLC0415 - Keep optional runtime tests local.
+
+    key = "reservas_internacionais"
+    registry = _registry(key)
+    bronze = lake / "bronze/observation" / key
+    target = lake / "silver/fact_observation"
+    day = date(2025, 1, 2)
+    schema = (
+        silver._FACT_OBSERVATION_DDL + ", sgs_id INT, snapshot_complete BOOLEAN, snapshot_rows LONG"
+    )
+    rows = [(key, day, 20.0, "bacen_sgs", datetime(2026, 12, 4), "complete", 13621, True, 1)]
+    _write(spark, bronze, rows, schema)
+    _observations(spark, target, [(key, day, 20.0)])
+    previous = spark.read.format("delta").load(str(bronze)).collect()
+    monkeypatch.setattr(landing, "bronze_uri", lambda *_args: str(bronze))
+    monkeypatch.setattr(landing, "delta_storage_options", dict)
+    monkeypatch.setattr(bacen, "_get_window", lambda *_args: ("empty", None))
+    with pytest.raises(RuntimeError, match="13621.*empty"):
+        bacen.ingest_bacen_sgs(registry.series[key])
+    assert spark.read.format("delta").load(str(bronze)).collect() == previous
+    silver.conform_observations(spark, registry)
+    actual = [
+        (row.date, row.value) for row in spark.read.format("delta").load(str(target)).collect()
+    ]
+    assert actual == [(day, 20.0)]

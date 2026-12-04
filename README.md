@@ -303,7 +303,11 @@ The parts that make this behave like a system rather than a set of scripts:
   Other price providers retain their existing update policy. Daily international reserves
   replace obsolete dates only from a nonempty SGS 13621 bronze snapshot carrying complete
   ingestion provenance and a matching row count. Missing, legacy or incomplete reserves
-  bronze is skipped, preserving silver until a full ingest succeeds. Re-running any lane — or the whole `ofl_backfill` — converges to
+  bronze is skipped, preserving silver until a full ingest succeeds. Reserves ingestion requires
+  a nonempty response for every SGS window through the configured `start_date`; a 200 empty list
+  or 404 in any window fails before overwriting bronze. This conservative rule also rejects an
+  empty window before the source's inception: the configured floor must have supported history,
+  and absence of data never proves that a destructive replacement is complete. Re-running any lane — or the whole `ofl_backfill` — converges to
   the same state.
 - **Data contracts at the door.** Pandera validates every bronze write; a violation fails that
   series only, records a DQ metric, and withholds its asset so silver never sees bad data.
