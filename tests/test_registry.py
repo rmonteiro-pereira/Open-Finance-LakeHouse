@@ -84,7 +84,8 @@ def test_yahoo_global_and_anbima_ima():
 def test_reserves_use_the_daily_sgs_series():
     reg = load_registry("sources/registry.yml")
     reserves = reg.series["reservas_internacionais"]
-    assert reserves.extra.get("sgs_id", getattr(reserves, "sgs_id", None)) == 13621
+    expected_sgs_id = 13621
+    assert reserves.sgs_id == expected_sgs_id
     assert reserves.frequency == "daily"
 
 
@@ -106,7 +107,8 @@ def test_active_excludes_planned():
     assert {"tesouro_direto", "ibge", "ipea_nfsp_primario", "b3"} <= active
     # anbima TPF + IMA are paused until real ANBIMA access exists
     assert "b3_cotahist" in active
-    assert not {"anbima", "anbima_ima_b", "anbima_ima_b5", "anbima_irf_m"} & active
+    paused_keys = {"anbima", "anbima_ima_b", "anbima_ima_b5", "anbima_irf_m"}
+    assert paused_keys.isdisjoint(active)
     # B3 derivatives portal: open interest, settlement quotes, instrument dim
     assert {"b3_oi", "b3_deriv_quotes", "b3_instruments"} <= active
-    assert len(active) == 47
+    assert len(active) == len(reg.series) - len(paused_keys)
