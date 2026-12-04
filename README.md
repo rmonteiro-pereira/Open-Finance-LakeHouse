@@ -129,7 +129,7 @@ Design decisions worth calling out:
 | Lineage / catalog | **OpenLineage → OpenMetadata** | Run-level + column-level lineage, env-gated so local runs need no backend |
 | Metrics / alerting | **Prometheus Pushgateway → Alertmanager** | Short-lived pods *push* freshness/DQ/failure gauges; per-series alerts |
 | Config | **Pydantic Settings** (12-factor) | No secrets in code — env vars / sealed secrets only, and [`ofl/config.py`](ofl/config.py) *refuses to start* if the vendor default credentials would be sent to a non-loopback endpoint |
-| Packaging | **uv**, **hatchling**, **pytest** (+ **ruff** and **mypy**, configured but not yet gated) | Reproducible installs; the unit-test job is the only CI gate today — see [Honest caveats](#honest-caveats) |
+| Packaging | **uv**, **hatchling**, **pytest** (+ **ruff** and **mypy**, configured but not yet gated) | Reproducible installs; offline tests and local Spark integrity checks gate CI — see [Honest caveats](#honest-caveats) |
 | Platform | **Talos Linux Kubernetes**, **Flux CD**, **Sealed Secrets**, **GHCR** | GitOps-managed self-hosted cluster; see [`GUIA_ACESSO_FERRAMENTAS.md`](GUIA_ACESSO_FERRAMENTAS.md) |
 
 Heavy deps are **extras**, so the core install stays light:
@@ -206,8 +206,8 @@ Column-level detail and query recipes live in
 - Annualized rates (`over`, `cdi_anual`) legitimately reach ~173%/yr in the 1994–97 stabilization;
   the sanity bounds are set to preserve that history, not clip it.
 - `value` units differ by series — always read `dim_series.unit` before putting two series on one axis.
-- **CI gates the tests, not the lint.** `.github/workflows/tests.yml` runs `pytest -q` and nothing
-  else: `ruff` and `mypy` are configured in `pyproject.toml` but no workflow runs them, and
+- **CI gates the tests, not the lint.** `.github/workflows/tests.yml` runs the offline suite and separate local Spark integrity
+  checks: `ruff` and `mypy` are configured in `pyproject.toml` but no workflow runs them, and
   `ruff check .` currently exits non-zero. So the badge means "the offline suite passes", not
   "the tree is lint-clean". Turning the lint into a real gate is tracked as its own change,
   because it is a large mechanical diff that would drown any review it shared a PR with.
