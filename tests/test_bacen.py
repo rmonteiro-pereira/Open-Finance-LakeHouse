@@ -13,6 +13,7 @@ import polars as pl
 
 from ofl.ingestion import bacen
 from ofl.ingestion.bacen import fetch_sgs
+from ofl.registry import load_registry
 
 
 def _payload(rows: list[tuple[str, str]]) -> list[dict]:
@@ -114,3 +115,33 @@ def test_a_window_that_keeps_failing_fails_the_fetch(monkeypatch):
     with pytest.raises(RuntimeError, match="SGS series 1705"):
         bacen.fetch_sgs(1705, end=date(2026, 10, 9))
     assert len(calls) == 3  # one window, tried three times; no walk through older decades
+
+
+def test_complete_snapshot_walk_reaches_the_configured_floor(monkeypatch):
+    stub = _WindowStub(
+        [
+            ("ok", _payload([("30/06/2024", "30.0")])),
+            ("ok", _payload([("01/01/2010", "10.0")])),
+        ]
+    )
+    monkeypatch.setattr(bacen, "_get_window", stub)
+    out = fetch_sgs(13621, end=date(2024, 6, 30), since=date(2010, 1, 1), require_complete=True)
+    assert stub.calls == [
+        (date(2015, 6, 30), date(2024, 6, 30)),
+        (date(2010, 1, 1), date(2015, 6, 29)),
+    ]
+    assert out.rows() == [(date(2010, 1, 1), 10.0), (date(2024, 6, 30), 30.0)]
+
+
+def test_other_sgs_ingest_keeps_the_existing_window_policy(monkeypatch):
+    calls = []
+    frame = pl.DataFrame({"date": [date(2024, 6, 30)], "value": [10.0]})
+
+    def fetch(identity, *, since, require_complete):
+        calls.append(require_complete)
+        return frame
+
+    monkeypatch.setattr(bacen, "fetch_sgs", fetch)
+    monkeypatch.setattr(bacen, "land_bronze", lambda _series, df: df)
+    assert bacen.ingest_bacen_sgs(load_registry().series["selic"]).equals(frame)
+    assert calls == [False]

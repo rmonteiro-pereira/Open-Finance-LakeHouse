@@ -129,7 +129,7 @@ Design decisions worth calling out:
 | Lineage / catalog | **OpenLineage → OpenMetadata** | Run-level + column-level lineage, env-gated so local runs need no backend |
 | Metrics / alerting | **Prometheus Pushgateway → Alertmanager** | Short-lived pods *push* freshness/DQ/failure gauges; per-series alerts |
 | Config | **Pydantic Settings** (12-factor) | No secrets in code — env vars / sealed secrets only, and [`ofl/config.py`](ofl/config.py) *refuses to start* if the vendor default credentials would be sent to a non-loopback endpoint |
-| Packaging | **uv**, **hatchling**, **pytest** (+ **ruff** and **mypy**, configured but not yet gated) | Reproducible installs; the unit-test job is the only CI gate today — see [Honest caveats](#honest-caveats) |
+| Packaging | **uv**, **hatchling**, **pytest** (+ **ruff** and **mypy**, configured but not yet gated) | Reproducible installs; offline tests and local Spark integrity checks gate CI — see [Honest caveats](#honest-caveats) |
 | Platform | **Talos Linux Kubernetes**, **Flux CD**, **Sealed Secrets**, **GHCR** | GitOps-managed self-hosted cluster; see [`GUIA_ACESSO_FERRAMENTAS.md`](GUIA_ACESSO_FERRAMENTAS.md) |
 
 Heavy deps are **extras**, so the core install stays light:
@@ -139,7 +139,7 @@ Heavy deps are **extras**, so the core install stays light:
 
 ## Data coverage
 
-**51 registered series across 10 source handlers** — all driven from
+**51 registered series across 10 source handlers** (47 active; four ANBIMA series paused) — all driven from
 [`sources/registry.yml`](sources/registry.yml).
 
 | Domain | Series | What's in it |
@@ -157,7 +157,7 @@ Heavy deps are **extras**, so the core install stays light:
 | Handler | Series | Source |
 |---|---:|---|
 | `bacen_sgs` | 30 | BACEN SGS open API (rates, inflation, FX, fiscal, credit) |
-| `anbima` | 4 | ANBIMA Feed API (OAuth) — currently pointed at the **sandbox** |
+| `anbima` | 4 | ANBIMA Feed API (OAuth) — paused because access is unavailable; excluded from collection, publication and freshness checks |
 | `yahoo` | 4 | Yahoo Finance (ETFs, commodities, currencies, global benchmarks) |
 | `bacen_focus` | 3 | BACEN Focus market-expectations survey (Olinda OData) |
 | `ipea` | 3 | IPEAdata |
@@ -197,16 +197,17 @@ Column-level detail and query recipes live in
 
 - BRL macro series are floored at the **Plano Real (1994-07-01)** — pre-Real cruzeiro/hyperinflation
   data is economically incomparable and trips the quality contracts.
-- **ANBIMA** series run against the ANBIMA **sandbox**: format-real but *fictitious* values. Real
-  production data needs Feed API approval.
+- **ANBIMA** series are paused because Feed API access is unavailable. They remain registered
+  but are excluded from collection, public snapshots and freshness checks. Historical sandbox
+  values are fictitious; real data requires production Feed API access.
 - B3 derivatives cover **futures segments only** (FINANCIAL + AGRIBUSINESS); history starts around
   **October 2019**, the public portal's earliest. Securities lending (`LoanBalance`) is gated to
   B3's paid tier and is not ingested.
 - Annualized rates (`over`, `cdi_anual`) legitimately reach ~173%/yr in the 1994–97 stabilization;
   the sanity bounds are set to preserve that history, not clip it.
 - `value` units differ by series — always read `dim_series.unit` before putting two series on one axis.
-- **CI gates the tests, not the lint.** `.github/workflows/tests.yml` runs `pytest -q` and nothing
-  else: `ruff` and `mypy` are configured in `pyproject.toml` but no workflow runs them, and
+- **CI gates the tests, not the lint.** `.github/workflows/tests.yml` runs the offline suite and separate local Spark integrity
+  checks: `ruff` and `mypy` are configured in `pyproject.toml` but no workflow runs them, and
   `ruff check .` currently exits non-zero. So the badge means "the offline suite passes", not
   "the tree is lint-clean". Turning the lint into a real gate is tracked as its own change,
   because it is a large mechanical diff that would drown any review it shared a PR with.
@@ -296,7 +297,17 @@ nowhere outside the cluster.
 The parts that make this behave like a system rather than a set of scripts:
 
 - **Idempotency everywhere.** Every silver table is a Delta `MERGE` on its natural key, with
-  latest-ingestion dedup upstream. Re-running any lane — or the whole `ofl_backfill` — converges to
+  latest-ingestion dedup upstream. COTAHIST resolves each OHLCV field to its latest known
+  nonnull value within bronze and preserves known silver fields when a new field is null;
+  nonnull corrections still replace earlier values, and never-known fields remain null.
+  Other price providers retain their existing update policy. Daily international reserves
+  replace obsolete dates only from a nonempty SGS 13621 bronze snapshot carrying complete
+  ingestion provenance and a matching row count. Missing, legacy or incomplete reserves
+  bronze is skipped, preserving silver until a full ingest succeeds. Reserves ingestion requires
+  a nonempty response for every SGS window through the configured `start_date`; a 200 empty list
+  or 404 in any window fails before overwriting bronze. This conservative rule also rejects an
+  empty window before the source's inception: the configured floor must have supported history,
+  and absence of data never proves that a destructive replacement is complete. Re-running any lane — or the whole `ofl_backfill` — converges to
   the same state.
 - **Data contracts at the door.** Pandera validates every bronze write; a violation fails that
   series only, records a DQ metric, and withholds its asset so silver never sees bad data.
@@ -391,8 +402,8 @@ The **streaming lane** has shipped — see [Streaming lane](#streaming-lane) abo
   the semantic dictionary.
 - **BI dashboard** — a front end over the gold marts; the contract it builds against is already
   written up in [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
-- **ANBIMA production data** — swap the sandbox host for the production Feed API once credentials
-  are approved.
+- **ANBIMA production data** — keep the series paused until production Feed API access is
+  available and collection is explicitly enabled.
 - **Screenshots** — the Airflow asset graph, a gold mart preview and the per-series Grafana
   panel, captured from the running cluster.
 

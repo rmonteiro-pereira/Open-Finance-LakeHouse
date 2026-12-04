@@ -74,6 +74,7 @@ def land_bronze(series: Series, df: pl.DataFrame, *, mode: str = "overwrite") ->
         uri,
         enriched.to_arrow(),
         mode=mode,
+        **({"schema_mode": "merge"} if series.key == "reservas_internacionais" else {}),
         storage_options=delta_storage_options(),
     )
     log.info("bronze_landed", series=series.key, rows=enriched.height, uri=uri, load_id=load_id)
