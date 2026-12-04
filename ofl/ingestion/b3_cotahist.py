@@ -33,11 +33,29 @@ BASE_URL = "https://bvmf.bmfbovespa.com.br/InstDados/SerHist"
 # Bare scripted requests are sometimes 403'd — send a browser-like UA.
 _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; ofl-lakehouse/1.0)"}
 
-_FINAL_COLS = ["symbol", "date", "open", "high", "low", "close", "volume", "volume_brl", "trades", "fatcot"]
+_FINAL_COLS = [
+    "symbol",
+    "date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "volume_brl",
+    "trades",
+    "fatcot",
+]
 _EMPTY = {
-    "symbol": pl.String, "date": pl.Date,
-    "open": pl.Float64, "high": pl.Float64, "low": pl.Float64, "close": pl.Float64,
-    "volume": pl.Int64, "volume_brl": pl.Float64, "trades": pl.Int64, "fatcot": pl.Int64,
+    "symbol": pl.String,
+    "date": pl.Date,
+    "open": pl.Float64,
+    "high": pl.Float64,
+    "low": pl.Float64,
+    "close": pl.Float64,
+    "volume": pl.Int64,
+    "volume_brl": pl.Float64,
+    "trades": pl.Int64,
+    "fatcot": pl.Int64,
 }
 
 
@@ -68,6 +86,22 @@ def _download(name: str) -> bytes:
         return z.read(z.namelist()[0])  # one .TXT per ZIP
 
 
+def _parse_number(
+    raw: pl.Series, offset: int, width: int, dtype: pl.DataType, field: str
+) -> pl.Expr:
+    values = raw.str.slice(offset, width)
+    parsed = values.cast(dtype, strict=False)
+    invalid = values.filter(parsed.is_null())
+    if len(invalid):
+        log.warning(
+            "b3_cotahist_invalid_number",
+            field=field,
+            count=len(invalid),
+            sample=invalid.head(5).to_list(),
+        )
+    return pl.col("raw").str.slice(offset, width).cast(dtype, strict=False).alias(field)
+
+
 def parse_cotahist(raw: bytes) -> pl.DataFrame:
     """Parse a COTAHIST .TXT (bytes) into a typed quote frame (all record-01 rows).
 
@@ -77,19 +111,23 @@ def parse_cotahist(raw: bytes) -> pl.DataFrame:
     lines = [ln for ln in raw.decode("latin-1").splitlines() if ln[:2] == "01"]
     if not lines:
         return pl.DataFrame(schema={**_EMPTY, "codbdi": pl.String, "tpmerc": pl.String})
-    return pl.DataFrame({"raw": lines}).select(
+    records = pl.DataFrame({"raw": lines})
+    raw_values = records["raw"]
+    return records.select(
         pl.col("raw").str.slice(2, 8).str.to_date("%Y%m%d").alias("date"),
         pl.col("raw").str.slice(10, 2).alias("codbdi"),
         pl.col("raw").str.slice(12, 12).str.strip_chars().alias("symbol"),
         pl.col("raw").str.slice(24, 3).alias("tpmerc"),
-        (pl.col("raw").str.slice(56, 13).cast(pl.Float64) / 100).alias("open"),
-        (pl.col("raw").str.slice(69, 13).cast(pl.Float64) / 100).alias("high"),
-        (pl.col("raw").str.slice(82, 13).cast(pl.Float64) / 100).alias("low"),
-        (pl.col("raw").str.slice(108, 13).cast(pl.Float64) / 100).alias("close"),
-        pl.col("raw").str.slice(147, 5).cast(pl.Int64).alias("trades"),
-        pl.col("raw").str.slice(152, 18).cast(pl.Int64).alias("volume"),       # QUATOT (shares)
-        (pl.col("raw").str.slice(170, 18).cast(pl.Float64) / 100).alias("volume_brl"),  # VOLTOT
-        pl.col("raw").str.slice(210, 7).cast(pl.Int64).alias("fatcot"),
+        (_parse_number(raw_values, 56, 13, pl.Float64, "open") / 100).alias("open"),
+        (_parse_number(raw_values, 69, 13, pl.Float64, "high") / 100).alias("high"),
+        (_parse_number(raw_values, 82, 13, pl.Float64, "low") / 100).alias("low"),
+        (_parse_number(raw_values, 108, 13, pl.Float64, "close") / 100).alias("close"),
+        _parse_number(raw_values, 147, 5, pl.Int64, "trades").alias("trades"),
+        _parse_number(raw_values, 152, 18, pl.Int64, "volume").alias("volume"),  # QUATOT (shares)
+        (_parse_number(raw_values, 170, 18, pl.Float64, "volume_brl") / 100).alias(
+            "volume_brl"
+        ),  # VOLTOT
+        _parse_number(raw_values, 210, 7, pl.Int64, "fatcot").alias("fatcot"),
     )
 
 
