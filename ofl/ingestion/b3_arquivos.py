@@ -15,7 +15,7 @@ published) returns HTTP 400 with no token — those dates are skipped, not fatal
 
 Date window (per series ``extra`` or the ``OFL_B3_WINDOW`` env override):
 - ``OFL_B3_WINDOW="YYYY-MM-DD..YYYY-MM-DD"`` (env) or ``start:``/``end:`` (registry)
-  -> walk every weekday in the inclusive range (one-off backfill, overwrite).
+  -> walk every weekday in the inclusive range (backfill, replace only returned dates).
 - otherwise -> the last ``lookback_days`` weekdays (steady-state daily, append).
 
 ``LoanBalance``/``LendingOpenPosition`` (securities lending / BTB) are NOT wired:
@@ -272,7 +272,7 @@ def ingest_b3_arquivos(series: Series) -> dict:
     # Grain hygiene: one row per (symbol, date), latest wins within the run.
     df = df.unique(subset=["symbol", "date"], keep="last").sort("symbol", "date")
 
-    # Snapshot dim + range backfill replace the table; steady-state daily appends.
+    # Only the snapshot replaces the whole table; backfills preserve other dates.
     mode = "overwrite" if (instruments or is_backfill) else "append"
     log.info(
         "b3_arquivos_fetched",
@@ -284,4 +284,9 @@ def ingest_b3_arquivos(series: Series) -> dict:
         rows=df.height,
         mode=mode,
     )
+    if is_backfill and not instruments:
+        returned_dates = df.get_column("date").drop_nulls().unique().sort().to_list()
+        date_literals = ", ".join(f"DATE '{day.isoformat()}'" for day in returned_dates)
+        predicate = f"date IN ({date_literals})" if returned_dates else "false"
+        return land_bronze(series, df, mode=mode, predicate=predicate)
     return land_bronze(series, df, mode=mode)

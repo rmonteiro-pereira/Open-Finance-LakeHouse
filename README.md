@@ -238,7 +238,7 @@ Configuration is environment-driven — no secrets in code:
 | `OFL_REGISTRY` | Registry path override (defaults to `sources/registry.yml`) |
 | `OFL_SPARK_DRIVER_MEMORY` / `OFL_SPARK_JARS_PACKAGED` | Silver-lane Spark tuning |
 | `OPENLINEAGE_URL` / `OFL_PUSHGATEWAY_URL` | Lineage & metrics backends (optional; unset = no-op) |
-| `OFL_B3_WINDOW` | `YYYY-MM-DD..YYYY-MM-DD` backfill window for the B3 portal lane |
+| `OFL_B3_WINDOW` | `YYYY-MM-DD..YYYY-MM-DD` backfill window for the B3 portal lane; fact tables replace only returned dates (also for registry `start`/`end`), preserving all others. Instruments remain a latest-day whole-table snapshot; daily fact runs append. |
 
 **Containers.** Two offline images (pods have no external egress), built from `docker/`:
 

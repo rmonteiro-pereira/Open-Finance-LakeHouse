@@ -10,7 +10,10 @@ from __future__ import annotations
 from datetime import date
 
 import polars as pl
+import pytest
+from deltalake import DeltaTable
 
+from ofl.ingestion import b3_arquivos, landing
 from ofl.ingestion.b3_arquivos import (
     _DEFAULT_SEGMENTS,
     _resolve_window,
@@ -18,6 +21,7 @@ from ofl.ingestion.b3_arquivos import (
     parse_open_position,
     parse_trade_information,
 )
+from ofl.registry import load_registry
 
 _OI = (
     "RptDt;TckrSymb;ISIN;Asst;XprtnCd;SgmtNm;OpnIntrst;VartnOpnIntrst;DstrbtnId;"
@@ -100,3 +104,114 @@ def test_resolve_window_allow_env_false_ignores_backfill_override(monkeypatch):
     dates, is_backfill = _resolve_window({"lookback_days": 1}, allow_env=False)
     assert is_backfill is False
     assert len(dates) == 1
+
+
+@pytest.fixture
+def local_bronze(monkeypatch, tmp_path):
+    """Keep real Delta writes local and disable optional metrics network I/O."""
+    monkeypatch.delenv("OFL_B3_WINDOW", raising=False)
+    monkeypatch.delenv("OFL_PUSHGATEWAY_URL", raising=False)
+    monkeypatch.setattr(landing, "bronze_uri", lambda fact, key: str(tmp_path / key))
+    monkeypatch.setattr(landing, "delta_storage_options", dict)
+    return tmp_path
+
+
+@pytest.mark.parametrize("series_key", ["b3_oi", "b3_deriv_quotes"])
+@pytest.mark.parametrize("window_source", ["env", "registry"])
+def test_window_replaces_only_returned_dates(monkeypatch, local_bronze, series_key, window_source):
+    """Replace fetched days, preserve all other rows, and allow safe replay."""
+    series = load_registry().series[series_key].model_copy(deep=True)
+    template = _OI if series_key == "b3_oi" else _TRADE
+    parser = b3_arquivos._PARSERS[series.extra["file"]]
+    days = [date(2026, 6, day) for day in range(22, 27)]
+    original = pl.concat(
+        [parser(template.replace(b"2026-06-19", str(day).encode())) for day in days]
+    )
+    landing.land_bronze(series, original)
+    uri = str(local_bronze / series_key)
+    before = pl.from_arrow(DeltaTable(uri).to_pyarrow_table())
+    if window_source == "env":
+        monkeypatch.setenv("OFL_B3_WINDOW", "2026-06-24..2026-06-26")
+    else:
+        series.extra.update(start="2026-06-24", end="2026-06-26")
+
+    def download(file_name, day):
+        if day not in days[2:4]:
+            return None
+        return (
+            template.replace(b"2026-06-19", str(day).encode())
+            .replace(b"6851297", b"9999999")
+            .replace(b"14,255", b"99,255")
+        )
+
+    monkeypatch.setattr(b3_arquivos, "_download", download)
+    for _ in range(2):
+        b3_arquivos.ingest_b3_arquivos(series)
+        after = pl.from_arrow(DeltaTable(uri).to_pyarrow_table())
+        untouched = ~pl.col("date").is_in(days[2:4])
+        assert (
+            after.filter(untouched)
+            .sort("date", "symbol")
+            .equals(before.filter(untouched).sort("date", "symbol"))
+        )
+        expected = pl.concat([parser(download(series.extra["file"], day)) for day in days[2:4]])
+        assert (
+            after.filter(~untouched)
+            .select(original.columns)
+            .sort("date", "symbol")
+            .equals(expected.sort("date", "symbol"))
+        )
+
+
+@pytest.mark.parametrize("series_key", ["b3_oi", "b3_deriv_quotes"])
+def test_daily_run_still_appends(monkeypatch, local_bronze, series_key):
+    """Daily runs retain existing rows even when they fetch the same date."""
+    series = load_registry().series[series_key].model_copy(deep=True)
+    series.extra.pop("start", None)
+    series.extra.pop("end", None)
+    series.extra["lookback_days"] = 1
+    template = _OI if series_key == "b3_oi" else _TRADE
+    monkeypatch.setattr(b3_arquivos, "_download", lambda file_name, day: template)
+    b3_arquivos.ingest_b3_arquivos(series)
+    uri = str(local_bronze / series_key)
+    before = pl.from_arrow(DeltaTable(uri).to_pyarrow_table())
+    b3_arquivos.ingest_b3_arquivos(series)
+    after = pl.from_arrow(DeltaTable(uri).to_pyarrow_table())
+    assert after.height == before.height * 2
+    assert after.filter(pl.col("load_id") == before["load_id"][0]).equals(before)
+
+
+@pytest.mark.parametrize("series_key", ["b3_oi", "b3_deriv_quotes"])
+def test_window_without_matching_segments_preserves_bronze(monkeypatch, local_bronze, series_key):
+    """An empty filtered backfill must not erase existing dates."""
+    series = load_registry().series[series_key].model_copy(deep=True)
+    template = _OI if series_key == "b3_oi" else _TRADE
+    parser = b3_arquivos._PARSERS[series.extra["file"]]
+    landing.land_bronze(series, parser(template))
+    uri = str(local_bronze / series_key)
+    before = pl.from_arrow(DeltaTable(uri).to_pyarrow_table())
+    series.extra["segments"] = ["EQUITY CALL"]
+    monkeypatch.setenv("OFL_B3_WINDOW", "2026-06-19..2026-06-19")
+    monkeypatch.setattr(b3_arquivos, "_download", lambda file_name, day: template)
+    b3_arquivos.ingest_b3_arquivos(series)
+    assert pl.from_arrow(DeltaTable(uri).to_pyarrow_table()).equals(before)
+
+
+def test_instruments_keep_latest_day_whole_table_overwrite(monkeypatch, local_bronze):
+    """Fact backfill overrides must not change instrument snapshot writes."""
+    series = load_registry().series["b3_instruments"].model_copy(deep=True)
+    series.extra["lookback_days"] = 1
+    landing.land_bronze(series, parse_instruments(_INST.replace(b"DI1F27", b"OLD")))
+    monkeypatch.setenv("OFL_B3_WINDOW", "2026-06-01..2026-06-19")
+    requested_dates = []
+
+    def download(file_name, day):
+        requested_dates.append(day)
+        return _INST.replace(b"2026-06-19", str(day).encode())
+
+    monkeypatch.setattr(b3_arquivos, "_download", download)
+    b3_arquivos.ingest_b3_arquivos(series)
+    after = pl.from_arrow(DeltaTable(str(local_bronze / series.key)).to_pyarrow_table())
+    assert len(requested_dates) == 1
+    assert after["symbol"].to_list() == ["DI1F27"]
+    assert after["date"].to_list() == requested_dates
