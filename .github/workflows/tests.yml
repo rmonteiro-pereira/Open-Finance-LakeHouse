@@ -47,3 +47,24 @@ jobs:
 
       - name: Run unit tests
         run: pytest -q
+
+  silver-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: astral-sh/setup-uv@v6
+      - name: Install the locked local Spark runtime
+        run: uv sync --locked --extra dev --extra spark
+      - name: Run local Delta integrity regressions
+        env:
+          OFL_TEST_SPARK: "1"
+          SPARK_LOCAL_IP: "127.0.0.1"
+        run: uv run --no-sync pytest -q tests/test_silver_integrity_spark.py

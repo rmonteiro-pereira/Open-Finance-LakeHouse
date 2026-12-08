@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from ofl.platform.io import bronze_uri, silver_uri, to_spark_path
 from ofl.platform.logging import get_logger
-from ofl.registry import Registry, load_registry
+from ofl.registry import Registry, Series, load_registry
 
 if TYPE_CHECKING:
     from pyspark.sql import DataFrame, SparkSession
@@ -26,6 +26,38 @@ _FACT_OBSERVATION_DDL = (
     "series_id STRING, date DATE, value DOUBLE, "
     "source STRING, ingested_at TIMESTAMP, load_id STRING"
 )
+
+
+_DAILY_RESERVES_SGS_ID = 13621
+
+
+def _reserves_snapshot_complete(frame: DataFrame, series: Series) -> bool:
+    """Accept only a nonempty, fully landed daily reserves snapshot."""
+    from pyspark.sql import functions as F  # noqa: PLC0415 - Spark is an optional runtime.
+
+    required = {"sgs_id", "snapshot_complete", "snapshot_rows"}
+    if (
+        series.handler != "bacen_sgs"
+        or series.sgs_id != _DAILY_RESERVES_SGS_ID
+        or not required <= set(frame.columns)
+    ):
+        return False
+    rows = frame.count()
+    if not rows:
+        return False
+    valid = (
+        (F.col("series_id") == series.key)
+        & (F.col("source") == "bacen_sgs")
+        & (F.col("sgs_id") == _DAILY_RESERVES_SGS_ID)
+        & F.col("snapshot_complete")
+        & (F.col("snapshot_rows") == rows)
+        & F.col("date").isNotNull()
+        & F.col("value").isNotNull()
+        & F.col("load_id").isNotNull()
+    )
+    if frame.filter(~F.coalesce(valid, F.lit(False))).limit(1).count():
+        return False
+    return frame.select("load_id").distinct().count() == 1
 
 
 def _read_bronze_observations(spark: "SparkSession", reg: Registry) -> "DataFrame | None":
@@ -42,6 +74,9 @@ def _read_bronze_observations(spark: "SparkSession", reg: Registry) -> "DataFram
             df = spark.read.format("delta").load(uri)
         except AnalysisException:
             log.warning("bronze_missing", series=s.key, uri=uri)
+            continue
+        if s.key == "reservas_internacionais" and not _reserves_snapshot_complete(df, s):
+            log.warning("reserves_snapshot_untrusted", series=s.key)
             continue
         frames.append(
             df.select(
@@ -66,9 +101,7 @@ def _read_bronze_observations(spark: "SparkSession", reg: Registry) -> "DataFram
 
     dedup = Window.partitionBy("series_id", "date").orderBy(F.col("ingested_at").desc())
     return (
-        unioned.withColumn("_rn", F.row_number().over(dedup))
-        .filter(F.col("_rn") == 1)
-        .drop("_rn")
+        unioned.withColumn("_rn", F.row_number().over(dedup)).filter(F.col("_rn") == 1).drop("_rn")
     )
 
 
@@ -92,13 +125,16 @@ def conform_observations(spark: "SparkSession", registry: Registry | None = None
     )
 
     target = DeltaTable.forPath(spark, uri)
-    (
+    merge = (
         target.alias("t")
         .merge(source.alias("s"), "t.series_id = s.series_id AND t.date = s.date")
         .whenMatchedUpdateAll()
         .whenNotMatchedInsertAll()
-        .execute()
     )
+    # Only a validated daily snapshot can remove obsolete annual reserves dates.
+    if source.filter("series_id = 'reservas_internacionais'").limit(1).count():
+        merge = merge.whenNotMatchedBySourceDelete("t.series_id = 'reservas_internacionais'")
+    merge.execute()
     count = spark.read.format("delta").load(uri).count()
     log.info("fact_observation_merged", total_rows=count, uri=uri)
     return {"merged": count, "uri": uri}
@@ -171,6 +207,17 @@ _FACT_SECURITY_PRICE_DDL = (
 _OHLCV = ["open", "high", "low", "close", "volume"]
 
 
+def _security_price_updates(columns: list[str]) -> dict[str, str]:
+    """Preserve known COTAHIST fields while accepting nonnull corrections."""
+    updates = {column: f"s.{column}" for column in columns}
+    for column in _OHLCV:
+        updates[column] = (
+            f"CASE WHEN s.source = 'b3_cotahist' THEN coalesce(s.{column}, t.{column}) "
+            f"ELSE s.{column} END"
+        )
+    return updates
+
+
 def conform_security_prices(spark: "SparkSession", registry: Registry | None = None) -> dict:
     """MERGE bronze security_price series into ``silver.fact_security_price``.
 
@@ -208,6 +255,19 @@ def conform_security_prices(spark: "SparkSession", registry: Registry | None = N
         if c not in unioned.columns:
             unioned = unioned.withColumn(c, F.lit(None))
 
+    history = (
+        Window.partitionBy("symbol", "date", "source")
+        .orderBy(F.col("ingested_at").desc(), F.col("load_id").desc())
+        .rowsBetween(Window.unboundedPreceding, Window.unboundedFollowing)
+    )
+    for column in _OHLCV:
+        unioned = unioned.withColumn(
+            column,
+            F.when(
+                F.col("source") == "b3_cotahist",
+                F.first(column, ignorenulls=True).over(history),
+            ).otherwise(F.col(column)),
+        )
     dedup = Window.partitionBy("symbol", "date").orderBy(F.col("ingested_at").desc())
     source = (
         unioned.withColumn("_rn", F.row_number().over(dedup))
@@ -234,7 +294,7 @@ def conform_security_prices(spark: "SparkSession", registry: Registry | None = N
     (
         target.alias("t")
         .merge(source.alias("s"), "t.symbol = s.symbol AND t.date = s.date")
-        .whenMatchedUpdateAll()
+        .whenMatchedUpdate(set=_security_price_updates(source.columns))
         .whenNotMatchedInsertAll()
         .execute()
     )
@@ -248,7 +308,16 @@ _FACT_OPEN_INTEREST_DDL = (
     "isin STRING, open_interest DOUBLE, open_interest_var DOUBLE, "
     "source STRING, ingested_at TIMESTAMP, load_id STRING"
 )
-_OI_COLS = ["symbol", "date", "asset", "expiration_code", "segment", "isin", "open_interest", "open_interest_var"]
+_OI_COLS = [
+    "symbol",
+    "date",
+    "asset",
+    "expiration_code",
+    "segment",
+    "isin",
+    "open_interest",
+    "open_interest_var",
+]
 
 _FACT_DERIV_QUOTE_DDL = (
     "symbol STRING, date DATE, segment STRING, isin STRING, "
@@ -258,8 +327,21 @@ _FACT_DERIV_QUOTE_DDL = (
     "source STRING, ingested_at TIMESTAMP, load_id STRING"
 )
 _DQ_COLS = [
-    "symbol", "date", "segment", "isin", "min_price", "max_price", "avg_price", "last_price",
-    "oscillation_pct", "settlement_price", "settlement_rate", "ref_price", "trades", "contracts", "notional",
+    "symbol",
+    "date",
+    "segment",
+    "isin",
+    "min_price",
+    "max_price",
+    "avg_price",
+    "last_price",
+    "oscillation_pct",
+    "settlement_price",
+    "settlement_rate",
+    "ref_price",
+    "trades",
+    "contracts",
+    "notional",
 ]
 
 
@@ -327,7 +409,12 @@ def conform_open_interest(spark: "SparkSession", registry: Registry | None = Non
     """MERGE bronze ``open_interest`` series into ``silver.fact_open_interest``."""
     reg = registry or load_registry()
     return _conform_b3_fact(
-        spark, reg, fact="open_interest", table="fact_open_interest", cols=_OI_COLS, ddl=_FACT_OPEN_INTEREST_DDL
+        spark,
+        reg,
+        fact="open_interest",
+        table="fact_open_interest",
+        cols=_OI_COLS,
+        ddl=_FACT_OPEN_INTEREST_DDL,
     )
 
 
@@ -335,7 +422,12 @@ def conform_derivatives_quotes(spark: "SparkSession", registry: Registry | None 
     """MERGE bronze ``derivatives_quote`` series into ``silver.fact_derivatives_quote``."""
     reg = registry or load_registry()
     return _conform_b3_fact(
-        spark, reg, fact="derivatives_quote", table="fact_derivatives_quote", cols=_DQ_COLS, ddl=_FACT_DERIV_QUOTE_DDL
+        spark,
+        reg,
+        fact="derivatives_quote",
+        table="fact_derivatives_quote",
+        cols=_DQ_COLS,
+        ddl=_FACT_DERIV_QUOTE_DDL,
     )
 
 
@@ -376,7 +468,11 @@ def maintain(spark: "SparkSession", retain_hours: int = 168) -> None:
 
 def run_silver(spark: "SparkSession", registry: Registry | None = None) -> dict:
     """Full silver build: dimensions + conformed fact + metrics."""
-    from ofl.transform.spark.dimensions import build_dim_date, build_dim_instrument, build_dim_series
+    from ofl.transform.spark.dimensions import (  # noqa: PLC0415 - Spark is an optional runtime.
+        build_dim_date,
+        build_dim_instrument,
+        build_dim_series,
+    )
 
     reg = registry or load_registry()
     build_dim_series(spark, reg)
