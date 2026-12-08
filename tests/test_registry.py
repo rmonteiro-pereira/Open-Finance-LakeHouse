@@ -112,3 +112,10 @@ def test_active_excludes_planned():
     # B3 derivatives portal: open interest, settlement quotes, instrument dim
     assert {"b3_oi", "b3_deriv_quotes", "b3_instruments"} <= active
     assert len(active) == len(reg.series) - len(paused_keys)
+
+
+def test_tlp_is_monthly_like_its_sgs_series():
+    reg = load_registry("sources/registry.yml")
+    tlp = reg.series["tlp"]
+    assert tlp.extra.get("sgs_id", getattr(tlp, "sgs_id", None)) == 27572
+    assert tlp.frequency == "monthly"

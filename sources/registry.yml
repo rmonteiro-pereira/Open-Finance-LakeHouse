@@ -108,7 +108,8 @@ series:
     name: "TLP (long-term rate)"
     category: interest_rate
     unit: percent_per_year
-    frequency: daily
+    # SGS 27572 publishes one value per month (dated the 1st); it was registered as daily.
+    frequency: monthly
     fact: observation
     max_value: 100.0
   cdi_anual:
