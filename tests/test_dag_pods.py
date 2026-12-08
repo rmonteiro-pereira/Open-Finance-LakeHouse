@@ -31,4 +31,6 @@ def test_task_pod_meets_the_restricted_level_and_reads_platform_s3_keys(ofl_dags
     assert keys["MINIO_ENDPOINT"] == "S3_ENDPOINT"
     assert keys["MINIO_USER"] == "S3_ACCESS_KEY_ID"
     assert [mount.mount_path for mount in task.volume_mounts] == ["/etc/ofl/s3"]
-    assert "minio-creds" not in [source.secret_ref.name for source in task.env_from]
+    secrets_from = [source.secret_ref.name for source in task.env_from]
+    assert "ofl-s3-creds" in secrets_from
+    assert "minio-creds" not in secrets_from

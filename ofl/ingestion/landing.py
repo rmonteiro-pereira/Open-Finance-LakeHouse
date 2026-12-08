@@ -78,6 +78,7 @@ def land_bronze(
         enriched.to_arrow(),
         mode=mode,
         predicate=predicate,
+        **({"schema_mode": "merge"} if series.key == "reservas_internacionais" else {}),
         storage_options=delta_storage_options(),
     )
     log.info("bronze_landed", series=series.key, rows=enriched.height, uri=uri, load_id=load_id)
