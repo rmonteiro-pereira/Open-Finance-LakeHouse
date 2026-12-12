@@ -68,6 +68,19 @@ def test_deletion_erases_keys_and_bound_invites(account_service, store):
         assert connection.execute("SELECT count(*) FROM refusal_waits").fetchone()[0] == 0
 
 
+def test_invite_address_matches_exactly_what_erasure_matches(account_service):
+    """An address that only looks alike must not accept an invite that deletion would leave behind."""
+    client, _, headers = account_service
+    lookalike = _invite(client, headers, email="strasse@example.test")
+    response = client.post(
+        "/account-api/invites/accept",
+        headers=headers("stra\u00dfe"),
+        json={"credential": lookalike["credential"]},
+    )
+    assert response.status_code == 404
+    _accept(client, headers, "strasse", lookalike)
+
+
 def test_erasure_is_atomic_on_audit_failure(account_service, store):
     client, _, headers = account_service
     used = _invite(client, headers, email="retained@example.test")

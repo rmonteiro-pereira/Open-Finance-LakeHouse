@@ -931,8 +931,8 @@ MUTATIONS.extend(
         (
             "invite bound email",
             "ofl/cruzeiro/invites.py",
-            'row["email"] is not None and row["email"].casefold() != identity.email.casefold()',
-            "False",
+            'if not row["addressed"]:',
+            "if False:",
             "tests/cruzeiro/test_invites.py::test_invite_single_use_binding_and_pending_closure",
         ),
         (

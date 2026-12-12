@@ -547,6 +547,8 @@ While a refusal wait is running, deletion retains only a subject HMAC and its de
 and the separate `cruzeiro:refusal:v1` domain. Sign-in computes the current account's HMAC;
 deletion clears it from that account. New requests check the surviving wait, and `/account-api/me`
 exposes its deadline as `access_request.can_request_at`. Invitations remain usable during the wait.
+No API route shows the link, but until the wait ends someone with direct access to the database could
+match the deadline to the deleted account's refusal and so to the person's new account.
 Deleted accounts are final; the original external identity may sign in again as a new pending
 reader. Audit retains only account/request/invite identifiers, never identity claims or reasons.
 Each mutation includes its audit insertion; any insertion failure rolls back the whole operation.

@@ -96,9 +96,11 @@ def accept_invite(
         account = person(connection, user_id)
         require_identity(account, identity)
         with connection.cursor(row_factory=dict_row) as cursor:
+            # The database compares the addresses, exactly as it does when an account's invites are erased.
             cursor.execute(
-                "SELECT * FROM invites WHERE token_hash = %s AND used_at IS NULL AND revoked_at IS NULL AND expires_at > clock_timestamp()",
-                (_digest(credential, settings),),
+                "SELECT *, email IS NULL OR lower(email) = lower(%s) AS addressed FROM invites "
+                "WHERE token_hash = %s AND used_at IS NULL AND revoked_at IS NULL AND expires_at > clock_timestamp()",
+                (identity.email, _digest(credential, settings)),
             )
             row = cursor.fetchone()
         if row is None:
@@ -106,7 +108,7 @@ def accept_invite(
         creator = person(connection, row["created_by"])
         if creator.role != "owner" or creator.status != "active":
             raise InviteUnavailable("invite unavailable")
-        if row["email"] is not None and row["email"].casefold() != identity.email.casefold():
+        if not row["addressed"]:
             raise InviteUnavailable("invite unavailable")
         try:
             connection.execute(
