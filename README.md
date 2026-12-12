@@ -133,7 +133,7 @@ Design decisions worth calling out:
 | Platform | **Talos Linux Kubernetes**, **Flux CD**, **Sealed Secrets**, **GHCR** | GitOps-managed self-hosted cluster; see [`GUIA_ACESSO_FERRAMENTAS.md`](GUIA_ACESSO_FERRAMENTAS.md) |
 
 Heavy deps are **extras**, so the core install stays light:
-`.[spark]`, `.[streaming]`, `.[airflow]`, `.[yahoo]`, `.[lineage]`, `.[dev]`.
+`.[spark]`, `.[streaming]`, `.[airflow]`, `.[yahoo]`, `.[lineage]`, `.[dev]`, `.[cruzeiro]`.
 
 ---
 
@@ -260,12 +260,85 @@ uv run ruff check .            # configured, not gated — currently exits non-z
 
 ---
 
+## Cruzeiro database and API keys
+
+`ofl.cruzeiro` provides the separate PostgreSQL schema, key lifecycle, structured audit
+and atomic rate counters for the public data service. HTTP routes, browser identity and
+admission workflows are separate layers. It does not use research credentials or data.
+
+Install with `uv sync --locked --extra dev --extra cruzeiro`. Configure:
+
+| Variable | Purpose |
+|---|---|
+| `OFL_CRUZEIRO_DATABASE_URL` | PostgreSQL connection, default `postgresql:///cruzeiro`; use the migration role for the migration command and the serving role for requests |
+| `OFL_CRUZEIRO_KEY_PEPPER` | Required external HMAC pepper, at least 32 UTF-8 bytes; no default; changing it invalidates existing keys |
+| `OFL_CRUZEIRO_ENVIRONMENT` | `dev` (default) or `live`; keys from another environment are rejected |
+| `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` | Required nonempty Keycloak subject for future owner bootstrap; storing this setting does not admit or create an account |
+| `OFL_CRUZEIRO_TEST_DATABASE_URL` | Disposable PostgreSQL test server; unset skips database tests with an explicit reason |
+
+Provision a dedicated database owned by a migration role and an unprivileged serving role
+(default name `cruzeiro_serving`), without membership in other roles. Run
+`ofl cruzeiro-migrate --serving-role cruzeiro_serving` with the migration credentials before
+starting request workers. Numbered SQL files and their SHA-256 checksums are recorded in
+`cruzeiro_migrations`; a transaction advisory lock serializes concurrent starts. Migration
+failure rolls back the whole attempt. Applied SQL files must not be edited.
+The migration revokes public database CREATE/TEMP and schema privileges; it is intended
+for the dedicated Cruzeiro database, not a shared application schema. Serving receives
+SELECT/INSERT/UPDATE on account and key tables, DELETE additionally on rate counters,
+and only INSERT/SELECT on audit events. Retention after 12 months requires a separate
+maintenance identity. Database backup coverage and a restore drill are operational prerequisites.
+
+Use `keys.create`, `list_keys`, `rotate`, `revoke` and `verify` with a psycopg connection;
+creation accepts a typed `KeyRequest`. Use the default READ COMMITTED isolation and a
+caller-owned transaction (`with psycopg.connect(...) as connection:`). Lifecycle functions
+use savepoints and never commit the caller's transaction; audit errors undo the key change
+even when the caller catches the error. Bare autocommit key changes and audit writes are rejected.
+`audit.write_event` accepts only structured `AuditEvent` fields, including a UUID request
+identifier and a UUID or public key identifier as target. It has no free-form payload.
+
+Creation and rotation return an `IssuedKey` with a masked `SecretStr` credential; extract it
+once with `.credential.get_secret_value()` for the eventual no-store response. Do not log
+that value. Metadata and verification results contain no credential or HMAC. Verification
+reads expiry, revocation and owner state on every call and returns `VerifiedKey` or `None`.
+Unknown, malformed, expired, revoked and suspended-owner credentials all return `None`;
+database errors propagate so callers can fail closed. Key lifetimes are 90, 180 or 365 days
+(default 365). Rotation preserves scopes and custom limits, creates a 365-day replacement,
+and shortens the old expiry to the earlier of its existing expiry and the overlap deadline
+(default 24 hours, range zero to seven days). Zero overlap immediately revokes the old key.
+All overlapping keys count toward the ten-active-key limit; at that limit, revoke a key or
+rotate with zero overlap. Member/owner checks apply to key changes; caller authorization
+for browser and administrative routes belongs in the HTTP layer.
+
+`rates.count_and_check(connection, key_id, kind, now=aware_datetime)` atomically increments
+one fixed UTC window and returns count, limit, allowed and reset time. Kinds are `minute`,
+`day` and `files_hour`, with per-key defaults 60, 10,000 and 30 respectively. Every attempt
+counts, including denied attempts. Call it for each applicable window in a transaction that
+commits the counters even on a denied request. It assumes the key has already been verified.
+`rates.prune_windows(connection, before=aware_datetime)` removes expired counters; schedule
+that maintenance separately. Counts are shared across service processes and survive restarts.
+
+Run against a disposable server with a test administrator allowed to create databases and
+roles (each test creates and removes its own database and migration/serving roles):
+
+```bash
+OFL_CRUZEIRO_TEST_DATABASE_URL='postgresql://postgres@localhost/cruzeiro_test' \
+  .venv/bin/python -m pytest -q tests/cruzeiro
+OFL_CRUZEIRO_TEST_DATABASE_URL='postgresql://postgres@localhost/cruzeiro_test' \
+  .venv/bin/python tools/cruzeiro_mutations.py
+```
+
+The `cruzeiro` CI job supplies PostgreSQL 17, runs the public-function integration tests
+and removes individual security guarantees to prove the corresponding tests fail.
+
+---
+
 ## Repo map
 
 ```
 ofl/                          # the package
   cli.py                      # `ofl ingest | silver | gold | registry`
   config.py                   # pydantic-settings, env-driven
+  cruzeiro/                   # public-service database, API keys, audit and rate windows
   registry.py                 # typed loader for sources/registry.yml
   platform/                   # spark session, MinIO/Delta IO, logging, metrics, lineage
   ingestion/                  # 10 Polars extractors + bronze landing

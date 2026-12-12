@@ -1,0 +1,378 @@
+"""Remove one Cruzeiro security guarantee at a time and require a failing public test.
+
+Usage: OFL_CRUZEIRO_TEST_DATABASE_URL=... python tools/cruzeiro_mutations.py
+
+Runs a baseline followed by curated Python and SQL mutations in disposable copies.
+Only pytest exit 1 with a failed test counts as a kill. Collection errors, skips,
+timeouts and other exits fail the gate. No source in the checkout is modified.
+"""
+
+import os
+import resource
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+KEYS = "ofl/cruzeiro/keys.py"
+DATABASE = "ofl/cruzeiro/db.py"
+ACCOUNTS_SQL = "ofl/cruzeiro/migrations/001_accounts.sql"
+KEYS_SQL = "ofl/cruzeiro/migrations/002_keys.sql"
+KEY_TESTS = "tests/cruzeiro/test_keys.py::"
+DB_TESTS = "tests/cruzeiro/test_database.py::"
+TX_TESTS = "tests/cruzeiro/test_transactions.py::"
+
+# Each removal has a public behavioural witness, including database-only constraints.
+MUTATIONS = [
+    (
+        "secret entropy",
+        KEYS,
+        "secrets.token_urlsafe(32)",
+        "secrets.token_urlsafe(24)",
+        KEY_TESTS + "test_generation_requests_32_random_bytes_and_parses_canonical_form",
+    ),
+    (
+        "public identifier size",
+        KEYS,
+        "range(12)",
+        "range(11)",
+        KEY_TESTS + "test_generation_requests_32_random_bytes_and_parses_canonical_form",
+    ),
+    (
+        "subject uniqueness",
+        ACCOUNTS_SQL,
+        "keycloak_subject text NOT NULL UNIQUE",
+        "keycloak_subject text NOT NULL",
+        DB_TESTS + "test_keycloak_subject_unique_independent_of_primary_key",
+    ),
+    (
+        "secret logging",
+        KEYS,
+        "    parsed = parse(credential.get_secret_value())",
+        '    __import__("logging").warning(credential.get_secret_value())\n    parsed = parse(credential.get_secret_value())',
+        KEY_TESTS + "test_secret_never_stored_or_logged",
+    ),
+    (
+        "pepper minimum",
+        "ofl/cruzeiro/config.py",
+        "< MINIMUM_PEPPER_BYTES",
+        "< 1",
+        KEY_TESTS + "test_settings_fail_closed",
+    ),
+    (
+        "pepper required",
+        "ofl/cruzeiro/config.py",
+        "key_pepper: SecretStr\n",
+        'key_pepper: SecretStr = SecretStr("x" * 32)\n',
+        KEY_TESTS + "test_settings_fail_closed",
+    ),
+    (
+        "environment isolation",
+        KEYS,
+        "parsed.environment != settings.environment",
+        "False",
+        KEY_TESTS + "test_invalid_keys_indistinguishable_and_revocation_immediate",
+    ),
+    (
+        "secret storage",
+        KEYS,
+        "hash_secret(parsed.secret, settings.key_pepper),\n                list",
+        'base64.urlsafe_b64decode(parsed.secret.get_secret_value() + "="),\n                list',
+        KEY_TESTS + "test_secret_never_stored_or_logged",
+    ),
+    (
+        "server pepper",
+        KEYS,
+        "return hmac.digest(\n        pepper_bytes,",
+        'return hmac.digest(\n        b"fixed",',
+        KEY_TESTS + "test_hash_uses_raw_secret_and_constant_time_comparison",
+    ),
+    (
+        "constant-time compare",
+        KEYS,
+        "hmac.compare_digest(expected, hash_secret(parsed.secret, settings.key_pepper))",
+        "(expected == hash_secret(parsed.secret, settings.key_pepper))",
+        KEY_TESTS + "test_hash_uses_raw_secret_and_constant_time_comparison",
+    ),
+    (
+        "verify digest",
+        KEYS,
+        "if row is None or not matches:",
+        "if row is None:",
+        KEY_TESTS + "test_invalid_keys_indistinguishable_and_revocation_immediate",
+    ),
+    (
+        "revocation visibility",
+        KEYS,
+        "AND k.revoked_at IS NULL ",
+        "",
+        KEY_TESTS + "test_invalid_keys_indistinguishable_and_revocation_immediate",
+    ),
+    (
+        "expiry visibility",
+        KEYS,
+        "AND k.expires_at > clock_timestamp() ",
+        "",
+        KEY_TESTS + "test_suspension_and_expiry_immediate",
+    ),
+    (
+        "suspension visibility",
+        KEYS,
+        "AND u.status = 'active'",
+        "",
+        KEY_TESTS + "test_suspension_and_expiry_immediate",
+    ),
+    (
+        "active key limit",
+        KEYS,
+        "count >= MAX_ACTIVE_KEYS",
+        "count > MAX_ACTIVE_KEYS",
+        KEY_TESTS + "test_creation_limit_with_two_connections",
+    ),
+    (
+        "owner lock",
+        KEYS,
+        "SELECT role, status FROM users WHERE id = %s FOR UPDATE",
+        "SELECT role, status FROM users WHERE id = %s",
+        TX_TESTS + "test_tenth_key_waits_for_uncommitted_creation",
+    ),
+    (
+        "owner privilege",
+        KEYS,
+        'row[0] not in ("member", "owner")',
+        "False",
+        KEY_TESTS + "test_lifecycle_rejects_unavailable_owners_and_keys",
+    ),
+    (
+        "rotation upper bound",
+        KEYS,
+        "overlap <= timedelta(days=7)",
+        "overlap <= timedelta(days=8)",
+        KEY_TESTS + "test_lifecycle_rejects_unavailable_owners_and_keys",
+    ),
+    (
+        "rotation default",
+        KEYS,
+        "overlap: timedelta = timedelta(days=1)",
+        "overlap: timedelta = timedelta(days=2)",
+        KEY_TESTS + "test_rotation",
+    ),
+    ("zero overlap", KEYS, "if overlap == timedelta(0):", "if False:", KEY_TESTS + "test_rotation"),
+    (
+        "old key deadline",
+        KEYS,
+        "LEAST(expires_at, clock_timestamp() + %s)",
+        "clock_timestamp() + %s",
+        KEY_TESTS + "test_rotation_preserves_custom_limits_and_never_extends_old_lifetime",
+    ),
+    (
+        "rotation scopes",
+        KEYS,
+        'scopes=previous["scopes"]',
+        'scopes=("files:read",)',
+        KEY_TESTS + "test_rotation",
+    ),
+    (
+        "list owner isolation",
+        KEYS,
+        "FROM api_keys WHERE user_id = %s ORDER BY",
+        "FROM api_keys WHERE %s IS NOT NULL ORDER BY",
+        KEY_TESTS + "test_owner_isolation",
+    ),
+    (
+        "rotate owner isolation",
+        KEYS,
+        "WHERE id = %s AND user_id = %s AND environment = %s",
+        "WHERE id = %s AND %s IS NOT NULL AND environment = %s",
+        KEY_TESTS + "test_owner_isolation",
+    ),
+    (
+        "revoke owner isolation",
+        KEYS,
+        "WHERE id = %s AND user_id = %s ",
+        "WHERE id = %s AND %s IS NOT NULL ",
+        KEY_TESTS + "test_owner_isolation",
+    ),
+    (
+        "audit mandatory",
+        "ofl/cruzeiro/audit.py",
+        "    connection.execute(\n",
+        "    return\n    connection.execute(\n",
+        KEY_TESTS + "test_audit_failure_rolls_back_change",
+    ),
+    (
+        "audit update grant",
+        DATABASE,
+        "GRANT SELECT, INSERT ON audit_log",
+        "GRANT SELECT, INSERT, UPDATE ON audit_log",
+        DB_TESTS + "test_serving_role_privileges",
+    ),
+    (
+        "audit delete grant",
+        DATABASE,
+        "GRANT SELECT, INSERT ON audit_log",
+        "GRANT SELECT, INSERT, DELETE ON audit_log",
+        DB_TESTS + "test_serving_role_privileges",
+    ),
+    (
+        "schema create grant",
+        DATABASE,
+        "GRANT USAGE ON SCHEMA",
+        "GRANT USAGE, CREATE ON SCHEMA",
+        DB_TESTS + "test_serving_role_privileges",
+    ),
+    (
+        "migration lock",
+        DATABASE,
+        'connection.execute("SELECT pg_advisory_xact_lock(736872916421)")',
+        'connection.execute("SELECT 1")',
+        TX_TESTS + "test_migration_waits_for_advisory_lock",
+    ),
+    (
+        "rate increment",
+        "ofl/cruzeiro/rates.py",
+        "rate_windows.request_count + 1",
+        "rate_windows.request_count",
+        DB_TESTS + "test_concurrent_rate_count_loses_no_requests",
+    ),
+    (
+        "rate decision",
+        "ofl/cruzeiro/rates.py",
+        "allowed=row[0] <= row[1]",
+        "allowed=True",
+        DB_TESTS + "test_concurrent_rate_count_loses_no_requests",
+    ),
+    (
+        "invite role",
+        ACCOUNTS_SQL,
+        "CHECK (role IN ('reader', 'member'))",
+        "CHECK (role IN ('reader', 'member', 'owner'))",
+        DB_TESTS + "test_invite_role_and_required_expiry_at_database",
+    ),
+    (
+        "invite expiry",
+        ACCOUNTS_SQL,
+        "expires_at timestamptz NOT NULL",
+        "expires_at timestamptz",
+        DB_TESTS + "test_invite_role_and_required_expiry_at_database",
+    ),
+    (
+        "invite single use",
+        ACCOUNTS_SQL,
+        "IF OLD.used_at IS NOT NULL AND NEW IS DISTINCT FROM OLD THEN",
+        "IF false THEN",
+        DB_TESTS + "test_invite_use_is_permanent",
+    ),
+    (
+        "pending request uniqueness",
+        ACCOUNTS_SQL,
+        "CREATE UNIQUE INDEX one_pending_request",
+        "CREATE INDEX one_pending_request",
+        DB_TESTS + "test_pending_request_unique",
+    ),
+    (
+        "key expiry mandatory",
+        KEYS_SQL,
+        "expires_at timestamptz NOT NULL CHECK (expires_at > created_at)",
+        "expires_at timestamptz CHECK (expires_at > created_at)",
+        DB_TESTS + "test_key_expiry_and_identifier_constraints",
+    ),
+    (
+        "permanent revocation",
+        KEYS_SQL,
+        "IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN",
+        "IF false THEN",
+        DB_TESTS + "test_revocation_cannot_be_undone",
+    ),
+    (
+        "scope boundary",
+        KEYS,
+        '"files:read"]\nKEY_PATTERN',
+        '"files:read", "admin"]\nKEY_PATTERN',
+        KEY_TESTS + "test_key_requests_reject_unbounded_lifetime_and_admin_scope",
+    ),
+    (
+        "lifetime boundary",
+        KEYS,
+        "validity_days: Literal[90, 180, 365]",
+        "validity_days: int",
+        KEY_TESTS + "test_key_requests_reject_unbounded_lifetime_and_admin_scope",
+    ),
+]
+
+
+def _limits() -> None:
+    os.nice(19)
+    if hasattr(os, "sched_getaffinity"):
+        available = sorted(os.sched_getaffinity(0))
+        os.sched_setaffinity(0, available[:2])
+    maximum_bytes = 2 * 1024**3
+    resource.setrlimit(resource.RLIMIT_AS, (maximum_bytes, maximum_bytes))
+
+
+def _run(directory: Path, test: str) -> subprocess.CompletedProcess:
+    environment = os.environ | {"PYTHONPATH": str(directory), "PYTHONDONTWRITEBYTECODE": "1"}
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "--tb=short", test],
+        cwd=directory,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def _copy_sources(destination: Path) -> None:
+    shutil.copytree(ROOT / "ofl", destination / "ofl", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(
+        ROOT / "tests/cruzeiro",
+        destination / "tests/cruzeiro",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+
+
+def main() -> int:
+    """Exit successfully only when every security removal makes a real test fail."""
+    if not os.environ.get("OFL_CRUZEIRO_TEST_DATABASE_URL"):
+        print("OFL_CRUZEIRO_TEST_DATABASE_URL is required; mutation proof cannot be skipped")
+        return 2
+    _limits()
+    with tempfile.TemporaryDirectory(prefix="cruzeiro-mutations-") as temporary:
+        directory = Path(temporary)
+        _copy_sources(directory)
+        baseline = _run(directory, "tests/cruzeiro")
+        if baseline.returncode != 0 or " passed" not in baseline.stdout:
+            print("Baseline failed; no mutations run")
+            print(baseline.stdout)
+            return 2
+        print("Baseline:", baseline.stdout.strip().splitlines()[-1], flush=True)
+        killed = 0
+        for name, filename, original, replacement, test in MUTATIONS:
+            source = (ROOT / filename).read_text()
+            if original not in source:
+                raise ValueError("mutation no longer matches its source: " + name)
+            target = directory / filename
+            target.write_text(source.replace(original, replacement, 1))
+            try:
+                result = _run(directory, test)
+            finally:
+                target.write_text(source)
+            is_killed = (
+                result.returncode == 1
+                and " failed" in result.stdout
+                and "ERROR collecting" not in result.stdout
+            )
+            killed += is_killed
+            print(f"{'KILLED' if is_killed else 'FAILED GATE'}: {name}", flush=True)
+            if not is_killed:
+                print(result.stdout)
+                print(result.stderr)
+        print(f"Security removals killed: {killed}/{len(MUTATIONS)}")
+        return 0 if killed == len(MUTATIONS) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -42,6 +42,7 @@ dev = [
     "types-requests",
     "types-PyYAML",
 ]
+cruzeiro = ["psycopg[binary]>=3.2,<4"]
 research = [
     "mcp>=1.26,<2",
     "fastapi>=0.115,<1",
