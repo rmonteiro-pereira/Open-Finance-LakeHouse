@@ -686,15 +686,15 @@ MUTATIONS.extend(
         (
             "HTTP null values",
             "ofl/cruzeiro/representations.py",
-            "json.dumps(row.value, allow_nan=False)",
-            "json.dumps(row.value or 0, allow_nan=False)",
+            '"null" if row.value is None else row.value',
+            "row.value or 0",
             API_TESTS + "test_exact_values_dates_and_formats",
         ),
         (
             "HTTP exact decimals",
             "ofl/cruzeiro/representations.py",
-            "str(row.value)",
-            "str(float(row.value))",
+            "is None else row.value}",
+            "is None else float(row.value)}",
             HTTP_FAILURE_TESTS + "test_exact_decimal_representation_and_etag_variation",
         ),
     ]

@@ -38,7 +38,7 @@ DECODE_ROWS = 10000
 EPOCH_ORDINAL = date(1970, 1, 1).toordinal()
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Observation:
     """Preserve a Parquet value and its observation date without float coercion."""
 
@@ -98,12 +98,12 @@ class SnapshotVersion:
             if date_to is not None
             else len(index.dates)
         )
+        first = min(start + offset, end)
+        last = min(start + offset + limit, end)
+        values = index.values.slice(first, last - first).to_pylist()
         return tuple(
-            Observation(
-                date.fromordinal(index.dates[position] + EPOCH_ORDINAL),
-                index.values[position].as_py(),
-            )
-            for position in range(min(start + offset, end), min(start + offset + limit, end))
+            Observation(date.fromordinal(day + EPOCH_ORDINAL), value)
+            for day, value in zip(index.dates[first:last], values, strict=True)
         )
 
     def table_file(self, name: str) -> bytes:

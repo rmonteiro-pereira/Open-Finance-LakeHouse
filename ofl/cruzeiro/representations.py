@@ -4,7 +4,6 @@ import csv
 import hashlib
 import io
 import json
-from decimal import Decimal
 
 from fastapi.encoders import jsonable_encoder
 from starlette.requests import Request
@@ -58,16 +57,11 @@ def observation_response(request, version, rows, continuation, format):
         return data_response(
             request, version, output.getvalue().encode(), media_type="text/csv", headers=headers
         )
-    observations = []
-    for row in rows:
-        value = (
-            str(row.value)
-            if isinstance(row.value, Decimal)
-            else json.dumps(row.value, allow_nan=False)
-        )
-        observations.append(
-            '{"date":' + json.dumps(row.date.isoformat()) + ',"value":' + value + "}"
-        )
+    # The refresh refuses infinite values and turns NaN into None, so every other value's text is a JSON number.
+    observations = [
+        f'{{"date":"{row.date}","value":{"null" if row.value is None else row.value}}}'
+        for row in rows
+    ]
     payload = (
         '{"snapshot_id":'
         + json.dumps(version.run_id)
