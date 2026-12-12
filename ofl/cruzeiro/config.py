@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .identity import identity_url
 from .snapshot_contract import snapshot_url
 
 MINIMUM_PEPPER_BYTES = 32
@@ -54,3 +55,17 @@ class APISettings(CruzeiroSettings):
     snapshot_url: str
 
     _validate_snapshot_url = field_validator("snapshot_url")(snapshot_url)
+
+
+class IdentitySettings(BaseSettings):
+    """Require both explicit realm endpoints for the admission identity boundary."""
+
+    model_config = SettingsConfigDict(env_prefix="OFL_CRUZEIRO_", extra="ignore")
+    issuer: str
+    jwks_url: str
+
+    @field_validator("issuer", "jwks_url")
+    @classmethod
+    def validate_identity_endpoint(cls, value: str) -> str:
+        """Permit secure realm addresses and explicit local development endpoints."""
+        return identity_url(value)

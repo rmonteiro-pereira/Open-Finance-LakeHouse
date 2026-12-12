@@ -18,8 +18,10 @@ pytest.importorskip("psycopg_pool", reason="install the cruzeiro extra for Postg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
+from ofl.cruzeiro.accounts import sign_in
 from ofl.cruzeiro.config import CruzeiroSettings, SnapshotSettings
 from ofl.cruzeiro.db import migrate
+from ofl.cruzeiro.identity import Identity
 from ofl.cruzeiro.snapshot import SnapshotReader
 from ofl.publish import LocalTarget, publish
 from ofl.registry import load_registry
@@ -197,3 +199,21 @@ def service(store, owner, server):
     with TestClient(app, raise_server_exceptions=False) as client:
         client.headers["Authorization"] = "Bearer " + issued.credential.get_secret_value()
         yield client, app, issued
+
+
+@pytest.fixture
+def administrator(store):
+    with store.connect() as connection:
+        return sign_in(
+            connection, Identity(subject="configured-owner"), store.settings, request_id=uuid4()
+        ).id
+
+
+@pytest.fixture
+def applicant(store):
+    identity = Identity(
+        subject="applicant", email="person@example.test", email_verified=True, name="Person"
+    )
+    with store.connect() as connection:
+        account = sign_in(connection, identity, store.settings, request_id=uuid4())
+    return account, identity

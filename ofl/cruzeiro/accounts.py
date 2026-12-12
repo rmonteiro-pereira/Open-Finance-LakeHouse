@@ -1,0 +1,173 @@
+"""Transactional account identity, authorization and erasure."""
+
+from contextlib import contextmanager
+from typing import Literal
+from uuid import UUID, uuid4
+
+from psycopg import Connection
+from psycopg.pq import TransactionStatus
+from psycopg.rows import dict_row
+from pydantic import BaseModel, ConfigDict
+
+from .audit import AuditEvent, write_event
+from .config import CruzeiroSettings
+from .identity import Identity
+from .keys import _require_read_committed
+
+Role = Literal["reader", "member", "owner"]
+Status = Literal["pending", "active", "suspended", "refused", "deleted"]
+
+
+class AdmissionDenied(ValueError):
+    """The current account cannot perform this admission operation."""
+
+
+class AdmissionConflict(ValueError):
+    """The requested transition has already occurred or is temporarily unavailable."""
+
+
+class Person(BaseModel):
+    """Expose account data without credentials or unrelated token claims."""
+
+    model_config = ConfigDict(frozen=True)
+    id: UUID
+    keycloak_subject: str
+    email: str
+    name: str
+    role: Role
+    status: Status
+
+
+@contextmanager
+def account_transaction(connection: Connection, *people: UUID):
+    """Serialize admission before taking the same person locks as key lifecycle calls."""
+    if connection.autocommit and connection.info.transaction_status == TransactionStatus.IDLE:
+        raise ValueError("admission changes require a caller-owned transaction")
+    _require_read_committed(connection)
+    with connection.transaction():
+        connection.execute("SELECT pg_advisory_xact_lock(736872916422)")
+        for identifier in sorted(set(people), key=str):
+            connection.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(identifier),)
+            )
+        yield
+
+
+def person(connection: Connection, identifier: UUID) -> Person:
+    """Read the current account or reject an unknown identifier."""
+    with connection.cursor(row_factory=dict_row) as cursor:
+        cursor.execute("SELECT * FROM users WHERE id = %s", (identifier,))
+        row = cursor.fetchone()
+    if row is None:
+        raise AdmissionDenied("account unavailable")
+    return Person(**row)
+
+
+def require_owner(connection: Connection, identifier: UUID) -> None:
+    """Recheck the acting owner's current role after acquiring admission locks."""
+    actor = person(connection, identifier)
+    if actor.role != "owner" or actor.status != "active":
+        raise AdmissionDenied("active owner required")
+
+
+def record(
+    connection: Connection, actor: UUID, action: str, target: UUID, request_id: UUID
+) -> None:
+    """Record an admission change on its existing transaction."""
+    write_event(
+        connection,
+        AuditEvent(actor_id=actor, action=action, target_id=target, request_id=request_id),
+    )
+
+
+def require_identity(account: Person, identity: Identity) -> None:
+    """Bind a fresh verified identity to the account used by an operation."""
+    if (
+        account.keycloak_subject != identity.subject
+        or not identity.email_verified
+        or not identity.email
+    ):
+        raise AdmissionDenied("matching verified email required")
+    if account.status in {"suspended", "deleted"}:
+        raise AdmissionDenied("account unavailable")
+
+
+def sign_in(
+    connection: Connection, identity: Identity, settings: CruzeiroSettings, *, request_id: UUID
+) -> Person:
+    """Create a pending reader or refresh identity, bootstrapping the configured owner once."""
+    with account_transaction(connection):
+        row = connection.execute(
+            "SELECT id FROM users WHERE keycloak_subject = %s", (identity.subject,)
+        ).fetchone()
+        identifier = row[0] if row else uuid4()
+        with account_transaction(connection, identifier):
+            existed = connection.execute(
+                "SELECT owner_existed FROM admission_state WHERE singleton"
+            ).fetchone()[0]
+            bootstrap = identity.subject == settings.first_owner_subject and not existed
+            if row:
+                account = person(connection, identifier)
+                if account.status == "deleted":
+                    raise AdmissionDenied("account unavailable")
+                connection.execute(
+                    "UPDATE users SET email = %s, name = %s WHERE id = %s",
+                    (identity.email, identity.name, identifier),
+                )
+                if bootstrap:
+                    connection.execute(
+                        "UPDATE users SET role = 'owner', status = 'active' WHERE id = %s",
+                        (identifier,),
+                    )
+                action = "account.refresh"
+            else:
+                role = "owner" if bootstrap else "reader"
+                status = "active" if bootstrap else "pending"
+                connection.execute(
+                    "INSERT INTO users(id, keycloak_subject, email, name, role, status) VALUES (%s, %s, %s, %s, %s, %s)",
+                    (identifier, identity.subject, identity.email, identity.name, role, status),
+                )
+                action = "account.create"
+            record(connection, identifier, action, identifier, request_id)
+            return person(connection, identifier)
+
+
+def change_user(
+    connection: Connection,
+    actor_id: UUID,
+    user_id: UUID,
+    *,
+    role: Role,
+    status: Literal["active", "suspended"],
+    request_id: UUID,
+) -> Person:
+    """Change a user's role and availability, preserving the database's last owner rule."""
+    if role not in {"reader", "member", "owner"} or status not in {"active", "suspended"}:
+        raise ValueError("unsupported account transition")
+    with account_transaction(connection, actor_id, user_id):
+        require_owner(connection, actor_id)
+        account = person(connection, user_id)
+        if account.status == "deleted":
+            raise AdmissionDenied("account unavailable")
+        connection.execute(
+            "UPDATE users SET role = %s, status = %s WHERE id = %s", (role, status, user_id)
+        )
+        record(connection, actor_id, "account.change", user_id, request_id)
+        return person(connection, user_id)
+
+
+def delete_account(connection: Connection, user_id: UUID, *, request_id: UUID) -> None:
+    """Erase one's account and request reasons and revoke every key atomically."""
+    with account_transaction(connection, user_id):
+        if person(connection, user_id).status == "deleted":
+            raise AdmissionDenied("account unavailable")
+        connection.execute(
+            "UPDATE users SET keycloak_subject = %s, email = '', name = '', status = 'deleted' WHERE id = %s",
+            (str(uuid4()), user_id),
+        )
+        connection.execute(
+            "UPDATE api_keys SET revoked_at = clock_timestamp() WHERE user_id = %s AND revoked_at IS NULL",
+            (user_id,),
+        )
+        connection.execute("UPDATE access_requests SET reason = '' WHERE user_id = %s", (user_id,))
+        record(connection, user_id, "account.delete", user_id, request_id)

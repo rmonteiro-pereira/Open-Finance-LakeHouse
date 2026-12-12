@@ -40,14 +40,9 @@ def issue(store, owner, days=90):
         "UPDATE api_keys SET previous_key_id = previous_key_id",
         "DELETE FROM api_keys",
         "INSERT INTO users SELECT * FROM users",
-        "UPDATE users SET status = 'suspended'",
         "DELETE FROM users",
-        "SELECT * FROM access_requests",
         "INSERT INTO access_requests SELECT * FROM access_requests",
-        "UPDATE access_requests SET status = status",
-        "SELECT * FROM invites",
         "INSERT INTO invites SELECT * FROM invites",
-        "UPDATE invites SET revoked_at = clock_timestamp()",
     ],
 )
 def test_serving_columns_are_restricted(store, owner, statement):

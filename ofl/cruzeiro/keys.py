@@ -175,7 +175,8 @@ def _lock_owner(connection: Connection, user_id: UUID) -> str:
         raise ValueError("key changes require a caller-owned transaction")
     _require_read_committed(connection)
     with connection.cursor(row_factory=tuple_row) as cursor:
-        # Serving has read-only access to accounts, so serialization uses a transaction lock.
+        # Admission and key changes share an order even when composed in one transaction.
+        cursor.execute("SELECT pg_advisory_xact_lock(736872916422)")
         cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(user_id),))
         cursor.execute("SELECT role, status FROM users WHERE id = %s", (user_id,))
         row = cursor.fetchone()

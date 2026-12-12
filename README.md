@@ -264,7 +264,7 @@ uv run ruff check .            # configured, not gated — currently exits non-z
 
 `ofl.cruzeiro` provides the separate PostgreSQL schema, key lifecycle, structured audit,
 atomic rate counters, a verified snapshot reader and the public HTTP API. Browser identity
-and admission workflows are separate layers. It does not use research credentials or data.
+verification and transactional admission are domain functions, separate from HTTP routing. It does not use research credentials or data.
 
 Install with `uv sync --locked --extra dev --extra cruzeiro`. The `dev` extra includes
 HTTPX for the HTTP integration tests. Configure:
@@ -272,9 +272,11 @@ HTTPX for the HTTP integration tests. Configure:
 | Variable | Purpose |
 |---|---|
 | `OFL_CRUZEIRO_DATABASE_URL` | PostgreSQL connection, default `postgresql:///cruzeiro`; use the migration role for the migration command and the serving role for requests |
-| `OFL_CRUZEIRO_KEY_PEPPER` | Required for key operations, not migrations; external HMAC pepper, at least 32 UTF-8 bytes; no default; changing it invalidates existing keys |
+| `OFL_CRUZEIRO_KEY_PEPPER` | External HMAC pepper, at least 32 UTF-8 bytes; required for keys and invites, not migrations; no default; changing it invalidates both |
 | `OFL_CRUZEIRO_ENVIRONMENT` | `dev` (default) or `live`; keys from another environment are rejected |
-| `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` | Required by `CruzeiroSettings` for future admission bootstrap, but optional for public `APISettings` and unused by migrations; when supplied, it must be nonempty; it does not admit or create an account |
+| `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` | Nonempty configured subject for first-owner bootstrap at sign-in; required by `CruzeiroSettings`, optional for `APISettings`, unused by migrations |
+| `OFL_CRUZEIRO_ISSUER` | Exact Keycloak realm issuer; required by `IdentitySettings` for admission token verification |
+| `OFL_CRUZEIRO_JWKS_URL` | Explicit realm signing-key endpoint; required by `IdentitySettings`; HTTPS or local HTTP only |
 | `OFL_CRUZEIRO_SNAPSHOT_URL` | Required public snapshot root for `SnapshotSettings`; HTTPS, or HTTP on `localhost`, `127.0.0.1` or `::1` for local checks; no credentials, query or fragment |
 | `OFL_CRUZEIRO_TEST_DATABASE_URL` | Disposable PostgreSQL test server; unset skips database tests with an explicit reason |
 
@@ -394,9 +396,11 @@ is refused. A nonempty schema without the migration ledger is refused. Applied S
 The ledger format of commit 1444d9b, which had no ordinal, was never deployed, so there is no upgrade path from it.
 The migration revokes public database CREATE/TEMP and schema privileges; it is intended
 for the dedicated Cruzeiro database, not a shared application schema. Serving receives
-SELECT only on users; SELECT/INSERT on keys, with UPDATE limited to revocation, expiry,
-last use and the three limits; no access to admission requests or invites; DELETE additionally
-on rate counters; and only INSERT/SELECT on audit events. Object privilege changes affect
+SELECT on accounts, requests, invites and the bootstrap marker; column-scoped INSERT/UPDATE
+on account identity, role/status, request creation/decision/erasure and invite issuance/use/revocation;
+SELECT/INSERT on keys, with UPDATE limited to revocation, expiry, last use and the three limits;
+DELETE additionally on rate counters; and only INSERT/SELECT on audit events. Serving cannot delete
+people, requests or invites, rewrite creation times or change the bootstrap marker. Object privilege changes affect
 only Cruzeiro tables and functions. Retention after 12 months requires a separate
 maintenance identity. Database backup coverage and a restore drill are operational prerequisites.
 
@@ -428,6 +432,61 @@ The database refuses infinite lifetimes, lifetimes above 365 days and expiry ext
 Invites have immutable issuance terms and one-time use/revocation fields; revoked or expired
 invites cannot be consumed. Audit targets accept only UUIDs or 12-character public key IDs.
 
+Admission uses the same caller-owned READ COMMITTED transactions and savepoint rollback contract.
+`IdentitySettings` requires `OFL_CRUZEIRO_ISSUER` (the exact realm issuer) and
+`OFL_CRUZEIRO_JWKS_URL` (the explicit realm certificate endpoint). Both require HTTPS, except
+HTTP on `localhost`, `127.0.0.1` or `::1`; userinfo, query strings and fragments are refused.
+Construct one `identity.IdentityVerifier(issuer, jwks_url)` per worker and call `verify(token)`
+before opening a database transaction. Only RS256 with a JWKS `use: sig` RSA key is accepted;
+issuer and audience `cruzeiro` are checked, `exp`, `iat` and nonempty `sub` are required, and
+clock leeway is 30 seconds. The result contains only subject, email, verified-email flag and name.
+Keys stay cached in the worker; an unknown key ID triggers at most one fetch per minute, including
+failed attempts, across threads. Fetches have a three-second deadline and a 1 MiB body limit,
+with no redirects or encoded bodies. `IdentityKeysUnavailable` distinguishes unavailable or
+invalid realm keys from `InvalidIdentity`; both fail closed. Cached known keys remain usable
+during a realm outage. Key removal is observed on the next unknown-ID refresh or worker restart.
+Never log tokens or exception chains containing token input.
+
+`accounts.sign_in(connection, identity, settings, request_id=...)` creates a pending reader and
+refreshes name/email on later sign-ins. Only `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` can bootstrap an
+active owner, including an existing pending account after upgrade, and only until an owner has
+ever existed. The database retains that marker even after the original owner is deleted.
+`admission.request_access` accepts an `AccessRequest(reason=...)` of 1–1000 characters and a
+matching identity with a nonempty verified email. Active, suspended and deleted people cannot
+request access. One pending request is allowed; refusal starts a thirty-day cooldown.
+`decide_request(..., approve=..., role="reader" | "member")` rechecks the acting owner and admits
+or refuses exactly once; subsequent decisions raise `AdmissionConflict` without changing state.
+
+`invites.create_invite` accepts an `InviteRequest` with role `reader` or `member` and optional
+email. It returns an `IssuedInvite` with a masked credential for one-time display in a no-store
+response. The 32 random bytes are stored only as an HMAC under the server pepper with the separate
+`cruzeiro:invite:v1` domain. Invites expire after seven days. `accept_invite` requires a signed-in,
+non-suspended person and matching verified email; a bound email compares case-insensitively.
+Consumption is single-use, preserves a higher existing role and closes a pending request.
+Unknown, used, revoked and expired invites raise the same `InviteUnavailable`, including expiry
+during consumption. `list_invites` returns metadata only; it and `revoke_invite` require an active owner.
+
+`accounts.change_user` lets an active owner change roles, suspend or reactivate a person.
+The database prevents demoting, suspending or deleting the last active owner, including concurrent
+changes and direct SQL. `delete_account` revokes every key, erases name/email and all request
+reasons, replaces the subject with a random value and marks the account deleted atomically.
+Deleted accounts are final; the original external identity may sign in again as a new pending
+reader. Audit retains only account/request/invite identifiers, never identity claims or reasons.
+Each mutation includes its audit insertion; any insertion failure rolls back the whole operation.
+Admission and key lifecycle calls take the shared admission transaction lock, then person locks
+in sorted identifier order, before row changes. This serializes these low-volume writes across
+workers and permits composing key creation and admission in one transaction. Verification and rate
+counting retain their short transaction contract; finish that transaction before starting a
+lifecycle operation. No realm fetch runs inside a database transaction.
+
+Migration `003_admission.sql` upgrades an existing checksum-matching 001/002 database in place.
+It seeds owner history from existing owners, normalizes already-deleted identity fields, revokes
+their keys and erases their request reasons with identifier-only audit events. Historical reasons
+longer than 1000 characters remain stored; new request reasons are bounded at the typed boundary
+and a database trigger on insertion or changed reasons. Decisions can preserve an unchanged
+historical reason without failing the new length bound. Periodic retention,
+account HTTP routes and owner account/request/audit listings are separate from these functions.
+
 `rates.count_and_check(connection, key_id, kind, now=aware_datetime)` atomically increments
 one fixed UTC window and returns count, limit, allowed and reset time. Kinds are `minute`,
 `day` and `files_hour`, with per-key defaults 60, 10,000 and 30 respectively. Every attempt
@@ -447,7 +506,13 @@ OFL_CRUZEIRO_TEST_DATABASE_URL='postgresql://postgres@localhost/cruzeiro_test' \
 ```
 
 The `cruzeiro` CI job supplies PostgreSQL 17, runs the public-function and HTTP integration tests
-and removes individual security guarantees to prove the corresponding tests fail.
+and removes individual security guarantees to prove the corresponding tests fail. The mutation
+command covers token verification, admission, database backstops, keys and the public API in
+disposable source copies, with two CPU cores and a 2 GiB address-space cap. A guarantee enforced
+by both the service and a database trigger is removed from both layers in the same mutation.
+Only a failed behavioral test counts as a kill; collection errors and skips fail the gate.
+Admission tests include separate-connection races, observable lock waits, audit rollback and an
+upgrade from existing 001/002 accounts and keys.
 
 ---
 

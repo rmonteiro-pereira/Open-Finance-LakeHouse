@@ -84,17 +84,51 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
         "rate_windows",
         "audit_log",
         "cruzeiro_migrations",
+        "admission_state",
     ):
         connection.execute(
             sql.SQL("REVOKE ALL ON {} FROM PUBLIC, {}").format(sql.Identifier(table), role)
         )
-    for function in ("preserve_invite_use", "preserve_key_revocation"):
+    for function in (
+        "preserve_invite_use",
+        "preserve_key_revocation",
+        "lock_admission",
+        "preserve_account",
+        "preserve_request_decision",
+    ):
         connection.execute(
             sql.SQL("REVOKE EXECUTE ON FUNCTION {}() FROM PUBLIC, {}").format(
                 sql.Identifier(function), role
             )
         )
-    connection.execute(sql.SQL("GRANT SELECT ON users TO {}").format(role))
+    connection.execute(
+        sql.SQL("GRANT SELECT ON users, access_requests, invites, admission_state TO {}").format(
+            role
+        )
+    )
+    for table, insert_columns, update_columns in (
+        (
+            "users",
+            "id, keycloak_subject, email, name, role, status",
+            "keycloak_subject, email, name, role, status",
+        ),
+        ("access_requests", "id, user_id, reason", "reason, status, decided_by, decided_at"),
+        (
+            "invites",
+            "id, token_hash, role, email, created_by, created_at, expires_at",
+            "used_at, used_by, revoked_at",
+        ),
+    ):
+        connection.execute(
+            sql.SQL("GRANT INSERT ({}) ON {} TO {}").format(
+                sql.SQL(insert_columns), sql.Identifier(table), role
+            )
+        )
+        connection.execute(
+            sql.SQL("GRANT UPDATE ({}) ON {} TO {}").format(
+                sql.SQL(update_columns), sql.Identifier(table), role
+            )
+        )
     connection.execute(sql.SQL("GRANT SELECT, INSERT ON api_keys TO {}").format(role))
     connection.execute(
         sql.SQL(
