@@ -5,6 +5,8 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .snapshot_contract import snapshot_url
+
 MINIMUM_PEPPER_BYTES = 32
 
 
@@ -15,6 +17,15 @@ class DatabaseSettings(BaseSettings):
         env_prefix="OFL_CRUZEIRO_", extra="ignore", hide_input_in_errors=True
     )
     database_url: SecretStr = SecretStr("postgresql:///cruzeiro")
+
+
+class SnapshotSettings(BaseSettings):
+    """Load the public snapshot root without requiring database credentials."""
+
+    model_config = SettingsConfigDict(env_prefix="OFL_CRUZEIRO_", extra="ignore")
+    snapshot_url: str
+
+    _validate_snapshot_url = field_validator("snapshot_url")(snapshot_url)
 
 
 class CruzeiroSettings(DatabaseSettings):
@@ -34,3 +45,12 @@ class CruzeiroSettings(DatabaseSettings):
         if len(value.get_secret_value().encode()) < MINIMUM_PEPPER_BYTES:
             raise ValueError("key pepper must contain at least 32 bytes")
         return value
+
+
+class APISettings(CruzeiroSettings):
+    """Configure the public API without requiring admission bootstrap identity."""
+
+    first_owner_subject: str | None = Field(default=None, min_length=1)
+    snapshot_url: str
+
+    _validate_snapshot_url = field_validator("snapshot_url")(snapshot_url)

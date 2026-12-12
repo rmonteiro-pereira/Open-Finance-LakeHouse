@@ -475,6 +475,287 @@ MUTATIONS.extend(
 )
 
 
+SNAPSHOT = "ofl/cruzeiro/snapshot.py"
+SNAPSHOT_TESTS = "tests/cruzeiro/test_snapshot.py::"
+MUTATIONS.extend(
+    [
+        (
+            "snapshot open table licence",
+            SNAPSHOT,
+            'descriptor.redistribution != "open" and descriptor.download',
+            "False",
+            SNAPSHOT_TESTS + "test_derived_download_refused_without_fetch",
+        ),
+        (
+            "snapshot open series licence",
+            SNAPSHOT,
+            'for key, item in series.items() if item.redistribution == "open"',
+            "for key, item in series.items()",
+            SNAPSHOT_TESTS + "test_non_open_catalog_observations_refused",
+        ),
+        (
+            "snapshot identities kept encoded",
+            SNAPSHOT,
+            'pa.BufferReader(payload), read_dictionary=["series_id"]',
+            "pa.BufferReader(payload)",
+            "tests/cruzeiro/test_snapshot_limits.py::test_repeated_long_identity_is_refused_without_expanding_it",
+        ),
+        (
+            "snapshot calendar bounds",
+            SNAPSHOT,
+            "if dates[0] < earliest or dates[-1] > latest:",
+            "if False:",
+            "tests/cruzeiro/test_snapshot_limits.py::test_dates_outside_the_calendar_are_refused",
+        ),
+        (
+            "snapshot checksum",
+            SNAPSHOT,
+            "hashlib.sha256(payload).hexdigest() != descriptor.sha256",
+            "False",
+            SNAPSHOT_TESTS + "test_corrupted_file_keeps_old_version",
+        ),
+        (
+            "snapshot row count",
+            SNAPSHOT,
+            "metadata.num_rows != descriptor.rows",
+            "False",
+            SNAPSHOT_TESTS + "test_wrong_count_keeps_old_version",
+        ),
+        (
+            "snapshot column types",
+            SNAPSHOT,
+            "list(zip(columns, types, strict=True)) != expected",
+            "False",
+            SNAPSHOT_TESTS + "test_wrong_columns_keeps_old_version",
+        ),
+        (
+            "snapshot release confinement",
+            "ofl/cruzeiro/snapshot_contract.py",
+            "not path.startswith(prefix)",
+            "False",
+            SNAPSHOT_TESTS + "test_path_escape_keeps_old_version",
+        ),
+        (
+            "snapshot path components",
+            "ofl/cruzeiro/snapshot_contract.py",
+            'any(part in {"", ".", ".."} for part in path.split("/"))',
+            "False",
+            SNAPSHOT_TESTS + "test_path_escape_keeps_old_version",
+        ),
+        (
+            "snapshot streaming byte limit",
+            "ofl/cruzeiro/snapshot_http.py",
+            "len(payload) + len(chunk) > maximum",
+            "False",
+            SNAPSHOT_TESTS + "test_oversized_body_refused",
+        ),
+        (
+            "snapshot declared file limit",
+            SNAPSHOT,
+            "sum(descriptor.bytes for descriptor in descriptors) > FILE_BYTES",
+            "False",
+            "tests/cruzeiro/test_snapshot_limits.py::test_cumulative_file_budget_precedes_all_file_downloads",
+        ),
+    ]
+)
+
+
+API_TESTS = "tests/cruzeiro/test_api.py::"
+HTTP_FAILURE_TESTS = "tests/cruzeiro/test_api_failures.py::"
+MUTATIONS.extend(
+    [
+        (
+            "HTTP query credentials",
+            "ofl/cruzeiro/auth.py",
+            'credential = ""',
+            'credential = request.query_params.get("api_key", "")',
+            API_TESTS + "test_authentication_uniform_and_immediate",
+        ),
+        (
+            "HTTP mandatory verification",
+            "ofl/cruzeiro/auth.py",
+            "if verified is None:",
+            "if False:",
+            API_TESTS + "test_authentication_uniform_and_immediate",
+        ),
+        (
+            "HTTP persisted daily counts",
+            "ofl/cruzeiro/auth.py",
+            'kinds = ["minute", "day"]',
+            'kinds = ["minute"]',
+            API_TESTS + "test_scope_counting_conditional_and_files",
+        ),
+        (
+            "HTTP file counts",
+            "ofl/cruzeiro/auth.py",
+            'kinds.append("files_hour")',
+            "pass",
+            API_TESTS + "test_scope_counting_conditional_and_files",
+        ),
+        (
+            "HTTP routed path for limits",
+            "ofl/cruzeiro/auth.py",
+            'request.scope["path"]',
+            "request.url.path",
+            HTTP_FAILURE_TESTS + "test_host_header_cannot_hide_a_file_request_from_its_limit",
+        ),
+        (
+            "HTTP junk key refusal before the pool",
+            "ofl/cruzeiro/auth.py",
+            "if parse(credential) is None:",
+            "if False:",
+            HTTP_FAILURE_TESTS + "test_malformed_keys_never_wait_for_the_database",
+        ),
+        (
+            "HTTP quota decision",
+            "ofl/cruzeiro/auth.py",
+            "if not count.allowed",
+            "if False",
+            API_TESTS + "test_concurrent_instances_count_every_request",
+        ),
+        (
+            "HTTP scope enforcement",
+            "ofl/cruzeiro/api.py",
+            "if scope and scope not in request.state.verified.key.scopes:",
+            "if False:",
+            API_TESTS + "test_scope_counting_conditional_and_files",
+        ),
+        (
+            "HTTP private catalog",
+            "ofl/cruzeiro/api.py",
+            'if item.redistribution != "private"',
+            "if True",
+            API_TESTS + "test_catalog_scope_and_restrictions",
+        ),
+        (
+            "HTTP private lookup",
+            "ofl/cruzeiro/api.py",
+            'metadata is None or metadata.redistribution == "private"',
+            "metadata is None",
+            API_TESTS + "test_catalog_scope_and_restrictions",
+        ),
+        (
+            "HTTP derived observations",
+            "ofl/cruzeiro/api.py",
+            'if metadata.redistribution != "open":',
+            "if False:",
+            API_TESTS + "test_catalog_scope_and_restrictions",
+        ),
+        (
+            "HTTP cursor signature",
+            "ofl/cruzeiro/pagination.py",
+            "if not hmac.compare_digest(signature, raw[:32]):",
+            "if False:",
+            API_TESTS + "test_cursors_pin_query_and_snapshot",
+        ),
+        (
+            "HTTP cursor query binding",
+            "ofl/cruzeiro/pagination.py",
+            "if cursor.model_dump(exclude=query) != expected.model_dump(exclude=query):",
+            "if False:",
+            API_TESTS + "test_cursors_pin_query_and_snapshot",
+        ),
+        (
+            "HTTP cursor snapshot binding",
+            "ofl/cruzeiro/pagination.py",
+            "if cursor.snapshot != expected.snapshot:",
+            "if False:",
+            API_TESTS + "test_cursors_pin_query_and_snapshot",
+        ),
+        (
+            "HTTP page maximum",
+            "ofl/cruzeiro/api.py",
+            "Query(ge=1, le=10000)",
+            "Query(ge=1, le=10001)",
+            API_TESTS + "test_exact_values_dates_and_formats",
+        ),
+        (
+            "HTTP page default",
+            "ofl/cruzeiro/api.py",
+            "Query(ge=1, le=10000)] = 1000",
+            "Query(ge=1, le=10000)] = 999",
+            HTTP_FAILURE_TESTS + "test_default_and_maximum_page_sizes",
+        ),
+        (
+            "HTTP conditional response",
+            "ofl/cruzeiro/representations.py",
+            'if etag in matches or "*" in matches:',
+            "if False:",
+            API_TESTS + "test_scope_counting_conditional_and_files",
+        ),
+        (
+            "HTTP null values",
+            "ofl/cruzeiro/representations.py",
+            '"null" if row.value is None else row.value',
+            "row.value or 0",
+            API_TESTS + "test_exact_values_dates_and_formats",
+        ),
+        (
+            "HTTP exact decimals",
+            "ofl/cruzeiro/representations.py",
+            "is None else row.value}",
+            "is None else float(row.value)}",
+            HTTP_FAILURE_TESTS + "test_exact_decimal_representation_and_etag_variation",
+        ),
+    ]
+)
+
+
+MUTATIONS.extend(
+    [
+        (
+            "table input licences",
+            SNAPSHOT,
+            'key not in series or series[key].redistribution != "open"\n                for key in descriptor.inputs',
+            "False for key in descriptor.inputs",
+            "tests/cruzeiro/test_snapshot_limits.py::test_table_inputs_require_open_catalog_series",
+        ),
+        (
+            "table inputs nonempty",
+            SNAPSHOT,
+            "not descriptor.inputs or any(",
+            "False or any(",
+            "tests/cruzeiro/test_snapshot_limits.py::test_table_inputs_require_open_catalog_series",
+        ),
+        (
+            "footer uncompressed budget",
+            SNAPSHOT,
+            "uncompressed > MAX_UNCOMPRESSED_BYTES",
+            "False",
+            "tests/cruzeiro/test_snapshot_limits.py::test_footer_rejected_before_decoding[uncompressed]",
+        ),
+        (
+            "footer observation row budget",
+            SNAPSHOT,
+            "observations and metadata.num_rows > MAX_OBSERVATION_ROWS",
+            "False",
+            "tests/cruzeiro/test_snapshot_limits.py::test_footer_rejected_before_decoding[observation_limit]",
+        ),
+        (
+            "cursor release content binding",
+            "ofl/cruzeiro/api.py",
+            "snapshot=version.fingerprint",
+            "snapshot=version.run_id",
+            "tests/cruzeiro/test_api_release.py::test_same_run_id_changed_content_invalidates_cursor",
+        ),
+        (
+            "exact file route accounting",
+            "ofl/cruzeiro/auth.py",
+            're.fullmatch(\n                    r"/api/v1/tables/[^/]+/file", request.scope["path"]\n                )',
+            'request.scope["path"].endswith("/file")',
+            "tests/cruzeiro/test_api_release.py::test_only_exact_get_table_file_route_counts_files",
+        ),
+        (
+            "file GET accounting",
+            "ofl/cruzeiro/auth.py",
+            'request.method == "GET"',
+            "True",
+            "tests/cruzeiro/test_api_release.py::test_only_exact_get_table_file_route_counts_files",
+        ),
+    ]
+)
+
+
 def _limits() -> None:
     os.nice(19)
     if hasattr(os, "sched_getaffinity"):
@@ -484,20 +765,27 @@ def _limits() -> None:
     resource.setrlimit(resource.RLIMIT_AS, (maximum_bytes, maximum_bytes))
 
 
-def _run(directory: Path, test: str) -> subprocess.CompletedProcess:
-    environment = os.environ | {"PYTHONPATH": str(directory), "PYTHONDONTWRITEBYTECODE": "1"}
+def _run(directory: Path, test: str, *, timeout: int = 60) -> subprocess.CompletedProcess:
+    environment = os.environ | {
+        "PYTHONPATH": str(directory),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "MALLOC_ARENA_MAX": "2",
+        "OPENBLAS_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
+    }
     return subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "--tb=short", test],
         cwd=directory,
         env=environment,
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=timeout,
         check=False,
     )
 
 
 def _copy_sources(destination: Path) -> None:
+    shutil.copytree(ROOT / "sources", destination / "sources")
     shutil.copytree(ROOT / "ofl", destination / "ofl", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(
         ROOT / "tests/cruzeiro",
@@ -515,7 +803,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="cruzeiro-mutations-") as temporary:
         directory = Path(temporary)
         _copy_sources(directory)
-        baseline = _run(directory, "tests/cruzeiro")
+        baseline = _run(directory, "tests/cruzeiro", timeout=180)
         if baseline.returncode != 0 or " passed" not in baseline.stdout:
             print("Baseline failed; no mutations run")
             print(baseline.stdout)

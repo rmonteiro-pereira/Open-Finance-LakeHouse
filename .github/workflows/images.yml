@@ -53,6 +53,7 @@ jobs:
           - { lane: research, dockerfile: docker/Dockerfile.research }
           - { lane: research-web, dockerfile: docker/Dockerfile.research-web }
           - { lane: cruzeiro-web, dockerfile: docker/Dockerfile.cruzeiro }
+          - { lane: cruzeiro-api, dockerfile: docker/Dockerfile.cruzeiro-api }
 
     steps:
       - uses: actions/checkout@v4

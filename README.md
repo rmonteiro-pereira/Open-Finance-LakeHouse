@@ -260,21 +260,127 @@ uv run ruff check .            # configured, not gated — currently exits non-z
 
 ---
 
-## Cruzeiro database and API keys
+## Cruzeiro public API and API keys
 
-`ofl.cruzeiro` provides the separate PostgreSQL schema, key lifecycle, structured audit
-and atomic rate counters for the public data service. HTTP routes, browser identity and
-admission workflows are separate layers. It does not use research credentials or data.
+`ofl.cruzeiro` provides the separate PostgreSQL schema, key lifecycle, structured audit,
+atomic rate counters, a verified snapshot reader and the public HTTP API. Browser identity
+and admission workflows are separate layers. It does not use research credentials or data.
 
-Install with `uv sync --locked --extra dev --extra cruzeiro`. Configure:
+Install with `uv sync --locked --extra dev --extra cruzeiro`. The `dev` extra includes
+HTTPX for the HTTP integration tests. Configure:
 
 | Variable | Purpose |
 |---|---|
 | `OFL_CRUZEIRO_DATABASE_URL` | PostgreSQL connection, default `postgresql:///cruzeiro`; use the migration role for the migration command and the serving role for requests |
 | `OFL_CRUZEIRO_KEY_PEPPER` | Required for key operations, not migrations; external HMAC pepper, at least 32 UTF-8 bytes; no default; changing it invalidates existing keys |
 | `OFL_CRUZEIRO_ENVIRONMENT` | `dev` (default) or `live`; keys from another environment are rejected |
-| `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` | Required for service settings, not migrations; nonempty Keycloak subject for future owner bootstrap; storing this setting does not admit or create an account |
+| `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` | Required by `CruzeiroSettings` for future admission bootstrap, but optional for public `APISettings` and unused by migrations; when supplied, it must be nonempty; it does not admit or create an account |
+| `OFL_CRUZEIRO_SNAPSHOT_URL` | Required public snapshot root for `SnapshotSettings`; HTTPS, or HTTP on `localhost`, `127.0.0.1` or `::1` for local checks; no credentials, query or fragment |
 | `OFL_CRUZEIRO_TEST_DATABASE_URL` | Disposable PostgreSQL test server; unset skips database tests with an explicit reason |
+
+Use `SnapshotReader(SnapshotSettings())` from `ofl.cruzeiro.snapshot` and call
+`refresh()` to load `latest.json`, its manifest and catalog, observations and eligible
+marts. Byte-identical pointer and manifest content reuses the serving version without
+fetching other assets and records a successful refresh. `acquire()` returns an immutable
+`SnapshotVersion`; retain that object for the whole request so catalog, observations, status and files use the same release. Before
+the first successful refresh, `acquire()` raises `LookupError`. A failed refresh raises
+`SnapshotError`, records `last_error` and preserves the previous version.
+
+A version exposes `series` and `tables` metadata, `observations(key, date_from=...,
+date_to=..., offset=0, limit=1000)`, `table_file(name)` and `status(now=...)`.
+Dates are `datetime.date`, interval endpoints are inclusive and pages allow at most
+10,000 observations. The series/date index uses binary search over compact date/value
+vectors without scanning other series; observation objects are created only for the
+requested page. Numeric values retain their Parquet Python types, including decimals;
+nulls and floating NaNs become `None`. Table downloads return the exact verified Parquet
+bytes. Non-open series cannot return observations. Tables require both
+`redistribution: open` and `download: true`; other table files are never fetched, and
+non-open tables claiming `download: true` reject the whole candidate. Every downloadable
+table also requires nonempty inputs resolving exclusively to open series in its catalog.
+
+All release paths must remain under `snapshots/<run_id>/`. Reads reject redirects and
+encoded bodies, cap metadata at 2 MiB and each Parquet at 32 MiB while streaming, and
+use a 3-second connect timeout, 1-second socket read timeout and 30-second total body
+budget enforced below HTTP parsing on each socket read, including headers and chunk
+framing. Before any Parquet download, the total declared file bytes must fit 32 MiB.
+Parquets must match manifest SHA-256, bytes, row count and ordered column names/types.
+Footer checks precede decoding and cap each file at 64 MiB uncompressed and observations
+at 500,000 rows. Table files are validated from their footers and never decoded. The
+publisher does not include checksums for JSON metadata; these are schema-validated and tied to the pointer's release identity.
+
+The application can own `SnapshotRefresh(reader, DatabaseSettings())` from
+`ofl.cruzeiro.snapshot_refresh`: call `start()` at startup and `stop()` at shutdown.
+Its daemon refreshes immediately and every five minutes thereafter, and prunes expired
+rate windows hourly through `rates.prune_windows` in a separate serving transaction.
+Network reads never hold a database transaction. Shutdown cancels streaming and joins
+the worker; the stopped reader cannot refresh again. Refresh and maintenance failures
+are logged without response bodies or database credentials. Versions are held in memory;
+there is no disk fallback across process restarts, and retained requests keep their old
+version alive until released. The HTTP layer reuses `keys.verify` and
+`rates.count_and_check` in the same committed transaction before reading the snapshot.
+
+Start the public service with the serving database identity:
+
+```bash
+ofl cruzeiro-api --host 127.0.0.1 --port 8000
+```
+
+The defaults are `127.0.0.1:8000`. Uvicorn runs one worker with access logging and the
+`Server` header disabled; shutdown joins the snapshot worker and closes the database
+pool. The pool allows four connections and sixteen waiting requests, waits at most two
+seconds, and uses two-second connection and three-second statement/lock timeouts.
+Database failures return 503 and never allow data access. No database connection is
+held while data is read or sent. Migrations are separate; service startup does not run them.
+
+Only `Authorization: Bearer <key>` authenticates data requests. Query-string keys are
+ignored. Missing, malformed, unknown, expired, revoked and wrong-environment keys share
+one 401 problem body, apart from the server-generated request ID, with `WWW-Authenticate:
+Bearer`. Revocation and owner suspension take effect on the next request. Valid keys
+consume both minute and day counters, including 403, 304, validation failures and
+unknown versioned routes. Requests ending in `/file` also consume the hourly file window.
+An exhausted window returns 429 with `Retry-After`; denied counts still commit.
+
+| GET route | Scope | Response |
+|---|---|---|
+| `/api/v1/series` | `catalog:read` | `{snapshot_id, series}`; exact `source`, `domain`, `frequency` filters |
+| `/api/v1/series/{key}` | `catalog:read` | Series metadata, `last_date`, `available`, `reason` and `snapshot_id` |
+| `/api/v1/series/{key}/observations` | `series:read` | `{snapshot_id, observations: [{date, value}], next_cursor}` or CSV |
+| `/api/v1/tables` | `catalog:read` | `{snapshot_id, tables}` with availability and redistribution metadata |
+| `/api/v1/tables/{name}/file` | `files:read` | Original Parquet bytes, `X-Checksum-Sha256` and attachment filename |
+| `/api/v1/status` | Any valid key | `snapshot_id`, generation time, age in seconds, last refresh result, scopes, limits and expiry |
+| `/api/openapi.json` | Public | `/api/v1` schema, bearer scheme, parameters, errors, continuation/rate/cache headers, binary Parquet schema and examples |
+| `/healthz` | Public, intended for internal probes | Process liveness, without reading the database or snapshot |
+| `/readyz` | Public, intended for internal probes | 200 when PostgreSQL answers and a snapshot is loaded; otherwise 503 |
+
+Private series and tables are absent from catalogs and answer 404. Derived catalog items
+have `available: false` and `reason: not_redistributable`; their observations and files
+answer 403 with that code. Open series without observations, including `tesouro_direto`,
+have `available: false` and `reason: no_observations`, and return an empty observation page.
+Availability comes from the loaded observations, independently of optional catalog counts.
+
+Observations accept inclusive ISO dates `from` and `to`, `format=json` (default) or `csv`,
+and `limit` from 1 to 10,000 (default 1,000). JSON values preserve Parquet numbers, including
+exact decimal numeric literals; missing values are JSON nulls or empty CSV fields, never
+NaN. CSV columns are `date,value`. Continue with the same filters, format and limit using
+`next_cursor` (JSON) or `X-Next-Cursor` (JSON and CSV). Cursors are signed and bound to the series,
+query and SHA-256 of the manifest and catalog bytes; invalid cursors return 400 `invalid_cursor`.
+Content changes under the same snapshot ID also invalidate continuations. An old snapshot cursor
+returns 409 `snapshot_changed`: restart pagination without a cursor.
+
+Every response has a server-generated `X-Request-Id` and `X-Content-Type-Options: nosniff`.
+Data responses have strong ETags computed from the snapshot ID, output version and exact
+representation. Table ETags are computed once when building the version, from the release
+fingerprint, output version and verified file checksum; a 304 neither copies nor hashes
+the file. `If-None-Match` is evaluated after authentication, counting, scope and
+resource checks; matches return 304. Responses use `Cache-Control: private, no-cache`.
+Authenticated requests carry `RateLimit` and `RateLimit-Policy` for each applicable
+window. Only GET requests on the exact table file route consume `files_hour`; the routed
+ASGI path is authoritative regardless of the Host header. Errors, including 404, 405,
+validation and unexpected errors, are
+`application/problem+json` with `type`, `title`, `status`, stable `code`, `detail` and
+`request_id`. Validation returns 400; insufficient scope returns 403. Unexpected errors
+never expose exception text. Pool diagnostics and HTTP access logs cannot expose database
+URLs, keys or Authorization headers. `/api/docs` and account/login routes are not served.
 
 Provision a dedicated database owned by a migration role and an unprivileged serving role
 (default name `cruzeiro_serving`), without membership in other roles. Run
@@ -340,7 +446,7 @@ OFL_CRUZEIRO_TEST_DATABASE_URL='postgresql://postgres@localhost/cruzeiro_test' \
   .venv/bin/python tools/cruzeiro_mutations.py
 ```
 
-The `cruzeiro` CI job supplies PostgreSQL 17, runs the public-function integration tests
+The `cruzeiro` CI job supplies PostgreSQL 17, runs the public-function and HTTP integration tests
 and removes individual security guarantees to prove the corresponding tests fail.
 
 ---
