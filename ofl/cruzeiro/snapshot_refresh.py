@@ -77,11 +77,11 @@ class SnapshotRefresh:
             if now >= next_prune:
                 try:
                     self._prune()
-                except psycopg.Error:
-                    log.warning("cruzeiro_rate_prune_failed")
+                except Exception as exc:  # noqa: BLE001 - maintenance must never stop refresh
+                    log.warning("cruzeiro_rate_prune_failed", error=type(exc).__name__)
                 try:
                     self._cleanup_refused()
-                except psycopg.Error:
-                    log.warning("cruzeiro_refusal_cleanup_failed")
+                except Exception as exc:  # noqa: BLE001 - maintenance must never stop refresh
+                    log.warning("cruzeiro_refusal_cleanup_failed", error=type(exc).__name__)
                 next_prune = monotonic() + PRUNE_SECONDS
             self._stop.wait(max(0, min(next_refresh, next_prune) - monotonic()))

@@ -264,7 +264,8 @@ uv run ruff check .            # configured, not gated — currently exits non-z
 
 `ofl.cruzeiro` provides the separate PostgreSQL schema, key lifecycle, structured audit,
 atomic rate counters, a verified snapshot reader and the public HTTP API. Browser identity
-verification and transactional admission are domain functions, separate from HTTP routing. It does not use research credentials or data.
+verification and transactional admission are domain functions, exposed separately through
+`/account-api`. It does not use research credentials or data.
 
 Install with `uv sync --locked --extra dev --extra cruzeiro`. The `dev` extra includes
 HTTPX for the HTTP integration tests. Configure:
@@ -275,8 +276,9 @@ HTTPX for the HTTP integration tests. Configure:
 | `OFL_CRUZEIRO_KEY_PEPPER` | External HMAC pepper, at least 32 UTF-8 bytes; required for keys and invites, not migrations; no default; changing it invalidates both |
 | `OFL_CRUZEIRO_ENVIRONMENT` | `dev` (default) or `live`; keys from another environment are rejected |
 | `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` | Nonempty configured subject for first-owner bootstrap at sign-in; required by `CruzeiroSettings`, optional for `APISettings`, unused by migrations |
-| `OFL_CRUZEIRO_ISSUER` | Exact Keycloak realm issuer; required by `IdentitySettings` for admission token verification |
-| `OFL_CRUZEIRO_JWKS_URL` | Explicit realm signing-key endpoint; required by `IdentitySettings`; HTTPS or local HTTP only |
+| `OFL_CRUZEIRO_ISSUER` | Exact Keycloak realm issuer; required for account HTTP routes and by `IdentitySettings` |
+| `OFL_CRUZEIRO_JWKS_URL` | Explicit realm signing-key endpoint; required for account HTTP routes and by `IdentitySettings`; HTTPS or local HTTP only |
+| `OFL_CRUZEIRO_PUBLIC_ORIGIN` | Exact browser origin, e.g. `https://cruzeiro.example.org`; HTTPS or local HTTP, without a path or trailing slash; required for account HTTP routes |
 | `OFL_CRUZEIRO_SNAPSHOT_URL` | Required public snapshot root for `SnapshotSettings`; HTTPS, or HTTP on `localhost`, `127.0.0.1` or `::1` for local checks; no credentials, query or fragment |
 | `OFL_CRUZEIRO_TEST_DATABASE_URL` | Disposable PostgreSQL test server; unset skips database tests with an explicit reason |
 
@@ -382,7 +384,63 @@ validation and unexpected errors, are
 `application/problem+json` with `type`, `title`, `status`, stable `code`, `detail` and
 `request_id`. Validation returns 400; insufficient scope returns 403. Unexpected errors
 never expose exception text. Pool diagnostics and HTTP access logs cannot expose database
-URLs, keys or Authorization headers. `/api/docs` and account/login routes are not served.
+URLs, keys or Authorization headers. `/api/docs` and login pages are not served.
+The public `/api/openapi.json` describes only `/api/v1` routes.
+
+The account API uses only `Authorization: Bearer <realm-access-token>`. API keys cannot
+enter these routes, and realm tokens cannot enter `/api/v1`. Enable account identity with
+`OFL_CRUZEIRO_ISSUER`, `OFL_CRUZEIRO_JWKS_URL`, `OFL_CRUZEIRO_PUBLIC_ORIGIN` and
+`OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` together; partial configuration is rejected at startup.
+Leaving all three identity/origin settings unset preserves public API-only operation;
+account requests then return 503 when identity verification is needed. HTTP on `localhost`,
+`127.0.0.1` and `::1` is allowed for local configuration. JWKS verification happens before
+pool checkout; sign-in and each account operation share a short committed transaction.
+Every account response, including errors and redirects, has `Cache-Control: no-store` and
+no CORS headers. Its server-generated request ID is also used for any audit events.
+
+| Account route | Request and result |
+|---|---|
+| `GET /account-api/me` | Any logged-in status; returns `id`, `name`, `email`, `role`, `status` and, when present, `access_request` with `state` and `can_request_at` (refusal date plus 30 days, otherwise null) |
+| `DELETE /account-api/me` | Erases the caller and revokes keys; 204, subject to the last-owner rule |
+| `POST /account-api/access-requests` | `{ "reason": "Data analysis" }`; verified email required; 201 with `id` |
+| `POST /account-api/invites/accept` | `{ "credential": "<invitation-secret>" }`; verified email and domain admission rules apply; 204 |
+| `GET, POST /account-api/keys` | Active member or owner; GET lists own metadata; POST takes `name`, `scopes`, optional `validity_days` (90, 180 or 365, default 365) and returns 201 with `key` and one-time `credential` |
+| `POST /account-api/keys/{id}/rotate` | Own key only; optional JSON `overlap_hours`, integer 0–168, default 24; 201 with replacement `key` and one-time `credential` |
+| `DELETE /account-api/keys/{id}` | Own key only; 204 |
+| `GET /account-api/admin/access-requests` | Active owner; pending applicants with identity and reason |
+| `POST /account-api/admin/access-requests/{id}/approve` | Optional `role`: `reader` (default) or `member`; 204 |
+| `POST /account-api/admin/access-requests/{id}/refuse` | No body or empty JSON object; 204 |
+| `GET, POST /account-api/admin/invites` | GET safe metadata; POST takes `role` (`reader` or `member`) and optional `email`; 201 with `invite` and one-time `credential` |
+| `DELETE /account-api/admin/invites/{id}` | Revokes invitation; 204 |
+| `GET /account-api/admin/users`; `PATCH /account-api/admin/users/{id}` | GET account metadata; PATCH requires `role` and `status` (`active` or `suspended`), returns changed account |
+| `GET /account-api/admin/keys`; `PATCH, DELETE /account-api/admin/keys/{id}` | GET all holders and key metadata; PATCH requires `requests_per_minute`, `requests_per_day`, `files_per_hour`, returns metadata; DELETE revokes, 204 |
+| `GET /account-api/admin/audit` | Active owner; audit events newest first |
+
+All admin routes require an active owner. Self-service routes allow every account status
+as permitted by the domain; suspended accounts cannot request admission or consume invites.
+A deleted account's identity is erased, so a later sign-in with the former realm subject
+creates a new pending account. Keys require an active member or owner. Every POST, PATCH and
+DELETE requires exactly one `Origin` header equal to `OFL_CRUZEIRO_PUBLIC_ORIGIN`, including
+requests without a body. Nonempty bodies require `Content-Type: application/json`, are
+limited to 16 KiB, and reject unknown fields. Bodyless DELETE requests may send no body or `{}`.
+GET requests only perform sign-in's identity refresh and otherwise do not mutate state.
+
+All account lists return `{ "items": [...], "next_cursor": "..." }`, with null at the end.
+Use `limit` (default 1,000, maximum 10,000) and the returned `cursor` with the same limit.
+Cursors are signed and bound to the account and exact list route; tampering, cross-account
+reuse and changed routes or limits return 400 `invalid_cursor`. Lists are oldest first,
+except audit, which is newest first. Pagination reads live state rather than a frozen snapshot.
+Credentials appear only on successful creation and rotation responses, never on lists.
+
+Account failures use the public problem format: 401 `unauthorized` for invalid tokens;
+403 `not_admitted`, `owner_required` or `origin_refused`; 404 `not_found` for missing,
+unavailable or another holder's object; 409 `conflict` for decided/pending applications,
+refusal cooldown or ten active keys, and `last_owner` for removing the last active owner;
+503 `database_unavailable` or `identity_keys_unavailable` for dependency failure.
+Invalid inputs return 400, oversized bodies 413 and non-JSON bodies 415. Errors and logs
+exclude tokens, credentials, email and request reasons. A failed audit insertion rolls back
+the mutation. Retrying a successful decision yields 409; lost credential responses cannot be
+recovered from a list. No new replay or credential recovery protocol is provided.
 
 Provision a dedicated database owned by a migration role and an unprivileged serving role
 (default name `cruzeiro_serving`), without membership in other roles. Run
@@ -400,7 +458,8 @@ SELECT on accounts, requests, invites and the bootstrap marker; column-scoped IN
 on account identity, role/status, request creation/decision/erasure and invite issuance/use/revocation;
 SELECT/INSERT on keys, with UPDATE limited to revocation, expiry, last use and the three limits;
 DELETE additionally on rate counters; and only INSERT/SELECT on audit events. Serving cannot delete
-people, requests or invites, rewrite creation times or change the bootstrap marker. Object privilege changes affect
+people or invites, rewrite creation times or change the bootstrap marker. A constrained
+DELETE grant on requests permits only refusals older than 90 days. Object privilege changes affect
 only Cruzeiro tables and functions. Retention after 12 months requires a separate
 maintenance identity. Database backup coverage and a restore drill are operational prerequisites.
 
@@ -444,8 +503,9 @@ clock leeway is 30 seconds. The result contains only subject, email, verified-em
 Keys stay cached for at most one hour in the worker. An older cache or unknown key ID triggers
 a refresh, with at most one attempt per minute, including failures, across threads. Fetches have a three-second deadline and a 1 MiB body limit,
 with no redirects or encoded bodies. `IdentityKeysUnavailable` distinguishes unavailable or
-invalid realm keys from `InvalidIdentity`; both fail closed. A failed refresh refuses verification
-including previously known keys until a successful refresh. Key removal is observed on refresh,
+invalid realm keys from `InvalidIdentity`; both fail closed for missing or expired cached keys.
+A failed unknown-key refresh leaves known keys usable while their successful fetch is no
+more than one hour old. It never extends that age. Key removal is observed on refresh,
 including the next verification after the cache becomes older than one hour.
 Never log tokens or exception chains containing token input.
 
@@ -494,17 +554,17 @@ and a database trigger on insertion or changed reasons. Decisions can preserve a
 historical reason without failing the new length bound. Account HTTP routes remain separate
 from these domain functions.
 
-Owner reads are `admission.list_requests`, `accounts.list_users`, `keys.list_owner_keys` and
-`audit.list_audit`, each taking `(connection, actor_id, cursor=None, limit=200)`. Every call
+Owner reads are `admission.list_requests`, `accounts.list_users`, `owner_operations.list_owner_keys` and
+`owner_operations.list_audit`, each taking `(connection, actor_id, cursor=None, limit=200)`. Every call
 requires a currently active owner and returns `OwnerPage(items, next_cursor)`. Pending requests
 include applicant name, email and reason; keys include `holder_name` and `holder_email` and all
-key states. Reads select no authentication digest. The stable order is `(created_at, id)`, using
-`occurred_at` for audit events. Pass `next_cursor` directly into the next call; it is an
+key states. Reads select no authentication digest. The stable order is oldest first by `(created_at, id)`, except
+audit events, which are newest first by `(occurred_at, id)`. Pass `next_cursor` directly into the next call; it is an
 `OwnerCursor(datetime, UUID)` or `KeyCursor(datetime, str)` with named `created_at` and `id`
-fields, without HTTP encoding. Page sizes must be integers from 1 to 200. These are live keyset
+fields, without HTTP encoding. Page sizes must be integers from 1 to 10,000. These are live keyset
 pages, not a frozen database snapshot; concurrent changes can remove rows from later pages.
 
-`keys.change_limits(connection, actor_id, identifier, KeyLimits(...), request_id=...)` requires
+`owner_operations.change_limits(connection, actor_id, identifier, KeyLimits(...), request_id=...)` requires
 an active owner and accepts `requests_per_minute` from 1 to 600, `requests_per_day` from 1 to
 100,000 and `files_per_hour` from 1 to 300. It returns `KeyInfo` and records `key.limits` in the
 same transaction. Suspended holders' keys are eligible; revoked or expired keys are refused.
@@ -514,7 +574,8 @@ same transaction. Suspended holders' keys are eligible; revoked or expired keys 
 invite use is erased through `delete_account`, with their own identifier as audit actor. Other
 history preserves the person. Audit failure rolls the deletion and erasure back together.
 The hourly snapshot worker calls this in its own short serving transaction, separate from
-rate-window pruning; either maintenance failure leaves the other maintenance and refresh running.
+rate-window pruning; any exception in either cleanup is logged by type only and leaves
+the other maintenance and refresh running.
 The serving role can delete requests, but a database trigger permits only refusals older than
 90 days. It cannot delete other request states or recent refusals.
 

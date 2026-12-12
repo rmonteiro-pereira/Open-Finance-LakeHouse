@@ -10,8 +10,11 @@ from fastapi.exceptions import RequestValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
+from .account_api import router as account_router
+from .account_auth import check_account_request
 from .auth import authenticate, connection_pool
 from .config import APISettings, SnapshotSettings
+from .identity import IdentityVerifier
 from .pagination import Cursor, decode_cursor, encode_cursor
 from .problems import Problem, log_failure, problem_response
 from .representations import data_response, observation_response
@@ -50,6 +53,10 @@ def create_app(
     app.state.settings = settings
     app.state.reader = reader
     app.state.pool = connection_pool(settings)
+    app.state.identity_verifier = (
+        IdentityVerifier(settings.issuer, settings.jwks_url) if settings.issuer else None
+    )
+    app.include_router(account_router)
     app.middleware("http")(_request_boundary)
     app.add_exception_handler(Problem, _problem_handler)
     app.add_exception_handler(HTTPException, _http_error)
@@ -75,6 +82,8 @@ async def _request_boundary(request: Request, call_next):
     try:
         if request.scope["path"].startswith("/api/v1/"):
             await run_in_threadpool(authenticate, request)
+        if request.scope["path"].startswith("/account-api/"):
+            await check_account_request(request)
         response = await call_next(request)
     except Problem as exc:
         response = problem_response(exc, request.state.request_id)
@@ -86,7 +95,9 @@ async def _request_boundary(request: Request, call_next):
     response.headers["X-Request-Id"] = request.state.request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers.update(request.state.rate_headers)
-    response.headers["Cache-Control"] = "private, no-cache"
+    response.headers["Cache-Control"] = (
+        "no-store" if request.scope["path"].startswith("/account-api/") else "private, no-cache"
+    )
     return response
 
 

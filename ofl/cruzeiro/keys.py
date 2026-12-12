@@ -154,14 +154,29 @@ def verify(
     )
 
 
-def list_keys(connection: Connection, user_id: UUID) -> list[KeyInfo]:
+def list_keys(
+    connection: Connection,
+    user_id: UUID,
+    *,
+    cursor: KeyCursor | None = None,
+    limit: int | None = None,
+) -> list[KeyInfo] | OwnerPage[KeyInfo]:
     """List an owner's metadata without exposing stored HMAC values."""
     columns = ", ".join(KeyInfo.model_fields)
-    with connection.cursor(row_factory=dict_row) as cursor:
-        cursor.execute(
+    if limit is not None:
+        rows, continuation = owner_rows(
+            connection,
+            f"SELECT {columns} FROM api_keys WHERE user_id = %s",
+            cursor,
+            limit,
+            parameters=(user_id,),
+        )
+        return OwnerPage[KeyInfo](items=[_metadata(row) for row in rows], next_cursor=continuation)
+    with connection.cursor(row_factory=dict_row) as database_cursor:
+        database_cursor.execute(
             f"SELECT {columns} FROM api_keys WHERE user_id = %s ORDER BY created_at, id", (user_id,)
         )
-        return [_metadata(row) for row in cursor.fetchall()]
+        return [_metadata(row) for row in database_cursor.fetchall()]
 
 
 def require_read_committed(connection: Connection) -> None:
@@ -339,61 +354,3 @@ class KeyLimits(BaseModel):
     requests_per_minute: int = Field(ge=1, le=600)
     requests_per_day: int = Field(ge=1, le=100000)
     files_per_hour: int = Field(ge=1, le=300)
-
-
-class HeldKey(KeyInfo):
-    """Expose safe key metadata together with its holder's name and email."""
-
-    holder_name: str
-    holder_email: str
-
-
-def list_owner_keys(
-    connection: Connection, actor_id: UUID, *, cursor: KeyCursor | None = None, limit: int = 200
-) -> OwnerPage[HeldKey]:
-    """List every key and its holder without selecting a digest."""
-    from .accounts import account_transaction, require_owner  # noqa: PLC0415
-
-    columns = ", ".join("k." + field for field in KeyInfo.model_fields)
-    with account_transaction(connection, actor_id):
-        require_owner(connection, actor_id)
-        query = (
-            "SELECT * FROM (SELECT "
-            + columns
-            + ", u.name AS holder_name, u.email AS holder_email FROM api_keys k JOIN users u ON u.id = k.user_id) held WHERE true"
-        )
-        rows, continuation = owner_rows(connection, query, cursor, limit)
-        return OwnerPage[HeldKey](items=[HeldKey(**row) for row in rows], next_cursor=continuation)
-
-
-def change_limits(
-    connection: Connection, actor_id: UUID, identifier: str, limits: KeyLimits, *, request_id: UUID
-) -> KeyInfo:
-    """Change an unexpired, unrevoked key's quotas and audit the owner atomically."""
-    from .accounts import account_transaction, require_owner  # noqa: PLC0415
-
-    with account_transaction(connection, actor_id):
-        require_owner(connection, actor_id)
-        columns = ", ".join(KeyInfo.model_fields)
-        with connection.cursor(row_factory=dict_row) as cursor:
-            cursor.execute(
-                "UPDATE api_keys SET requests_per_minute = %s, requests_per_day = %s, files_per_hour = %s "
-                "WHERE id = %s AND revoked_at IS NULL AND expires_at > clock_timestamp() RETURNING "
-                + columns,
-                (
-                    limits.requests_per_minute,
-                    limits.requests_per_day,
-                    limits.files_per_hour,
-                    identifier,
-                ),
-            )
-            row = cursor.fetchone()
-        if row is None:
-            raise KeyUnavailable("key unavailable")
-        write_event(
-            connection,
-            AuditEvent(
-                actor_id=actor_id, action="key.limits", target_id=identifier, request_id=request_id
-            ),
-        )
-        return KeyInfo(**row)

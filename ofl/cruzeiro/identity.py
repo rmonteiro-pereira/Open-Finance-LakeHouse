@@ -99,7 +99,6 @@ class IdentityVerifier:
             if (
                 identifier in self._keys
                 and monotonic() - self._keys_fetched_at <= KEY_MAX_AGE_SECONDS
-                and not self._fetch_failed
             ):
                 return self._keys[identifier]
             if monotonic() - self._last_fetch >= UNKNOWN_KEY_REFRESH_SECONDS:

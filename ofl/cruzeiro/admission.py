@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .accounts import (
     AdmissionConflict,
     AdmissionDenied,
+    AdmissionMissing,
     account_transaction,
     delete_account,
     person,
@@ -76,7 +77,7 @@ def decide_request(
             "SELECT user_id, status FROM access_requests WHERE id = %s", (identifier,)
         ).fetchone()
         if row is None:
-            raise AdmissionConflict("request unavailable")
+            raise AdmissionMissing("request unavailable")
         user_id, previous_status = row
         with account_transaction(connection, actor_id, user_id):
             require_owner(connection, actor_id)

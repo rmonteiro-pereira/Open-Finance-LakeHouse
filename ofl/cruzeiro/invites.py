@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from .accounts import account_transaction, person, record, require_identity, require_owner
 from .config import CruzeiroSettings
 from .identity import Identity
+from .pagination import OwnerCursor, OwnerPage, owner_rows
 
 
 class InviteUnavailable(ValueError):
@@ -127,17 +128,33 @@ def accept_invite(
         record(connection, user_id, "invite.accept", row["id"], request_id)
 
 
-def list_invites(connection: Connection, actor_id: UUID) -> list[InviteInfo]:
+def list_invites(
+    connection: Connection,
+    actor_id: UUID,
+    *,
+    cursor: OwnerCursor | None = None,
+    limit: int | None = None,
+) -> list[InviteInfo] | OwnerPage[InviteInfo]:
     """List safe invitation metadata for a currently active owner."""
     with account_transaction(connection, actor_id):
         require_owner(connection, actor_id)
-        with connection.cursor(row_factory=dict_row) as cursor:
-            cursor.execute(
+        if limit is not None:
+            rows, continuation = owner_rows(
+                connection,
+                "SELECT " + ", ".join(InviteInfo.model_fields) + " FROM invites WHERE true",
+                cursor,
+                limit,
+            )
+            return OwnerPage[InviteInfo](
+                items=[InviteInfo(**row) for row in rows], next_cursor=continuation
+            )
+        with connection.cursor(row_factory=dict_row) as database_cursor:
+            database_cursor.execute(
                 "SELECT "
                 + ", ".join(InviteInfo.model_fields)
                 + " FROM invites ORDER BY created_at, id"
             )
-            return [InviteInfo(**row) for row in cursor.fetchall()]
+            return [InviteInfo(**row) for row in database_cursor.fetchall()]
 
 
 def revoke_invite(

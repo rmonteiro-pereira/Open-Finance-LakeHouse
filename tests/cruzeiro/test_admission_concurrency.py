@@ -172,7 +172,8 @@ def test_invite_waits_for_creator_suspension(store, administrator, admitted_appl
 
 
 def test_limits_wait_for_revocation(store, administrator, owner):
-    from ofl.cruzeiro.keys import KeyLimits, KeyUnavailable, change_limits, revoke  # noqa: PLC0415
+    from ofl.cruzeiro.keys import KeyLimits, KeyUnavailable, revoke  # noqa: PLC0415
+    from ofl.cruzeiro.owner_operations import change_limits  # noqa: PLC0415
 
     with store.connect() as connection:
         key = create(

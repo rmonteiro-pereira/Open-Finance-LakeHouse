@@ -23,6 +23,10 @@ class AdmissionDenied(ValueError):
     """The current account cannot perform this admission operation."""
 
 
+class AdmissionMissing(AdmissionDenied):
+    """The requested account or object does not exist."""
+
+
 class AdmissionConflict(ValueError):
     """The requested transition has already occurred or is temporarily unavailable."""
 
@@ -60,7 +64,7 @@ def person(connection: Connection, identifier: UUID) -> Person:
         cursor.execute("SELECT * FROM users WHERE id = %s", (identifier,))
         row = cursor.fetchone()
     if row is None:
-        raise AdmissionDenied("account unavailable")
+        raise AdmissionMissing("account unavailable")
     return Person(**row)
 
 

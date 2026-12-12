@@ -163,3 +163,34 @@ def test_refusal_cleanup_uses_own_transaction_and_worker_survives_failure(
         assert worker._thread.is_alive()
     finally:
         worker.stop()
+
+
+def test_non_database_cleanup_exceptions_never_end_worker(monkeypatch, capsys):
+    probe = RefreshProbe()
+    worker = SnapshotRefresh(probe, DatabaseSettings())
+    cleaned = Event()
+    pruned = Event()
+
+    def prune():
+        pruned.set()
+        raise RuntimeError("private-token@example.test")
+
+    def cleanup():
+        cleaned.set()
+        raise ValueError("private-reason@example.test")
+
+    monkeypatch.setattr(snapshot_refresh, "REFRESH_SECONDS", 0.01)
+    monkeypatch.setattr(snapshot_refresh, "PRUNE_SECONDS", 0.01)
+    monkeypatch.setattr(worker, "_prune", prune)
+    monkeypatch.setattr(worker, "_cleanup_refused", cleanup)
+    worker.start()
+    try:
+        assert pruned.wait(2)
+        assert cleaned.wait(2)
+        assert probe.retried.wait(2)
+        assert worker._thread.is_alive()
+    finally:
+        worker.stop()
+    printed = "".join(capsys.readouterr())
+    assert "RuntimeError" in printed and "ValueError" in printed
+    assert "private-token" not in printed and "private-reason" not in printed

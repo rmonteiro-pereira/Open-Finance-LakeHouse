@@ -1106,15 +1106,15 @@ MUTATIONS.extend(
         (
             "owner page maximum",
             "ofl/cruzeiro/pagination.py",
-            "MAX_OWNER_PAGE = 200",
-            "MAX_OWNER_PAGE = 201",
+            "MAX_OWNER_PAGE = 10000",
+            "MAX_OWNER_PAGE = 10001",
             "tests/cruzeiro/test_owner_operations.py::test_owner_pages_are_stable_bounded_and_authorized",
         ),
         (
             "keyset tie breaker",
             "ofl/cruzeiro/pagination.py",
-            "(created_at, id) > (%s, %s)",
-            "(created_at, id) < (%s, %s)",
+            'comparison = "<" if descending else ">"',
+            'comparison = "<"',
             "tests/cruzeiro/test_owner_operations.py::test_user_pages_handle_timestamp_ties_and_full_page",
         ),
         (
@@ -1140,21 +1140,21 @@ MUTATIONS.extend(
         ),
         (
             "limits expiration",
-            "ofl/cruzeiro/keys.py",
+            "ofl/cruzeiro/owner_operations.py",
             "WHERE id = %s AND revoked_at IS NULL AND expires_at > clock_timestamp() RETURNING ",
             "WHERE id = %s AND revoked_at IS NULL RETURNING ",
             "tests/cruzeiro/test_owner_operations.py::test_expired_key_limits_refused",
         ),
         (
             "limits revocation",
-            "ofl/cruzeiro/keys.py",
+            "ofl/cruzeiro/owner_operations.py",
             "WHERE id = %s AND revoked_at IS NULL AND expires_at > clock_timestamp() RETURNING ",
             "WHERE id = %s AND expires_at > clock_timestamp() RETURNING ",
             "tests/cruzeiro/test_owner_operations.py::test_limits_for_suspended_holder_and_audit_rollback",
         ),
         (
             "limits audit",
-            "ofl/cruzeiro/keys.py",
+            "ofl/cruzeiro/owner_operations.py",
             'action="key.limits"',
             'action="key.change"',
             "tests/cruzeiro/test_owner_operations.py::test_limits_for_suspended_holder_and_audit_rollback",
@@ -1216,7 +1216,7 @@ MUTATIONS.extend(
     [
         (
             "owner key digest selection",
-            "ofl/cruzeiro/keys.py",
+            "ofl/cruzeiro/owner_operations.py",
             'columns = ", ".join("k." + field for field in KeyInfo.model_fields)',
             'columns = "k.secret_hash, " + ", ".join("k." + field for field in KeyInfo.model_fields)',
             "tests/cruzeiro/test_owner_operations.py::test_owner_key_read_never_selects_digest",
@@ -1230,6 +1230,145 @@ MUTATIONS.extend(
             ),
             ("decided_at < statement_timestamp()", "OLD.decided_at >= statement_timestamp()"),
             "tests/cruzeiro/test_owner_operations.py::test_cleanup_keeps_person_with_other_request_and_restricts_delete",
+        ),
+    ]
+)
+
+
+MUTATIONS.extend(
+    [
+        (
+            "young known keys after failed unknown refresh",
+            "ofl/cruzeiro/identity.py",
+            "and monotonic() - self._keys_fetched_at <= KEY_MAX_AGE_SECONDS",
+            "and monotonic() - self._keys_fetched_at <= KEY_MAX_AGE_SECONDS\n                and not self._fetch_failed",
+            "tests/cruzeiro/test_account_boundaries.py::test_unknown_key_outage_keeps_young_known_token_working",
+        ),
+        (
+            "hourly pruning exceptions",
+            "ofl/cruzeiro/snapshot_refresh.py",
+            "except Exception as exc:  # noqa: BLE001 - maintenance must never stop refresh",
+            "except psycopg.Error as exc:",
+            "tests/cruzeiro/test_snapshot_refresh.py::test_non_database_cleanup_exceptions_never_end_worker",
+        ),
+        (
+            "hourly refusal exceptions",
+            "ofl/cruzeiro/snapshot_refresh.py",
+            'except Exception as exc:  # noqa: BLE001 - maintenance must never stop refresh\n                    log.warning("cruzeiro_refusal_cleanup_failed", error=type(exc).__name__)',
+            'except psycopg.Error as exc:\n                    log.warning("cruzeiro_refusal_cleanup_failed", error=type(exc).__name__)',
+            "tests/cruzeiro/test_snapshot_refresh.py::test_non_database_cleanup_exceptions_never_end_worker",
+        ),
+        (
+            "newest audit first",
+            "ofl/cruzeiro/owner_operations.py",
+            "descending=True",
+            "descending=False",
+            "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "browser origin",
+            "ofl/cruzeiro/account_auth.py",
+            "if len(origins) != 1 or origins[0] != request.app.state.settings.public_origin:",
+            "if False:",
+            "tests/cruzeiro/test_account_boundaries.py::test_mutations_require_exact_single_origin",
+        ),
+        (
+            "browser JSON content type",
+            "ofl/cruzeiro/account_auth.py",
+            "if body and (",
+            "if False and (",
+            "tests/cruzeiro/test_account_boundaries.py::test_json_size_unknown_fields_and_framework_errors",
+        ),
+        (
+            "browser body ceiling",
+            "ofl/cruzeiro/account_auth.py",
+            "MAX_BODY_BYTES = 16 * 1024",
+            "MAX_BODY_BYTES = 32 * 1024",
+            "tests/cruzeiro/test_account_boundaries.py::test_json_size_unknown_fields_and_framework_errors",
+        ),
+        (
+            "unknown browser fields",
+            "ofl/cruzeiro/account_api.py",
+            'model_config = ConfigDict(extra="forbid")',
+            'model_config = ConfigDict(extra="ignore")',
+            "tests/cruzeiro/test_account_boundaries.py::test_json_size_unknown_fields_and_framework_errors",
+        ),
+        (
+            "browser member authorization",
+            "ofl/cruzeiro/account_auth.py",
+            'if account.status != "active" or account.role not in {"member", "owner"}:',
+            "if False:",
+            "tests/cruzeiro/test_account_boundaries.py::test_status_privileges_and_self_service",
+        ),
+        (
+            "browser owner authorization",
+            "ofl/cruzeiro/account_auth.py",
+            'if account.status != "active" or account.role != "owner":',
+            "if False:",
+            "tests/cruzeiro/test_account_boundaries.py::test_status_privileges_and_self_service",
+        ),
+        (
+            "browser own key revocation",
+            "ofl/cruzeiro/account_api.py",
+            "if row is None or not keys.revoke(",
+            "if not keys.revoke(",
+            "tests/cruzeiro/test_account_boundaries.py::test_owner_own_key_routes_do_not_revoke_another_holder",
+        ),
+        (
+            "account cursor signature",
+            "ofl/cruzeiro/pagination.py",
+            'if not hmac.compare_digest(signature, raw[:32]):\n            raise ValueError("invalid signature")\n        cursor = AccountCursor',
+            'if False:\n            raise ValueError("invalid signature")\n        cursor = AccountCursor',
+            "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "account cursor actor binding",
+            "ofl/cruzeiro/pagination.py",
+            "if (cursor.actor, cursor.route, cursor.limit) != (actor, route, limit):",
+            "if (cursor.route, cursor.limit) != (route, limit):",
+            "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "account cursor route binding",
+            "ofl/cruzeiro/pagination.py",
+            "if (cursor.actor, cursor.route, cursor.limit) != (actor, route, limit):",
+            "if (cursor.actor, cursor.limit) != (actor, limit):",
+            "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "account cursor limit binding",
+            "ofl/cruzeiro/pagination.py",
+            "if (cursor.actor, cursor.route, cursor.limit) != (actor, route, limit):",
+            "if (cursor.actor, cursor.route) != (actor, route):",
+            "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "browser cache prevention",
+            "ofl/cruzeiro/api.py",
+            '"no-store" if request.scope["path"].startswith("/account-api/") else "private, no-cache"',
+            '"private, no-cache"',
+            "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "browser audit request identifier",
+            "ofl/cruzeiro/account_auth.py",
+            "request_id = UUID(request.state.request_id)",
+            "request_id = UUID(int=0)",
+            "tests/cruzeiro/test_account_journey.py::test_two_people_and_owner_journey",
+        ),
+        (
+            "browser default rotation overlap",
+            "ofl/cruzeiro/account_api.py",
+            "Field(default=24, ge=0, le=168)",
+            "Field(default=48, ge=0, le=168)",
+            "tests/cruzeiro/test_account_pagination.py::test_rotation_default_and_maximum_overlap",
+        ),
+        (
+            "browser missing object classification",
+            "ofl/cruzeiro/account_auth.py",
+            'raise Problem(404, "not_found", "Object unavailable")',
+            'raise Problem(409, "conflict", "Object unavailable")',
+            "tests/cruzeiro/test_account_journey.py::test_pending_conflicts_and_missing_objects",
         ),
     ]
 )
@@ -1264,6 +1403,8 @@ def _run(directory: Path, test: str, *, timeout: int = 60) -> subprocess.Complet
 
 
 def _copy_sources(destination: Path) -> None:
+    (destination / "tests").mkdir()
+    shutil.copy2(ROOT / "tests/__init__.py", destination / "tests/__init__.py")
     shutil.copytree(ROOT / "sources", destination / "sources")
     shutil.copytree(ROOT / "ofl", destination / "ofl", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(

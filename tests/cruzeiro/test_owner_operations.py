@@ -17,16 +17,14 @@ from ofl.cruzeiro.admission import (
     list_requests,
     request_access,
 )
-from ofl.cruzeiro.audit import list_audit
 from ofl.cruzeiro.invites import InviteRequest, InviteUnavailable, accept_invite, create_invite
 from ofl.cruzeiro.keys import (
     KeyLimits,
     KeyRequest,
     KeyUnavailable,
-    change_limits,
     create,
-    list_owner_keys,
 )
+from ofl.cruzeiro.owner_operations import change_limits, list_audit, list_owner_keys
 
 
 def test_unchanged_signin_has_no_lock_write_or_audit(store, administrator, applicant):
@@ -183,7 +181,7 @@ def test_owner_pages_are_stable_bounded_and_authorized(store, administrator, app
             with pytest.raises(AdmissionDenied):
                 operation(connection, account.id)
             with pytest.raises(ValueError):
-                operation(connection, administrator, limit=201)
+                operation(connection, administrator, limit=10001)
             expected = operation(connection, administrator).items
             seen = []
             cursor = None

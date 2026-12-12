@@ -8,8 +8,6 @@ from psycopg import Connection
 from psycopg.pq import TransactionStatus
 from pydantic import BaseModel, ConfigDict, Field
 
-from .pagination import OwnerCursor, OwnerPage, owner_rows
-
 
 class AuditEvent(BaseModel):
     """Identify an actor and target without accepting tokens or free-form detail."""
@@ -45,22 +43,3 @@ class AuditInfo(AuditEvent):
 
     id: UUID
     occurred_at: datetime
-
-
-def list_audit(
-    connection: Connection, actor_id: UUID, *, cursor: OwnerCursor | None = None, limit: int = 200
-) -> OwnerPage[AuditInfo]:
-    """Read audit events in stable creation order for a currently active owner."""
-    from .accounts import account_transaction, require_owner  # noqa: PLC0415
-
-    with account_transaction(connection, actor_id):
-        require_owner(connection, actor_id)
-        rows, continuation = owner_rows(
-            connection,
-            "SELECT * FROM (SELECT id, actor_id, action, target_id, request_id, result, occurred_at, occurred_at AS created_at FROM audit_log) events WHERE true",
-            cursor,
-            limit,
-        )
-        return OwnerPage[AuditInfo](
-            items=[AuditInfo(**row) for row in rows], next_cursor=continuation
-        )

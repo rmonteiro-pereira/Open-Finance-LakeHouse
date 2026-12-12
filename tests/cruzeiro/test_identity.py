@@ -3,8 +3,6 @@
 
 import json
 from datetime import UTC, datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
 
 import jwt
 import pytest
@@ -12,75 +10,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from pydantic import ValidationError
 
 from ofl.cruzeiro.config import IdentitySettings
-from ofl.cruzeiro.identity import IdentityKeysUnavailable, IdentityVerifier, InvalidIdentity
-
-
-@pytest.fixture(scope="module")
-def signing_key():
-    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
-
-
-@pytest.fixture
-def realm(signing_key):
-    public = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(signing_key.public_key()))
-    public.update(kid="current", use="sig", alg="RS256")
-    state = {"keys": [public], "calls": 0, "status": 200, "body": None, "length": None}
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            state["calls"] += 1
-            body = (
-                state["body"]
-                if state["body"] is not None
-                else json.dumps({"keys": state["keys"]}).encode()
-            )
-            self.send_response(state["status"])
-            self.send_header(
-                "Content-Length", str(state["length"] if state["length"] is not None else len(body))
-            )
-            self.send_header("Location", "/redirect-target")
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, *_args):
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    issuer = f"http://127.0.0.1:{server.server_port}/realms/cruzeiro"
-    verifier = IdentityVerifier(issuer, issuer + "/protocol/openid-connect/certs")
-    try:
-        yield verifier, state
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
-
-
-def token(signing_key, verifier, **overrides):
-    """Sign representative valid claims with explicit per-case replacements."""
-    now = int(datetime.now(UTC).timestamp())
-    claims = {
-        "iss": verifier.issuer,
-        "aud": "cruzeiro",
-        "typ": "Bearer",
-        "azp": "cruzeiro",
-        "exp": now + 300,
-        "iat": now,
-        "sub": "person",
-        "email": "person@example.test",
-        "email_verified": True,
-        "name": "Person",
-        "private": "not returned",
-    }
-    claims.update(overrides)
-    return jwt.encode(
-        {key: value for key, value in claims.items() if value is not None},
-        signing_key,
-        algorithm="RS256",
-        headers={"kid": "current"},
-    )
+from ofl.cruzeiro.identity import IdentityKeysUnavailable, InvalidIdentity
+from tests.cruzeiro.realm import token
 
 
 def test_verified_identity_only_and_leeway(realm, signing_key):
@@ -287,3 +218,28 @@ def test_realm_deadline_message_and_public_transport(store, realm, signing_key, 
     assert "deadline" in str(caught.value.__cause__)
     with store.connect() as connection:
         assert connection.execute("SELECT count(*) FROM users").fetchone()[0] == 0
+
+
+def test_unknown_key_fetch_failure_preserves_young_known_keys(realm, signing_key, monkeypatch):
+    verifier, state = realm
+    clock = [100.0]
+    monkeypatch.setattr("ofl.cruzeiro.identity.monotonic", lambda: clock[0])
+
+    def fetch(_url):
+        if state["status"] != 200:
+            raise IdentityKeysUnavailable("private failure detail")
+        return {"keys": state["keys"]}
+
+    monkeypatch.setattr("ofl.cruzeiro.identity._fetch_keys", fetch)
+    credential = token(signing_key, verifier)
+    assert verifier.verify(credential).subject == "person"
+    claims = jwt.decode(credential, options={"verify_signature": False})
+    unknown = jwt.encode(claims, signing_key, algorithm="RS256", headers={"kid": "unknown"})
+    clock[0] += 61
+    state["status"] = 503
+    with pytest.raises(IdentityKeysUnavailable):
+        verifier.verify(unknown)
+    assert verifier.verify(credential).subject == "person"
+    clock[0] = 3701.0
+    with pytest.raises(IdentityKeysUnavailable):
+        verifier.verify(credential)

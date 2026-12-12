@@ -25,6 +25,7 @@ from ofl.cruzeiro.identity import Identity
 from ofl.cruzeiro.snapshot import SnapshotReader
 from ofl.publish import LocalTarget, publish
 from ofl.registry import load_registry
+from tests.cruzeiro.realm import realm, signing_key  # noqa: F401
 
 
 @dataclass
@@ -235,3 +236,37 @@ def admitted_applicant(store, administrator, applicant):
         )
         decide_request(connection, administrator, identifier, approve=True, request_id=uuid4())
     return account, identity
+
+
+@pytest.fixture
+def account_service(store, realm, signing_key):  # noqa: F811
+    """Serve account routes against a disposable store and a local signed-token realm."""
+    from fastapi.testclient import TestClient  # noqa: PLC0415
+
+    from ofl.cruzeiro.api import create_app  # noqa: PLC0415
+    from ofl.cruzeiro.config import APISettings  # noqa: PLC0415
+    from tests.cruzeiro.realm import token  # noqa: PLC0415
+
+    settings = APISettings(
+        database_url=store.serving_url,
+        key_pepper=store.settings.key_pepper,
+        first_owner_subject=store.settings.first_owner_subject,
+        snapshot_url="http://localhost/",
+        issuer=realm[0].issuer,
+        jwks_url=realm[0].jwks_url,
+        public_origin="https://cruzeiro.example.test",
+    )
+    reader = SnapshotReader(SnapshotSettings(snapshot_url=settings.snapshot_url))
+    app = create_app(settings, reader=reader)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        client.headers["Origin"] = settings.public_origin
+
+        def headers(subject="configured-owner", **claims):
+            return {
+                "Authorization": "Bearer "
+                + token(
+                    signing_key, realm[0], sub=subject, email=subject + "@example.test", **claims
+                )
+            }
+
+        yield client, app, headers
