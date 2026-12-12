@@ -276,7 +276,6 @@ HTTPX for the HTTP integration tests. Configure:
 | `OFL_CRUZEIRO_DATABASE_URL` | PostgreSQL connection, default `postgresql:///cruzeiro`; use the migration role for the migration command and the serving role for requests |
 | `OFL_CRUZEIRO_KEY_PEPPER` | External HMAC pepper, at least 32 UTF-8 bytes; required for keys, invites and refusal HMACs, not migrations; no default; changing it invalidates credentials and surviving refusal waits |
 | `OFL_CRUZEIRO_ENVIRONMENT` | `dev` (default) or `live`; keys from another environment are rejected |
-| `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` | Nonempty configured subject for first-owner bootstrap at sign-in; required by `CruzeiroSettings`, optional for `APISettings`, unused by migrations |
 | `OFL_CRUZEIRO_ISSUER` | Exact Keycloak realm issuer; required for account HTTP routes and by `IdentitySettings` |
 | `OFL_CRUZEIRO_JWKS_URL` | Explicit realm signing-key endpoint; required for account HTTP routes and by `IdentitySettings`; HTTPS or local HTTP only |
 | `OFL_CRUZEIRO_PUBLIC_ORIGIN` | Exact browser origin, e.g. `https://cruzeiro.example.org`; HTTPS or local HTTP, without a path or trailing slash; required for account HTTP routes |
@@ -390,8 +389,7 @@ The public `/api/openapi.json` describes only `/api/v1` routes.
 
 The account API uses only `Authorization: Bearer <realm-access-token>`. API keys cannot
 enter these routes, and realm tokens cannot enter `/api/v1`. Enable account identity with
-`OFL_CRUZEIRO_ISSUER`, `OFL_CRUZEIRO_JWKS_URL`, `OFL_CRUZEIRO_PUBLIC_ORIGIN` and
-`OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` together; partial configuration is rejected at startup.
+`OFL_CRUZEIRO_ISSUER`, `OFL_CRUZEIRO_JWKS_URL` and `OFL_CRUZEIRO_PUBLIC_ORIGIN` together; partial configuration is rejected at startup.
 Leaving all three identity/origin settings unset preserves public API-only operation;
 account requests then return 503 when identity verification is needed. HTTP on `localhost`,
 `127.0.0.1` and `::1` is allowed for local configuration. JWKS verification happens before
@@ -456,11 +454,12 @@ is refused. A nonempty schema without the migration ledger is refused. Applied S
 The ledger format of commit 1444d9b, which had no ordinal, was never deployed, so there is no upgrade path from it.
 The migration revokes public database CREATE/TEMP and schema privileges; it is intended
 for the dedicated Cruzeiro database, not a shared application schema. Serving receives
-SELECT on accounts, requests, invites and the bootstrap marker; column-scoped INSERT/UPDATE
+SELECT on accounts, requests and invites; column-scoped INSERT/UPDATE
 on account identity and subject HMAC, role/status, request creation/decision/erasure and invite issuance/use/revocation/email erasure;
 SELECT/INSERT on keys, with UPDATE limited to neutral name erasure, revocation, expiry, last use and the three limits;
 SELECT/INSERT/UPDATE/DELETE on expiring refusal waits and rate counters; and only INSERT/SELECT on audit events. Serving cannot delete
-people or invites, rewrite creation times or change the bootstrap marker. A constrained
+people or invites or rewrite creation times. The `admission_state` table remains only because
+migration 003 is already applied; the service never reads it and serving has no SELECT privilege on it. A constrained
 DELETE grant on requests permits only refusals older than 90 days. Object privilege changes affect
 only Cruzeiro tables and functions. Retention after 12 months requires a separate
 maintenance identity. Database backup coverage and a restore drill are operational prerequisites.
@@ -511,11 +510,23 @@ more than one hour old. It never extends that age. Key removal is observed on re
 including the next verification after the cache becomes older than one hour.
 Never log tokens or exception chains containing token input.
 
-`accounts.sign_in(connection, identity, settings, request_id=...)` creates a pending reader and
-refreshes name/email on later sign-ins. Call it on every browser request; an unchanged existing
-identity takes no advisory or row lock, writes nothing and adds no audit event. Only `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` can bootstrap an
-active owner, including an existing pending account after upgrade, and only until an owner has
-ever existed. The database retains that marker even after the original owner is deleted.
+`accounts.sign_in(connection, identity, settings, request_id=...)` creates a pending reader unless
+the verified realm role grants ownership, and refreshes name/email on later sign-ins. Call it on every browser request; an unchanged existing
+identity takes no advisory or row lock, writes nothing and adds no audit event. Keycloak
+configuration assigns the realm role `cruzeiro-owner` to each owner's accounts before sign-in.
+Only that exact string in the verified access token's `realm_access.roles` grants ownership.
+Missing claims mean no grant; a present realm claim must be an object and its roles, when
+present, must be a list of strings, or the token is refused. Client roles, groups and headers
+have no effect. No owner identity is stored in service settings or bootstrap state; the old
+`OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` environment variable is ignored.
+Every browser request makes a role holder an active owner, including pending, refused,
+suspended, reader and member accounts, with one `account.owner_granted` audit event naming
+the person as actor. Multiple configured owners are normal, including on an empty or restored
+database. An erased account stays deleted; signing in creates a new owner account.
+Removing the Keycloak role alone does not revoke database ownership: another owner must demote
+the person here. An owner's change to a role holder lasts only until that person's next
+role-bearing request. Remove the realm role as well for a lasting demotion or suspension.
+API keys continue to follow database role/status, without consulting realm roles.
 `admission.request_access` accepts an `AccessRequest(reason=...)` of 1–1000 characters after
 removing surrounding whitespace, refuses whitespace-only reasons, and requires a
 matching identity with a nonempty verified email. Active, suspended and deleted people cannot

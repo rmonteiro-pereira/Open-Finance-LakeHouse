@@ -296,9 +296,17 @@ def test_member_owner_suspension_limits_and_last_owner(account_service):
             ).status_code
             == 200
         )
-        _problem(client.get("/account-api/keys", headers=headers(subject)), 403, "not_admitted")
         _problem(
-            client.get("/account-api/admin/users", headers=headers(subject)), 403, "owner_required"
+            client.get("/account-api/keys", headers=headers(subject, realm_access={"roles": []})),
+            403,
+            "not_admitted",
+        )
+        _problem(
+            client.get(
+                "/account-api/admin/users", headers=headers(subject, realm_access={"roles": []})
+            ),
+            403,
+            "owner_required",
         )
         if role == "member":
             assert (
@@ -355,7 +363,6 @@ def test_database_errors_and_audit_failure_are_sanitized(
         {"public_origin": "https://example.test/"},
         {"issuer": None},
         {"jwks_url": None},
-        {"first_owner_subject": None},
     ],
 )
 def test_account_settings_require_complete_safe_configuration(changes):
@@ -365,7 +372,6 @@ def test_account_settings_require_complete_safe_configuration(changes):
         "issuer": "https://realm.test/cruzeiro",
         "jwks_url": "https://realm.test/certs",
         "public_origin": "https://example.test",
-        "first_owner_subject": "owner",
     }
     with pytest.raises(ValidationError):
         APISettings(**(values | changes))

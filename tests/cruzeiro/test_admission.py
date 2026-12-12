@@ -44,8 +44,10 @@ def race(store, operation):
         return list(executor.map(run, range(2)))
 
 
-def test_sign_in_concurrent_bootstrap_and_refresh(store):
-    identity = Identity(subject="configured-owner", email="old@example.test", name="Old")
+def test_sign_in_concurrent_owner_and_refresh(store):
+    identity = Identity(
+        owner=True, subject="configured-owner", email="old@example.test", name="Old"
+    )
     results = race(
         store,
         lambda connection, _: sign_in(connection, identity, store.settings, request_id=uuid4()),
@@ -67,7 +69,7 @@ def test_sign_in_concurrent_bootstrap_and_refresh(store):
         assert connection.execute("SELECT count(*) FROM users").fetchone()[0] == 2
 
 
-def test_owner_history_survives_deleted_bootstrap(store, administrator, admitted_applicant):
+def test_deleted_owner_gets_new_account(store, administrator, admitted_applicant):
     account, identity = admitted_applicant
     with store.connect() as connection:
         change_user(
@@ -75,10 +77,13 @@ def test_owner_history_survives_deleted_bootstrap(store, administrator, admitted
         )
         delete_account(connection, administrator, request_id=uuid4())
         reborn = sign_in(
-            connection, Identity(subject="configured-owner"), store.settings, request_id=uuid4()
+            connection,
+            Identity(owner=True, subject="configured-owner"),
+            store.settings,
+            request_id=uuid4(),
         )
         assert reborn.id != administrator
-        assert (reborn.role, reborn.status) == ("reader", "pending")
+        assert (reborn.role, reborn.status) == ("owner", "active")
 
 
 def test_access_request_validation_and_account_eligibility(store, administrator, applicant):
@@ -340,4 +345,3 @@ def test_first_visitor_is_never_elected(store):
             connection, Identity(subject="visitor"), store.settings, request_id=uuid4()
         )
         assert visitor.role == "reader" and visitor.status == "pending"
-        assert not connection.execute("SELECT owner_existed FROM admission_state").fetchone()[0]

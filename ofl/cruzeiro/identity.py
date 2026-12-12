@@ -34,6 +34,17 @@ class Identity(BaseModel):
     email: str = ""
     email_verified: bool = False
     name: str = ""
+    owner: bool = False
+
+
+def _owner_role(claims: dict) -> bool:
+    realm = claims.get("realm_access", {})
+    if not isinstance(realm, dict):
+        raise InvalidIdentity("realm access must be an object")
+    roles = realm.get("roles", [])
+    if not isinstance(roles, list) or any(not isinstance(role, str) for role in roles):
+        raise InvalidIdentity("realm roles must be a list of strings")
+    return "cruzeiro-owner" in roles
 
 
 def identity_url(value: str) -> str:
@@ -161,6 +172,7 @@ class IdentityVerifier:
                 raise InvalidIdentity("access token required")
             return Identity(
                 subject=claims["sub"],
+                owner=_owner_role(claims),
                 email=claims.get("email", ""),
                 email_verified=claims.get("email_verified", False),
                 name=claims.get("name", ""),

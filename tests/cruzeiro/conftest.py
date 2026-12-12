@@ -1,12 +1,14 @@
 # ruff: noqa: E402
 """Real PostgreSQL fixtures with a separate database and roles for every test."""
 
+import hashlib
 import os
 import secrets
 from dataclasses import dataclass, field
 from datetime import date
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
 from threading import Thread
 from uuid import uuid4
 
@@ -79,9 +81,7 @@ def empty_store():
             serving_url = make_conninfo(
                 url, dbname=database, user=serving_role, password=serving_password
             )
-            settings = CruzeiroSettings(
-                key_pepper="test-pepper-" * 4, first_owner_subject="configured-owner"
-            )
+            settings = CruzeiroSettings(key_pepper="test-pepper-" * 4)
             yield Store(migration_url, serving_url, serving_role, settings)
         finally:
             admin.execute(
@@ -92,7 +92,29 @@ def empty_store():
 
 
 @pytest.fixture
-def store(empty_store):
+def store(empty_store, request):
+    if getattr(request, "param", None) == "upgraded":
+        with empty_store.connect(migration=True) as connection:
+            connection.execute(
+                "CREATE TABLE cruzeiro_migrations (ordinal bigint GENERATED ALWAYS AS IDENTITY UNIQUE, "
+                "name text PRIMARY KEY, sha256 text NOT NULL, applied_at timestamptz NOT NULL DEFAULT clock_timestamp())"
+            )
+            for name in ("001_accounts.sql", "002_keys.sql"):
+                source = files("ofl.cruzeiro").joinpath("migrations", name).read_text()
+                connection.execute(source)
+                connection.execute(
+                    "INSERT INTO cruzeiro_migrations(name, sha256) VALUES (%s, %s)",
+                    (name, hashlib.sha256(source.encode()).hexdigest()),
+                )
+            for subject, role, status in (
+                ("owner-one", "reader", "pending"),
+                ("owner-two", "member", "active"),
+                ("existing-owner", "owner", "active"),
+            ):
+                connection.execute(
+                    "INSERT INTO users(id, keycloak_subject, email, name, role, status) VALUES (%s, %s, '', '', %s, %s)",
+                    (uuid4(), subject, role, status),
+                )
     migrate(empty_store.migration_url, serving_role=empty_store.serving_role)
     return empty_store
 
@@ -206,7 +228,10 @@ def service(store, owner, server):
 def administrator(store):
     with store.connect() as connection:
         return sign_in(
-            connection, Identity(subject="configured-owner"), store.settings, request_id=uuid4()
+            connection,
+            Identity(owner=True, subject="configured-owner"),
+            store.settings,
+            request_id=uuid4(),
         ).id
 
 
@@ -250,7 +275,6 @@ def account_service(store, realm, signing_key):  # noqa: F811
     settings = APISettings(
         database_url=store.serving_url,
         key_pepper=store.settings.key_pepper,
-        first_owner_subject=store.settings.first_owner_subject,
         snapshot_url="http://localhost/",
         issuer=realm[0].issuer,
         jwks_url=realm[0].jwks_url,
@@ -262,6 +286,8 @@ def account_service(store, realm, signing_key):  # noqa: F811
         client.headers["Origin"] = settings.public_origin
 
         def headers(subject="configured-owner", **claims):
+            if subject == "configured-owner":
+                claims.setdefault("realm_access", {"roles": ["cruzeiro-owner"]})
             return {
                 "Authorization": "Bearer "
                 + token(
