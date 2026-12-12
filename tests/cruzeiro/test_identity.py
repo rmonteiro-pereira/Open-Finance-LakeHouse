@@ -64,6 +64,8 @@ def token(signing_key, verifier, **overrides):
     claims = {
         "iss": verifier.issuer,
         "aud": "cruzeiro",
+        "typ": "Bearer",
+        "azp": "cruzeiro",
         "exp": now + 300,
         "iat": now,
         "sub": "person",
@@ -203,3 +205,85 @@ def test_key_fetch_failure_is_distinct_and_throttled(realm, signing_key, kind):
 def test_identity_settings_refuse_unsafe_endpoints(endpoint):
     with pytest.raises(ValidationError):
         IdentitySettings(issuer=endpoint, jwks_url="https://example.test/keys")
+
+
+def test_access_token_kind_and_client_before_signin(store, realm, signing_key):
+    from uuid import uuid4  # noqa: PLC0415
+
+    from ofl.cruzeiro.accounts import sign_in  # noqa: PLC0415
+
+    verifier, _ = realm
+    for overrides in ({"typ": "ID"}, {"typ": None}, {"azp": "other"}, {"azp": None}):
+        with store.connect() as connection:
+            with pytest.raises(InvalidIdentity):
+                sign_in(
+                    connection,
+                    verifier.verify(token(signing_key, verifier, **overrides)),
+                    store.settings,
+                    request_id=uuid4(),
+                )
+            assert connection.execute("SELECT count(*) FROM users").fetchone()[0] == 0
+    with store.connect() as connection:
+        assert (
+            sign_in(
+                connection,
+                verifier.verify(token(signing_key, verifier)),
+                store.settings,
+                request_id=uuid4(),
+            ).keycloak_subject
+            == "person"
+        )
+
+
+def test_stale_keys_refresh_and_fail_closed_before_signin(store, realm, signing_key, monkeypatch):
+    from uuid import uuid4  # noqa: PLC0415
+
+    from ofl.cruzeiro.accounts import sign_in  # noqa: PLC0415
+
+    verifier, state = realm
+    clock = [100.0]
+    calls = []
+
+    def fetch(_url):
+        calls.append(clock[0])
+        if state["status"] != 200:
+            raise IdentityKeysUnavailable("realm keys unavailable")
+        return {"keys": state["keys"]}
+
+    monkeypatch.setattr("ofl.cruzeiro.identity.monotonic", lambda: clock[0])
+    monkeypatch.setattr("ofl.cruzeiro.identity._fetch_keys", fetch)
+    credential = token(signing_key, verifier)
+    verifier.verify(credential)
+    clock[0] += 3601
+    state["status"] = 503
+    for _ in range(2):
+        with store.connect() as connection:
+            with pytest.raises(IdentityKeysUnavailable):
+                sign_in(connection, verifier.verify(credential), store.settings, request_id=uuid4())
+            assert connection.execute("SELECT count(*) FROM users").fetchone()[0] == 0
+    assert len(calls) == 2
+    clock[0] += 60
+    state["status"] = 200
+    with store.connect() as connection:
+        sign_in(connection, verifier.verify(credential), store.settings, request_id=uuid4())
+    assert len(calls) == 3
+
+
+def test_realm_deadline_message_and_public_transport(store, realm, signing_key, monkeypatch):
+    from threading import Event  # noqa: PLC0415
+    from time import monotonic  # noqa: PLC0415
+
+    from ofl.cruzeiro.snapshot_http import DeadlineSocket  # noqa: PLC0415
+
+    verifier, _ = realm
+
+    def expired_socket(transport, _deadline, _cancelled):
+        return DeadlineSocket(transport, monotonic() - 1, Event())
+
+    monkeypatch.setattr("ofl.cruzeiro.identity.DeadlineSocket", expired_socket)
+    with pytest.raises(IdentityKeysUnavailable) as caught:
+        verifier.verify(token(signing_key, verifier))
+    assert "snapshot" not in str(caught.value.__cause__)
+    assert "deadline" in str(caught.value.__cause__)
+    with store.connect() as connection:
+        assert connection.execute("SELECT count(*) FROM users").fetchone()[0] == 0

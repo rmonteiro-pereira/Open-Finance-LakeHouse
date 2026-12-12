@@ -102,6 +102,9 @@ def accept_invite(
             row = cursor.fetchone()
         if row is None:
             raise InviteUnavailable("invite unavailable")
+        creator = person(connection, row["created_by"])
+        if creator.role != "owner" or creator.status != "active":
+            raise InviteUnavailable("invite unavailable")
         if row["email"] is not None and row["email"].casefold() != identity.email.casefold():
             raise InviteUnavailable("invite unavailable")
         try:

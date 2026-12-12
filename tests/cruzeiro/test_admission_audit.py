@@ -33,6 +33,9 @@ def test_audit_failure_undoes_admission(store, administrator, applicant, operati
             store.settings,
             request_id=uuid4(),
         )
+    if operation == "change":
+        with store.connect() as connection:
+            decide_request(connection, administrator, identifier, approve=True, request_id=uuid4())
     with store.connect(migration=True) as connection:
         connection.execute(
             sql.SQL("REVOKE INSERT ON audit_log FROM {}").format(sql.Identifier(store.serving_role))

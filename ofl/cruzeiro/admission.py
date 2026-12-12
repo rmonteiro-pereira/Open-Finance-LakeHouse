@@ -1,5 +1,6 @@
 """Access request creation and single-decision owner review."""
 
+from datetime import datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -10,18 +11,20 @@ from .accounts import (
     AdmissionConflict,
     AdmissionDenied,
     account_transaction,
+    delete_account,
     person,
     record,
     require_identity,
     require_owner,
 )
 from .identity import Identity
+from .pagination import OwnerCursor, OwnerPage, owner_rows
 
 
 class AccessRequest(BaseModel):
     """Validate the reason supplied at the admission boundary."""
 
-    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
+    model_config = ConfigDict(frozen=True, hide_input_in_errors=True, str_strip_whitespace=True)
     reason: str = Field(min_length=1, max_length=1000)
 
 
@@ -93,3 +96,52 @@ def decide_request(
             else:
                 connection.execute("UPDATE users SET status = 'refused' WHERE id = %s", (user_id,))
             record(connection, actor_id, "request." + status, identifier, request_id)
+
+
+class PendingRequest(BaseModel):
+    """Expose a pending applicant's identity and reason to an owner."""
+
+    id: UUID
+    user_id: UUID
+    name: str
+    email: str
+    reason: str
+    created_at: datetime
+
+
+def list_requests(
+    connection: Connection, actor_id: UUID, *, cursor: OwnerCursor | None = None, limit: int = 200
+) -> OwnerPage[PendingRequest]:
+    """List pending applications in stable creation order for an active owner."""
+    with account_transaction(connection, actor_id):
+        require_owner(connection, actor_id)
+        rows, continuation = owner_rows(
+            connection,
+            "SELECT * FROM (SELECT r.id, r.user_id, u.name, u.email, r.reason, r.created_at "
+            "FROM access_requests r JOIN users u ON u.id = r.user_id "
+            "WHERE r.status = 'pending') pending WHERE true",
+            cursor,
+            limit,
+        )
+        return OwnerPage[PendingRequest](
+            items=[PendingRequest(**row) for row in rows], next_cursor=continuation
+        )
+
+
+def cleanup_refused(connection: Connection, *, request_id: UUID) -> int:
+    """Delete old refusals and erase refused people who have no remaining history."""
+    with account_transaction(connection):
+        rows = connection.execute(
+            "DELETE FROM access_requests WHERE status = 'refused' AND decided_at < statement_timestamp() - interval '90 days' RETURNING user_id"
+        ).fetchall()
+        for user_id in sorted({row[0] for row in rows}, key=str):
+            history = connection.execute(
+                "SELECT 1 FROM users u WHERE u.id = %s AND u.status = 'refused' "
+                "AND NOT EXISTS (SELECT 1 FROM access_requests WHERE user_id = u.id) "
+                "AND NOT EXISTS (SELECT 1 FROM api_keys WHERE user_id = u.id) "
+                "AND NOT EXISTS (SELECT 1 FROM invites WHERE used_by = u.id)",
+                (user_id,),
+            ).fetchone()
+            if history:
+                delete_account(connection, user_id, request_id=request_id)
+        return len(rows)

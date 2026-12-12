@@ -70,8 +70,8 @@ def test_invite_single_use_binding_and_pending_closure(store, administrator, app
         assert list_invites(connection, administrator)[0].used_by == account.id
 
 
-def test_invites_uniform_unavailability_and_no_demotion(store, administrator, applicant):
-    account, identity = applicant
+def test_invites_uniform_unavailability_and_no_demotion(store, administrator, admitted_applicant):
+    account, identity = admitted_applicant
     with store.connect() as connection:
         change_user(
             connection,

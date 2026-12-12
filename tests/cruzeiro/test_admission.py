@@ -67,8 +67,8 @@ def test_sign_in_concurrent_bootstrap_and_refresh(store):
         assert connection.execute("SELECT count(*) FROM users").fetchone()[0] == 2
 
 
-def test_owner_history_survives_deleted_bootstrap(store, administrator, applicant):
-    account, identity = applicant
+def test_owner_history_survives_deleted_bootstrap(store, administrator, admitted_applicant):
+    account, identity = admitted_applicant
     with store.connect() as connection:
         change_user(
             connection, administrator, account.id, role="owner", status="active", request_id=uuid4()
@@ -100,6 +100,10 @@ def test_access_request_validation_and_account_eligibility(store, administrator,
                     AccessRequest(reason="Data"),
                     request_id=uuid4(),
                 )
+        identifier = request_access(
+            connection, account.id, identity, AccessRequest(reason="Data"), request_id=uuid4()
+        )
+        decide_request(connection, administrator, identifier, approve=True, request_id=uuid4())
         change_user(
             connection,
             administrator,
@@ -194,8 +198,8 @@ def test_concurrent_opposite_decisions_are_once(store, administrator, applicant)
         )
 
 
-def test_last_active_owner_concurrent_changes(store, administrator, applicant):
-    account, _ = applicant
+def test_last_active_owner_concurrent_changes(store, administrator, admitted_applicant):
+    account, _ = admitted_applicant
     with store.connect() as connection:
         change_user(
             connection, administrator, account.id, role="owner", status="active", request_id=uuid4()
@@ -225,13 +229,14 @@ def test_last_active_owner_concurrent_changes(store, administrator, applicant):
 def test_suspension_and_erasure_stop_keys_and_allow_new_identity(store, administrator, applicant):
     account, identity = applicant
     with store.connect() as connection:
-        request_access(
+        identifier = request_access(
             connection,
             account.id,
             identity,
             AccessRequest(reason="Private reason"),
             request_id=uuid4(),
         )
+        decide_request(connection, administrator, identifier, approve=True, request_id=uuid4())
         change_user(
             connection,
             administrator,
@@ -285,8 +290,8 @@ def test_suspension_and_erasure_stop_keys_and_allow_new_identity(store, administ
         assert replacement.id != account.id and replacement.status == "pending"
 
 
-def test_actor_authorization_rechecked(store, administrator, applicant):
-    account, _ = applicant
+def test_actor_authorization_rechecked(store, administrator, admitted_applicant):
+    account, _ = admitted_applicant
     with store.connect() as connection:
         for operation in (
             lambda: change_user(

@@ -72,3 +72,15 @@ CREATE TRIGGER request_decision_once BEFORE INSERT OR UPDATE ON access_requests
 FOR EACH ROW EXECUTE FUNCTION preserve_request_decision();
 REVOKE ALL ON admission_state FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION lock_admission(), preserve_account(), preserve_request_decision() FROM PUBLIC;
+
+CREATE FUNCTION preserve_refusal_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.status <> 'refused' OR OLD.decided_at >= statement_timestamp() - interval '90 days' THEN
+        RAISE EXCEPTION 'only old refusals may be deleted' USING ERRCODE = '23514';
+    END IF;
+    RETURN OLD;
+END;
+$$;
+CREATE TRIGGER refusal_retention BEFORE DELETE ON access_requests
+FOR EACH ROW EXECUTE FUNCTION preserve_refusal_delete();
+REVOKE EXECUTE ON FUNCTION preserve_refusal_delete() FROM PUBLIC;

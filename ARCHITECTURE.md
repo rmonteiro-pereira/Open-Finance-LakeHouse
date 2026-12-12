@@ -18,19 +18,24 @@ and the bronze-to-silver-to-gold pipeline; shared infrastructure belongs to `ofl
 
 Cruzeiro's `config.py` validates its own environment settings. `db.py` owns numbered SQL
 migration application and grants. `keys.py` owns key parsing, HMAC verification and
-transactional creation, rotation and revocation. `audit.py` writes structured events on
+transactional creation, rotation, revocation, owner quota changes and safe owner key listings.
+`audit.py` reads and writes structured events on
 the caller's connection. `rates.py` atomically increments persisted counters and removes
 expired windows. Lifecycle operations serialize on admission and per-user transaction advisory locks; migration
 application serializes on a transaction advisory lock. Store constraints enforce the
 account, request, invite and key invariants. `accounts.py` owns identity refresh, first-owner
 bootstrap, owner authorization and account erasure. `admission.py` owns access requests and
-single-decision review; `invites.py` owns domain-separated invitation issuance, consumption,
+single-decision review, owner request listings and refusal retention; `invites.py` owns domain-separated invitation issuance, consumption,
 listing and revocation. These mutations take a common admission transaction lock before sorted
 person locks, shared with key lifecycle operations; database account triggers take that same
 common lock before row locks. The persistent bootstrap marker is writable only through a
 schema-pinned trigger owned by the migration role. The serving role receives only the admission
-columns needed by these functions. The serving identity cannot modify or
-remove audit history or perform DDL. Retention uses a separate maintenance identity.
+columns needed by these functions. `pagination.py` also carries typed owner keyset cursors and
+bounded pages. Unchanged sign-ins return through a read-only path before the admission lock.
+The serving identity cannot modify or remove audit history or perform DDL. Refusal retention
+uses the serving identity with a delete trigger restricting requests to refusals older than
+90 days; audit retention uses a separate maintenance identity. The snapshot worker runs each
+hourly cleanup in its own short transaction so maintenance failures remain independent.
 
 `snapshot_contract.py` validates public metadata and release paths. `snapshot_http.py`
 streams bounded HTTP bodies without redirects. `snapshot.py` verifies publish-format

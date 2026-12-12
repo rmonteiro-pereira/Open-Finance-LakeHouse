@@ -12,7 +12,8 @@ from pydantic import BaseModel, ConfigDict
 from .audit import AuditEvent, write_event
 from .config import CruzeiroSettings
 from .identity import Identity
-from .keys import _require_read_committed
+from .keys import require_read_committed
+from .pagination import OwnerCursor, OwnerPage, owner_rows
 
 Role = Literal["reader", "member", "owner"]
 Status = Literal["pending", "active", "suspended", "refused", "deleted"]
@@ -43,7 +44,7 @@ def account_transaction(connection: Connection, *people: UUID):
     """Serialize admission before taking the same person locks as key lifecycle calls."""
     if connection.autocommit and connection.info.transaction_status == TransactionStatus.IDLE:
         raise ValueError("admission changes require a caller-owned transaction")
-    _require_read_committed(connection)
+    require_read_committed(connection)
     with connection.transaction():
         connection.execute("SELECT pg_advisory_xact_lock(736872916422)")
         for identifier in sorted(set(people), key=str):
@@ -96,6 +97,30 @@ def sign_in(
     connection: Connection, identity: Identity, settings: CruzeiroSettings, *, request_id: UUID
 ) -> Person:
     """Create a pending reader or refresh identity, bootstrapping the configured owner once."""
+    require_read_committed(connection)
+    row = connection.execute(
+        "SELECT id FROM users WHERE keycloak_subject = %s", (identity.subject,)
+    ).fetchone()
+    if row:
+        account = person(connection, row[0])
+        if account.status == "deleted":
+            raise AdmissionDenied("account unavailable")
+        owner_existed = connection.execute(
+            "SELECT owner_existed FROM admission_state WHERE singleton"
+        ).fetchone()[0]
+        bootstrap_needed = identity.subject == settings.first_owner_subject and not owner_existed
+        if (
+            account.email == identity.email
+            and account.name == identity.name
+            and not bootstrap_needed
+        ):
+            return account
+    return _refresh_identity(connection, identity, settings, request_id=request_id)
+
+
+def _refresh_identity(
+    connection: Connection, identity: Identity, settings: CruzeiroSettings, *, request_id: UUID
+) -> Person:
     with account_transaction(connection):
         row = connection.execute(
             "SELECT id FROM users WHERE keycloak_subject = %s", (identity.subject,)
@@ -110,6 +135,12 @@ def sign_in(
                 account = person(connection, identifier)
                 if account.status == "deleted":
                     raise AdmissionDenied("account unavailable")
+                if (
+                    account.email == identity.email
+                    and account.name == identity.name
+                    and not bootstrap
+                ):
+                    return account
                 connection.execute(
                     "UPDATE users SET email = %s, name = %s WHERE id = %s",
                     (identity.email, identity.name, identifier),
@@ -147,8 +178,10 @@ def change_user(
     with account_transaction(connection, actor_id, user_id):
         require_owner(connection, actor_id)
         account = person(connection, user_id)
-        if account.status == "deleted":
-            raise AdmissionDenied("account unavailable")
+        if account.status not in {"active", "suspended"}:
+            raise AdmissionDenied("account must be admitted first")
+        if account.role == role and account.status == status:
+            return account
         connection.execute(
             "UPDATE users SET role = %s, status = %s WHERE id = %s", (role, status, user_id)
         )
@@ -171,3 +204,18 @@ def delete_account(connection: Connection, user_id: UUID, *, request_id: UUID) -
         )
         connection.execute("UPDATE access_requests SET reason = '' WHERE user_id = %s", (user_id,))
         record(connection, user_id, "account.delete", user_id, request_id)
+
+
+def list_users(
+    connection: Connection, actor_id: UUID, *, cursor: OwnerCursor | None = None, limit: int = 200
+) -> OwnerPage[Person]:
+    """List people in creation order for a currently active owner."""
+    with account_transaction(connection, actor_id):
+        require_owner(connection, actor_id)
+        rows, continuation = owner_rows(
+            connection,
+            "SELECT id, keycloak_subject, email, name, role, status, created_at FROM users WHERE true",
+            cursor,
+            limit,
+        )
+        return OwnerPage[Person](items=[Person(**row) for row in rows], next_cursor=continuation)

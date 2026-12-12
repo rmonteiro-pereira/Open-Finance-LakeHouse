@@ -217,3 +217,21 @@ def applicant(store):
     with store.connect() as connection:
         account = sign_in(connection, identity, store.settings, request_id=uuid4())
     return account, identity
+
+
+@pytest.fixture
+def admitted_applicant(store, administrator, applicant):
+    """Admit a reader through an owner decision before testing account changes."""
+    from ofl.cruzeiro.admission import (  # noqa: PLC0415
+        AccessRequest,
+        decide_request,
+        request_access,
+    )
+
+    account, identity = applicant
+    with store.connect() as connection:
+        identifier = request_access(
+            connection, account.id, identity, AccessRequest(reason="Data"), request_id=uuid4()
+        )
+        decide_request(connection, administrator, identifier, approve=True, request_id=uuid4())
+    return account, identity

@@ -95,6 +95,7 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
         "lock_admission",
         "preserve_account",
         "preserve_request_decision",
+        "preserve_refusal_delete",
     ):
         connection.execute(
             sql.SQL("REVOKE EXECUTE ON FUNCTION {}() FROM PUBLIC, {}").format(
@@ -129,6 +130,7 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
                 sql.SQL(update_columns), sql.Identifier(table), role
             )
         )
+    connection.execute(sql.SQL("GRANT DELETE ON access_requests TO {}").format(role))
     connection.execute(sql.SQL("GRANT SELECT, INSERT ON api_keys TO {}").format(role))
     connection.execute(
         sql.SQL(

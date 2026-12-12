@@ -438,20 +438,24 @@ Admission uses the same caller-owned READ COMMITTED transactions and savepoint r
 HTTP on `localhost`, `127.0.0.1` or `::1`; userinfo, query strings and fragments are refused.
 Construct one `identity.IdentityVerifier(issuer, jwks_url)` per worker and call `verify(token)`
 before opening a database transaction. Only RS256 with a JWKS `use: sig` RSA key is accepted;
-issuer and audience `cruzeiro` are checked, `exp`, `iat` and nonempty `sub` are required, and
+issuer and audience `cruzeiro` are checked, claims `typ: Bearer` and `azp: cruzeiro` are required,
+and `exp`, `iat` and nonempty `sub` are required. ID tokens from the same client are refused, and
 clock leeway is 30 seconds. The result contains only subject, email, verified-email flag and name.
-Keys stay cached in the worker; an unknown key ID triggers at most one fetch per minute, including
-failed attempts, across threads. Fetches have a three-second deadline and a 1 MiB body limit,
+Keys stay cached for at most one hour in the worker. An older cache or unknown key ID triggers
+a refresh, with at most one attempt per minute, including failures, across threads. Fetches have a three-second deadline and a 1 MiB body limit,
 with no redirects or encoded bodies. `IdentityKeysUnavailable` distinguishes unavailable or
-invalid realm keys from `InvalidIdentity`; both fail closed. Cached known keys remain usable
-during a realm outage. Key removal is observed on the next unknown-ID refresh or worker restart.
+invalid realm keys from `InvalidIdentity`; both fail closed. A failed refresh refuses verification
+including previously known keys until a successful refresh. Key removal is observed on refresh,
+including the next verification after the cache becomes older than one hour.
 Never log tokens or exception chains containing token input.
 
 `accounts.sign_in(connection, identity, settings, request_id=...)` creates a pending reader and
-refreshes name/email on later sign-ins. Only `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` can bootstrap an
+refreshes name/email on later sign-ins. Call it on every browser request; an unchanged existing
+identity takes no advisory or row lock, writes nothing and adds no audit event. Only `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` can bootstrap an
 active owner, including an existing pending account after upgrade, and only until an owner has
 ever existed. The database retains that marker even after the original owner is deleted.
-`admission.request_access` accepts an `AccessRequest(reason=...)` of 1–1000 characters and a
+`admission.request_access` accepts an `AccessRequest(reason=...)` of 1–1000 characters after
+removing surrounding whitespace, refuses whitespace-only reasons, and requires a
 matching identity with a nonempty verified email. Active, suspended and deleted people cannot
 request access. One pending request is allowed; refusal starts a thirty-day cooldown.
 `decide_request(..., approve=..., role="reader" | "member")` rechecks the acting owner and admits
@@ -462,11 +466,14 @@ email. It returns an `IssuedInvite` with a masked credential for one-time displa
 response. The 32 random bytes are stored only as an HMAC under the server pepper with the separate
 `cruzeiro:invite:v1` domain. Invites expire after seven days. `accept_invite` requires a signed-in,
 non-suspended person and matching verified email; a bound email compares case-insensitively.
-Consumption is single-use, preserves a higher existing role and closes a pending request.
-Unknown, used, revoked and expired invites raise the same `InviteUnavailable`, including expiry
+Consumption requires the creator to remain an active owner, is single-use, preserves a higher
+existing role and closes a pending request.
+Unknown, used, revoked, expired and inactive-creator invites raise the same `InviteUnavailable`, including expiry
 during consumption. `list_invites` returns metadata only; it and `revoke_invite` require an active owner.
 
-`accounts.change_user` lets an active owner change roles, suspend or reactivate a person.
+`accounts.change_user` lets an active owner change roles, suspend or reactivate an already active
+or suspended person. Pending and refused people require a decision or invite. An unchanged
+role/status request writes nothing and adds no audit event.
 The database prevents demoting, suspending or deleting the last active owner, including concurrent
 changes and direct SQL. `delete_account` revokes every key, erases name/email and all request
 reasons, replaces the subject with a random value and marks the account deleted atomically.
@@ -484,8 +491,32 @@ It seeds owner history from existing owners, normalizes already-deleted identity
 their keys and erases their request reasons with identifier-only audit events. Historical reasons
 longer than 1000 characters remain stored; new request reasons are bounded at the typed boundary
 and a database trigger on insertion or changed reasons. Decisions can preserve an unchanged
-historical reason without failing the new length bound. Periodic retention,
-account HTTP routes and owner account/request/audit listings are separate from these functions.
+historical reason without failing the new length bound. Account HTTP routes remain separate
+from these domain functions.
+
+Owner reads are `admission.list_requests`, `accounts.list_users`, `keys.list_owner_keys` and
+`audit.list_audit`, each taking `(connection, actor_id, cursor=None, limit=200)`. Every call
+requires a currently active owner and returns `OwnerPage(items, next_cursor)`. Pending requests
+include applicant name, email and reason; keys include `holder_name` and `holder_email` and all
+key states. Reads select no authentication digest. The stable order is `(created_at, id)`, using
+`occurred_at` for audit events. Pass `next_cursor` directly into the next call; it is an
+`OwnerCursor(datetime, UUID)` or `KeyCursor(datetime, str)` with named `created_at` and `id`
+fields, without HTTP encoding. Page sizes must be integers from 1 to 200. These are live keyset
+pages, not a frozen database snapshot; concurrent changes can remove rows from later pages.
+
+`keys.change_limits(connection, actor_id, identifier, KeyLimits(...), request_id=...)` requires
+an active owner and accepts `requests_per_minute` from 1 to 600, `requests_per_day` from 1 to
+100,000 and `files_per_hour` from 1 to 300. It returns `KeyInfo` and records `key.limits` in the
+same transaction. Suspended holders' keys are eligible; revoked or expired keys are refused.
+
+`admission.cleanup_refused(connection, request_id=...)` deletes refusals decided more than
+90 days ago and returns their count. A person still refused with no remaining request, key or
+invite use is erased through `delete_account`, with their own identifier as audit actor. Other
+history preserves the person. Audit failure rolls the deletion and erasure back together.
+The hourly snapshot worker calls this in its own short serving transaction, separate from
+rate-window pruning; either maintenance failure leaves the other maintenance and refresh running.
+The serving role can delete requests, but a database trigger permits only refusals older than
+90 days. It cannot delete other request states or recent refusals.
 
 `rates.count_and_check(connection, key_id, kind, now=aware_datetime)` atomically increments
 one fixed UTC window and returns count, limit, allowed and reset time. Kinds are `minute`,

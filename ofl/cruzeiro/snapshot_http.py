@@ -30,7 +30,7 @@ class _DeadlineStream(io.RawIOBase):
     def readinto(self, buffer) -> int:
         remaining = self.deadline - monotonic()
         if self.cancelled.is_set() or remaining <= 0:
-            raise SnapshotError("snapshot total body deadline exceeded or refresh stopped")
+            raise SnapshotError("HTTP body deadline exceeded or read cancelled")
         self.transport.settimeout(min(READ_SECONDS, remaining))
         return self._file.readinto(buffer)
 
@@ -39,7 +39,9 @@ class _DeadlineStream(io.RawIOBase):
         super().close()
 
 
-class _DeadlineSocket:
+class DeadlineSocket:
+    """Enforce a total deadline below HTTP response parsing."""
+
     def __init__(self, transport: socket, deadline: float, cancelled: Event):
         self.transport = transport
         self.deadline = deadline
@@ -53,7 +55,7 @@ class _DeadlineSocket:
 
     def makefile(self, mode: str):
         if mode != "rb":
-            raise ValueError("snapshot transport only supports binary reads")
+            raise ValueError("HTTP transport only supports binary reads")
         # The deadline belongs below HTTP parsing: headers and chunk-size lines can
         # trickle forever without yielding a decoded body byte to the caller.
         return io.BufferedReader(_DeadlineStream(self.transport, self.deadline, self.cancelled))
@@ -76,7 +78,7 @@ class SnapshotHTTP:
         deadline = monotonic() + BODY_SECONDS
         try:
             connection.connect()
-            connection.sock = _DeadlineSocket(connection.sock, deadline, self.cancelled)
+            connection.sock = DeadlineSocket(connection.sock, deadline, self.cancelled)
             connection.request("GET", parsed.path + path, headers={"Accept-Encoding": "identity"})
             with connection.getresponse() as response:
                 if response.status != HTTPStatus.OK:

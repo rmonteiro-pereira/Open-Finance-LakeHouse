@@ -28,8 +28,8 @@ def test_database_last_owner_backstop(store, administrator, statement):
         connection.execute(statement)
 
 
-def test_database_last_owner_race_without_service_locks(store, administrator, applicant):
-    account, _ = applicant
+def test_database_last_owner_race_without_service_locks(store, administrator, admitted_applicant):
+    account, _ = admitted_applicant
     with store.connect() as connection:
         change_user(
             connection, administrator, account.id, role="owner", status="active", request_id=uuid4()
@@ -116,7 +116,6 @@ def test_upgrade_from_existing_two_migrations(empty_store):
         "UPDATE users SET created_at = clock_timestamp()",
         "UPDATE access_requests SET created_at = clock_timestamp()",
         "UPDATE invites SET token_hash = decode(repeat('00', 32), 'hex')",
-        "DELETE FROM access_requests",
         "DELETE FROM invites",
     ],
 )

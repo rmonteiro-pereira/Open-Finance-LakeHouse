@@ -11,9 +11,10 @@ import jwt
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .snapshot_contract import SnapshotError
-from .snapshot_http import _DeadlineSocket
+from .snapshot_http import DeadlineSocket
 
 UNKNOWN_KEY_REFRESH_SECONDS = 60
+KEY_MAX_AGE_SECONDS = 3600
 MAX_JWKS_BYTES = 1024 * 1024
 
 
@@ -58,7 +59,7 @@ def _fetch_keys(url: str) -> dict:
     connection = transport(parsed.hostname, parsed.port, timeout=3)
     try:
         connection.connect()
-        connection.sock = _DeadlineSocket(connection.sock, monotonic() + 3, Event())
+        connection.sock = DeadlineSocket(connection.sock, monotonic() + 3, Event())
         connection.request("GET", parsed.path or "/", headers={"Accept-Encoding": "identity"})
         with connection.getresponse() as response:
             if (
@@ -90,11 +91,16 @@ class IdentityVerifier:
         self._keys = {}
         self._last_fetch = float("-inf")
         self._fetch_failed = False
+        self._keys_fetched_at = float("-inf")
         self._lock = Lock()
 
     def _key(self, identifier: str):
         with self._lock:
-            if identifier in self._keys:
+            if (
+                identifier in self._keys
+                and monotonic() - self._keys_fetched_at <= KEY_MAX_AGE_SECONDS
+                and not self._fetch_failed
+            ):
                 return self._keys[identifier]
             if monotonic() - self._last_fetch >= UNKNOWN_KEY_REFRESH_SECONDS:
                 self._last_fetch = monotonic()
@@ -122,6 +128,7 @@ class IdentityVerifier:
                                 key, algorithm="RS256"
                             ).key
                     self._keys = accepted
+                    self._keys_fetched_at = monotonic()
                     self._fetch_failed = False
                 except (KeyError, TypeError, ValueError, jwt.PyJWTError, AttributeError) as exc:
                     raise IdentityKeysUnavailable("realm key set invalid") from exc
@@ -151,6 +158,8 @@ class IdentityVerifier:
                 leeway=30,
                 options={"require": ["exp", "iat", "sub"]},
             )
+            if claims.get("typ") != "Bearer" or claims.get("azp") != "cruzeiro":
+                raise InvalidIdentity("access token required")
             return Identity(
                 subject=claims["sub"],
                 email=claims.get("email", ""),

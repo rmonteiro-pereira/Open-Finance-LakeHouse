@@ -129,3 +129,37 @@ def test_unforeseen_refresh_error_is_reported_as_a_failed_refresh(server, monkey
         reader.refresh()
     assert reader.last_error
     assert reader.acquire() is old
+
+
+def test_refusal_cleanup_uses_own_transaction_and_worker_survives_failure(
+    store, administrator, applicant, monkeypatch
+):
+    from ofl.cruzeiro.accounts import person  # noqa: PLC0415
+    from tests.cruzeiro.test_owner_operations import refuse_old  # noqa: PLC0415
+
+    account, identity = applicant
+    refuse_old(store, administrator, account, identity)
+    probe = RefreshProbe()
+    worker = SnapshotRefresh(probe, DatabaseSettings(database_url=store.serving_url))
+    worker._cleanup_refused()
+    with store.connect() as connection:
+        assert person(connection, account.id).status == "deleted"
+    cleaned = Event()
+    pruned = Event()
+
+    def cleanup():
+        cleaned.set()
+        raise psycopg.OperationalError("unavailable")
+
+    monkeypatch.setattr(snapshot_refresh, "REFRESH_SECONDS", 0.01)
+    monkeypatch.setattr(snapshot_refresh, "PRUNE_SECONDS", 0.01)
+    monkeypatch.setattr(worker, "_cleanup_refused", cleanup)
+    monkeypatch.setattr(worker, "_prune", pruned.set)
+    worker.start()
+    try:
+        assert cleaned.wait(2)
+        assert pruned.wait(2)
+        assert probe.retried.wait(2)
+        assert worker._thread.is_alive()
+    finally:
+        worker.stop()
