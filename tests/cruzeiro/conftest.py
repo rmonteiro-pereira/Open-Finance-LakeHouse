@@ -14,6 +14,7 @@ import duckdb
 import pytest
 
 psycopg = pytest.importorskip("psycopg", reason="install the cruzeiro extra for PostgreSQL tests")
+pytest.importorskip("psycopg_pool", reason="install the cruzeiro extra for PostgreSQL tests")
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
