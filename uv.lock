@@ -2013,7 +2013,9 @@ airflow = [
     { name = "apache-airflow" },
 ]
 cruzeiro = [
-    { name = "psycopg", extra = ["binary"] },
+    { name = "fastapi" },
+    { name = "psycopg", extra = ["binary", "pool"] },
+    { name = "uvicorn" },
 ]
 dev = [
     { name = "mypy" },
@@ -2065,6 +2067,7 @@ requires-dist = [
     { name = "delta-spark", marker = "extra == 'spark'", specifier = ">=3.2,<3.4" },
     { name = "deltalake", specifier = ">=0.21" },
     { name = "duckdb", specifier = ">=1.1,<2" },
+    { name = "fastapi", marker = "extra == 'cruzeiro'", specifier = ">=0.115,<1" },
     { name = "fastapi", marker = "extra == 'research'", specifier = ">=0.115,<1" },
     { name = "httpx", marker = "extra == 'research'", specifier = ">=0.27,<1" },
     { name = "mcp", marker = "extra == 'research'", specifier = ">=1.26,<2" },
@@ -2075,8 +2078,8 @@ requires-dist = [
     { name = "pdfplumber", marker = "extra == 'research'", specifier = ">=0.11,<1" },
     { name = "pillow", marker = "extra == 'research'", specifier = ">=11,<13" },
     { name = "polars", extras = ["rtcompat"], specifier = ">=1.0" },
-    { name = "psycopg", extras = ["binary"], marker = "extra == 'cruzeiro'", specifier = ">=3.2,<4" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'research'", specifier = ">=3.2,<4" },
+    { name = "psycopg", extras = ["binary", "pool"], marker = "extra == 'cruzeiro'", specifier = ">=3.2,<4" },
     { name = "pyarrow", specifier = ">=14" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pydantic-settings", specifier = ">=2.3" },
@@ -2093,6 +2096,7 @@ requires-dist = [
     { name = "torch", marker = "extra == 'research-search'", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "ofl", extra = "research-search" } },
     { name = "types-pyyaml", marker = "extra == 'dev'" },
     { name = "types-requests", marker = "extra == 'dev'" },
+    { name = "uvicorn", marker = "extra == 'cruzeiro'", specifier = ">=0.30,<1" },
     { name = "uvicorn", marker = "extra == 'research'", specifier = ">=0.30,<1" },
     { name = "websockets", marker = "extra == 'streaming'", specifier = ">=12.0" },
     { name = "yfinance", marker = "extra == 'yahoo'", specifier = ">=0.2.40" },
@@ -2613,6 +2617,9 @@ wheels = [
 binary = [
     { name = "psycopg-binary", marker = "implementation_name != 'pypy'" },
 ]
+pool = [
+    { name = "psycopg-pool" },
+]
 
 [[package]]
 name = "psycopg-binary"
@@ -2674,6 +2681,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/5d/0f/62113dc6b1df65983a1f2fc816c04b1edfa22f2ae9d4abee74ed267f4a96/psycopg_binary-3.3.6-cp315-cp315-musllinux_1_2_riscv64.whl", hash = "sha256:c7753871eb57e6a5f4646f6168590c6653073dea5e9e720b201c8875332df4c8", size = 4027121, upload-time = "2026-09-18T13:22:38.334Z" },
     { url = "https://files.pythonhosted.org/packages/5d/d5/cf0cbd1ea5a7d8167fe2c6953efde19101f7b193bd61a23e6d622ad6854c/psycopg_binary-3.3.6-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:303732e798fe6729f8e12021b9c96107df8e95ecec4dd487c67b98ec2a59435e", size = 4336388, upload-time = "2026-09-18T13:22:45.576Z" },
     { url = "https://files.pythonhosted.org/packages/98/33/e2a5b36edf8aa422f6fa4b894756eb33dc93b36df5f65121280bb8b929c4/psycopg_binary-3.3.6-cp315-cp315-win_amd64.whl", hash = "sha256:2f122603f36050937982abf9668d8bc4769a79f7c93a65013b1c49f1cab7b56b", size = 3756154, upload-time = "2026-09-18T13:22:51.283Z" },
+]
+
+[[package]]
+name = "psycopg-pool"
+version = "3.3.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ec/f4/bc762708d6dafd1038b15bd4c933cfa4ed9074af3fae9c79991db4858856/psycopg_pool-3.3.4.tar.gz", hash = "sha256:ef1db57fb80c10f7a9bd378fc076a528daf16c1bc6175ca2dedf938ccf05b01f", size = 33892, upload-time = "2026-12-08T10:27:08.997Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f5/e4/1f7849571176e45c606c1ee06d9a47963a21ec32bf6e1d9e1bbddcb2fc29/psycopg_pool-3.3.4-py3-none-any.whl", hash = "sha256:be97c68ac0bf7c9eb95cd9640a5844e0eff3c5151df8805894d8873f30a8cecd", size = 42507, upload-time = "2026-12-08T10:27:04.944Z" },
 ]
 
 [[package]]
