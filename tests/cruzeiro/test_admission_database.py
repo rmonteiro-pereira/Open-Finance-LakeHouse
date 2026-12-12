@@ -62,7 +62,10 @@ def test_database_decision_cannot_be_reversed(store, administrator, applicant):
 def test_database_deleted_is_final_and_requires_erasure(store, applicant):
     account, _ = applicant
     with pytest.raises(psycopg.errors.CheckViolation), store.connect() as connection:
-        connection.execute("UPDATE users SET status = 'deleted' WHERE id = %s", (account.id,))
+        connection.execute(
+            "UPDATE users SET status = 'deleted', refusal_subject_hash = NULL WHERE id = %s",
+            (account.id,),
+        )
     with store.connect() as connection:
         delete_account(connection, account.id, request_id=uuid4())
     with pytest.raises(psycopg.errors.CheckViolation), store.connect() as connection:

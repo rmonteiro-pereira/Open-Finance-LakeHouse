@@ -48,7 +48,8 @@ def request_access(
             "(status = 'refused' AND decided_at > clock_timestamp() - interval '30 days'))",
             (user_id,),
         ).fetchone()
-        if blocked:
+        wait = refusal_wait(connection, user_id)
+        if blocked or wait:
             raise AdmissionConflict("request pending or refusal cooldown active")
         identifier = uuid4()
         connection.execute(
@@ -120,7 +121,7 @@ def list_requests(
             connection,
             "SELECT * FROM (SELECT r.id, r.user_id, u.name, u.email, r.reason, r.created_at "
             "FROM access_requests r JOIN users u ON u.id = r.user_id "
-            "WHERE r.status = 'pending') pending WHERE true",
+            "WHERE r.status = 'pending' AND u.status = 'pending') pending WHERE true",
             cursor,
             limit,
         )
@@ -132,9 +133,12 @@ def list_requests(
 def cleanup_refused(connection: Connection, *, request_id: UUID) -> int:
     """Delete old refusals and erase refused people who have no remaining history."""
     with account_transaction(connection):
+        connection.execute("DELETE FROM refusal_waits WHERE can_request_at <= clock_timestamp()")
         rows = connection.execute(
-            "DELETE FROM access_requests WHERE status = 'refused' AND decided_at < statement_timestamp() - interval '90 days' RETURNING user_id"
+            "DELETE FROM access_requests WHERE status = 'refused' AND decided_at < statement_timestamp() - interval '90 days' RETURNING user_id, id"
         ).fetchall()
+        for user_id, identifier in rows:
+            record(connection, user_id, "request.cleanup", identifier, request_id)
         for user_id in sorted({row[0] for row in rows}, key=str):
             history = connection.execute(
                 "SELECT 1 FROM users u WHERE u.id = %s AND u.status = 'refused' "
@@ -146,3 +150,13 @@ def cleanup_refused(connection: Connection, *, request_id: UUID) -> int:
             if history:
                 delete_account(connection, user_id, request_id=request_id)
         return len(rows)
+
+
+def refusal_wait(connection: Connection, user_id: UUID) -> datetime | None:
+    """Read a surviving subject cooldown without retaining its former account identifier."""
+    row = connection.execute(
+        "SELECT w.can_request_at FROM refusal_waits w JOIN users u ON u.refusal_subject_hash = w.subject_hash "
+        "WHERE u.id = %s AND w.can_request_at > clock_timestamp()",
+        (user_id,),
+    ).fetchone()
+    return row[0] if row else None

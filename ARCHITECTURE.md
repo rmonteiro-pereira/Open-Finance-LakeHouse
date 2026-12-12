@@ -26,8 +26,9 @@ the caller's connection. `rates.py` atomically increments persisted counters and
 expired windows. Lifecycle operations serialize on admission and per-user transaction advisory locks; migration
 application serializes on a transaction advisory lock. Store constraints enforce the
 account, request, invite and key invariants. `accounts.py` owns identity refresh, first-owner
-bootstrap, owner authorization and account erasure. `admission.py` owns access requests and
-single-decision review, owner request listings and refusal retention; `invites.py` owns domain-separated invitation issuance, consumption,
+bootstrap, owner authorization and account erasure, including identity HMAC transfer to
+unlinked expiring refusal waits. `admission.py` owns access requests and
+single-decision review, owner request listings, surviving refusal waits and audited refusal retention; `invites.py` owns domain-separated invitation issuance, consumption,
 listing and revocation. These mutations take a common admission transaction lock before sorted
 person locks, shared with key lifecycle operations; database account triggers take that same
 common lock before row locks. The persistent bootstrap marker is writable only through a

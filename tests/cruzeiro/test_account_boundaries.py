@@ -1,13 +1,16 @@
 # ruff: noqa: PLR2004
 """HTTP refusals for credentials, browser mutations and account privileges."""
 
+import tomllib
 from contextlib import contextmanager
+from pathlib import Path
 from uuid import uuid4
 
 import jwt
 import psycopg
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
+from packaging.requirements import Requirement
 from pydantic import ValidationError
 
 from ofl.cruzeiro.config import APISettings
@@ -438,6 +441,13 @@ def test_owner_own_key_routes_do_not_revoke_another_holder(account_service):
 
 
 def test_failed_commit_is_never_answered_as_success(account_service, store):
+    configuration = tomllib.loads(
+        (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text()
+    )
+    dependencies = configuration["project"]["optional-dependencies"]["cruzeiro"]
+    fastapi = next(Requirement(value) for value in dependencies if value.startswith("fastapi"))
+    assert "0.115.12" in fastapi.specifier
+    assert "0.118.0" not in fastapi.specifier
     client, _, headers = account_service
     assert client.get("/account-api/me", headers=headers()).status_code == 200
     with store.connect(migration=True) as connection:

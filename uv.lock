@@ -2069,7 +2069,7 @@ requires-dist = [
     { name = "delta-spark", marker = "extra == 'spark'", specifier = ">=3.2,<3.4" },
     { name = "deltalake", specifier = ">=0.21" },
     { name = "duckdb", specifier = ">=1.1,<2" },
-    { name = "fastapi", marker = "extra == 'cruzeiro'", specifier = ">=0.115,<1" },
+    { name = "fastapi", marker = "extra == 'cruzeiro'", specifier = ">=0.115,<0.118" },
     { name = "fastapi", marker = "extra == 'research'", specifier = ">=0.115,<1" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27,<1" },
     { name = "httpx", marker = "extra == 'research'", specifier = ">=0.27,<1" },

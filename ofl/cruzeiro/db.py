@@ -85,6 +85,7 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
         "audit_log",
         "cruzeiro_migrations",
         "admission_state",
+        "refusal_waits",
     ):
         connection.execute(
             sql.SQL("REVOKE ALL ON {} FROM PUBLIC, {}").format(sql.Identifier(table), role)
@@ -96,6 +97,7 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
         "preserve_account",
         "preserve_request_decision",
         "preserve_refusal_delete",
+        "erase_unused_invites",
     ):
         connection.execute(
             sql.SQL("REVOKE EXECUTE ON FUNCTION {}() FROM PUBLIC, {}").format(
@@ -110,14 +112,14 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
     for table, insert_columns, update_columns in (
         (
             "users",
-            "id, keycloak_subject, email, name, role, status",
-            "keycloak_subject, email, name, role, status",
+            "id, keycloak_subject, email, name, role, status, refusal_subject_hash",
+            "keycloak_subject, email, name, role, status, refusal_subject_hash",
         ),
         ("access_requests", "id, user_id, reason", "reason, status, decided_by, decided_at"),
         (
             "invites",
             "id, token_hash, role, email, created_by, created_at, expires_at",
-            "used_at, used_by, revoked_at",
+            "used_at, used_by, revoked_at, email",
         ),
     ):
         connection.execute(
@@ -134,13 +136,16 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
     connection.execute(sql.SQL("GRANT SELECT, INSERT ON api_keys TO {}").format(role))
     connection.execute(
         sql.SQL(
-            "GRANT UPDATE (revoked_at, expires_at, last_used_at, requests_per_minute, requests_per_day, files_per_hour) ON api_keys TO {}"
+            "GRANT UPDATE (name, revoked_at, expires_at, last_used_at, requests_per_minute, requests_per_day, files_per_hour) ON api_keys TO {}"
         ).format(role)
     )
     connection.execute(
         sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON rate_windows TO {}").format(role)
     )
     connection.execute(sql.SQL("GRANT SELECT, INSERT ON audit_log TO {}").format(role))
+    connection.execute(
+        sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON refusal_waits TO {}").format(role)
+    )
 
 
 def _check_schema(connection: psycopg.Connection) -> None:

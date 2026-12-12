@@ -1,5 +1,6 @@
 """Transactional account identity, authorization and erasure."""
 
+import hmac
 from contextlib import contextmanager
 from typing import Literal
 from uuid import UUID, uuid4
@@ -102,8 +103,14 @@ def sign_in(
 ) -> Person:
     """Create a pending reader or refresh identity, bootstrapping the configured owner once."""
     require_read_committed(connection)
+    subject_hash = hmac.digest(
+        settings.key_pepper.get_secret_value().encode(),
+        b"cruzeiro:refusal:v1\x00" + identity.subject.encode(),
+        "sha256",
+    )
     row = connection.execute(
-        "SELECT id FROM users WHERE keycloak_subject = %s", (identity.subject,)
+        "SELECT id, refusal_subject_hash FROM users WHERE keycloak_subject = %s",
+        (identity.subject,),
     ).fetchone()
     if row:
         account = person(connection, row[0])
@@ -117,17 +124,24 @@ def sign_in(
             account.email == identity.email
             and account.name == identity.name
             and not bootstrap_needed
+            and row[1] == subject_hash
         ):
             return account
-    return _refresh_identity(connection, identity, settings, request_id=request_id)
+    return _refresh_identity(connection, identity, settings, subject_hash, request_id=request_id)
 
 
 def _refresh_identity(
-    connection: Connection, identity: Identity, settings: CruzeiroSettings, *, request_id: UUID
+    connection: Connection,
+    identity: Identity,
+    settings: CruzeiroSettings,
+    subject_hash: bytes,
+    *,
+    request_id: UUID,
 ) -> Person:
     with account_transaction(connection):
         row = connection.execute(
-            "SELECT id FROM users WHERE keycloak_subject = %s", (identity.subject,)
+            "SELECT id, refusal_subject_hash FROM users WHERE keycloak_subject = %s",
+            (identity.subject,),
         ).fetchone()
         identifier = row[0] if row else uuid4()
         with account_transaction(connection, identifier):
@@ -140,14 +154,15 @@ def _refresh_identity(
                 if account.status == "deleted":
                     raise AdmissionDenied("account unavailable")
                 if (
-                    account.email == identity.email
+                    row[1] == subject_hash
+                    and account.email == identity.email
                     and account.name == identity.name
                     and not bootstrap
                 ):
                     return account
                 connection.execute(
-                    "UPDATE users SET email = %s, name = %s WHERE id = %s",
-                    (identity.email, identity.name, identifier),
+                    "UPDATE users SET email = %s, name = %s, refusal_subject_hash = %s WHERE id = %s",
+                    (identity.email, identity.name, subject_hash, identifier),
                 )
                 if bootstrap:
                     connection.execute(
@@ -159,8 +174,16 @@ def _refresh_identity(
                 role = "owner" if bootstrap else "reader"
                 status = "active" if bootstrap else "pending"
                 connection.execute(
-                    "INSERT INTO users(id, keycloak_subject, email, name, role, status) VALUES (%s, %s, %s, %s, %s, %s)",
-                    (identifier, identity.subject, identity.email, identity.name, role, status),
+                    "INSERT INTO users(id, keycloak_subject, email, name, role, status, refusal_subject_hash) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                    (
+                        identifier,
+                        identity.subject,
+                        identity.email,
+                        identity.name,
+                        role,
+                        status,
+                        subject_hash,
+                    ),
                 )
                 action = "account.create"
             record(connection, identifier, action, identifier, request_id)
@@ -199,13 +222,23 @@ def delete_account(connection: Connection, user_id: UUID, *, request_id: UUID) -
         if person(connection, user_id).status == "deleted":
             raise AdmissionDenied("account unavailable")
         connection.execute(
-            "UPDATE users SET keycloak_subject = %s, email = '', name = '', status = 'deleted' WHERE id = %s",
+            "INSERT INTO refusal_waits(subject_hash, can_request_at) "
+            "SELECT u.refusal_subject_hash, max(r.decided_at) + interval '30 days' "
+            "FROM users u JOIN access_requests r ON r.user_id = u.id "
+            "WHERE u.id = %s AND r.status = 'refused' AND u.refusal_subject_hash IS NOT NULL "
+            "GROUP BY u.refusal_subject_hash HAVING max(r.decided_at) + interval '30 days' > clock_timestamp() "
+            "ON CONFLICT (subject_hash) DO UPDATE SET can_request_at = greatest(refusal_waits.can_request_at, excluded.can_request_at)",
+            (user_id,),
+        )
+        connection.execute(
+            "UPDATE users SET keycloak_subject = %s, email = '', name = '', refusal_subject_hash = NULL, status = 'deleted' WHERE id = %s",
             (str(uuid4()), user_id),
         )
         connection.execute(
-            "UPDATE api_keys SET revoked_at = clock_timestamp() WHERE user_id = %s AND revoked_at IS NULL",
+            "UPDATE api_keys SET name = 'Deleted account', revoked_at = coalesce(revoked_at, clock_timestamp()) WHERE user_id = %s",
             (user_id,),
         )
+        connection.execute("UPDATE invites SET email = NULL WHERE used_by = %s", (user_id,))
         connection.execute("UPDATE access_requests SET reason = '' WHERE user_id = %s", (user_id,))
         record(connection, user_id, "account.delete", user_id, request_id)
 

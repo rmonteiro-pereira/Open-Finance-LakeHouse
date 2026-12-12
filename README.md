@@ -267,13 +267,14 @@ atomic rate counters, a verified snapshot reader and the public HTTP API. Browse
 verification and transactional admission are domain functions, exposed separately through
 `/account-api`. It does not use research credentials or data.
 
-Install with `uv sync --locked --extra dev --extra cruzeiro`. The `dev` extra includes
+Install with `uv sync --locked --extra dev --extra cruzeiro`. Cruzeiro requires FastAPI below
+0.118 so account transactions commit before their HTTP response is sent. The `dev` extra includes
 HTTPX for the HTTP integration tests. Configure:
 
 | Variable | Purpose |
 |---|---|
 | `OFL_CRUZEIRO_DATABASE_URL` | PostgreSQL connection, default `postgresql:///cruzeiro`; use the migration role for the migration command and the serving role for requests |
-| `OFL_CRUZEIRO_KEY_PEPPER` | External HMAC pepper, at least 32 UTF-8 bytes; required for keys and invites, not migrations; no default; changing it invalidates both |
+| `OFL_CRUZEIRO_KEY_PEPPER` | External HMAC pepper, at least 32 UTF-8 bytes; required for keys, invites and refusal HMACs, not migrations; no default; changing it invalidates credentials and surviving refusal waits |
 | `OFL_CRUZEIRO_ENVIRONMENT` | `dev` (default) or `live`; keys from another environment are rejected |
 | `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` | Nonempty configured subject for first-owner bootstrap at sign-in; required by `CruzeiroSettings`, optional for `APISettings`, unused by migrations |
 | `OFL_CRUZEIRO_ISSUER` | Exact Keycloak realm issuer; required for account HTTP routes and by `IdentitySettings` |
@@ -400,7 +401,7 @@ no CORS headers. Its server-generated request ID is also used for any audit even
 
 | Account route | Request and result |
 |---|---|
-| `GET /account-api/me` | Any logged-in status; returns `id`, `name`, `email`, `role`, `status` and, when present, `access_request` with `state` and `can_request_at` (refusal date plus 30 days, otherwise null) |
+| `GET /account-api/me` | Any logged-in status; returns `id`, `name`, `email`, `role`, `status` and, when present, `access_request` with `state` and `can_request_at` (refusal date plus 30 days, including an unexpired wait surviving account deletion; otherwise null) |
 | `DELETE /account-api/me` | Erases the caller and revokes keys; 204, subject to the last-owner rule |
 | `POST /account-api/access-requests` | `{ "reason": "Data analysis" }`; verified email required; 201 with `id` |
 | `POST /account-api/invites/accept` | `{ "credential": "<invitation-secret>" }`; verified email and domain admission rules apply; 204 |
@@ -419,7 +420,8 @@ no CORS headers. Its server-generated request ID is also used for any audit even
 All admin routes require an active owner. Self-service routes allow every account status
 as permitted by the domain; suspended accounts cannot request admission or consume invites.
 A deleted account's identity is erased, so a later sign-in with the former realm subject
-creates a new pending account. Keys require an active member or owner. Every POST, PATCH and
+creates a new pending account; an unexpired refusal wait still prevents a new request, while
+an invitation may admit the person. Keys require an active member or owner. Every POST, PATCH and
 DELETE requires exactly one `Origin` header equal to `OFL_CRUZEIRO_PUBLIC_ORIGIN`, including
 requests without a body. Nonempty bodies require `Content-Type: application/json`, are
 limited to 16 KiB, and reject unknown fields. Bodyless DELETE requests may send no body or `{}`.
@@ -455,9 +457,9 @@ The ledger format of commit 1444d9b, which had no ordinal, was never deployed, s
 The migration revokes public database CREATE/TEMP and schema privileges; it is intended
 for the dedicated Cruzeiro database, not a shared application schema. Serving receives
 SELECT on accounts, requests, invites and the bootstrap marker; column-scoped INSERT/UPDATE
-on account identity, role/status, request creation/decision/erasure and invite issuance/use/revocation;
-SELECT/INSERT on keys, with UPDATE limited to revocation, expiry, last use and the three limits;
-DELETE additionally on rate counters; and only INSERT/SELECT on audit events. Serving cannot delete
+on account identity and subject HMAC, role/status, request creation/decision/erasure and invite issuance/use/revocation/email erasure;
+SELECT/INSERT on keys, with UPDATE limited to neutral name erasure, revocation, expiry, last use and the three limits;
+SELECT/INSERT/UPDATE/DELETE on expiring refusal waits and rate counters; and only INSERT/SELECT on audit events. Serving cannot delete
 people or invites, rewrite creation times or change the bootstrap marker. A constrained
 DELETE grant on requests permits only refusals older than 90 days. Object privilege changes affect
 only Cruzeiro tables and functions. Retention after 12 months requires a separate
@@ -537,6 +539,14 @@ role/status request writes nothing and adds no audit event.
 The database prevents demoting, suspending or deleting the last active owner, including concurrent
 changes and direct SQL. `delete_account` revokes every key, erases name/email and all request
 reasons, replaces the subject with a random value and marks the account deleted atomically.
+All key names, including revoked keys, become `Deleted account`. Used invites lose their email;
+unused invites bound to the person's email are revoked and lose their email. Database triggers
+permit only these erasures; a cleared invitation cannot be accepted.
+While a refusal wait is running, deletion retains only a subject HMAC and its deadline in
+`refusal_waits`, without the deleted account identifier. The HMAC uses the external key pepper
+and the separate `cruzeiro:refusal:v1` domain. Sign-in computes the current account's HMAC;
+deletion clears it from that account. New requests check the surviving wait, and `/account-api/me`
+exposes its deadline as `access_request.can_request_at`. Invitations remain usable during the wait.
 Deleted accounts are final; the original external identity may sign in again as a new pending
 reader. Audit retains only account/request/invite identifiers, never identity claims or reasons.
 Each mutation includes its audit insertion; any insertion failure rolls back the whole operation.
@@ -548,7 +558,7 @@ lifecycle operation. No realm fetch runs inside a database transaction.
 
 Migration `003_admission.sql` upgrades an existing checksum-matching 001/002 database in place.
 It seeds owner history from existing owners, normalizes already-deleted identity fields, revokes
-their keys and erases their request reasons with identifier-only audit events. Historical reasons
+their keys, neutralizes key names, clears used-invite emails and erases their request reasons with identifier-only audit events. Historical reasons
 longer than 1000 characters remain stored; new request reasons are bounded at the typed boundary
 and a database trigger on insertion or changed reasons. Decisions can preserve an unchanged
 historical reason without failing the new length bound. Account HTTP routes remain separate
@@ -557,7 +567,8 @@ from these domain functions.
 Owner reads are `admission.list_requests`, `accounts.list_users`, `owner_operations.list_owner_keys` and
 `owner_operations.list_audit`, each taking `(connection, actor_id, cursor=None, limit=200)`. Every call
 requires a currently active owner and returns `OwnerPage(items, next_cursor)`. Pending requests
-include applicant name, email and reason; keys include `holder_name` and `holder_email` and all
+include applicant name, email and reason only while the person is also pending; deleted applicants
+remain ineligible for either decision. Keys include `holder_name` and `holder_email` and all
 key states. Reads select no authentication digest. The stable order is oldest first by `(created_at, id)`, except
 audit events, which are newest first by `(occurred_at, id)`. Pass `next_cursor` directly into the next call; it is an
 `OwnerCursor(datetime, UUID)` or `KeyCursor(datetime, str)` with named `created_at` and `id`
@@ -570,7 +581,9 @@ an active owner and accepts `requests_per_minute` from 1 to 600, `requests_per_d
 same transaction. Suspended holders' keys are eligible; revoked or expired keys are refused.
 
 `admission.cleanup_refused(connection, request_id=...)` deletes refusals decided more than
-90 days ago and returns their count. A person still refused with no remaining request, key or
+90 days ago and returns their count. Each removed request has one `request.cleanup` audit event
+with that request as target and the person's own identifier as actor, in the same transaction.
+Expired subject waits are removed in that transaction too. A person still refused with no remaining request, key or
 invite use is erased through `delete_account`, with their own identifier as audit actor. Other
 history preserves the person. Audit failure rolls the deletion and erasure back together.
 The hourly snapshot worker calls this in its own short serving transaction, separate from

@@ -88,8 +88,6 @@ def _authorize(request: Request, account: Person) -> None:
 
 def account_session(request: Request):
     """Verify outside the pool, then sign in and settle each route atomically."""
-    # The commit must happen before the answer is sent. FastAPI 0.118 and later finish this kind of
-    # dependency after the answer, which would report success for a change that was never saved.
     identity = _identity(request)
     try:
         with request.app.state.pool.connection() as connection:

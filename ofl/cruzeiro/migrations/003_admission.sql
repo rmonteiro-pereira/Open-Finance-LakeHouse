@@ -84,3 +84,73 @@ $$;
 CREATE TRIGGER refusal_retention BEFORE DELETE ON access_requests
 FOR EACH ROW EXECUTE FUNCTION preserve_refusal_delete();
 REVOKE EXECUTE ON FUNCTION preserve_refusal_delete() FROM PUBLIC;
+
+ALTER TABLE users ADD COLUMN refusal_subject_hash bytea CHECK (octet_length(refusal_subject_hash) = 32);
+ALTER TABLE users ADD CONSTRAINT deleted_subject_erased CHECK (status <> 'deleted' OR refusal_subject_hash IS NULL);
+CREATE TABLE refusal_waits (
+    subject_hash bytea PRIMARY KEY CHECK (octet_length(subject_hash) = 32),
+    can_request_at timestamptz NOT NULL CHECK (isfinite(can_request_at))
+);
+REVOKE ALL ON refusal_waits FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION preserve_invite_use() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF (to_jsonb(NEW) - ARRAY['used_at', 'used_by', 'revoked_at', 'email'])
+        IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['used_at', 'used_by', 'revoked_at', 'email']) THEN
+        RAISE EXCEPTION 'issued invite is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.email IS DISTINCT FROM OLD.email AND NOT (
+        NEW.email IS NULL AND OLD.email IS NOT NULL AND (
+            (OLD.used_by IS NOT NULL AND EXISTS (SELECT 1 FROM users WHERE id = OLD.used_by AND status = 'deleted'))
+            OR (OLD.used_at IS NULL AND NEW.revoked_at IS NOT NULL AND pg_trigger_depth() > 1)
+        )
+    ) THEN
+        RAISE EXCEPTION 'invite email may only be erased' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
+        RAISE EXCEPTION 'invite revocation is permanent' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.used_at IS NOT NULL AND (NEW.used_at IS DISTINCT FROM OLD.used_at OR NEW.used_by IS DISTINCT FROM OLD.used_by) THEN
+        RAISE EXCEPTION 'invite already consumed' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.used_at IS NULL AND NEW.used_at IS NOT NULL
+        AND (NEW.revoked_at IS NOT NULL OR OLD.expires_at <= clock_timestamp() OR NEW.email IS DISTINCT FROM OLD.email) THEN
+        RAISE EXCEPTION 'invite unavailable' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION preserve_key_revocation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.name IS DISTINCT FROM OLD.name AND NOT (
+        NEW.name = 'Deleted account' AND NEW.revoked_at IS NOT NULL
+        AND EXISTS (SELECT 1 FROM users WHERE id = OLD.user_id AND status = 'deleted')
+    ) THEN
+        RAISE EXCEPTION 'key name may only be erased' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
+        RAISE EXCEPTION 'key revocation is permanent' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.expires_at > OLD.expires_at THEN
+        RAISE EXCEPTION 'key expiry cannot increase' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE FUNCTION erase_unused_invites() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.status = 'deleted' AND OLD.status <> 'deleted' THEN
+        UPDATE invites SET email = NULL, revoked_at = coalesce(revoked_at, clock_timestamp())
+        WHERE used_at IS NULL AND lower(email) = lower(OLD.email);
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER account_invite_erasure AFTER UPDATE ON users
+FOR EACH ROW EXECUTE FUNCTION erase_unused_invites();
+REVOKE EXECUTE ON FUNCTION erase_unused_invites() FROM PUBLIC;
+
+UPDATE api_keys SET name = 'Deleted account' WHERE user_id IN (SELECT id FROM users WHERE status = 'deleted');
+UPDATE invites SET email = NULL WHERE used_by IN (SELECT id FROM users WHERE status = 'deleted');

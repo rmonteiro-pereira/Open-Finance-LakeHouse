@@ -134,7 +134,15 @@ def me(session: Session):
         "FROM access_requests WHERE user_id = %s ORDER BY created_at DESC, id DESC LIMIT 1",
         (session.person.id,),
     ).fetchone()
-    if row:
+    # A wait carried over from a deleted account says nothing about someone an invite has since admitted.
+    wait = (
+        admission.refusal_wait(session.connection, session.person.id)
+        if session.person.status != "active"
+        else None
+    )
+    if wait:
+        result["access_request"] = {"state": "refused", "can_request_at": wait}
+    elif row:
         result["access_request"] = {"state": row[0], "can_request_at": row[1]}
     return result
 

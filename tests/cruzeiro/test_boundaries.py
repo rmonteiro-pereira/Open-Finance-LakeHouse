@@ -34,7 +34,6 @@ def issue(store, owner, days=90):
         "UPDATE api_keys SET secret_hash = secret_hash",
         "UPDATE api_keys SET scopes = scopes",
         "UPDATE api_keys SET validity_days = validity_days",
-        "UPDATE api_keys SET name = name",
         "UPDATE api_keys SET environment = environment",
         "UPDATE api_keys SET created_at = created_at",
         "UPDATE api_keys SET previous_key_id = previous_key_id",
