@@ -126,6 +126,7 @@ def verify(
     connection: Connection, credential: str, settings: CruzeiroSettings
 ) -> VerifiedKey | None:
     """Read current database state on every call and hide all invalid-key causes."""
+    _require_read_committed(connection)
     parsed = parse(credential)
     if parsed is None or parsed.environment != settings.environment:
         return None
@@ -133,7 +134,7 @@ def verify(
         cursor.execute(
             "SELECT k.*, u.keycloak_subject, u.role FROM api_keys k "
             "JOIN users u ON u.id = k.user_id WHERE k.id = %s AND k.environment = %s "
-            "AND k.revoked_at IS NULL AND k.expires_at > clock_timestamp() AND u.status = 'active' AND u.role IN ('member', 'owner')",
+            "AND k.created_at <= clock_timestamp() AND k.revoked_at IS NULL AND k.expires_at > clock_timestamp() AND u.status = 'active' AND u.role IN ('member', 'owner')",
             (parsed.id, settings.environment),
         )
         row = cursor.fetchone()
@@ -162,13 +163,18 @@ def list_keys(connection: Connection, user_id: UUID) -> list[KeyInfo]:
         return [_metadata(row) for row in cursor.fetchall()]
 
 
-def _lock_owner(connection: Connection, user_id: UUID) -> str:
-    if connection.autocommit and connection.info.transaction_status == TransactionStatus.IDLE:
-        raise ValueError("key changes require a caller-owned transaction")
+def _require_read_committed(connection: Connection) -> None:
     with connection.cursor(row_factory=tuple_row) as cursor:
         cursor.execute("SHOW transaction_isolation")
         if cursor.fetchone()[0] != "read committed":
-            raise ValueError("key changes require READ COMMITTED isolation")
+            raise ValueError("key operations require READ COMMITTED isolation")
+
+
+def _lock_owner(connection: Connection, user_id: UUID) -> str:
+    if connection.autocommit and connection.info.transaction_status == TransactionStatus.IDLE:
+        raise ValueError("key changes require a caller-owned transaction")
+    _require_read_committed(connection)
+    with connection.cursor(row_factory=tuple_row) as cursor:
         # Serving has read-only access to accounts, so serialization uses a transaction lock.
         cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(user_id),))
         cursor.execute("SELECT role, status FROM users WHERE id = %s", (user_id,))

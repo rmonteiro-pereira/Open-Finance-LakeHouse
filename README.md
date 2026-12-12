@@ -281,8 +281,8 @@ Provision a dedicated database owned by a migration role and an unprivileged ser
 `ofl cruzeiro-migrate --serving-role cruzeiro_serving` with the migration credentials before
 starting request workers. The command needs only `OFL_CRUZEIRO_DATABASE_URL`; pepper and
 owner-subject settings are unnecessary. Numbered SQL files and their SHA-256 checksums are recorded in
-`cruzeiro_migrations`; a transaction advisory lock serializes concurrent starts. Migration
-failure rolls back the whole attempt. The applied ledger must be an exact checksum-matching
+`cruzeiro_migrations` with a database-generated application ordinal; a transaction advisory lock serializes concurrent starts. Migration
+failure rolls back the whole attempt. All names resolve only in the initial current schema; a missing current schema is refused. The applied ledger must be an exact checksum-matching
 prefix of uniquely numbered files in numeric order. Missing, changed or reordered history
 is refused. A nonempty schema without the migration ledger is refused. Applied SQL files must not be edited.
 The migration revokes public database CREATE/TEMP and schema privileges; it is intended
@@ -294,7 +294,7 @@ only Cruzeiro tables and functions. Retention after 12 months requires a separat
 maintenance identity. Database backup coverage and a restore drill are operational prerequisites.
 
 Use `keys.create`, `list_keys`, `rotate`, `revoke` and `verify` with a psycopg connection;
-creation accepts a typed `KeyRequest`. Lifecycle changes reject isolation levels other than
+creation accepts a typed `KeyRequest`. Lifecycle changes and verification reject isolation levels other than
 READ COMMITTED before changing data. Use a
 caller-owned transaction (`with psycopg.connect(...) as connection:`). Lifecycle functions
 use savepoints and never commit the caller's transaction; audit errors undo the key change
@@ -306,7 +306,7 @@ Creation and rotation return an `IssuedKey` with a masked `SecretStr` credential
 once with `.credential.get_secret_value()` for the eventual no-store response. Do not log
 that value. Metadata and verification results contain no credential or HMAC. Verification
 reads expiry, revocation and owner state on every call and returns `VerifiedKey` or `None`.
-Unknown, malformed, expired, revoked and credentials without an active member or owner all return `None`;
+Unknown, malformed, not-yet-valid, expired, revoked and credentials without an active member or owner all return `None`;
 database errors propagate so callers can fail closed. Key lifetimes are 90, 180 or 365 days
 (default 365). Rotation preserves scopes, custom limits and the originally chosen validity, including
 when rotating an old key already in overlap,

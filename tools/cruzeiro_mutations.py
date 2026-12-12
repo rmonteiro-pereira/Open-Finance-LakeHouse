@@ -306,6 +306,27 @@ BOUNDARY_TESTS = "tests/cruzeiro/test_boundaries.py::"
 MUTATIONS.extend(
     [
         (
+            "verification isolation",
+            KEYS,
+            "    _require_read_committed(connection)\n    parsed = parse(credential)",
+            "    parsed = parse(credential)",
+            BOUNDARY_TESTS + "test_verify_refuses_stale_repeatable_read_snapshot",
+        ),
+        (
+            "key start time",
+            KEYS,
+            "AND k.created_at <= clock_timestamp() ",
+            "",
+            BOUNDARY_TESTS + "test_future_dated_key_does_not_verify",
+        ),
+        (
+            "migration search path",
+            DATABASE,
+            "        _pin_schema(connection)\n",
+            "",
+            BOUNDARY_TESTS + "test_migrate_refuses_namesake_in_later_schema",
+        ),
+        (
             "member verification",
             KEYS,
             " AND u.role IN ('member', 'owner')",

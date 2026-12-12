@@ -10,19 +10,18 @@ from psycopg import sql
 def migrate(database_url: str, *, serving_role: str = "cruzeiro_serving") -> list[str]:
     """Apply migrations atomically and restrict a pre-provisioned serving role."""
     with psycopg.connect(database_url) as connection:
+        _pin_schema(connection)
         connection.execute("SELECT pg_advisory_xact_lock(736872916421)")
         _check_roles(connection, serving_role)
         _check_schema(connection)
         connection.execute(
             "CREATE TABLE IF NOT EXISTS cruzeiro_migrations "
-            "(name text PRIMARY KEY, sha256 text NOT NULL, applied_at timestamptz "
+            "(ordinal bigint GENERATED ALWAYS AS IDENTITY UNIQUE, name text PRIMARY KEY, sha256 text NOT NULL, applied_at timestamptz "
             "NOT NULL DEFAULT clock_timestamp())"
         )
         inventory = _migration_inventory()
         applied = list(
-            connection.execute(
-                "SELECT name, sha256 FROM cruzeiro_migrations ORDER BY applied_at, name"
-            )
+            connection.execute("SELECT name, sha256 FROM cruzeiro_migrations ORDER BY ordinal")
         )
         expected = [(name, checksum) for name, checksum, _ in inventory]
         if applied != expected[: len(applied)]:
@@ -36,6 +35,13 @@ def migrate(database_url: str, *, serving_role: str = "cruzeiro_serving") -> lis
             installed.append(name)
         _grant_serving(connection, serving_role)
         return installed
+
+
+def _pin_schema(connection: psycopg.Connection) -> None:
+    schema = connection.execute("SELECT current_schema()").fetchone()[0]
+    if schema is None:
+        raise ValueError("migration requires a current schema")
+    connection.execute("SELECT set_config('search_path', quote_ident(%s), true)", (schema,))
 
 
 def _check_roles(connection: psycopg.Connection, serving_role: str) -> None:

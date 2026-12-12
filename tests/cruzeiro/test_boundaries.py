@@ -9,7 +9,7 @@ from uuid import uuid4
 import psycopg
 import pytest
 from psycopg import IsolationLevel, sql
-from psycopg.conninfo import conninfo_to_dict
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from ofl.cruzeiro import db
 from ofl.cruzeiro.keys import KeyRequest, create, revoke, rotate, verify
@@ -280,7 +280,8 @@ def test_migrate_refuses_divergent_inventory(store, monkeypatch, tmp_path, chang
     else:
         with store.connect(migration=True) as connection:
             connection.execute(
-                "UPDATE cruzeiro_migrations SET applied_at = applied_at + interval '1 day' WHERE name = %s",
+                "WITH removed AS (DELETE FROM cruzeiro_migrations WHERE name = %s RETURNING name, sha256) "
+                "INSERT INTO cruzeiro_migrations(name, sha256) SELECT name, sha256 FROM removed",
                 (originals[0].name,),
             )
     monkeypatch.setattr(db, "files", lambda _: tmp_path)
@@ -331,3 +332,75 @@ def test_revoke_requires_active_member_or_owner(store, owner, role, status):
             ).fetchone()[0]
             is None
         )
+
+
+def test_verify_refuses_stale_repeatable_read_snapshot(store, owner):
+    issued = issue(store, owner)
+    with store.connect() as verifier:
+        verifier.isolation_level = IsolationLevel.REPEATABLE_READ
+        assert (
+            verifier.execute("SELECT role FROM users WHERE id = %s", (owner,)).fetchone()[0]
+            == "member"
+        )
+        with store.connect(migration=True) as writer:
+            writer.execute("UPDATE users SET role = 'reader' WHERE id = %s", (owner,))
+        with pytest.raises(ValueError, match="READ COMMITTED"):
+            verify(verifier, issued.credential.get_secret_value(), store.settings)
+        assert (
+            verifier.execute(
+                "SELECT last_used_at FROM api_keys WHERE id = %s", (issued.key.id,)
+            ).fetchone()[0]
+            is None
+        )
+
+
+def test_future_dated_key_does_not_verify(store, owner):
+    issued = issue(store, owner)
+    with store.connect() as connection:
+        connection.execute(
+            "INSERT INTO api_keys(id, user_id, name, environment, secret_hash, scopes, created_at, expires_at) "
+            "SELECT 'Future123456', user_id, name, environment, secret_hash, scopes, "
+            "clock_timestamp() + interval '1 year', clock_timestamp() + interval '1 year 90 days' "
+            "FROM api_keys WHERE id = %s",
+            (issued.key.id,),
+        )
+        credential = issued.credential.get_secret_value().replace(issued.key.id, "Future123456")
+        assert verify(connection, credential, store.settings) is None
+        assert verify(connection, issued.credential.get_secret_value(), store.settings)
+
+
+def test_migrate_refuses_namesake_in_later_schema(store):
+    with store.connect(migration=True) as connection:
+        connection.execute("CREATE SCHEMA later")
+        connection.execute("CREATE TABLE later.users(id integer)")
+        connection.execute(
+            sql.SQL("GRANT INSERT ON later.users TO {}").format(sql.Identifier(store.serving_role))
+        )
+        connection.execute("DROP TABLE users CASCADE")
+        before = connection.execute(
+            "SELECT relacl FROM pg_class WHERE oid = 'later.users'::regclass"
+        ).fetchone()
+    url = make_conninfo(store.migration_url, options="-csearch_path=public,later")
+    with pytest.raises(psycopg.errors.UndefinedTable):
+        db.migrate(url, serving_role=store.serving_role)
+    with store.connect(migration=True) as connection:
+        assert (
+            connection.execute(
+                "SELECT relacl FROM pg_class WHERE oid = 'later.users'::regclass"
+            ).fetchone()
+            == before
+        )
+
+
+def test_migrate_refuses_null_current_schema(empty_store):
+    url = make_conninfo(empty_store.migration_url, options="-csearch_path=nonexistent")
+    with pytest.raises(ValueError, match="current schema"):
+        db.migrate(url, serving_role=empty_store.serving_role)
+
+
+def test_migrate_accepts_history_with_reversed_timestamps(store):
+    with store.connect(migration=True) as connection:
+        connection.execute(
+            "UPDATE cruzeiro_migrations SET applied_at = '2030-01-01'::timestamptz - ordinal * interval '1 day'"
+        )
+    assert db.migrate(store.migration_url, serving_role=store.serving_role) == []
