@@ -104,17 +104,19 @@ def test_upgrade_from_existing_two_migrations(empty_store):
             verify(connection, issued.credential.get_secret_value(), store.settings).owner_id
             == identifier
         )
-        assert connection.execute("SELECT owner_existed FROM admission_state").fetchone()[0]
         account = sign_in(
-            connection, Identity(subject="configured-owner"), store.settings, request_id=uuid4()
+            connection,
+            Identity(owner=True, subject="configured-owner"),
+            store.settings,
+            request_id=uuid4(),
         )
-        assert account.role == "reader" and account.status == "pending"
+        assert account.role == "owner" and account.status == "active"
 
 
 @pytest.mark.parametrize(
     "statement",
     [
-        "UPDATE admission_state SET owner_existed = false",
+        "SELECT * FROM admission_state",
         "DELETE FROM users",
         "UPDATE users SET created_at = clock_timestamp()",
         "UPDATE access_requests SET created_at = clock_timestamp()",
@@ -127,7 +129,7 @@ def test_admission_serving_columns_are_limited(store, statement):
         connection.execute(statement)
 
 
-def test_existing_configured_subject_can_bootstrap(store):
+def test_existing_role_holder_becomes_owner(store):
     identifier = uuid4()
     with store.connect(migration=True) as connection:
         connection.execute(
@@ -136,7 +138,10 @@ def test_existing_configured_subject_can_bootstrap(store):
         )
     with store.connect() as connection:
         account = sign_in(
-            connection, Identity(subject="configured-owner"), store.settings, request_id=uuid4()
+            connection,
+            Identity(owner=True, subject="configured-owner"),
+            store.settings,
+            request_id=uuid4(),
         )
         assert account.id == identifier and account.role == "owner" and account.status == "active"
 
@@ -183,7 +188,10 @@ def test_upgrade_preserves_long_reasons_and_erases_legacy_deleted(empty_store):
         )
         assert (
             sign_in(
-                connection, Identity(subject="configured-owner"), store.settings, request_id=uuid4()
+                connection,
+                Identity(owner=True, subject="configured-owner"),
+                store.settings,
+                request_id=uuid4(),
             ).role
             == "owner"
         )

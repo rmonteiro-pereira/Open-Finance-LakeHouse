@@ -105,9 +105,7 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
             )
         )
     connection.execute(
-        sql.SQL("GRANT SELECT ON users, access_requests, invites, admission_state TO {}").format(
-            role
-        )
+        sql.SQL("GRANT SELECT ON users, access_requests, invites TO {}").format(role)
     )
     for table, insert_columns, update_columns in (
         (

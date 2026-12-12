@@ -3,7 +3,7 @@
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .identity import identity_url
@@ -38,7 +38,6 @@ class CruzeiroSettings(DatabaseSettings):
     )
     key_pepper: SecretStr
     environment: Literal["dev", "live"] = "dev"
-    first_owner_subject: str = Field(min_length=1)
 
     @field_validator("key_pepper")
     @classmethod
@@ -50,9 +49,8 @@ class CruzeiroSettings(DatabaseSettings):
 
 
 class APISettings(CruzeiroSettings):
-    """Configure the public API without requiring admission bootstrap identity."""
+    """Configure the public API with optional browser identity endpoints."""
 
-    first_owner_subject: str | None = Field(default=None, min_length=1)
     snapshot_url: str
     issuer: str | None = None
     jwks_url: str | None = None
@@ -65,8 +63,8 @@ class APISettings(CruzeiroSettings):
         """Enable browser routes only with a complete explicit identity configuration."""
         endpoints = (self.issuer, self.jwks_url, self.public_origin)
         if any(value is not None for value in endpoints):
-            if not all(endpoints) or not self.first_owner_subject:
-                raise ValueError("account API requires issuer, JWKS, public origin and first owner")
+            if not all(endpoints):
+                raise ValueError("account API requires issuer, JWKS and public origin")
             for endpoint in endpoints:
                 identity_url(endpoint)
             if urlsplit(self.public_origin).path:

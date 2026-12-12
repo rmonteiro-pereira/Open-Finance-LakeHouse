@@ -296,16 +296,14 @@ def test_health_readiness_errors_schema_and_status(service, monkeypatch):
 
 
 def test_api_configuration_keeps_other_guards(monkeypatch):
-    monkeypatch.delenv("OFL_CRUZEIRO_FIRST_OWNER_SUBJECT", raising=False)
+    monkeypatch.setenv("OFL_CRUZEIRO_FIRST_OWNER_SUBJECT", "ignored-legacy-owner")
     settings = APISettings(key_pepper="x" * 32, snapshot_url="http://localhost/")
-    assert settings.first_owner_subject is None
-    with pytest.raises(ValidationError):
-        CruzeiroSettings(key_pepper="x" * 32)
+    assert not hasattr(settings, "first_owner_subject")
+    assert CruzeiroSettings(key_pepper="x" * 32).key_pepper
     for invalid in (
         {"key_pepper": "short"},
         {"environment": "prod"},
         {"snapshot_url": "http://example.com/"},
-        {"first_owner_subject": ""},
     ):
         with pytest.raises(ValidationError):
             APISettings(**{"key_pepper": "x" * 32, "snapshot_url": "http://localhost/", **invalid})

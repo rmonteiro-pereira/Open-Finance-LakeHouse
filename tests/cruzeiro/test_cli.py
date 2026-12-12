@@ -27,7 +27,7 @@ def test_public_api_command_without_admission_owner(monkeypatch):
 
     def run(app, **options):
         calls.append(options)
-        assert app.state.settings.first_owner_subject is None
+        assert not hasattr(app.state.settings, "first_owner_subject")
 
     monkeypatch.setattr(uvicorn, "run", run)
     assert main(["cruzeiro-api", "--host", "127.0.0.1", "--port", "8123"]) == 0

@@ -25,14 +25,18 @@ listings and newest-first audit pages; none of those lower modules imports it.
 the caller's connection. `rates.py` atomically increments persisted counters and removes
 expired windows. Lifecycle operations serialize on admission and per-user transaction advisory locks; migration
 application serializes on a transaction advisory lock. Store constraints enforce the
-account, request, invite and key invariants. `accounts.py` owns identity refresh, first-owner
-bootstrap, owner authorization and account erasure, including identity HMAC transfer to
+account, request, invite and key invariants. `accounts.py` owns identity refresh, verified realm-role
+ownership grants, owner authorization and account erasure, including identity HMAC transfer to
 unlinked expiring refusal waits. `admission.py` owns access requests and
 single-decision review, owner request listings, surviving refusal waits and audited refusal retention; `invites.py` owns domain-separated invitation issuance, consumption,
 listing and revocation. These mutations take a common admission transaction lock before sorted
 person locks, shared with key lifecycle operations; database account triggers take that same
-common lock before row locks. The persistent bootstrap marker is writable only through a
-schema-pinned trigger owned by the migration role. The serving role receives only the admission
+common lock before row locks. The frozen migration retains `admission_state` and its trigger; the service neither reads
+that historical marker nor grants serving SELECT on it. Ownership originates only in the
+verified token’s exact `realm_access.roles` entry `cruzeiro-owner`, carried as a typed boolean
+by `identity.py`. Each browser sign-in promotes role holders to active owners and audits the
+change once; role loss does not demote existing owners. Database role/status still governs keys.
+The serving role receives only the admission
 columns needed by these functions. `pagination.py` also carries typed owner keyset cursors, bounded pages and account HTTP
 signatures bound to actor, route and page size. Unchanged sign-ins return through a read-only path before the admission lock.
 The serving identity cannot modify or remove audit history or perform DDL. Refusal retention
@@ -68,9 +72,9 @@ checked out during data reads or response sending.
 
 `identity.py` verifies Keycloak tokens with PyJWT and performs bounded, cached JWKS reads before
 admission transactions. `IdentitySettings` requires both explicit realm endpoints; it is separate
-from `APISettings`, which does not require realm or first-owner configuration for the public API.
-`CruzeiroSettings` requires the configured first-owner subject for admission. It never elects the
-first visitor. `account_api.py` owns the separate account router in the same FastAPI application.
+from `APISettings`, which does not require realm configuration for the public API.
+`CruzeiroSettings` contains no owner identity. The first visitor receives no special privileges.
+`account_api.py` owns the separate account router in the same FastAPI application.
 `account_auth.py` bounds mutation bodies, enforces exact browser origin, verifies realm
 tokens before pool checkout and owns the short sign-in/operation transaction and account
 error mapping. Mutations take the common admission lock before rechecking account privileges.

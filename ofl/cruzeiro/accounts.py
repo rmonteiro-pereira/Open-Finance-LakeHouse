@@ -101,7 +101,7 @@ def require_identity(account: Person, identity: Identity) -> None:
 def sign_in(
     connection: Connection, identity: Identity, settings: CruzeiroSettings, *, request_id: UUID
 ) -> Person:
-    """Create a pending reader or refresh identity, bootstrapping the configured owner once."""
+    """Refresh identity and grant active ownership from the verified realm role."""
     require_read_committed(connection)
     subject_hash = hmac.digest(
         settings.key_pepper.get_secret_value().encode(),
@@ -116,24 +116,19 @@ def sign_in(
         account = person(connection, row[0])
         if account.status == "deleted":
             raise AdmissionDenied("account unavailable")
-        owner_existed = connection.execute(
-            "SELECT owner_existed FROM admission_state WHERE singleton"
-        ).fetchone()[0]
-        bootstrap_needed = identity.subject == settings.first_owner_subject and not owner_existed
         if (
             account.email == identity.email
             and account.name == identity.name
-            and not bootstrap_needed
+            and not (identity.owner and (account.role != "owner" or account.status != "active"))
             and row[1] == subject_hash
         ):
             return account
-    return _refresh_identity(connection, identity, settings, subject_hash, request_id=request_id)
+    return _refresh_identity(connection, identity, subject_hash, request_id=request_id)
 
 
 def _refresh_identity(
     connection: Connection,
     identity: Identity,
-    settings: CruzeiroSettings,
     subject_hash: bytes,
     *,
     request_id: UUID,
@@ -145,34 +140,33 @@ def _refresh_identity(
         ).fetchone()
         identifier = row[0] if row else uuid4()
         with account_transaction(connection, identifier):
-            existed = connection.execute(
-                "SELECT owner_existed FROM admission_state WHERE singleton"
-            ).fetchone()[0]
-            bootstrap = identity.subject == settings.first_owner_subject and not existed
             if row:
                 account = person(connection, identifier)
                 if account.status == "deleted":
                     raise AdmissionDenied("account unavailable")
+                grant_owner = identity.owner and (
+                    account.role != "owner" or account.status != "active"
+                )
                 if (
                     row[1] == subject_hash
                     and account.email == identity.email
                     and account.name == identity.name
-                    and not bootstrap
+                    and not grant_owner
                 ):
                     return account
                 connection.execute(
                     "UPDATE users SET email = %s, name = %s, refusal_subject_hash = %s WHERE id = %s",
                     (identity.email, identity.name, subject_hash, identifier),
                 )
-                if bootstrap:
+                if grant_owner:
                     connection.execute(
                         "UPDATE users SET role = 'owner', status = 'active' WHERE id = %s",
                         (identifier,),
                     )
-                action = "account.refresh"
+                action = "account.owner_granted" if grant_owner else "account.refresh"
             else:
-                role = "owner" if bootstrap else "reader"
-                status = "active" if bootstrap else "pending"
+                role = "owner" if identity.owner else "reader"
+                status = "active" if identity.owner else "pending"
                 connection.execute(
                     "INSERT INTO users(id, keycloak_subject, email, name, role, status, refusal_subject_hash) VALUES (%s, %s, %s, %s, %s, %s, %s)",
                     (
@@ -185,7 +179,7 @@ def _refresh_identity(
                         subject_hash,
                     ),
                 )
-                action = "account.create"
+                action = "account.owner_granted" if identity.owner else "account.create"
             record(connection, identifier, action, identifier, request_id)
             return person(connection, identifier)
 

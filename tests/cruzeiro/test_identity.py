@@ -19,6 +19,7 @@ def test_verified_identity_only_and_leeway(realm, signing_key):
     identity = verifier.verify(token(signing_key, verifier))
     assert identity.model_dump() == {
         "subject": "person",
+        "owner": False,
         "email": "person@example.test",
         "email_verified": True,
         "name": "Person",

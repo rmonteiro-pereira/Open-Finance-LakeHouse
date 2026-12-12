@@ -45,14 +45,14 @@ def issue(store, owner, **kwargs):
 def test_settings_fail_closed(monkeypatch):
     monkeypatch.delenv("OFL_CRUZEIRO_KEY_PEPPER", raising=False)
     with pytest.raises(ValidationError):
-        CruzeiroSettings(first_owner_subject="owner")
+        CruzeiroSettings()
     short = "sensitive-short"
     with pytest.raises(ValidationError) as caught:
-        CruzeiroSettings(key_pepper=short, first_owner_subject="owner")
+        CruzeiroSettings(key_pepper=short)
     assert short not in str(caught.value)
     assert short not in repr(caught.value)
     with pytest.raises(ValidationError):
-        CruzeiroSettings(key_pepper="x" * 32, first_owner_subject="owner", environment="prod")
+        CruzeiroSettings(key_pepper="x" * 32, environment="prod")
 
 
 def test_secret_never_stored_or_logged(store, owner, caplog):
