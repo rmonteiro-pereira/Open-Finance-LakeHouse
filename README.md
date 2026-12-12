@@ -519,9 +519,10 @@ Missing claims mean no grant; a present realm claim must be an object and its ro
 present, must be a list of strings, or the token is refused. Client roles, groups and headers
 have no effect. No owner identity is stored in service settings or bootstrap state; the old
 `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` environment variable is ignored.
-Every browser request makes a role holder an active owner, including pending, refused,
+Every browser request that succeeds makes a role holder an active owner, including pending, refused,
 suspended, reader and member accounts, with one `account.owner_granted` audit event naming
-the person as actor. Multiple configured owners are normal, including on an empty or restored
+the person as actor. A request that fails saves nothing, the grant included; opening `/account-api/me` is enough
+to restore it. An owner may also make another person an owner here. Multiple configured owners are normal, including on an empty or restored
 database. An erased account stays deleted; signing in creates a new owner account.
 Removing the Keycloak role alone does not revoke database ownership: another owner must demote
 the person here. An owner's change to a role holder lasts only until that person's next
