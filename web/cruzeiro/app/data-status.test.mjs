@@ -12,6 +12,9 @@ test("an older snapshot reads as paused since its date", () => {
   expect(describeDataStatus("2026-11-29T03:00:00Z", now)).toEqual({ kind: "paused", sentence: "Coleta pausada desde 29 de novembro de 2026" });
 });
 
-test("a generated_at that is not a date is an error, not a sentence", () => {
-  expect(() => describeDataStatus("ontem", now)).toThrow("not a date");
+test("a generated_at that is not a usable date is an error, not a sentence", () => {
+  for (const unusable of ["ontem", null, undefined, 0, "2026-12-03T12:00:00Z"]) {
+    expect(() => describeDataStatus(unusable, now)).toThrow("not a usable date");
+  }
+  expect(describeDataStatus("2026-12-02T12:20:00Z", now).kind).toBe("updated");
 });
