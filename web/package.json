@@ -21,7 +21,7 @@
     "d3-shape": "^3.2.0",
     "hyparquet": "^1.31.3",
     "hyparquet-compressors": "^1.1.2",
-    "next": "16.4.0",
+    "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
@@ -33,7 +33,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.0",
+    "eslint-config-next": "16.4.6",
     "typescript": "^5"
   },
   "packageManager": "bun@1.4.0",
