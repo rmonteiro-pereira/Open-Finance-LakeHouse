@@ -280,27 +280,33 @@ HTTPX for the HTTP integration tests. Configure:
 
 Use `SnapshotReader(SnapshotSettings())` from `ofl.cruzeiro.snapshot` and call
 `refresh()` to load `latest.json`, its manifest and catalog, observations and eligible
-marts. `acquire()` returns an immutable `SnapshotVersion`; retain that object for the
-whole request so catalog, observations, status and files use the same release. Before
+marts. Byte-identical pointer and manifest content reuses the serving version without
+fetching other assets and records a successful refresh. `acquire()` returns an immutable
+`SnapshotVersion`; retain that object for the whole request so catalog, observations, status and files use the same release. Before
 the first successful refresh, `acquire()` raises `LookupError`. A failed refresh raises
 `SnapshotError`, records `last_error` and preserves the previous version.
 
 A version exposes `series` and `tables` metadata, `observations(key, date_from=...,
 date_to=..., offset=0, limit=1000)`, `table_file(name)` and `status(now=...)`.
 Dates are `datetime.date`, interval endpoints are inclusive and pages allow at most
-10,000 observations. The series/date index uses binary search without scanning other
-series. Numeric values retain their Parquet Python types, including decimals; nulls
-and floating NaNs become `None`. Table downloads return the exact verified Parquet
+10,000 observations. The series/date index uses binary search over compact date/value
+vectors without scanning other series; observation objects are created only for the
+requested page. Numeric values retain their Parquet Python types, including decimals;
+nulls and floating NaNs become `None`. Table downloads return the exact verified Parquet
 bytes. Non-open series cannot return observations. Tables require both
 `redistribution: open` and `download: true`; other table files are never fetched, and
-non-open tables claiming `download: true` reject the whole candidate.
+non-open tables claiming `download: true` reject the whole candidate. Every downloadable
+table also requires nonempty inputs resolving exclusively to open series in its catalog.
 
 All release paths must remain under `snapshots/<run_id>/`. Reads reject redirects and
 encoded bodies, cap metadata at 2 MiB and each Parquet at 32 MiB while streaming, and
 use a 3-second connect timeout, 1-second socket read timeout and 30-second total body
 budget enforced below HTTP parsing on each socket read, including headers and chunk
-framing. Parquets must match manifest SHA-256, bytes, row count and ordered column names/types. The publisher does not include checksums
-for JSON metadata; these are schema-validated and tied to the pointer's release identity.
+framing. Before any Parquet download, the total declared file bytes must fit 32 MiB.
+Parquets must match manifest SHA-256, bytes, row count and ordered column names/types.
+Footer checks precede decoding and cap each file at 64 MiB uncompressed and observations
+at 500,000 rows. Table files are validated from their footers and never decoded. The
+publisher does not include checksums for JSON metadata; these are schema-validated and tied to the pointer's release identity.
 
 The application can own `SnapshotRefresh(reader, DatabaseSettings())` from
 `ofl.cruzeiro.snapshot_refresh`: call `start()` at startup and `stop()` at shutdown.
@@ -341,8 +347,8 @@ An exhausted window returns 429 with `Retry-After`; denied counts still commit.
 | `/api/v1/series/{key}/observations` | `series:read` | `{snapshot_id, observations: [{date, value}], next_cursor}` or CSV |
 | `/api/v1/tables` | `catalog:read` | `{snapshot_id, tables}` with availability and redistribution metadata |
 | `/api/v1/tables/{name}/file` | `files:read` | Original Parquet bytes, `X-Checksum-Sha256` and attachment filename |
-| `/api/v1/status` | Any valid key | Snapshot ID, generation time, age in seconds, last refresh result, scopes, limits and expiry |
-| `/api/openapi.json` | Public | Only the `/api/v1` schema, bearer scheme, parameters, errors and examples |
+| `/api/v1/status` | Any valid key | `snapshot_id`, generation time, age in seconds, last refresh result, scopes, limits and expiry |
+| `/api/openapi.json` | Public | `/api/v1` schema, bearer scheme, parameters, errors, continuation/rate/cache headers, binary Parquet schema and examples |
 | `/healthz` | Public, intended for internal probes | Process liveness, without reading the database or snapshot |
 | `/readyz` | Public, intended for internal probes | 200 when PostgreSQL answers and a snapshot is loaded; otherwise 503 |
 
@@ -356,16 +362,21 @@ Observations accept inclusive ISO dates `from` and `to`, `format=json` (default)
 and `limit` from 1 to 10,000 (default 1,000). JSON values preserve Parquet numbers, including
 exact decimal numeric literals; missing values are JSON nulls or empty CSV fields, never
 NaN. CSV columns are `date,value`. Continue with the same filters, format and limit using
-`next_cursor` (JSON) or `X-Next-Cursor` (CSV). Cursors are signed and bound to the series,
-query and snapshot; invalid cursors return 400 `invalid_cursor`. An old snapshot cursor
+`next_cursor` (JSON) or `X-Next-Cursor` (JSON and CSV). Cursors are signed and bound to the series,
+query and SHA-256 of the manifest and catalog bytes; invalid cursors return 400 `invalid_cursor`.
+Content changes under the same snapshot ID also invalidate continuations. An old snapshot cursor
 returns 409 `snapshot_changed`: restart pagination without a cursor.
 
 Every response has a server-generated `X-Request-Id` and `X-Content-Type-Options: nosniff`.
 Data responses have strong ETags computed from the snapshot ID, output version and exact
-representation. `If-None-Match` is evaluated after authentication, counting, scope and
+representation. Table ETags are computed once when building the version, from the release
+fingerprint, output version and verified file checksum; a 304 neither copies nor hashes
+the file. `If-None-Match` is evaluated after authentication, counting, scope and
 resource checks; matches return 304. Responses use `Cache-Control: private, no-cache`.
 Authenticated requests carry `RateLimit` and `RateLimit-Policy` for each applicable
-window. Errors, including 404, 405, validation and unexpected errors, are
+window. Only GET requests on the exact table file route consume `files_hour`; the routed
+ASGI path is authoritative regardless of the Host header. Errors, including 404, 405,
+validation and unexpected errors, are
 `application/problem+json` with `type`, `title`, `status`, stable `code`, `detail` and
 `request_id`. Validation returns 400; insufficient scope returns 403. Unexpected errors
 never expose exception text. Pool diagnostics and HTTP access logs cannot expose database

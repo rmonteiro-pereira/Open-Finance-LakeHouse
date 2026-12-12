@@ -489,8 +489,8 @@ MUTATIONS.extend(
         (
             "snapshot open series licence",
             SNAPSHOT,
-            'key not in series or series[key].redistribution != "open" or day is None',
-            "key not in series or day is None",
+            'key not in series or series[key].redistribution != "open"',
+            "key not in series",
             SNAPSHOT_TESTS + "test_non_open_catalog_observations_refused",
         ),
         (
@@ -503,7 +503,7 @@ MUTATIONS.extend(
         (
             "snapshot row count",
             SNAPSHOT,
-            "table.num_rows != descriptor.rows",
+            "metadata.num_rows != descriptor.rows",
             "False",
             SNAPSHOT_TESTS + "test_wrong_count_keeps_old_version",
         ),
@@ -538,9 +538,9 @@ MUTATIONS.extend(
         (
             "snapshot declared file limit",
             SNAPSHOT,
-            "descriptor.bytes > FILE_BYTES",
+            "sum(descriptor.bytes for descriptor in descriptors) > FILE_BYTES",
             "False",
-            SNAPSHOT_TESTS + "test_declared_file_size_refused",
+            "tests/cruzeiro/test_snapshot_limits.py::test_cumulative_file_budget_precedes_all_file_downloads",
         ),
     ]
 )
@@ -581,8 +581,8 @@ MUTATIONS.extend(
         (
             "HTTP routed path for limits",
             "ofl/cruzeiro/auth.py",
-            'request.scope["path"].endswith("/file")',
-            'request.url.path.endswith("/file")',
+            'request.scope["path"]',
+            "request.url.path",
             HTTP_FAILURE_TESTS + "test_host_header_cannot_hide_a_file_request_from_its_limit",
         ),
         (
@@ -682,6 +682,61 @@ MUTATIONS.extend(
             "str(row.value)",
             "str(float(row.value))",
             HTTP_FAILURE_TESTS + "test_exact_decimal_representation_and_etag_variation",
+        ),
+    ]
+)
+
+
+MUTATIONS.extend(
+    [
+        (
+            "table input licences",
+            SNAPSHOT,
+            'key not in series or series[key].redistribution != "open"\n                for key in descriptor.inputs',
+            "False for key in descriptor.inputs",
+            "tests/cruzeiro/test_snapshot_limits.py::test_table_inputs_require_open_catalog_series",
+        ),
+        (
+            "table inputs nonempty",
+            SNAPSHOT,
+            "not descriptor.inputs or any(",
+            "False or any(",
+            "tests/cruzeiro/test_snapshot_limits.py::test_table_inputs_require_open_catalog_series",
+        ),
+        (
+            "footer uncompressed budget",
+            SNAPSHOT,
+            "uncompressed > MAX_UNCOMPRESSED_BYTES",
+            "False",
+            "tests/cruzeiro/test_snapshot_limits.py::test_footer_rejected_before_decoding[uncompressed]",
+        ),
+        (
+            "footer observation row budget",
+            SNAPSHOT,
+            "observations and metadata.num_rows > MAX_OBSERVATION_ROWS",
+            "False",
+            "tests/cruzeiro/test_snapshot_limits.py::test_footer_rejected_before_decoding[observation_limit]",
+        ),
+        (
+            "cursor release content binding",
+            "ofl/cruzeiro/api.py",
+            "snapshot=version.fingerprint",
+            "snapshot=version.run_id",
+            "tests/cruzeiro/test_api_release.py::test_same_run_id_changed_content_invalidates_cursor",
+        ),
+        (
+            "exact file route accounting",
+            "ofl/cruzeiro/auth.py",
+            're.fullmatch(\n                    r"/api/v1/tables/[^/]+/file", request.scope["path"]\n                )',
+            'request.scope["path"].endswith("/file")',
+            "tests/cruzeiro/test_api_release.py::test_only_exact_get_table_file_route_counts_files",
+        ),
+        (
+            "file GET accounting",
+            "ofl/cruzeiro/auth.py",
+            'request.method == "GET"',
+            "True",
+            "tests/cruzeiro/test_api_release.py::test_only_exact_get_table_file_route_counts_files",
         ),
     ]
 )

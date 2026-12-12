@@ -262,6 +262,7 @@ def test_health_readiness_errors_schema_and_status(service, monkeypatch):
     assert client.get("/readyz").status_code == 200
     status = client.get("/api/v1/status").json()
     assert status["snapshot_id"] == "good" and status["age_seconds"] > 0
+    assert "run_id" not in status
     assert status["limits"] == {"minute": 60, "day": 10000, "files_hour": 30}
     assert status["expires_at"] and status["scopes"]
     app.state.reader.last_error = "sensitive exception detail"
@@ -285,7 +286,8 @@ def test_health_readiness_errors_schema_and_status(service, monkeypatch):
     for path in schema["paths"].values():
         operation = path["get"]
         assert operation["security"]
-        assert "example" in next(iter(operation["responses"]["200"]["content"].values()))
+        representation = next(iter(operation["responses"]["200"]["content"].values()))
+        assert "example" in representation or representation["schema"]["format"] == "binary"
         assert "503" in operation["responses"]
     _problem(client.get("/api/v1/series", headers={"If-None-Match": "*"}), 401, "unauthorized")
     app.state.reader._version = None

@@ -1,6 +1,7 @@
 """Short committed authentication and quota transactions in a bounded pool."""
 
 import logging
+import re
 from datetime import UTC, datetime
 
 import psycopg
@@ -59,7 +60,9 @@ def authenticate(request: Request) -> VerifiedKey:
                 now = connection.execute("SELECT clock_timestamp()").fetchone()[0]
                 kinds = ["minute", "day"]
                 # The request URL is built from the caller's Host header; only the scope holds the routed path.
-                if request.scope["path"].endswith("/file"):
+                if request.method == "GET" and re.fullmatch(
+                    r"/api/v1/tables/[^/]+/file", request.scope["path"]
+                ):
                     kinds.append("files_hour")
                 counts = {
                     kind: count_and_check(connection, verified.key.id, kind, now=now)

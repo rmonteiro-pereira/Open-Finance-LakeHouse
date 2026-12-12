@@ -1,13 +1,13 @@
 """Build immutable public-data versions and swap them only after full validation."""
 
 import hashlib
-import io
 import math
 from bisect import bisect_left, bisect_right
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from itertools import groupby
 from threading import Lock
 from types import MappingProxyType
 
@@ -16,6 +16,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from .config import SnapshotSettings
+from .representations import file_etag
 from .snapshot_contract import (
     Catalog,
     FileDescriptor,
@@ -30,6 +31,9 @@ from .snapshot_http import FILE_BYTES, METADATA_BYTES, SnapshotHTTP
 
 Numeric = int | float | Decimal | None
 MAX_PAGE_SIZE = 10000
+MAX_UNCOMPRESSED_BYTES = 64 * 1024**2
+MAX_OBSERVATION_ROWS = 500000
+EPOCH_ORDINAL = date(1970, 1, 1).toordinal()
 
 
 @dataclass(frozen=True)
@@ -44,8 +48,8 @@ class Observation:
 class SeriesIndex:
     """Keep ordered dates beside values for logarithmic interval lookups."""
 
-    dates: tuple[date, ...]
-    rows: tuple[Observation, ...]
+    dates: memoryview
+    values: pa.Array
 
 
 @dataclass(frozen=True)
@@ -54,6 +58,10 @@ class SnapshotVersion:
 
     run_id: str
     generated_at: datetime
+    fingerprint: str
+    _pointer_bytes: bytes
+    _manifest_bytes: bytes
+    file_etags: Mapping[str, str]
     series: Mapping[str, SeriesMetadata]
     tables: Mapping[str, TableDescriptor]
     _observations: Mapping[str, SeriesIndex]
@@ -78,9 +86,23 @@ class SnapshotVersion:
         index = self._observations.get(key)
         if index is None:
             return ()
-        start = bisect_left(index.dates, date_from) if date_from is not None else 0
-        end = bisect_right(index.dates, date_to) if date_to is not None else len(index.rows)
-        return index.rows[min(start + offset, end) : min(start + offset + limit, end)]
+        start = (
+            bisect_left(index.dates, date_from.toordinal() - EPOCH_ORDINAL)
+            if date_from is not None
+            else 0
+        )
+        end = (
+            bisect_right(index.dates, date_to.toordinal() - EPOCH_ORDINAL)
+            if date_to is not None
+            else len(index.dates)
+        )
+        return tuple(
+            Observation(
+                date.fromordinal(index.dates[position] + EPOCH_ORDINAL),
+                index.values[position].as_py(),
+            )
+            for position in range(min(start + offset, end), min(start + offset + limit, end))
+        )
 
     def table_file(self, name: str) -> bytes:
         """Return original verified Parquet bytes only for downloadable open tables."""
@@ -93,7 +115,7 @@ class SnapshotVersion:
         if now.tzinfo is None:
             raise ValueError("status clock needs a timezone")
         return {
-            "run_id": self.run_id,
+            "snapshot_id": self.run_id,
             "generated_at": self.generated_at,
             "age_seconds": max(0.0, (now - self.generated_at).total_seconds()),
         }
@@ -106,24 +128,34 @@ def _unique(records, attribute: str) -> dict:
     return result
 
 
-def _parquet(payload: bytes, descriptor: FileDescriptor) -> pa.Table:
+def _parquet(payload: bytes, descriptor: FileDescriptor, *, observations: bool) -> pq.ParquetFile:
     if hashlib.sha256(payload).hexdigest() != descriptor.sha256:
         raise SnapshotError(f"checksum mismatch: {descriptor.path}")
     if len(payload) != descriptor.bytes:
         raise SnapshotError(f"byte count mismatch: {descriptor.path}")
     try:
-        table = pq.read_table(io.BytesIO(payload))
-        with duckdb.connect(config={"threads": 1, "memory_limit": "128MB"}) as connection:
-            columns = connection.from_arrow(table).columns
-            types = [str(kind) for kind in connection.from_arrow(table).types]
+        parquet = pq.ParquetFile(pa.BufferReader(payload))
+        metadata = parquet.metadata
+        if metadata.num_rows != descriptor.rows:
+            raise SnapshotError(f"row count mismatch: {descriptor.path}")
+        if observations and metadata.num_rows > MAX_OBSERVATION_ROWS:
+            raise SnapshotError("observation row limit exceeded")
+        uncompressed = sum(
+            metadata.row_group(index).total_byte_size for index in range(metadata.num_row_groups)
+        )
+        if uncompressed > MAX_UNCOMPRESSED_BYTES:
+            raise SnapshotError(f"uncompressed size limit exceeded: {descriptor.path}")
+        empty = pa.Table.from_batches([], schema=parquet.schema_arrow)
+        with duckdb.connect(config={"threads": 1, "memory_limit": "32MB"}) as connection:
+            relation = connection.from_arrow(empty)
+            columns = relation.columns
+            types = [str(kind) for kind in relation.types]
     except (pa.ArrowException, duckdb.Error) as exc:
         raise SnapshotError(f"invalid Parquet: {descriptor.path}") from exc
-    if table.num_rows != descriptor.rows:
-        raise SnapshotError(f"row count mismatch: {descriptor.path}")
     expected = [(column.name, column.type) for column in descriptor.columns]
     if list(zip(columns, types, strict=True)) != expected:
         raise SnapshotError(f"column mismatch: {descriptor.path}")
-    return table
+    return parquet
 
 
 def _observation_index(table: pa.Table, series: Mapping[str, SeriesMetadata]) -> dict:
@@ -140,28 +172,36 @@ def _observation_index(table: pa.Table, series: Mapping[str, SeriesMetadata]) ->
         or pa.types.is_decimal(value_type)
     ):
         raise SnapshotError("observation values must be numeric")
-    grouped: dict[str, list[Observation]] = {}
-    keys = table.column("series_id").to_pylist()
-    dates = table.column("date").to_pylist()
-    values = table.column("value").to_pylist()
-    for key, day, raw_value in zip(keys, dates, values, strict=True):
-        value = raw_value
-        if key not in series or series[key].redistribution != "open" or day is None:
+    ordered = table.sort_by([("series_id", "ascending"), ("date", "ascending")])
+    grouped = {}
+    position = 0
+    for key_scalar, entries in groupby(ordered.column("series_id")):
+        key = key_scalar.as_py()
+        count = sum(1 for _ in entries)
+        if key not in series or series[key].redistribution != "open":
             raise SnapshotError("non-open or invalid observation identity")
+        grouped[key] = _series_index(ordered.slice(position, count))
+        position += count
+    return grouped
+
+
+def _series_index(table: pa.Table) -> SeriesIndex:
+    days = table.column("date").cast(pa.date32()).cast(pa.int32()).combine_chunks()
+    if days.null_count:
+        raise SnapshotError("invalid observation date")
+    dates = memoryview(days.buffers()[1]).cast("i").toreadonly()
+    if any(dates[index] == dates[index - 1] for index in range(1, len(dates))):
+        raise SnapshotError("duplicate observation dates")
+    values = table.column("value").combine_chunks()
+    normalized = []
+    for scalar in values:
+        value = scalar.as_py()
         if isinstance(value, float) and math.isnan(value):
             value = None
         if value is not None and not math.isfinite(value):
             raise SnapshotError("infinite observation value")
-        grouped.setdefault(key, []).append(Observation(day, value))
-    return {key: _series_index(rows) for key, rows in grouped.items()}
-
-
-def _series_index(rows: list[Observation]) -> SeriesIndex:
-    ordered = tuple(sorted(rows, key=lambda row: row.date))
-    dates = tuple(row.date for row in ordered)
-    if len(set(dates)) != len(dates):
-        raise SnapshotError("duplicate observation dates")
-    return SeriesIndex(dates, ordered)
+        normalized.append(value)
+    return SeriesIndex(dates, pa.array(normalized, type=values.type))
 
 
 class SnapshotReader:
@@ -196,42 +236,79 @@ class SnapshotReader:
         """Stop current and future HTTP reads during application shutdown."""
         self._http.cancelled.set()
 
-    def _file(self, descriptor: FileDescriptor) -> tuple[bytes, pa.Table]:
-        if descriptor.bytes > FILE_BYTES:
-            raise SnapshotError(f"declared file size exceeds limit: {descriptor.path}")
+    def _file(
+        self, descriptor: FileDescriptor, *, observations: bool = False
+    ) -> tuple[bytes, pq.ParquetFile]:
         payload = self._http.read(descriptor.path, FILE_BYTES)
-        return payload, _parquet(payload, descriptor)
+        return payload, _parquet(payload, descriptor, observations=observations)
 
     def _build(self) -> SnapshotVersion:
-        pointer = Pointer.model_validate_json(self._http.read("latest.json", METADATA_BYTES))
+        pointer_bytes = self._http.read("latest.json", METADATA_BYTES)
+        pointer = Pointer.model_validate_json(pointer_bytes)
         manifest_path = release_path(pointer.manifest, pointer.run_id)
         if manifest_path != f"snapshots/{pointer.run_id}/manifest.json":
             raise SnapshotError("manifest path does not match snapshot identity")
-        manifest = Manifest.model_validate_json(self._http.read(manifest_path, METADATA_BYTES))
+        manifest_bytes = self._http.read(manifest_path, METADATA_BYTES)
+        current = self._version
+        if current is not None and (pointer_bytes, manifest_bytes) == (
+            current._pointer_bytes,
+            current._manifest_bytes,
+        ):
+            return current
+        manifest = Manifest.model_validate_json(manifest_bytes)
         if (manifest.run_id, manifest.generated_at) != (pointer.run_id, pointer.generated_at):
             raise SnapshotError("manifest identity does not match latest pointer")
         _validate_paths(manifest)
-        catalog = Catalog.model_validate_json(self._http.read(manifest.catalog, METADATA_BYTES))
+        catalog_bytes = self._http.read(manifest.catalog, METADATA_BYTES)
+        catalog = Catalog.model_validate_json(catalog_bytes)
         series = _unique(catalog.series, "key")
         tables = _unique(manifest.marts, "name")
-        files = {}
-        for name, descriptor in tables.items():
-            if descriptor.redistribution != "open" and descriptor.download:
-                raise SnapshotError(f"non-open table marked downloadable: {name}")
-            if descriptor.redistribution == "open" and descriptor.download:
-                files[name], _ = self._file(descriptor)
+        downloadable = _downloadable(tables, series)
+        descriptors = [*downloadable.values()]
+        if manifest.observations is not None:
+            descriptors.append(manifest.observations)
+        if sum(descriptor.bytes for descriptor in descriptors) > FILE_BYTES:
+            raise SnapshotError("cumulative file size limit exceeded")
+        fingerprint = hashlib.sha256(manifest_bytes + catalog_bytes).hexdigest()
+        files = {name: self._file(descriptor)[0] for name, descriptor in downloadable.items()}
         observations = {}
         if manifest.observations is not None:
-            _, table = self._file(manifest.observations)
-            observations = _observation_index(table, series)
+            _, parquet = self._file(manifest.observations, observations=True)
+            observations = _observation_index(parquet.read(use_threads=False), series)
         return SnapshotVersion(
-            manifest.run_id,
-            manifest.generated_at,
-            MappingProxyType(series),
-            MappingProxyType(tables),
-            MappingProxyType(observations),
-            MappingProxyType(files),
+            run_id=manifest.run_id,
+            generated_at=manifest.generated_at,
+            fingerprint=fingerprint,
+            _pointer_bytes=pointer_bytes,
+            _manifest_bytes=manifest_bytes,
+            file_etags=MappingProxyType(
+                {
+                    name: file_etag(fingerprint, descriptor.sha256)
+                    for name, descriptor in downloadable.items()
+                }
+            ),
+            series=MappingProxyType(series),
+            tables=MappingProxyType(tables),
+            _observations=MappingProxyType(observations),
+            _files=MappingProxyType(files),
         )
+
+
+def _downloadable(
+    tables: Mapping[str, TableDescriptor], series: Mapping[str, SeriesMetadata]
+) -> dict[str, TableDescriptor]:
+    downloadable = {}
+    for name, descriptor in tables.items():
+        if descriptor.redistribution != "open" and descriptor.download:
+            raise SnapshotError(f"non-open table marked downloadable: {name}")
+        if descriptor.redistribution == "open" and descriptor.download:
+            if not descriptor.inputs or any(
+                key not in series or series[key].redistribution != "open"
+                for key in descriptor.inputs
+            ):
+                raise SnapshotError(f"table inputs are not open catalog series: {name}")
+            downloadable[name] = descriptor
+    return downloadable
 
 
 def _validate_paths(manifest: Manifest) -> None:

@@ -100,6 +100,20 @@ def public_schema(app):
                         }
                     },
                 }
+            responses["429"]["headers"] = {
+                "Retry-After": {
+                    "description": "Seconds until an enforced window resets",
+                    "schema": {"type": "integer"},
+                }
+            }
+            responses["200"]["headers"] = {
+                name: {"schema": {"type": "string"}, "description": description}
+                for name, description in {
+                    "ETag": "Representation validator",
+                    "RateLimit": "Remaining allowance and reset for enforced windows",
+                    "RateLimit-Policy": "Quota and duration of enforced windows",
+                }.items()
+            }
             responses["304"] = {
                 "description": "Representation unchanged after authentication and counting"
             }
@@ -107,7 +121,15 @@ def public_schema(app):
                 "application/vnd.apache.parquet" if path.endswith("/file") else "application/json"
             )
             responses["200"]["content"] = {media_type: {"example": EXAMPLES[path]}}
+            if path.endswith("/file"):
+                responses["200"]["content"][media_type] = {
+                    "schema": {"type": "string", "format": "binary"}
+                }
             if path.endswith("/observations"):
+                responses["200"]["headers"]["X-Next-Cursor"] = {
+                    "description": "Opaque continuation for the next JSON or CSV page; absent on the final page",
+                    "schema": {"type": "string"},
+                }
                 responses["200"]["content"]["text/csv"] = {
                     "example": "date,value\r\n2026-12-10,\r\n"
                 }

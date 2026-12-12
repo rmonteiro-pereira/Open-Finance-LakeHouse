@@ -28,8 +28,12 @@ remove audit history or perform DDL. Retention uses a separate maintenance ident
 
 `snapshot_contract.py` validates public metadata and release paths. `snapshot_http.py`
 streams bounded HTTP bodies without redirects. `snapshot.py` verifies publish-format
-Parquets, builds immutable catalog/file maps and per-series date indexes, and swaps one
-version reference after full validation. Callers pin that version for the whole request;
+Parquet checksums and footers before decoding observations, builds immutable catalog/file
+maps and compact per-series date/value vectors, and swaps one version reference after full
+validation. It bounds cumulative bytes before downloading and uncompressed bytes before decoding,
+requires open catalog inputs for downloadable tables, reuses unchanged pointer/manifest
+versions and fingerprints manifest/catalog bytes. Table files remain encoded. Callers pin
+that version for the whole request;
 failed refreshes preserve the previous one. These modules read only the public snapshot,
 never the private research store or lakehouse credentials. `snapshot_refresh.py` owns the
 application daemon and shutdown, reusing `rates.prune_windows` in a separate short-lived
@@ -40,8 +44,11 @@ database transaction for hourly cleanup. No network fetch runs inside that trans
 it commits before any snapshot read or response. `problems.py` supplies sanitized public
 errors, and the request boundary adds server-generated IDs and common headers even to
 framework and unexpected errors. `pagination.py` signs query/snapshot-bound continuation
-state. `representations.py` preserves numeric JSON/CSV values and hashes exact response
-bytes with the snapshot identity and output version for conditional reads. `openapi.py`
+state using the release content fingerprint. `representations.py` preserves numeric JSON/CSV
+values and hashes exact response bytes with the snapshot identity and output version for
+conditional reads; table ETags are prepared once during version construction from the
+fingerprint, output version and checksum. `auth.py` charges the hourly file window only
+for GET requests matching the exact table file route in the ASGI scope. `openapi.py`
 describes only the versioned public API. No request-serving database connection remains
 checked out during data reads or response sending.
 

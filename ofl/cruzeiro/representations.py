@@ -13,16 +13,28 @@ from starlette.responses import Response
 OUTPUT_VERSION = b"cruzeiro-http-v1:"
 
 
+def file_etag(fingerprint: str, checksum: str) -> str:
+    """Prepare a table tag from verified release content without copying file bytes."""
+    identity = (
+        OUTPUT_VERSION
+        + fingerprint.encode()
+        + b"application/vnd.apache.parquet:"
+        + checksum.encode()
+    )
+    return '"' + hashlib.sha256(identity).hexdigest() + '"'
+
+
 def data_response(
-    request: Request, version, payload, *, media_type="application/json", headers=None
+    request: Request, version, payload, *, media_type="application/json", headers=None, etag=None
 ):
     """Hash the exact representation and evaluate conditional reads after authorization."""
     if not isinstance(payload, bytes):
         payload = json.dumps(
             jsonable_encoder(payload), allow_nan=False, separators=(",", ":")
         ).encode()
-    identity = OUTPUT_VERSION + version.run_id.encode() + media_type.encode() + payload
-    etag = '"' + hashlib.sha256(identity).hexdigest() + '"'
+    if etag is None:
+        identity = OUTPUT_VERSION + version.run_id.encode() + media_type.encode() + payload
+        etag = '"' + hashlib.sha256(identity).hexdigest() + '"'
     output_headers = {"ETag": etag, **(headers or {})}
     matches = [
         value.strip().removeprefix("W/")

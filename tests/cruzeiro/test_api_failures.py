@@ -10,11 +10,12 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import psycopg
+import pyarrow as pa
 import pytest
 from psycopg import sql
 from test_api import _problem
 
-from ofl.cruzeiro.snapshot import Observation, SeriesIndex
+from ofl.cruzeiro.snapshot import Observation, _observation_index
 
 
 def test_expired_key_matches_missing_key(service, store):
@@ -190,7 +191,9 @@ def test_exact_decimal_representation_and_etag_variation(service):
     version = app.state.reader.acquire()
     value = Decimal("123456789012345678.123456789012345678")
     day = date(2024, 1, 1)
-    index = SeriesIndex((day,), (Observation(day, value),))
+    index = _observation_index(
+        pa.table({"series_id": ["selic"], "date": [day], "value": [value]}), version.series
+    )["selic"]
     app.state.reader._version = replace(version, _observations={"selic": index})
     response = client.get("/api/v1/series/selic/observations")
     assert json.loads(response.text, parse_float=Decimal)["observations"][0]["value"] == value
@@ -212,7 +215,17 @@ def test_default_and_maximum_page_sizes(service):
         Observation(date(1994, 7, 1) + timedelta(days=index), index) for index in range(10002)
     )
     app.state.reader._version = replace(
-        version, _observations={"selic": SeriesIndex(tuple(row.date for row in rows), rows)}
+        version,
+        _observations=_observation_index(
+            pa.table(
+                {
+                    "series_id": ["selic"] * len(rows),
+                    "date": [row.date for row in rows],
+                    "value": [row.value for row in rows],
+                }
+            ),
+            version.series,
+        ),
     )
     default = client.get("/api/v1/series/selic/observations").json()
     maximum = client.get("/api/v1/series/selic/observations?limit=10000").json()

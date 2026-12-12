@@ -223,6 +223,7 @@ def _register_tables(app: FastAPI) -> None:
             request,
             version,
             version.table_file(name),
+            etag=version.file_etags[name],
             media_type="application/vnd.apache.parquet",
             headers={
                 "X-Checksum-Sha256": item.sha256,
@@ -238,7 +239,6 @@ def _register_status(app: FastAPI) -> None:
         key = request.state.verified.key
         payload = {
             **version.status(now=datetime.now(UTC)),
-            "snapshot_id": version.run_id,
             "last_refresh_result": "failed" if app.state.reader.last_error else "success",
             "scopes": key.scopes,
             "expires_at": key.expires_at,
@@ -268,7 +268,7 @@ def _observations(
     if date_from and date_to and date_from > date_to:
         raise Problem(400, "invalid_request", "Date interval is reversed")
     state = Cursor(
-        snapshot=version.run_id,
+        snapshot=version.fingerprint,
         series=key,
         date_from=date_from.isoformat() if date_from else None,
         date_to=date_to.isoformat() if date_to else None,

@@ -29,7 +29,9 @@ def _change_manifest(published, change):
     (root / "snapshots/good/manifest.json").write_text(json.dumps(manifest))
 
 
-def _still_serves(reader, old):
+def _still_serves(reader, old, published):
+    manifest_path = published[0] / "snapshots/good/manifest.json"
+    manifest_path.write_bytes(manifest_path.read_bytes() + b" ")
     with pytest.raises(SnapshotError):
         reader.refresh()
     assert reader.acquire() is old
@@ -76,14 +78,14 @@ def test_corrupted_file_keeps_old_version(published, server):
     payload[offset] = ord("d")
     path.write_bytes(payload)
     assert pq.read_table(path).num_rows == manifest["observations"]["rows"]
-    _still_serves(reader, old)
+    _still_serves(reader, old, published)
 
 
 def test_wrong_count_keeps_old_version(published, server):
     reader, _, _ = server
     old = reader.refresh()
     _change_manifest(published, lambda manifest: manifest["observations"].update(rows=999))
-    _still_serves(reader, old)
+    _still_serves(reader, old, published)
 
 
 def test_wrong_columns_keeps_old_version(published, server):
@@ -94,7 +96,7 @@ def test_wrong_columns_keeps_old_version(published, server):
         manifest["observations"]["columns"][2]["type"] = "INTEGER"
 
     _change_manifest(published, change)
-    _still_serves(reader, old)
+    _still_serves(reader, old, published)
 
 
 @pytest.mark.parametrize(
@@ -114,7 +116,7 @@ def test_path_escape_keeps_old_version(published, server, path):
     old = reader.refresh()
     requests.clear()
     _change_manifest(published, lambda manifest: manifest["observations"].update(path=path))
-    _still_serves(reader, old)
+    _still_serves(reader, old, published)
     assert requests == ["/latest.json", "/snapshots/good/manifest.json"]
 
 
@@ -129,7 +131,7 @@ def test_derived_download_refused_without_fetch(published, server):
 
     _change_manifest(published, change)
     requests.clear()
-    _still_serves(reader, old)
+    _still_serves(reader, old, published)
     assert not any("mart_di_curve_slope.parquet" in path for path in requests)
 
 
@@ -141,7 +143,7 @@ def test_non_open_catalog_observations_refused(published, server):
     catalog = json.loads(path.read_text())
     next(row for row in catalog["series"] if row["key"] == "selic")["redistribution"] = "derived"
     path.write_text(json.dumps(catalog))
-    _still_serves(reader, old)
+    _still_serves(reader, old, published)
 
 
 def _reply(handler, *, status=200, headers=None, payload=b""):
@@ -170,7 +172,7 @@ def test_redirect_refused(published, server, target):
     old = reader.refresh()
     requests.clear()
     overrides[target] = partial(_reply, status=302, headers={"Location": "/redirected"})
-    _still_serves(reader, old)
+    _still_serves(reader, old, published)
     assert "/redirected" not in requests
 
 
@@ -179,7 +181,7 @@ def test_redirect_refused(published, server, target):
     [("/latest.json", 2 * 1024**2), ("/snapshots/good/series/observations.parquet", 32 * 1024**2)],
 )
 @pytest.mark.parametrize("declare", [False, True])
-def test_oversized_body_refused(server, target, maximum, declare):
+def test_oversized_body_refused(published, server, target, maximum, declare):
     reader, _, overrides = server
     old = reader.refresh()
     overrides[target] = partial(
@@ -187,7 +189,7 @@ def test_oversized_body_refused(server, target, maximum, declare):
         headers={"Content-Length": maximum + 1} if declare else {},
         payload=b"x" * (maximum + 1),
     )
-    _still_serves(reader, old)
+    _still_serves(reader, old, published)
     assert "size limit exceeded" in reader.last_error
 
 
@@ -198,11 +200,11 @@ def test_declared_file_size_refused(published, server):
         published, lambda manifest: manifest["observations"].update(bytes=32 * 1024**2 + 1)
     )
     requests.clear()
-    _still_serves(reader, old)
+    _still_serves(reader, old, published)
     assert "/snapshots/good/series/observations.parquet" not in requests
 
 
-def test_endless_slow_body_refused(server, monkeypatch):
+def test_endless_slow_body_refused(published, server, monkeypatch):
     reader, _, overrides = server
     old = reader.refresh()
     stopped = Event()
@@ -221,7 +223,7 @@ def test_endless_slow_body_refused(server, monkeypatch):
     overrides["/latest.json"] = trickle
     started = monotonic()
     try:
-        _still_serves(reader, old)
+        _still_serves(reader, old, published)
         assert monotonic() - started < 2
     finally:
         stopped.set()
@@ -363,15 +365,15 @@ def test_lookup_does_not_scan_other_series(published, server):
         ("/snapshots/good/catalog.json", b'{"schema_version":1.0,"series":[]}'),
     ],
 )
-def test_invalid_success_body_keeps_old_version(server, target, payload):
+def test_invalid_success_body_keeps_old_version(published, server, target, payload):
     reader, _, overrides = server
     old = reader.refresh()
     overrides[target] = partial(_reply, payload=payload)
-    _still_serves(reader, old)
+    _still_serves(reader, old, published)
 
 
 @pytest.mark.parametrize("stage", ["headers", "chunk"])
-def test_parser_trickle_cannot_extend_deadline(server, monkeypatch, stage):
+def test_parser_trickle_cannot_extend_deadline(published, server, monkeypatch, stage):
     reader, _, overrides = server
     old = reader.refresh()
     stopped = Event()
@@ -393,7 +395,7 @@ def test_parser_trickle_cannot_extend_deadline(server, monkeypatch, stage):
     overrides["/latest.json"] = trickle
     started = monotonic()
     try:
-        _still_serves(reader, old)
+        _still_serves(reader, old, published)
         assert monotonic() - started < 0.5
     finally:
         stopped.set()
