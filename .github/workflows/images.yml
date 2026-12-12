@@ -23,6 +23,8 @@ on:
       - "pyproject.toml"
       - "uv.lock"
       - "web/research/**"
+      - "web/cruzeiro/**"
+      - "web/server/**"
       - "web/package.json"
       - "web/bun.lock"
       - ".dockerignore"
@@ -50,6 +52,7 @@ jobs:
           - { lane: spark, dockerfile: docker/Dockerfile.spark }
           - { lane: research, dockerfile: docker/Dockerfile.research }
           - { lane: research-web, dockerfile: docker/Dockerfile.research-web }
+          - { lane: cruzeiro-web, dockerfile: docker/Dockerfile.cruzeiro }
 
     steps:
       - uses: actions/checkout@v4

@@ -10,6 +10,7 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     "research/.next/**",
+    "cruzeiro/.next/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
