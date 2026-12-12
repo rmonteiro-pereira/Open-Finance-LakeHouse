@@ -489,9 +489,23 @@ MUTATIONS.extend(
         (
             "snapshot open series licence",
             SNAPSHOT,
-            'key not in series or series[key].redistribution != "open"',
-            "key not in series",
+            'for key, item in series.items() if item.redistribution == "open"',
+            "for key, item in series.items()",
             SNAPSHOT_TESTS + "test_non_open_catalog_observations_refused",
+        ),
+        (
+            "snapshot identities kept encoded",
+            SNAPSHOT,
+            'pa.BufferReader(payload), read_dictionary=["series_id"]',
+            "pa.BufferReader(payload)",
+            "tests/cruzeiro/test_snapshot_limits.py::test_repeated_long_identity_is_refused_without_expanding_it",
+        ),
+        (
+            "snapshot calendar bounds",
+            SNAPSHOT,
+            "if dates[0] < earliest or dates[-1] > latest:",
+            "if False:",
+            "tests/cruzeiro/test_snapshot_limits.py::test_dates_outside_the_calendar_are_refused",
         ),
         (
             "snapshot checksum",

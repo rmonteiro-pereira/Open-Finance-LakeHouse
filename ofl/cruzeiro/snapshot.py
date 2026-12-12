@@ -13,6 +13,7 @@ from types import MappingProxyType
 
 import duckdb
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from .config import SnapshotSettings
@@ -33,6 +34,7 @@ Numeric = int | float | Decimal | None
 MAX_PAGE_SIZE = 10000
 MAX_UNCOMPRESSED_BYTES = 64 * 1024**2
 MAX_OBSERVATION_ROWS = 500000
+DECODE_ROWS = 10000
 EPOCH_ORDINAL = date(1970, 1, 1).toordinal()
 
 
@@ -158,30 +160,61 @@ def _parquet(payload: bytes, descriptor: FileDescriptor, *, observations: bool) 
     return parquet
 
 
-def _observation_index(table: pa.Table, series: Mapping[str, SeriesMetadata]) -> dict:
-    if table.column_names != ["series_id", "date", "value"]:
+def _check_observation_schema(schema: pa.Schema) -> None:
+    if schema.names != ["series_id", "date", "value"]:
         raise SnapshotError("incompatible observation columns")
-    if not pa.types.is_string(table.schema.field("series_id").type):
+    if not pa.types.is_string(schema.field("series_id").type):
         raise SnapshotError("observation series identity must be a string")
-    if not pa.types.is_date(table.schema.field("date").type):
+    if not pa.types.is_date(schema.field("date").type):
         raise SnapshotError("observation date must be a date")
-    value_type = table.schema.field("value").type
+    value_type = schema.field("value").type
     if not (
         pa.types.is_floating(value_type)
         or pa.types.is_integer(value_type)
         or pa.types.is_decimal(value_type)
     ):
         raise SnapshotError("observation values must be numeric")
-    ordered = table.sort_by([("series_id", "ascending"), ("date", "ascending")])
-    grouped = {}
-    position = 0
-    for key_scalar, entries in groupby(ordered.column("series_id")):
-        key = key_scalar.as_py()
-        count = sum(1 for _ in entries)
-        if key not in series or series[key].redistribution != "open":
+
+
+def _open_observations(payload: bytes, open_keys: list[str]) -> pa.Table:
+    """Decode small batches, replacing each identity by its position among the open series."""
+    # A repeated identity is stored once in the file. Keeping it encoded stops a small file from
+    # growing to many times the pod's memory before its identities have been checked.
+    parquet = pq.ParquetFile(pa.BufferReader(payload), read_dictionary=["series_id"])
+    known = pa.array(open_keys, pa.string())
+    batches = []
+    for batch in parquet.iter_batches(batch_size=DECODE_ROWS, use_threads=False):
+        identities = batch.column("series_id")
+        positions = pc.index_in(identities.dictionary, value_set=known).take(identities.indices)
+        if positions.null_count:
             raise SnapshotError("non-open or invalid observation identity")
-        grouped[key] = _series_index(ordered.slice(position, count))
-        position += count
+        batches.append(
+            pa.record_batch(
+                {
+                    "position": positions,
+                    "date": batch.column("date"),
+                    "value": batch.column("value"),
+                }
+            )
+        )
+    return pa.Table.from_batches(batches) if batches else None
+
+
+def _observation_index(
+    payload: bytes, schema: pa.Schema, series: Mapping[str, SeriesMetadata]
+) -> dict:
+    _check_observation_schema(schema)
+    open_keys = sorted(key for key, item in series.items() if item.redistribution == "open")
+    observations = _open_observations(payload, open_keys)
+    if observations is None:
+        return {}
+    ordered = observations.sort_by([("position", "ascending"), ("date", "ascending")])
+    grouped = {}
+    start = 0
+    for position, entries in groupby(ordered.column("position").to_pylist()):
+        count = sum(1 for _ in entries)
+        grouped[open_keys[position]] = _series_index(ordered.slice(start, count))
+        start += count
     return grouped
 
 
@@ -190,6 +223,10 @@ def _series_index(table: pa.Table) -> SeriesIndex:
     if days.null_count:
         raise SnapshotError("invalid observation date")
     dates = memoryview(days.buffers()[1]).cast("i").toreadonly()
+    earliest = date.min.toordinal() - EPOCH_ORDINAL
+    latest = date.max.toordinal() - EPOCH_ORDINAL
+    if dates[0] < earliest or dates[-1] > latest:
+        raise SnapshotError("observation date outside the supported calendar")
     if any(dates[index] == dates[index - 1] for index in range(1, len(dates))):
         raise SnapshotError("duplicate observation dates")
     values = table.column("value").combine_chunks()
@@ -273,8 +310,8 @@ class SnapshotReader:
         files = {name: self._file(descriptor)[0] for name, descriptor in downloadable.items()}
         observations = {}
         if manifest.observations is not None:
-            _, parquet = self._file(manifest.observations, observations=True)
-            observations = _observation_index(parquet.read(use_threads=False), series)
+            payload, parquet = self._file(manifest.observations, observations=True)
+            observations = _observation_index(payload, parquet.schema_arrow, series)
         return SnapshotVersion(
             run_id=manifest.run_id,
             generated_at=manifest.generated_at,

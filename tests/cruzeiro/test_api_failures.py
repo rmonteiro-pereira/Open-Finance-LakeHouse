@@ -11,6 +11,7 @@ from decimal import Decimal
 
 import psycopg
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from psycopg import sql
 from test_api import _problem
@@ -186,12 +187,18 @@ def test_unexpected_error_is_sanitized_and_counted(service, store, monkeypatch, 
         )
 
 
+def _index(table, series):
+    payload = pa.BufferOutputStream()
+    pq.write_table(table, payload)
+    return _observation_index(payload.getvalue().to_pybytes(), table.schema, series)
+
+
 def test_exact_decimal_representation_and_etag_variation(service):
     client, app, _ = service
     version = app.state.reader.acquire()
     value = Decimal("123456789012345678.123456789012345678")
     day = date(2024, 1, 1)
-    index = _observation_index(
+    index = _index(
         pa.table({"series_id": ["selic"], "date": [day], "value": [value]}), version.series
     )["selic"]
     app.state.reader._version = replace(version, _observations={"selic": index})
@@ -216,7 +223,7 @@ def test_default_and_maximum_page_sizes(service):
     )
     app.state.reader._version = replace(
         version,
-        _observations=_observation_index(
+        _observations=_index(
             pa.table(
                 {
                     "series_id": ["selic"] * len(rows),

@@ -54,7 +54,7 @@ def test_cumulative_file_budget_precedes_all_file_downloads(published, server):
     assert not any(path.endswith(".parquet") for path in requests)
 
 
-def _replace_parquet(published, table, *, observation=True):
+def _replace_parquet(published, table, *, observation=True, use_dictionary=False):
     root, manifest = published
     descriptor = (
         manifest["observations"]
@@ -62,7 +62,7 @@ def _replace_parquet(published, table, *, observation=True):
         else next(item for item in manifest["marts"] if item["download"])
     )
     path = root / descriptor["path"]
-    pq.write_table(table, path, compression="zstd", use_dictionary=False)
+    pq.write_table(table, path, compression="zstd", use_dictionary=use_dictionary)
     payload = path.read_bytes()
     descriptor.update(
         bytes=len(payload), sha256=hashlib.sha256(payload).hexdigest(), rows=table.num_rows
@@ -116,14 +116,18 @@ def test_footer_rejected_before_decoding(published, server, monkeypatch, failure
 
 def test_tables_use_footer_only_and_observations_use_compact_vectors(server, monkeypatch):
     reader, _, _ = server
-    original_read = pq.ParquetFile.read
+    original_batches = pq.ParquetFile.iter_batches
     decoded_columns = []
+
+    def refuse_whole_file(*args, **kwargs):
+        pytest.fail("a whole file was decoded at once")
 
     def record_decode(parquet, *args, **kwargs):
         decoded_columns.append(parquet.schema_arrow.names)
-        return original_read(parquet, *args, **kwargs)
+        return original_batches(parquet, *args, **kwargs)
 
-    monkeypatch.setattr(pq.ParquetFile, "read", record_decode)
+    monkeypatch.setattr(pq.ParquetFile, "read", refuse_whole_file)
+    monkeypatch.setattr(pq.ParquetFile, "iter_batches", record_decode)
     version = reader.refresh()
     assert decoded_columns == [["series_id", "date", "value"]]
     for index in version._observations.values():
@@ -141,3 +145,44 @@ def test_tables_use_footer_only_and_observations_use_compact_vectors(server, mon
     page = version.observations("selic", offset=1, limit=1)
     assert len(page) == len(constructed) == 1
     assert page[0].value is None
+
+
+def test_repeated_long_identity_is_refused_without_expanding_it(published, server):
+    reader, _, _ = server
+    old = reader.refresh()
+    rows = 200_000
+    long_identity = pa.DictionaryArray.from_arrays(pa.array([0] * rows, pa.int32()), ["x" * 1024])
+    table = pa.table(
+        {
+            "series_id": long_identity.cast(pa.string()),
+            "date": pa.array(range(rows), pa.int32()).cast(pa.date32()),
+            "value": pa.array([1.0] * rows),
+        }
+    )
+    _replace_parquet(published, table, use_dictionary=["series_id"])
+    del table, long_identity
+    previous_pool = pa.default_memory_pool()
+    measured_pool = pa.proxy_memory_pool(previous_pool)
+    pa.set_memory_pool(measured_pool)
+    try:
+        _still_serves(reader, old, published)
+    finally:
+        pa.set_memory_pool(previous_pool)
+    assert "non-open or invalid observation identity" in reader.last_error
+    assert measured_pool.max_memory() < 32 * 1024**2
+
+
+@pytest.mark.parametrize("day", [date.max.toordinal() + 1, date.min.toordinal() - 1])
+def test_dates_outside_the_calendar_are_refused(published, server, day):
+    reader, _, _ = server
+    old = reader.refresh()
+    table = pa.table(
+        {
+            "series_id": ["selic"],
+            "date": pa.array([day - date(1970, 1, 1).toordinal()], pa.int32()).cast(pa.date32()),
+            "value": [1.0],
+        }
+    )
+    _replace_parquet(published, table)
+    _still_serves(reader, old, published)
+    assert "outside the supported calendar" in reader.last_error
