@@ -39,4 +39,5 @@ docker build -f docker/Dockerfile.cruzeiro -t ofl-cruzeiro .     # from the repo
 
 - `SNAPSHOT_URL` is the same setting as above. The home page reads only the manifest through `server/snapshot.ts`: "Dados atualizados em <data>" when the newest snapshot is at most two days old, otherwise "Coleta pausada desde <data>". If the snapshot cannot be read the page says so and still renders.
 - Colours come from `cruzeiro/app/tokens.css` (round-5 tokens, dark and light, following the system theme; the toggle is saved in `localStorage`). The neon line glow and the pulsing end point are not part of the approved identity.
-- Manrope and Geist Mono are not bundled, because the build cannot fetch fonts; the page falls back to system fonts until they are self-hosted.
+- Manrope (weights 400–800) and Geist Mono (400–600) are bundled from `cruzeiro/app/fonts/` with `next/font/local`, alongside their OFL licences.
+  Builds need no font downloads; both stacks retain system fallbacks.

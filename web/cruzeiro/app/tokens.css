@@ -3,11 +3,11 @@
  * Reference: /home/rodrigo/mallbench-inputs/shared/design-approved-ofl/identidade/v02-20261123-cruzeiro-r5-com-condicao/cruzeiro-r5-live-v6.html
  * sha256 1261ef5ea709 (values from the data-look="v5" rules of its template-v5.html).
  * Left out on purpose, as the owner's condition: the neon line glow and the pulsing end point.
- * The reference loads Manrope and Geist Mono from Google Fonts; the build here cannot fetch fonts, so the stacks fall back to system fonts.
+ * Manrope and Geist Mono are bundled with next/font/local so builds need no font downloads.
  */
 :root {
-  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
