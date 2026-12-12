@@ -1,10 +1,12 @@
 """Environment settings isolated from private research credentials."""
 
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .identity import identity_url
 from .snapshot_contract import snapshot_url
 
 MINIMUM_PEPPER_BYTES = 32
@@ -52,5 +54,35 @@ class APISettings(CruzeiroSettings):
 
     first_owner_subject: str | None = Field(default=None, min_length=1)
     snapshot_url: str
+    issuer: str | None = None
+    jwks_url: str | None = None
+    public_origin: str | None = None
 
     _validate_snapshot_url = field_validator("snapshot_url")(snapshot_url)
+
+    @model_validator(mode="after")
+    def validate_account_settings(self):
+        """Enable browser routes only with a complete explicit identity configuration."""
+        endpoints = (self.issuer, self.jwks_url, self.public_origin)
+        if any(value is not None for value in endpoints):
+            if not all(endpoints) or not self.first_owner_subject:
+                raise ValueError("account API requires issuer, JWKS, public origin and first owner")
+            for endpoint in endpoints:
+                identity_url(endpoint)
+            if urlsplit(self.public_origin).path:
+                raise ValueError("public origin must not have a path")
+        return self
+
+
+class IdentitySettings(BaseSettings):
+    """Require both explicit realm endpoints for the admission identity boundary."""
+
+    model_config = SettingsConfigDict(env_prefix="OFL_CRUZEIRO_", extra="ignore")
+    issuer: str
+    jwks_url: str
+
+    @field_validator("issuer", "jwks_url")
+    @classmethod
+    def validate_identity_endpoint(cls, value: str) -> str:
+        """Permit secure realm addresses and explicit local development endpoints."""
+        return identity_url(value)

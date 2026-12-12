@@ -3,11 +3,13 @@
 from datetime import UTC, datetime
 from threading import Event, Thread
 from time import monotonic
+from uuid import uuid4
 
 import psycopg
 
 from ofl.platform.logging import get_logger
 
+from .admission import cleanup_refused
 from .config import DatabaseSettings
 from .rates import prune_windows
 from .snapshot import SnapshotReader
@@ -49,6 +51,14 @@ class SnapshotRefresh:
         ) as connection:
             prune_windows(connection, before=datetime.now(UTC))
 
+    def _cleanup_refused(self) -> None:
+        with psycopg.connect(
+            self.database.database_url.get_secret_value(),
+            connect_timeout=3,
+            options="-c statement_timeout=5000 -c lock_timeout=3000",
+        ) as connection:
+            cleanup_refused(connection, request_id=uuid4())
+
     def _run(self) -> None:
         next_refresh = monotonic()
         next_prune = monotonic() + PRUNE_SECONDS
@@ -67,7 +77,11 @@ class SnapshotRefresh:
             if now >= next_prune:
                 try:
                     self._prune()
-                except psycopg.Error:
-                    log.warning("cruzeiro_rate_prune_failed")
+                except Exception as exc:  # noqa: BLE001 - maintenance must never stop refresh
+                    log.warning("cruzeiro_rate_prune_failed", error=type(exc).__name__)
+                try:
+                    self._cleanup_refused()
+                except Exception as exc:  # noqa: BLE001 - maintenance must never stop refresh
+                    log.warning("cruzeiro_refusal_cleanup_failed", error=type(exc).__name__)
                 next_prune = monotonic() + PRUNE_SECONDS
             self._stop.wait(max(0, min(next_refresh, next_prune) - monotonic()))

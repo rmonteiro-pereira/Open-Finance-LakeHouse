@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from .audit import AuditEvent, write_event
 from .config import MINIMUM_PEPPER_BYTES, CruzeiroSettings
+from .pagination import KeyCursor, OwnerPage, owner_rows
 
 Scope = Literal["catalog:read", "series:read", "files:read"]
 KEY_PATTERN = re.compile(r"cz_(dev|live)_([a-zA-Z0-9]{12})_([A-Za-z0-9_-]{43})")
@@ -126,7 +127,7 @@ def verify(
     connection: Connection, credential: str, settings: CruzeiroSettings
 ) -> VerifiedKey | None:
     """Read current database state on every call and hide all invalid-key causes."""
-    _require_read_committed(connection)
+    require_read_committed(connection)
     parsed = parse(credential)
     if parsed is None or parsed.environment != settings.environment:
         return None
@@ -153,17 +154,33 @@ def verify(
     )
 
 
-def list_keys(connection: Connection, user_id: UUID) -> list[KeyInfo]:
+def list_keys(
+    connection: Connection,
+    user_id: UUID,
+    *,
+    cursor: KeyCursor | None = None,
+    limit: int | None = None,
+) -> list[KeyInfo] | OwnerPage[KeyInfo]:
     """List an owner's metadata without exposing stored HMAC values."""
     columns = ", ".join(KeyInfo.model_fields)
-    with connection.cursor(row_factory=dict_row) as cursor:
-        cursor.execute(
+    if limit is not None:
+        rows, continuation = owner_rows(
+            connection,
+            f"SELECT {columns} FROM api_keys WHERE user_id = %s",
+            cursor,
+            limit,
+            parameters=(user_id,),
+        )
+        return OwnerPage[KeyInfo](items=[_metadata(row) for row in rows], next_cursor=continuation)
+    with connection.cursor(row_factory=dict_row) as database_cursor:
+        database_cursor.execute(
             f"SELECT {columns} FROM api_keys WHERE user_id = %s ORDER BY created_at, id", (user_id,)
         )
-        return [_metadata(row) for row in cursor.fetchall()]
+        return [_metadata(row) for row in database_cursor.fetchall()]
 
 
-def _require_read_committed(connection: Connection) -> None:
+def require_read_committed(connection: Connection) -> None:
+    """Reject isolation levels that can hide committed lifecycle changes."""
     with connection.cursor(row_factory=tuple_row) as cursor:
         cursor.execute("SHOW transaction_isolation")
         if cursor.fetchone()[0] != "read committed":
@@ -173,9 +190,10 @@ def _require_read_committed(connection: Connection) -> None:
 def _lock_owner(connection: Connection, user_id: UUID) -> str:
     if connection.autocommit and connection.info.transaction_status == TransactionStatus.IDLE:
         raise ValueError("key changes require a caller-owned transaction")
-    _require_read_committed(connection)
+    require_read_committed(connection)
     with connection.cursor(row_factory=tuple_row) as cursor:
-        # Serving has read-only access to accounts, so serialization uses a transaction lock.
+        # Admission and key changes share an order even when composed in one transaction.
+        cursor.execute("SELECT pg_advisory_xact_lock(736872916422)")
         cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(user_id),))
         cursor.execute("SELECT role, status FROM users WHERE id = %s", (user_id,))
         row = cursor.fetchone()
@@ -327,3 +345,12 @@ def revoke(connection: Connection, actor_id: UUID, key_id: str, *, request_id: U
             ),
         )
         return True
+
+
+class KeyLimits(BaseModel):
+    """Validate the owner-controlled request and file quotas."""
+
+    model_config = ConfigDict(frozen=True, strict=True)
+    requests_per_minute: int = Field(ge=1, le=600)
+    requests_per_day: int = Field(ge=1, le=100000)
+    files_per_hour: int = Field(ge=1, le=300)

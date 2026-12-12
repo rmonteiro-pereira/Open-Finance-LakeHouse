@@ -13,18 +13,32 @@ and the bronze-to-silver-to-gold pipeline; shared infrastructure belongs to `ofl
 | `ofl/platform` | Storage, logging, metrics, lineage and Spark runtime | Shared infrastructure |
 | `ofl/documents` | Document collection | Document sources and archive storage |
 | `ofl/research` | Private research ingestion, querying and application services | Separate research settings, credentials and database |
-| `ofl/cruzeiro` | Public HTTP API, accounts, API-key lifecycle, audit events, rate windows and verified public snapshots | Dedicated PostgreSQL database; serving reads accounts and changes only permitted key columns; no research imports |
+| `ofl/cruzeiro` | Public API, admission, keys, audit, rates and public snapshots | Dedicated PostgreSQL; column-scoped serving writes; no research imports |
 | `ofl/cli.py` | Command registration and invocation | Lazy loading of optional service dependencies |
 
 Cruzeiro's `config.py` validates its own environment settings. `db.py` owns numbered SQL
 migration application and grants. `keys.py` owns key parsing, HMAC verification and
-transactional creation, rotation and revocation. `audit.py` writes structured events on
+transactional creation, rotation, revocation and safe per-holder key listings.
+`owner_operations.py` composes accounts, keys and audit for owner quota changes, holder
+listings and newest-first audit pages; none of those lower modules imports it.
+`audit.py` reads and writes structured events on
 the caller's connection. `rates.py` atomically increments persisted counters and removes
-expired windows. Lifecycle operations serialize on a per-user transaction advisory lock; migration
+expired windows. Lifecycle operations serialize on admission and per-user transaction advisory locks; migration
 application serializes on a transaction advisory lock. Store constraints enforce the
-account, request, invite and key invariants. Admission tables are unavailable to serving
-until the admission layer exists. The serving identity cannot modify or
-remove audit history or perform DDL. Retention uses a separate maintenance identity.
+account, request, invite and key invariants. `accounts.py` owns identity refresh, first-owner
+bootstrap, owner authorization and account erasure, including identity HMAC transfer to
+unlinked expiring refusal waits. `admission.py` owns access requests and
+single-decision review, owner request listings, surviving refusal waits and audited refusal retention; `invites.py` owns domain-separated invitation issuance, consumption,
+listing and revocation. These mutations take a common admission transaction lock before sorted
+person locks, shared with key lifecycle operations; database account triggers take that same
+common lock before row locks. The persistent bootstrap marker is writable only through a
+schema-pinned trigger owned by the migration role. The serving role receives only the admission
+columns needed by these functions. `pagination.py` also carries typed owner keyset cursors, bounded pages and account HTTP
+signatures bound to actor, route and page size. Unchanged sign-ins return through a read-only path before the admission lock.
+The serving identity cannot modify or remove audit history or perform DDL. Refusal retention
+uses the serving identity with a delete trigger restricting requests to refusals older than
+90 days; audit retention uses a separate maintenance identity. The snapshot worker runs each
+hourly cleanup in its own short transaction so maintenance failures remain independent.
 
 `snapshot_contract.py` validates public metadata and release paths. `snapshot_http.py`
 streams bounded HTTP bodies without redirects. `snapshot.py` verifies publish-format
@@ -52,9 +66,16 @@ for GET requests matching the exact table file route in the ASGI scope. `openapi
 describes only the versioned public API. No request-serving database connection remains
 checked out during data reads or response sending.
 
-Keycloak integration and admission workflows remain separate. `APISettings` extends the
-existing service settings without requiring first-owner identity; `CruzeiroSettings`
-still requires it for the future admission boundary. It never elects the first visitor. Usage, transaction contracts,
+`identity.py` verifies Keycloak tokens with PyJWT and performs bounded, cached JWKS reads before
+admission transactions. `IdentitySettings` requires both explicit realm endpoints; it is separate
+from `APISettings`, which does not require realm or first-owner configuration for the public API.
+`CruzeiroSettings` requires the configured first-owner subject for admission. It never elects the
+first visitor. `account_api.py` owns the separate account router in the same FastAPI application.
+`account_auth.py` bounds mutation bodies, enforces exact browser origin, verifies realm
+tokens before pool checkout and owns the short sign-in/operation transaction and account
+error mapping. Mutations take the common admission lock before rechecking account privileges.
+The common request boundary applies account no-store headers and sanitized request IDs;
+account routes are excluded from the public OpenAPI document. Usage, transaction contracts,
 configuration and test commands are in the README's Cruzeiro section.
 
 The medallion design is detailed in [the lakehouse design](docs/architecture/redesign.md).

@@ -1,5 +1,6 @@
 """Structured audit events without arbitrary payloads or personal data."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -35,3 +36,10 @@ def write_event(connection: Connection, event: AuditEvent) -> None:
             event.result,
         ),
     )
+
+
+class AuditInfo(AuditEvent):
+    """Expose the stored event identifier and database timestamp."""
+
+    id: UUID
+    occurred_at: datetime

@@ -18,11 +18,14 @@ pytest.importorskip("psycopg_pool", reason="install the cruzeiro extra for Postg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
+from ofl.cruzeiro.accounts import sign_in
 from ofl.cruzeiro.config import CruzeiroSettings, SnapshotSettings
 from ofl.cruzeiro.db import migrate
+from ofl.cruzeiro.identity import Identity
 from ofl.cruzeiro.snapshot import SnapshotReader
 from ofl.publish import LocalTarget, publish
 from ofl.registry import load_registry
+from tests.cruzeiro.realm import realm, signing_key  # noqa: F401
 
 
 @dataclass
@@ -197,3 +200,73 @@ def service(store, owner, server):
     with TestClient(app, raise_server_exceptions=False) as client:
         client.headers["Authorization"] = "Bearer " + issued.credential.get_secret_value()
         yield client, app, issued
+
+
+@pytest.fixture
+def administrator(store):
+    with store.connect() as connection:
+        return sign_in(
+            connection, Identity(subject="configured-owner"), store.settings, request_id=uuid4()
+        ).id
+
+
+@pytest.fixture
+def applicant(store):
+    identity = Identity(
+        subject="applicant", email="person@example.test", email_verified=True, name="Person"
+    )
+    with store.connect() as connection:
+        account = sign_in(connection, identity, store.settings, request_id=uuid4())
+    return account, identity
+
+
+@pytest.fixture
+def admitted_applicant(store, administrator, applicant):
+    """Admit a reader through an owner decision before testing account changes."""
+    from ofl.cruzeiro.admission import (  # noqa: PLC0415
+        AccessRequest,
+        decide_request,
+        request_access,
+    )
+
+    account, identity = applicant
+    with store.connect() as connection:
+        identifier = request_access(
+            connection, account.id, identity, AccessRequest(reason="Data"), request_id=uuid4()
+        )
+        decide_request(connection, administrator, identifier, approve=True, request_id=uuid4())
+    return account, identity
+
+
+@pytest.fixture
+def account_service(store, realm, signing_key):  # noqa: F811
+    """Serve account routes against a disposable store and a local signed-token realm."""
+    from fastapi.testclient import TestClient  # noqa: PLC0415
+
+    from ofl.cruzeiro.api import create_app  # noqa: PLC0415
+    from ofl.cruzeiro.config import APISettings  # noqa: PLC0415
+    from tests.cruzeiro.realm import token  # noqa: PLC0415
+
+    settings = APISettings(
+        database_url=store.serving_url,
+        key_pepper=store.settings.key_pepper,
+        first_owner_subject=store.settings.first_owner_subject,
+        snapshot_url="http://localhost/",
+        issuer=realm[0].issuer,
+        jwks_url=realm[0].jwks_url,
+        public_origin="https://cruzeiro.example.test",
+    )
+    reader = SnapshotReader(SnapshotSettings(snapshot_url=settings.snapshot_url))
+    app = create_app(settings, reader=reader)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        client.headers["Origin"] = settings.public_origin
+
+        def headers(subject="configured-owner", **claims):
+            return {
+                "Authorization": "Bearer "
+                + token(
+                    signing_key, realm[0], sub=subject, email=subject + "@example.test", **claims
+                )
+            }
+
+        yield client, app, headers

@@ -20,6 +20,7 @@ KEYS = "ofl/cruzeiro/keys.py"
 DATABASE = "ofl/cruzeiro/db.py"
 ACCOUNTS_SQL = "ofl/cruzeiro/migrations/001_accounts.sql"
 KEYS_SQL = "ofl/cruzeiro/migrations/002_keys.sql"
+ADMISSION_SQL = "ofl/cruzeiro/migrations/003_admission.sql"
 KEY_TESTS = "tests/cruzeiro/test_keys.py::"
 DB_TESTS = "tests/cruzeiro/test_database.py::"
 TX_TESTS = "tests/cruzeiro/test_transactions.py::"
@@ -132,10 +133,10 @@ MUTATIONS = [
         KEY_TESTS + "test_creation_limit_with_two_connections",
     ),
     (
-        "owner lock",
+        "owner serialization",
         KEYS,
-        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-        "SELECT hashtextextended(%s, 0)",
+        'cursor.execute("SELECT pg_advisory_xact_lock(736872916422)")\n        cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(user_id),))',
+        'cursor.execute("SELECT hashtextextended(%s, 0)", (str(user_id),))',
         TX_TESTS + "test_tenth_key_waits_for_uncommitted_creation",
     ),
     (
@@ -260,7 +261,7 @@ MUTATIONS = [
     ),
     (
         "invite single use",
-        ACCOUNTS_SQL,
+        ADMISSION_SQL,
         "IF OLD.used_at IS NOT NULL AND (NEW.used_at IS DISTINCT FROM OLD.used_at OR NEW.used_by IS DISTINCT FROM OLD.used_by) THEN",
         "IF false THEN",
         DB_TESTS + "test_invite_use_is_permanent",
@@ -281,9 +282,10 @@ MUTATIONS = [
     ),
     (
         "permanent revocation",
-        KEYS_SQL,
-        "IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN",
-        "IF false THEN",
+        ADMISSION_SQL,
+        "IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN\n"
+        "        RAISE EXCEPTION 'key revocation is permanent'",
+        "IF false THEN\n        RAISE EXCEPTION 'key revocation is permanent'",
         DB_TESTS + "test_revocation_cannot_be_undone",
     ),
     (
@@ -308,7 +310,7 @@ MUTATIONS.extend(
         (
             "verification isolation",
             KEYS,
-            "    _require_read_committed(connection)\n    parsed = parse(credential)",
+            "    require_read_committed(connection)\n    parsed = parse(credential)",
             "    parsed = parse(credential)",
             BOUNDARY_TESTS + "test_verify_refuses_stale_repeatable_read_snapshot",
         ),
@@ -370,7 +372,7 @@ MUTATIONS.extend(
         ),
         (
             "expiry cannot increase",
-            KEYS_SQL,
+            ADMISSION_SQL,
             "IF NEW.expires_at > OLD.expires_at THEN",
             "IF false THEN",
             BOUNDARY_TESTS + "test_database_refuses_expiry_extension",
@@ -390,30 +392,30 @@ MUTATIONS.extend(
             BOUNDARY_TESTS + "test_serving_columns_are_restricted",
         ),
         (
-            "admission privileges withheld",
+            "admission column grants",
             DATABASE,
-            "GRANT SELECT ON users",
-            "GRANT SELECT ON users, invites, access_requests",
-            BOUNDARY_TESTS + "test_serving_columns_are_restricted",
+            'sql.SQL("GRANT UPDATE ({}) ON {} TO {}")',
+            'sql.SQL("GRANT UPDATE ON {1} TO {2}")',
+            "tests/cruzeiro/test_admission_database.py::test_admission_serving_columns_are_limited",
         ),
         (
             "invite identity",
-            ACCOUNTS_SQL,
-            "IF (to_jsonb(NEW) - ARRAY['used_at', 'used_by', 'revoked_at'])",
-            "IF false AND (to_jsonb(NEW) - ARRAY['used_at', 'used_by', 'revoked_at'])",
+            ADMISSION_SQL,
+            "IF (to_jsonb(NEW) - ARRAY['used_at', 'used_by', 'revoked_at', 'email'])",
+            "IF false AND (to_jsonb(NEW) - ARRAY['used_at', 'used_by', 'revoked_at', 'email'])",
             BOUNDARY_TESTS + "test_invite_identity_and_transitions_are_permanent",
         ),
         (
             "invite revocation",
-            ACCOUNTS_SQL,
+            ADMISSION_SQL,
             "IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN",
             "IF false THEN",
             BOUNDARY_TESTS + "test_invite_identity_and_transitions_are_permanent",
         ),
         (
             "invite eligibility",
-            ACCOUNTS_SQL,
-            "AND (NEW.revoked_at IS NOT NULL OR OLD.expires_at <= clock_timestamp())",
+            ADMISSION_SQL,
+            "AND (NEW.revoked_at IS NOT NULL OR OLD.expires_at <= clock_timestamp() OR NEW.email IS DISTINCT FROM OLD.email)",
             "AND false",
             BOUNDARY_TESTS + "test_unavailable_invite_cannot_be_used",
         ),
@@ -756,6 +758,760 @@ MUTATIONS.extend(
 )
 
 
+MUTATIONS.extend(
+    [
+        (
+            "token signature",
+            "ofl/cruzeiro/identity.py",
+            'options={"require": ["exp", "iat", "sub"]}',
+            'options={"require": ["exp", "iat", "sub"], "verify_signature": False}',
+            "tests/cruzeiro/test_identity.py::test_algorithm_confusion_and_forgery_refused[forged]",
+        ),
+        (
+            "token issuer",
+            "ofl/cruzeiro/identity.py",
+            "issuer=self.issuer,",
+            "issuer=None,",
+            "tests/cruzeiro/test_identity.py::test_invalid_claims_refused",
+        ),
+        (
+            "token audience",
+            "ofl/cruzeiro/identity.py",
+            'options={"require": ["exp", "iat", "sub"]}',
+            'options={"require": ["exp", "iat", "sub"], "verify_aud": False}',
+            "tests/cruzeiro/test_identity.py::test_invalid_claims_refused",
+        ),
+        (
+            "token expiry",
+            "ofl/cruzeiro/identity.py",
+            'options={"require": ["exp", "iat", "sub"]}',
+            'options={"require": ["exp", "iat", "sub"], "verify_exp": False}',
+            "tests/cruzeiro/test_identity.py::test_invalid_claims_refused",
+        ),
+        (
+            "token issued at",
+            "ofl/cruzeiro/identity.py",
+            'options={"require": ["exp", "iat", "sub"]}',
+            'options={"require": ["exp", "iat", "sub"], "verify_iat": False}',
+            "tests/cruzeiro/test_identity.py::test_invalid_claims_refused",
+        ),
+        (
+            "token required claims",
+            "ofl/cruzeiro/identity.py",
+            '["exp", "iat", "sub"]',
+            '["sub"]',
+            "tests/cruzeiro/test_identity.py::test_invalid_claims_refused",
+        ),
+        (
+            "token leeway",
+            "ofl/cruzeiro/identity.py",
+            "leeway=30,",
+            "leeway=0,",
+            "tests/cruzeiro/test_identity.py::test_verified_identity_only_and_leeway",
+        ),
+        (
+            "signing key use",
+            "ofl/cruzeiro/identity.py",
+            'key.get("use") == "sig"',
+            "True",
+            "tests/cruzeiro/test_identity.py::test_only_signature_keys_accepted",
+        ),
+        (
+            "unknown key refresh throttle",
+            "ofl/cruzeiro/identity.py",
+            ">= UNKNOWN_KEY_REFRESH_SECONDS",
+            ">= 0",
+            "tests/cruzeiro/test_identity.py::test_unknown_key_refresh_throttled_and_rotation",
+        ),
+        (
+            "JWKS redirects",
+            "ofl/cruzeiro/identity.py",
+            "response.status != HTTPStatus.OK",
+            "response.status not in {HTTPStatus.OK, HTTPStatus.FOUND}",
+            "tests/cruzeiro/test_identity.py::test_key_fetch_failure_is_distinct_and_throttled[redirect]",
+        ),
+        (
+            "JWKS size",
+            "ofl/cruzeiro/identity.py",
+            "MAX_JWKS_BYTES = 1024 * 1024",
+            "MAX_JWKS_BYTES = 2 * 1024 * 1024",
+            "tests/cruzeiro/test_identity.py::test_key_fetch_failure_is_distinct_and_throttled[streamed]",
+        ),
+        (
+            "configured owner identity",
+            "ofl/cruzeiro/accounts.py",
+            "identity.subject == settings.first_owner_subject and not existed",
+            "not existed",
+            "tests/cruzeiro/test_admission.py::test_first_visitor_is_never_elected",
+        ),
+        (
+            "owner history",
+            "ofl/cruzeiro/migrations/003_admission.sql",
+            "UPDATE admission_state SET owner_existed = true",
+            "UPDATE admission_state SET owner_existed = false",
+            "tests/cruzeiro/test_admission.py::test_owner_history_survives_deleted_bootstrap",
+        ),
+        (
+            "existing first owner bootstrap",
+            "ofl/cruzeiro/accounts.py",
+            "if bootstrap:\n                    connection.execute",
+            "if False:\n                    connection.execute",
+            "tests/cruzeiro/test_admission_database.py::test_existing_configured_subject_can_bootstrap",
+        ),
+        (
+            "verified email",
+            "ofl/cruzeiro/accounts.py",
+            "or not identity.email_verified",
+            "or False",
+            "tests/cruzeiro/test_admission.py::test_access_request_validation_and_account_eligibility",
+        ),
+        (
+            "identity account binding",
+            "ofl/cruzeiro/accounts.py",
+            "account.keycloak_subject != identity.subject",
+            "False",
+            "tests/cruzeiro/test_admission.py::test_access_request_validation_and_account_eligibility",
+        ),
+        (
+            "suspended applicant",
+            "ofl/cruzeiro/accounts.py",
+            '{"suspended", "deleted"}',
+            '{"deleted"}',
+            "tests/cruzeiro/test_admission.py::test_access_request_validation_and_account_eligibility",
+        ),
+        (
+            "active applicant",
+            "ofl/cruzeiro/admission.py",
+            'account.status == "active"',
+            "False",
+            "tests/cruzeiro/test_admission.py::test_access_request_validation_and_account_eligibility",
+        ),
+        (
+            "request reason bound",
+            "ofl/cruzeiro/admission.py",
+            "max_length=1000",
+            "max_length=1001",
+            "tests/cruzeiro/test_admission.py::test_access_request_validation_and_account_eligibility",
+        ),
+        (
+            "refusal cooldown",
+            "ofl/cruzeiro/admission.py",
+            "interval '30 days'",
+            "interval '0 days'",
+            "tests/cruzeiro/test_admission.py::test_pending_request_race_and_refusal_cooldown",
+        ),
+        (
+            "request conflict",
+            "ofl/cruzeiro/admission.py",
+            'previous_status != "pending"',
+            "False",
+            "tests/cruzeiro/test_admission.py::test_concurrent_opposite_decisions_are_once",
+        ),
+        (
+            "database decision once",
+            "ofl/cruzeiro/migrations/003_admission.sql",
+            "IF OLD.status <> 'pending'",
+            "IF false",
+            "tests/cruzeiro/test_admission_database.py::test_database_decision_cannot_be_reversed",
+        ),
+        (
+            "invite entropy",
+            "ofl/cruzeiro/invites.py",
+            "secrets.token_urlsafe(32)",
+            "secrets.token_urlsafe(24)",
+            "tests/cruzeiro/test_invites.py::test_invite_entropy_domain_and_verified_email",
+        ),
+        (
+            "invite HMAC domain",
+            "ofl/cruzeiro/invites.py",
+            'b"cruzeiro:invite:v1\\x00"',
+            'b""',
+            "tests/cruzeiro/test_invites.py::test_invite_entropy_domain_and_verified_email",
+        ),
+        (
+            "invite bound email",
+            "ofl/cruzeiro/invites.py",
+            'if not row["addressed"]:',
+            "if False:",
+            "tests/cruzeiro/test_invites.py::test_invite_single_use_binding_and_pending_closure",
+        ),
+        (
+            "invite single use service",
+            "ofl/cruzeiro/invites.py",
+            "AND used_at IS NULL AND revoked_at IS NULL AND expires_at > clock_timestamp()",
+            "AND revoked_at IS NULL AND expires_at > clock_timestamp()",
+            "tests/cruzeiro/test_invites.py::test_invites_uniform_unavailability_and_no_demotion",
+        ),
+        (
+            "invite revocation",
+            ("ofl/cruzeiro/invites.py", ADMISSION_SQL),
+            (
+                "AND revoked_at IS NULL AND expires_at > clock_timestamp()",
+                "NEW.revoked_at IS NOT NULL OR OLD.expires_at <= clock_timestamp()",
+            ),
+            ("AND expires_at > clock_timestamp()", "OLD.expires_at <= clock_timestamp()"),
+            "tests/cruzeiro/test_invites.py::test_invites_uniform_unavailability_and_no_demotion",
+        ),
+        (
+            "invite higher role",
+            "ofl/cruzeiro/invites.py",
+            'account.role if account.role in {"member", "owner"} else row["role"]',
+            'row["role"]',
+            "tests/cruzeiro/test_invites.py::test_invite_entropy_domain_and_verified_email",
+        ),
+        (
+            "invite pending closure",
+            "ofl/cruzeiro/invites.py",
+            "AND status = 'pending'",
+            "AND status = 'refused'",
+            "tests/cruzeiro/test_invites.py::test_invite_single_use_binding_and_pending_closure",
+        ),
+        (
+            "invite expiry error normalization",
+            "ofl/cruzeiro/invites.py",
+            'raise InviteUnavailable("invite unavailable") from exc',
+            "raise",
+            "tests/cruzeiro/test_invite_expiry.py::test_expiry_between_lookup_and_update_is_uniform",
+        ),
+        (
+            "acting owner authorization",
+            "ofl/cruzeiro/accounts.py",
+            'actor.role != "owner" or actor.status != "active"',
+            "False",
+            "tests/cruzeiro/test_admission.py::test_actor_authorization_rechecked",
+        ),
+        (
+            "last active owner",
+            "ofl/cruzeiro/migrations/003_admission.sql",
+            "IF NOT EXISTS (SELECT 1 FROM users WHERE role = 'owner' AND status = 'active' AND id <> OLD.id)",
+            "IF false",
+            "tests/cruzeiro/test_admission_database.py::test_database_last_owner_backstop",
+        ),
+        (
+            "database owner serialization",
+            "ofl/cruzeiro/migrations/003_admission.sql",
+            "PERFORM pg_advisory_xact_lock(736872916422);",
+            "NULL;",
+            "tests/cruzeiro/test_admission_concurrency.py::test_direct_owner_changes_wait_before_reading_other_owners",
+        ),
+        (
+            "key admission lock order",
+            "ofl/cruzeiro/keys.py",
+            'cursor.execute("SELECT pg_advisory_xact_lock(736872916422)")',
+            "pass",
+            "tests/cruzeiro/test_admission_concurrency.py::test_key_then_account_uses_one_lock_order",
+        ),
+        (
+            "deleted is final",
+            "ofl/cruzeiro/migrations/003_admission.sql",
+            "IF OLD.status = 'deleted'",
+            "IF false",
+            "tests/cruzeiro/test_admission_database.py::test_database_deleted_is_final_and_requires_erasure",
+        ),
+        (
+            "deleted email erased",
+            "ofl/cruzeiro/migrations/003_admission.sql",
+            "CHECK (status <> 'deleted' OR (email = '' AND name = ''))",
+            "CHECK (true)",
+            "tests/cruzeiro/test_admission_database.py::test_database_deleted_is_final_and_requires_erasure",
+        ),
+        (
+            "deleted subject anonymized",
+            "ofl/cruzeiro/accounts.py",
+            "(str(uuid4()), user_id)",
+            '("applicant", user_id)',
+            "tests/cruzeiro/test_admission.py::test_suspension_and_erasure_stop_keys_and_allow_new_identity",
+        ),
+        (
+            "deleted keys revoked",
+            "ofl/cruzeiro/accounts.py",
+            "revoked_at = coalesce(revoked_at, clock_timestamp()) WHERE user_id = %s",
+            "revoked_at = revoked_at WHERE user_id = %s",
+            "tests/cruzeiro/test_admission.py::test_suspension_and_erasure_stop_keys_and_allow_new_identity",
+        ),
+        (
+            "deleted reasons erased",
+            "ofl/cruzeiro/accounts.py",
+            "SET reason = '' WHERE user_id = %s",
+            "SET reason = reason WHERE user_id = %s",
+            "tests/cruzeiro/test_admission.py::test_suspension_and_erasure_stop_keys_and_allow_new_identity",
+        ),
+        (
+            "admission audit",
+            "ofl/cruzeiro/accounts.py",
+            "write_event(\n        connection,",
+            "return\n    write_event(\n        connection,",
+            "tests/cruzeiro/test_admission_audit.py::test_audit_failure_undoes_admission",
+        ),
+    ]
+)
+
+
+MUTATIONS.extend(
+    [
+        (
+            "access token kind",
+            "ofl/cruzeiro/identity.py",
+            'claims.get("typ") != "Bearer"',
+            "False",
+            "tests/cruzeiro/test_identity.py::test_access_token_kind_and_client_before_signin",
+        ),
+        (
+            "access token client",
+            "ofl/cruzeiro/identity.py",
+            'claims.get("azp") != "cruzeiro"',
+            "False",
+            "tests/cruzeiro/test_identity.py::test_access_token_kind_and_client_before_signin",
+        ),
+        (
+            "signing key age",
+            "ofl/cruzeiro/identity.py",
+            "KEY_MAX_AGE_SECONDS = 3600",
+            "KEY_MAX_AGE_SECONDS = 7200",
+            "tests/cruzeiro/test_identity.py::test_stale_keys_refresh_and_fail_closed_before_signin",
+        ),
+        (
+            "signin no lock",
+            "ofl/cruzeiro/accounts.py",
+            "and not bootstrap_needed",
+            "and False",
+            "tests/cruzeiro/test_owner_operations.py::test_unchanged_signin_has_no_lock_write_or_audit",
+        ),
+        (
+            "admitted changes only",
+            "ofl/cruzeiro/accounts.py",
+            'if account.status not in {"active", "suspended"}:',
+            'if account.status == "deleted":',
+            "tests/cruzeiro/test_owner_operations.py::test_changes_require_admission_and_unchanged_is_noop",
+        ),
+        (
+            "account unchanged no-op",
+            "ofl/cruzeiro/accounts.py",
+            "if account.role == role and account.status == status:",
+            "if False:",
+            "tests/cruzeiro/test_owner_operations.py::test_changes_require_admission_and_unchanged_is_noop",
+        ),
+        (
+            "invite current creator",
+            "ofl/cruzeiro/invites.py",
+            'if creator.role != "owner" or creator.status != "active":',
+            "if False:",
+            "tests/cruzeiro/test_owner_operations.py::test_invite_creator_must_remain_active_owner",
+        ),
+        (
+            "trim admission reason",
+            "ofl/cruzeiro/admission.py",
+            "str_strip_whitespace=True",
+            "str_strip_whitespace=False",
+            "tests/cruzeiro/test_owner_operations.py::test_changes_require_admission_and_unchanged_is_noop",
+        ),
+        (
+            "owner page maximum",
+            "ofl/cruzeiro/pagination.py",
+            "MAX_OWNER_PAGE = 10000",
+            "MAX_OWNER_PAGE = 10001",
+            "tests/cruzeiro/test_owner_operations.py::test_owner_pages_are_stable_bounded_and_authorized",
+        ),
+        (
+            "keyset tie breaker",
+            "ofl/cruzeiro/pagination.py",
+            'comparison = "<" if descending else ">"',
+            'comparison = "<"',
+            "tests/cruzeiro/test_owner_operations.py::test_user_pages_handle_timestamp_ties_and_full_page",
+        ),
+        (
+            "key minute ceiling",
+            "ofl/cruzeiro/keys.py",
+            "Field(ge=1, le=600)",
+            "Field(ge=1, le=601)",
+            "tests/cruzeiro/test_owner_operations.py::test_limits_for_suspended_holder_and_audit_rollback",
+        ),
+        (
+            "key day ceiling",
+            "ofl/cruzeiro/keys.py",
+            "Field(ge=1, le=100000)",
+            "Field(ge=1, le=100001)",
+            "tests/cruzeiro/test_owner_operations.py::test_limits_for_suspended_holder_and_audit_rollback",
+        ),
+        (
+            "key files ceiling",
+            "ofl/cruzeiro/keys.py",
+            "Field(ge=1, le=300)",
+            "Field(ge=1, le=301)",
+            "tests/cruzeiro/test_owner_operations.py::test_limits_for_suspended_holder_and_audit_rollback",
+        ),
+        (
+            "limits expiration",
+            "ofl/cruzeiro/owner_operations.py",
+            "WHERE id = %s AND revoked_at IS NULL AND expires_at > clock_timestamp() RETURNING ",
+            "WHERE id = %s AND revoked_at IS NULL RETURNING ",
+            "tests/cruzeiro/test_owner_operations.py::test_expired_key_limits_refused",
+        ),
+        (
+            "limits revocation",
+            "ofl/cruzeiro/owner_operations.py",
+            "WHERE id = %s AND revoked_at IS NULL AND expires_at > clock_timestamp() RETURNING ",
+            "WHERE id = %s AND expires_at > clock_timestamp() RETURNING ",
+            "tests/cruzeiro/test_owner_operations.py::test_limits_for_suspended_holder_and_audit_rollback",
+        ),
+        (
+            "limits audit",
+            "ofl/cruzeiro/owner_operations.py",
+            'action="key.limits"',
+            'action="key.change"',
+            "tests/cruzeiro/test_owner_operations.py::test_limits_for_suspended_holder_and_audit_rollback",
+        ),
+        (
+            "cleanup erasure",
+            "ofl/cruzeiro/admission.py",
+            "if history:",
+            "if False:",
+            "tests/cruzeiro/test_owner_operations.py::test_cleanup_erases_only_old_refused_without_history",
+        ),
+        (
+            "cleanup key history",
+            "ofl/cruzeiro/admission.py",
+            "AND NOT EXISTS (SELECT 1 FROM api_keys WHERE user_id = u.id) ",
+            "",
+            "tests/cruzeiro/test_owner_operations.py::test_cleanup_preserves_refused_person_with_history[key]",
+        ),
+        (
+            "cleanup invite history",
+            "ofl/cruzeiro/admission.py",
+            "AND NOT EXISTS (SELECT 1 FROM invites WHERE used_by = u.id)",
+            "",
+            "tests/cruzeiro/test_owner_operations.py::test_cleanup_preserves_refused_person_with_history[invite]",
+        ),
+        (
+            "cleanup request history",
+            "ofl/cruzeiro/admission.py",
+            "AND NOT EXISTS (SELECT 1 FROM access_requests WHERE user_id = u.id) ",
+            "",
+            "tests/cruzeiro/test_owner_operations.py::test_cleanup_preserves_refused_person_with_history[request]",
+        ),
+        (
+            "refusal delete boundary",
+            "ofl/cruzeiro/migrations/003_admission.sql",
+            "IF OLD.status <> 'refused' OR OLD.decided_at >= statement_timestamp() - interval '90 days' THEN",
+            "IF false THEN",
+            "tests/cruzeiro/test_owner_operations.py::test_cleanup_keeps_person_with_other_request_and_restricts_delete",
+        ),
+        (
+            "cleanup serving grant",
+            "ofl/cruzeiro/db.py",
+            "GRANT DELETE ON access_requests TO {}",
+            "GRANT SELECT ON access_requests TO {}",
+            "tests/cruzeiro/test_owner_operations.py::test_cleanup_erases_only_old_refused_without_history",
+        ),
+        (
+            "cleanup worker call",
+            "ofl/cruzeiro/snapshot_refresh.py",
+            "                    self._cleanup_refused()",
+            "                    self._prune()",
+            "tests/cruzeiro/test_snapshot_refresh.py::test_refusal_cleanup_uses_own_transaction_and_worker_survives_failure",
+        ),
+    ]
+)
+
+
+MUTATIONS.extend(
+    [
+        (
+            "owner key digest selection",
+            "ofl/cruzeiro/owner_operations.py",
+            'columns = ", ".join("k." + field for field in KeyInfo.model_fields)',
+            'columns = "k.secret_hash, " + ", ".join("k." + field for field in KeyInfo.model_fields)',
+            "tests/cruzeiro/test_owner_operations.py::test_owner_key_read_never_selects_digest",
+        ),
+        (
+            "cleanup age",
+            ("ofl/cruzeiro/admission.py", "ofl/cruzeiro/migrations/003_admission.sql"),
+            (
+                "decided_at < statement_timestamp() - interval '90 days'",
+                "OLD.decided_at >= statement_timestamp() - interval '90 days'",
+            ),
+            ("decided_at < statement_timestamp()", "OLD.decided_at >= statement_timestamp()"),
+            "tests/cruzeiro/test_owner_operations.py::test_cleanup_keeps_person_with_other_request_and_restricts_delete",
+        ),
+    ]
+)
+
+
+MUTATIONS.extend(
+    [
+        (
+            "young known keys after failed unknown refresh",
+            "ofl/cruzeiro/identity.py",
+            "and monotonic() - self._keys_fetched_at <= KEY_MAX_AGE_SECONDS",
+            "and monotonic() - self._keys_fetched_at <= KEY_MAX_AGE_SECONDS\n                and not self._fetch_failed",
+            "tests/cruzeiro/test_account_boundaries.py::test_unknown_key_outage_keeps_young_known_token_working",
+        ),
+        (
+            "hourly pruning exceptions",
+            "ofl/cruzeiro/snapshot_refresh.py",
+            "except Exception as exc:  # noqa: BLE001 - maintenance must never stop refresh",
+            "except psycopg.Error as exc:",
+            "tests/cruzeiro/test_snapshot_refresh.py::test_non_database_cleanup_exceptions_never_end_worker",
+        ),
+        (
+            "hourly refusal exceptions",
+            "ofl/cruzeiro/snapshot_refresh.py",
+            'except Exception as exc:  # noqa: BLE001 - maintenance must never stop refresh\n                    log.warning("cruzeiro_refusal_cleanup_failed", error=type(exc).__name__)',
+            'except psycopg.Error as exc:\n                    log.warning("cruzeiro_refusal_cleanup_failed", error=type(exc).__name__)',
+            "tests/cruzeiro/test_snapshot_refresh.py::test_non_database_cleanup_exceptions_never_end_worker",
+        ),
+        (
+            "newest audit first",
+            "ofl/cruzeiro/owner_operations.py",
+            "descending=True",
+            "descending=False",
+            "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "browser origin",
+            "ofl/cruzeiro/account_auth.py",
+            "if len(origins) != 1 or origins[0] != request.app.state.settings.public_origin:",
+            "if False:",
+            "tests/cruzeiro/test_account_boundaries.py::test_mutations_require_exact_single_origin",
+        ),
+        (
+            "browser JSON content type",
+            "ofl/cruzeiro/account_auth.py",
+            "if body and (",
+            "if False and (",
+            "tests/cruzeiro/test_account_boundaries.py::test_json_size_unknown_fields_and_framework_errors",
+        ),
+        (
+            "browser body ceiling",
+            "ofl/cruzeiro/account_auth.py",
+            "MAX_BODY_BYTES = 16 * 1024",
+            "MAX_BODY_BYTES = 32 * 1024",
+            "tests/cruzeiro/test_account_boundaries.py::test_json_size_unknown_fields_and_framework_errors",
+        ),
+        (
+            "unknown browser fields",
+            "ofl/cruzeiro/account_api.py",
+            'model_config = ConfigDict(extra="forbid")',
+            'model_config = ConfigDict(extra="ignore")',
+            "tests/cruzeiro/test_account_boundaries.py::test_json_size_unknown_fields_and_framework_errors",
+        ),
+        (
+            "browser member authorization",
+            "ofl/cruzeiro/account_auth.py",
+            'if account.status != "active" or account.role not in {"member", "owner"}:',
+            "if False:",
+            "tests/cruzeiro/test_account_boundaries.py::test_status_privileges_and_self_service",
+        ),
+        (
+            "browser owner authorization",
+            "ofl/cruzeiro/account_auth.py",
+            'if account.status != "active" or account.role != "owner":',
+            "if False:",
+            "tests/cruzeiro/test_account_boundaries.py::test_status_privileges_and_self_service",
+        ),
+        (
+            "browser own key revocation",
+            "ofl/cruzeiro/account_api.py",
+            "if row is None or not keys.revoke(",
+            "if not keys.revoke(",
+            "tests/cruzeiro/test_account_boundaries.py::test_owner_own_key_routes_do_not_revoke_another_holder",
+        ),
+        (
+            "account cursor signature",
+            "ofl/cruzeiro/pagination.py",
+            'if not hmac.compare_digest(signature, raw[:32]):\n            raise ValueError("invalid signature")\n        cursor = AccountCursor',
+            'if False:\n            raise ValueError("invalid signature")\n        cursor = AccountCursor',
+            "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "account cursor actor binding",
+            "ofl/cruzeiro/pagination.py",
+            "if (cursor.actor, cursor.route, cursor.limit) != (actor, route, limit):",
+            "if (cursor.route, cursor.limit) != (route, limit):",
+            "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "account cursor route binding",
+            "ofl/cruzeiro/pagination.py",
+            "if (cursor.actor, cursor.route, cursor.limit) != (actor, route, limit):",
+            "if (cursor.actor, cursor.limit) != (actor, limit):",
+            "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "account cursor limit binding",
+            "ofl/cruzeiro/pagination.py",
+            "if (cursor.actor, cursor.route, cursor.limit) != (actor, route, limit):",
+            "if (cursor.actor, cursor.route) != (actor, route):",
+            "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "browser cache prevention",
+            "ofl/cruzeiro/api.py",
+            '"no-store" if request.scope["path"].startswith("/account-api/") else "private, no-cache"',
+            '"private, no-cache"',
+            "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "browser audit request identifier",
+            "ofl/cruzeiro/account_auth.py",
+            "request_id = UUID(request.state.request_id)",
+            "request_id = UUID(int=0)",
+            "tests/cruzeiro/test_account_journey.py::test_two_people_and_owner_journey",
+        ),
+        (
+            "browser default rotation overlap",
+            "ofl/cruzeiro/account_api.py",
+            "Field(default=24, ge=0, le=168)",
+            "Field(default=48, ge=0, le=168)",
+            "tests/cruzeiro/test_account_pagination.py::test_rotation_default_and_maximum_overlap",
+        ),
+        (
+            "browser missing object classification",
+            "ofl/cruzeiro/account_auth.py",
+            'raise Problem(404, "not_found", "Object unavailable")',
+            'raise Problem(409, "conflict", "Object unavailable")',
+            "tests/cruzeiro/test_account_journey.py::test_pending_conflicts_and_missing_objects",
+        ),
+    ]
+)
+
+
+MUTATIONS.extend(
+    [
+        (
+            "erased key labels",
+            "ofl/cruzeiro/accounts.py",
+            "SET name = 'Deleted account', revoked_at",
+            "SET name = name, revoked_at",
+            "tests/cruzeiro/test_account_erasure.py::test_deletion_erases_keys_and_bound_invites",
+        ),
+        (
+            "revoked key labels",
+            "ofl/cruzeiro/accounts.py",
+            'clock_timestamp()) WHERE user_id = %s",',
+            'clock_timestamp()) WHERE user_id = %s AND revoked_at IS NULL",',
+            "tests/cruzeiro/test_account_erasure.py::test_deletion_erases_keys_and_bound_invites",
+        ),
+        (
+            "used invite email erasure",
+            "ofl/cruzeiro/accounts.py",
+            "UPDATE invites SET email = NULL WHERE used_by = %s",
+            "UPDATE invites SET email = email WHERE used_by = %s",
+            "tests/cruzeiro/test_account_erasure.py::test_deletion_erases_keys_and_bound_invites",
+        ),
+        (
+            "unused invite erasure",
+            "ofl/cruzeiro/migrations/003_admission.sql",
+            "IF NEW.status = 'deleted' AND OLD.status <> 'deleted' THEN",
+            "IF false THEN",
+            "tests/cruzeiro/test_account_erasure.py::test_deletion_erases_keys_and_bound_invites",
+        ),
+        (
+            "key label immutability",
+            "ofl/cruzeiro/migrations/003_admission.sql",
+            "IF NEW.name IS DISTINCT FROM OLD.name AND NOT (",
+            "IF false AND NOT (",
+            "tests/cruzeiro/test_account_erasure.py::test_database_only_allows_neutral_erasure",
+        ),
+        (
+            "invite email immutability",
+            "ofl/cruzeiro/migrations/003_admission.sql",
+            "IF NEW.email IS DISTINCT FROM OLD.email AND NOT (",
+            "IF false AND NOT (",
+            "tests/cruzeiro/test_account_erasure.py::test_database_only_allows_neutral_erasure",
+        ),
+        (
+            "surviving refusal retention",
+            "ofl/cruzeiro/accounts.py",
+            "HAVING max(r.decided_at) + interval '30 days' > clock_timestamp()",
+            "HAVING max(r.decided_at) + interval '30 days' < clock_timestamp()",
+            "tests/cruzeiro/test_account_erasure.py::test_refusal_wait_survives_repeated_deletion",
+        ),
+        (
+            "refusal subject domain",
+            "ofl/cruzeiro/accounts.py",
+            'b"cruzeiro:refusal:v1\\x00"',
+            'b"cruzeiro:invite:v1\\x00"',
+            "tests/cruzeiro/test_account_erasure.py::test_refusal_wait_survives_repeated_deletion",
+        ),
+        (
+            "surviving refusal enforcement",
+            "ofl/cruzeiro/admission.py",
+            "if blocked or wait:",
+            "if blocked:",
+            "tests/cruzeiro/test_account_erasure.py::test_refusal_wait_survives_repeated_deletion",
+        ),
+        (
+            "surviving refusal date",
+            "ofl/cruzeiro/account_api.py",
+            "if wait:\n",
+            "if False:\n",
+            "tests/cruzeiro/test_account_erasure.py::test_refusal_wait_survives_repeated_deletion",
+        ),
+        (
+            "expired wait cleanup",
+            "ofl/cruzeiro/admission.py",
+            "DELETE FROM refusal_waits WHERE can_request_at <= clock_timestamp()",
+            "DELETE FROM refusal_waits WHERE false",
+            "tests/cruzeiro/test_account_erasure.py::test_expired_wait_is_ignored_and_cleaned",
+        ),
+        (
+            "expired wait admission",
+            "ofl/cruzeiro/admission.py",
+            "AND w.can_request_at > clock_timestamp()",
+            "",
+            "tests/cruzeiro/test_account_erasure.py::test_expired_wait_is_ignored_and_cleaned",
+        ),
+        (
+            "pending person queue",
+            "ofl/cruzeiro/admission.py",
+            " AND u.status = 'pending'",
+            "",
+            "tests/cruzeiro/test_account_erasure.py::test_pending_queue_excludes_deleted_people",
+        ),
+        (
+            "request cleanup audit",
+            "ofl/cruzeiro/admission.py",
+            'record(connection, user_id, "request.cleanup", identifier, request_id)',
+            "pass",
+            "tests/cruzeiro/test_account_erasure.py::test_cleanup_audits_each_request_and_rolls_back",
+        ),
+        (
+            "request cleanup actor",
+            "ofl/cruzeiro/admission.py",
+            'record(connection, user_id, "request.cleanup", identifier, request_id)',
+            'record(connection, identifier, "request.cleanup", identifier, request_id)',
+            "tests/cruzeiro/test_account_erasure.py::test_cleanup_audits_each_request_and_rolls_back",
+        ),
+        (
+            "request cleanup target",
+            "ofl/cruzeiro/admission.py",
+            'record(connection, user_id, "request.cleanup", identifier, request_id)',
+            'record(connection, user_id, "request.cleanup", user_id, request_id)',
+            "tests/cruzeiro/test_account_erasure.py::test_cleanup_audits_each_request_and_rolls_back",
+        ),
+        (
+            "commit timing dependency bound",
+            "pyproject.toml",
+            "fastapi>=0.115,<0.118",
+            "fastapi>=0.115,<1",
+            "tests/cruzeiro/test_account_boundaries.py::test_failed_commit_is_never_answered_as_success",
+        ),
+    ]
+)
+
+
+MUTATIONS.append(
+    (
+        "expired refusal retention",
+        "ofl/cruzeiro/accounts.py",
+        "HAVING max(r.decided_at) + interval '30 days' > clock_timestamp()",
+        "HAVING max(r.decided_at) + interval '30 days' > '-infinity'::timestamptz",
+        "tests/cruzeiro/test_account_erasure.py::test_expired_refusal_leaves_no_subject_wait",
+    )
+)
+
+
 def _limits() -> None:
     os.nice(19)
     if hasattr(os, "sched_getaffinity"):
@@ -785,6 +1541,9 @@ def _run(directory: Path, test: str, *, timeout: int = 60) -> subprocess.Complet
 
 
 def _copy_sources(destination: Path) -> None:
+    shutil.copy2(ROOT / "pyproject.toml", destination / "pyproject.toml")
+    (destination / "tests").mkdir()
+    shutil.copy2(ROOT / "tests/__init__.py", destination / "tests/__init__.py")
     shutil.copytree(ROOT / "sources", destination / "sources")
     shutil.copytree(ROOT / "ofl", destination / "ofl", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(
@@ -792,6 +1551,26 @@ def _copy_sources(destination: Path) -> None:
         destination / "tests/cruzeiro",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
+
+
+def _apply_mutation(
+    directory: Path, name: str, filenames, originals, replacements
+) -> dict[str, str]:
+    if isinstance(filenames, str):
+        filenames = (filenames,)
+        originals = (originals,)
+        replacements = (replacements,)
+    sources = {}
+    changed = {}
+    for filename, original, replacement in zip(filenames, originals, replacements, strict=True):
+        source = changed.get(filename, (ROOT / filename).read_text())
+        sources.setdefault(filename, source)
+        if original not in source:
+            raise ValueError("mutation no longer matches its source: " + name)
+        changed[filename] = source.replace(original, replacement, 1)
+    for filename, source in changed.items():
+        (directory / filename).write_text(source)
+    return sources
 
 
 def main() -> int:
@@ -811,15 +1590,12 @@ def main() -> int:
         print("Baseline:", baseline.stdout.strip().splitlines()[-1], flush=True)
         killed = 0
         for name, filename, original, replacement, test in MUTATIONS:
-            source = (ROOT / filename).read_text()
-            if original not in source:
-                raise ValueError("mutation no longer matches its source: " + name)
-            target = directory / filename
-            target.write_text(source.replace(original, replacement, 1))
+            sources = _apply_mutation(directory, name, filename, original, replacement)
             try:
                 result = _run(directory, test)
             finally:
-                target.write_text(source)
+                for path, source in sources.items():
+                    (directory / path).write_text(source)
             is_killed = (
                 result.returncode == 1
                 and " failed" in result.stdout
