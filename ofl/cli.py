@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 
+from ofl.cruzeiro.cli import configure as configure_cruzeiro
 from ofl.platform.logging import configure_logging, get_logger
 from ofl.registry import load_registry
 
@@ -311,6 +312,7 @@ def main(argv: list[str] | None = None) -> int:
     from ofl.research.cli import configure as configure_research
 
     configure_research(sub)
+    configure_cruzeiro(sub)
     args = parser.parse_args(argv)
     from ofl.platform.lineage import emit_run
 

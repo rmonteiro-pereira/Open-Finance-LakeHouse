@@ -68,3 +68,26 @@ jobs:
           OFL_TEST_SPARK: "1"
           SPARK_LOCAL_IP: "127.0.0.1"
         run: uv run --no-sync pytest -q tests/test_silver_integrity_spark.py
+
+  cruzeiro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: cruzeiro_test
+          POSTGRES_PASSWORD: integration-only
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    env:
+      OFL_CRUZEIRO_TEST_DATABASE_URL: postgresql://postgres:integration-only@localhost:5432/cruzeiro_test
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.11"
+      - run: uv sync --locked --extra dev --extra cruzeiro
+      - run: uv run --no-sync pytest -q tests/cruzeiro
+      - run: uv run --no-sync python tools/cruzeiro_mutations.py
