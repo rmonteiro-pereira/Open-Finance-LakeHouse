@@ -108,7 +108,8 @@ series:
     name: "TLP (long-term rate)"
     category: interest_rate
     unit: percent_per_year
-    frequency: daily
+    # SGS 27572 publishes one value per month (dated the 1st); it was registered as daily.
+    frequency: monthly
     fact: observation
     max_value: 100.0
   cdi_anual:
@@ -329,7 +330,9 @@ series:
   reservas_internacionais:
     domain: fiscal
     handler: bacen_sgs
-    sgs_id: 3545
+    # Daily total reserves (liquidity concept). SGS 3545, used until 2026-12-03, is the annual
+    # end-of-year position, which is why this daily series stopped at 2025-01-01.
+    sgs_id: 13621
     name: "International reserves (USD million)"
     category: fiscal
     unit: usd_million
@@ -494,17 +497,12 @@ series:
     unit: mixed
     frequency: daily
     fact: treasury
-    # ACTIVE against the ANBIMA *sandbox* (fictitious TPF data, no prod approval needed):
-    # the k8s `anbima-creds` secret carries ANBIMA_CLIENT_ID/SECRET + ANBIMA_BASE_URL=
-    # https://api-sandbox.anbima.com.br. OAuth still hits the prod host; only the data
-    # host is sandbox. For REAL production data, email anbimafeed@anbima.com.br with the
-    # client_id, then drop ANBIMA_BASE_URL from the secret (handler defaults to prod).
-    status: active
-  # ANBIMA IMA fixed-income benchmark indices (same OAuth/handler as TPF; the
-  # `ima_code` slices the shared resultados-ima payload). ACTIVE against the ANBIMA
-  # sandbox (validated on-cluster 2026-06-23: /feed/precos-indices/v1/indices/
-  # resultados-ima -> 200, the IMA-B / IMA-B 5 / IRF-M `indice` strings present).
-  # fact: observation (index level = numero_indice).
+    # Feed access is unavailable. Paused series are excluded from collection,
+    # public snapshots and freshness checks.
+    status: paused
+    unavailable_reason: "sem acesso"
+  # IMA indices share the TPF handler. The ima_code selects the index level
+  # from the resultados-ima payload when feed access is available.
   anbima_ima_b:
     domain: market
     handler: anbima
@@ -513,7 +511,8 @@ series:
     unit: index
     frequency: daily
     fact: observation
-    status: active
+    status: paused
+    unavailable_reason: "sem acesso"
     freshness_sla: "5d"
     ima_code: "IMA-B"
   anbima_ima_b5:
@@ -524,7 +523,8 @@ series:
     unit: index
     frequency: daily
     fact: observation
-    status: active
+    status: paused
+    unavailable_reason: "sem acesso"
     freshness_sla: "5d"
     ima_code: "IMA-B 5"
   anbima_irf_m:
@@ -535,7 +535,8 @@ series:
     unit: index
     frequency: daily
     fact: observation
-    status: active
+    status: paused
+    unavailable_reason: "sem acesso"
     freshness_sla: "5d"
     ima_code: "IRF-M"
 

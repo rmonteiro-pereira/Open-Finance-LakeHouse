@@ -35,7 +35,8 @@ def con():
     con.execute(
         "CREATE TABLE fact_observation AS SELECT * FROM (VALUES "
         "('selic', DATE '2024-01-02', 0.043), ('selic', DATE '2024-01-03', 0.043), "
-        "('anbima_ima_b', DATE '2024-01-02', 9000.0)) t(series_id, date, value)"
+        "('anbima_ima_b', DATE '2024-01-02', 9000.0), "
+        "('yahoo_global', DATE '2024-01-02', 5000.0)) t(series_id, date, value)"
     )
     yield con
     con.close()
@@ -106,7 +107,11 @@ def test_snapshot_holds_only_what_may_be_shown(con, tmp_path, registry):
         catalog["selic"] | {"rows": 2, "first_date": "2024-01-02", "last_date": "2024-01-03"}
         == catalog["selic"]
     )
-    assert catalog["anbima_ima_b"]["rows"] is None
+    paused_anbima = {"anbima", "anbima_ima_b", "anbima_ima_b5", "anbima_irf_m"}
+    assert paused_anbima <= registry.series.keys()
+    assert paused_anbima.isdisjoint(catalog)
+    assert registry.series["yahoo_global"].is_active
+    assert catalog["yahoo_global"]["rows"] is None
 
     latest = json.loads((tmp_path / "latest.json").read_text())
     assert latest["manifest"] == "snapshots/r1/manifest.json"

@@ -23,15 +23,27 @@ Optional extras, installed only when you need that lane: `spark`, `streaming`, `
 ## Tests
 
 ```bash
-pytest -q          # 134 tests, offline, a few seconds
+pytest -q          # default offline suite
 ```
 
-These are the tests CI runs. They need **no cluster, no MinIO, no Spark session, no Airflow
+The default CI job runs these tests. They need **no cluster, no MinIO, no Spark session, no Airflow
 and no API keys** — that constraint is deliberate, and it is what makes the green badge worth
 looking at. `.github/workflows/tests.yml` installs base + `dev` only.
 
 **Keep it that way.** A test that needs a network service, a credential or a running cluster
 belongs behind an extra and a marker, not in the default run.
+
+The separate `silver-integrity` CI job runs local Spark/Delta regressions with Java 17,
+Python 3.11 and the locked `spark` extra. It uses temporary local tables, two worker cores
+and a 1 GiB driver heap. To run these checks locally:
+
+```bash
+uv sync --locked --extra dev --extra spark
+OFL_TEST_SPARK=1 SPARK_LOCAL_IP=127.0.0.1 uv run --no-sync pytest -q tests/test_silver_integrity_spark.py
+```
+
+`JAVA_HOME` must point to Java 17. Delta's JVM dependencies are resolved at session
+startup; they must be cached for an offline run. The default suite skips this file.
 
 ### Mutation gate (research)
 

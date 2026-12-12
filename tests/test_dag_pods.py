@@ -1,0 +1,36 @@
+"""Task pods of the OFL DAGs, as midgard's restricted namespace and platform S3 Secret need them."""
+
+import importlib
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("airflow.providers.cncf.kubernetes")
+
+DAGS_DIR = Path(__file__).resolve().parents[1] / "orchestration" / "airflow" / "dags"
+
+
+@pytest.fixture
+def ofl_dags(monkeypatch):
+    monkeypatch.setenv("OFL_S3_SECRET", "ofl-s3-creds")
+    monkeypatch.syspath_prepend(str(DAGS_DIR))
+    sys.modules.pop("ofl_dags", None)
+    return importlib.import_module("ofl_dags")
+
+
+def test_task_pod_meets_the_restricted_level_and_reads_platform_s3_keys(ofl_dags):
+    task = ofl_dags._pod("probe", ["ingest", "--series", "selic"])
+
+    assert task.security_context.run_as_user == 10001
+    assert task.security_context.run_as_non_root is True
+    assert task.container_security_context.allow_privilege_escalation is False
+    assert task.container_security_context.capabilities.drop == ["ALL"]
+
+    keys = {env.name: env.value_from.secret_key_ref.key for env in task.env_vars if env.value_from}
+    assert keys["MINIO_ENDPOINT"] == "S3_ENDPOINT"
+    assert keys["MINIO_USER"] == "S3_ACCESS_KEY_ID"
+    assert [mount.mount_path for mount in task.volume_mounts] == ["/etc/ofl/s3"]
+    secrets_from = [source.secret_ref.name for source in task.env_from]
+    assert "ofl-s3-creds" in secrets_from
+    assert "minio-creds" not in secrets_from

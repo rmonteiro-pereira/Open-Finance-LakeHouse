@@ -66,6 +66,11 @@ SLIM_IMAGE = os.getenv("OFL_SLIM_IMAGE", f"{_REPO}:slim")
 SPARK_IMAGE = os.getenv("OFL_SPARK_IMAGE", f"{_REPO}:spark")
 NAMESPACE = os.getenv("OFL_NAMESPACE", "default")
 MINIO_SECRET = os.getenv("OFL_MINIO_SECRET", "minio-creds")
+# On a cluster whose shared object store hands out S3_* keys (midgard's platform Secret
+# `ofl-s3-creds`), name that Secret here. Pods then map its keys onto the MINIO_* names the
+# code reads and mount the path-style client config. Left empty, MINIO_SECRET is used as is.
+S3_SECRET = os.getenv("OFL_S3_SECRET", "")
+S3_CLIENT_CONFIG = os.getenv("OFL_S3_CLIENT_CONFIG", "s3-client-config")
 PULL_SECRET = os.getenv("OFL_PULL_SECRET", "ghcr-pull")
 ANBIMA_SECRET = os.getenv("OFL_ANBIMA_SECRET", "anbima-creds")
 
@@ -87,14 +92,57 @@ PUBLISH_SECRET = os.getenv("OFL_PUBLISH_SECRET", "")
 # failure callback push to the same gateway.
 PUSHGATEWAY_URL = os.getenv("OFL_PUSHGATEWAY_URL", "")
 
-_ENV_FROM = [
-    k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name=MINIO_SECRET)),
+
+def _platform_s3_env(secret_name: str) -> list:
+    """MINIO_* and bucket settings read from the platform's S3_* keys."""
+    key_for_variable = {
+        "MINIO_ENDPOINT": "S3_ENDPOINT",
+        "MINIO_USER": "S3_ACCESS_KEY_ID",
+        "MINIO_PASSWORD": "S3_SECRET_ACCESS_KEY",
+        "LAKEHOUSE_BUCKET": "LAKEHOUSE_BUCKET",
+        "AWS_REGION": "AWS_REGION",
+    }
+    env = [
+        k8s.V1EnvVar(
+            name=variable,
+            value_from=k8s.V1EnvVarSource(secret_key_ref=k8s.V1SecretKeySelector(name=secret_name, key=key)),
+        )
+        for variable, key in key_for_variable.items()
+    ]
+    env.append(k8s.V1EnvVar(name="AWS_CONFIG_FILE", value="/etc/ofl/s3/config"))
+    return env
+
+
+_S3_ENV = _platform_s3_env(S3_SECRET) if S3_SECRET else []
+_S3_VOLUMES = [k8s.V1Volume(name="s3-client-config", config_map=k8s.V1ConfigMapVolumeSource(name=S3_CLIENT_CONFIG))] if S3_SECRET else []
+_S3_MOUNTS = [k8s.V1VolumeMount(name="s3-client-config", mount_path="/etc/ofl/s3", read_only=True)] if S3_SECRET else []
+
+# The images run as user 10001 (docker/Dockerfile*), and the namespace may enforce the
+# "restricted" Pod Security level, which refuses pods that do not say all of this.
+_POD_SECURITY = k8s.V1PodSecurityContext(
+    run_as_non_root=True,
+    run_as_user=10001,
+    run_as_group=10001,
+    fs_group=10001,
+    seccomp_profile=k8s.V1SeccompProfile(type="RuntimeDefault"),
+)
+_CONTAINER_SECURITY = k8s.V1SecurityContext(
+    allow_privilege_escalation=False,
+    capabilities=k8s.V1Capabilities(drop=["ALL"]),
+    run_as_non_root=True,
+    seccomp_profile=k8s.V1SeccompProfile(type="RuntimeDefault"),
+)
+
+# The spark image reads the platform's own S3_* names, the slim image reads MINIO_*; with a platform
+# Secret, pods get both: the Secret as is, plus the MINIO_* names mapped above.
+_ENV_FROM = [k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name=S3_SECRET if S3_SECRET else MINIO_SECRET))]
+_ENV_FROM += [
     # ANBIMA Feed creds (ANBIMA_CLIENT_ID/SECRET) — optional so pods (and clusters
     # without the secret) still start; only the anbima ingest task needs them.
     k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name=ANBIMA_SECRET, optional=True)),
 ]
 _PULL = [k8s.V1LocalObjectReference(name=PULL_SECRET)]
-_POD_ENV = [k8s.V1EnvVar(name="OFL_PUSHGATEWAY_URL", value=PUSHGATEWAY_URL)] if PUSHGATEWAY_URL else []
+_POD_ENV = _S3_ENV + ([k8s.V1EnvVar(name="OFL_PUSHGATEWAY_URL", value=PUSHGATEWAY_URL)] if PUSHGATEWAY_URL else [])
 
 # Per-task pod sizing. Request is tiny (256Mi) because the node sits ~95-99% on
 # memory *requests* but only ~66% real RAM; the 3Gi limit lets Spark burst into
@@ -162,6 +210,10 @@ def _pod(
         env_vars=_POD_ENV + (env_vars or []),
         image_pull_secrets=_PULL,
         container_resources=resources,
+        volumes=_S3_VOLUMES,
+        volume_mounts=_S3_MOUNTS,
+        security_context=_POD_SECURITY,
+        container_security_context=_CONTAINER_SECURITY,
         pool=pool,
         # Don't bind the kubernetes_default connection: on Airflow 3 the KPO masks
         # the connection extra over the task-SDK msgpack channel and crashes with

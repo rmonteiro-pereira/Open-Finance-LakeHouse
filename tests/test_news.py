@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from ofl.documents import news, store
 from ofl.documents.feeds import parse_date, parse_feed, to_text
 from ofl.documents.http import PoliteClient
+from ofl.documents.ibge_news import parse_ibge_news
 
 RSS = b"""<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"
  xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>x</title>
@@ -91,3 +92,39 @@ def test_source_list_loads_and_keeps_forbidden_outlets_to_headlines():
     for outlet in ("valor", "oglobo-economia", "estadao-economia", "exame", "brazil-journal", "neofeed", "folha-mercado"):
         assert sources[outlet].tier == "headline_only"
     assert not any("reuters" in s for s in sources)
+
+
+IBGE_ANSWER = json.dumps(
+    {
+        "items": [
+            {
+                "titulo": "PIB recua 0,4% no terceiro trimestre",
+                "introducao": "O Produto Interno Bruto recuou 0,4%.",
+                "data_publicacao": "02/12/2026 09:00:00",
+                "editorias": "economicas",
+                "link": "http://agenciadenoticias.ibge.gov.br/agencia-noticias/48824-pib.html",
+            },
+            {"titulo": "Sem link", "data_publicacao": "02/12/2026 10:00:00", "link": ""},
+        ]
+    }
+).encode()
+
+
+def test_ibge_api_items_take_the_feed_shape():
+    (item,) = parse_ibge_news(IBGE_ANSWER)
+    assert item["title"] == "PIB recua 0,4% no terceiro trimestre"
+    assert item["link"].startswith("https://agenciadenoticias.ibge.gov.br/")
+    assert item["published"] == "2026-12-02T12:00:00+00:00"
+    assert item["categories"] == ["economicas"]
+
+
+def test_ibge_source_is_collected_through_its_api(tmp_path):
+    source = news.NewsSource(id="ibge", name="IBGE", tier="official", format="ibge_api", url="https://api.example/noticias")
+    out = news.collect_source(source, backend=store.LocalBackend(tmp_path), client=_client({source.url: _Resp(IBGE_ANSWER)}))
+    assert out == {"in_feed": 1, "new": 1}
+
+
+def test_an_ibge_answer_without_items_is_reported_not_raised(tmp_path):
+    source = news.NewsSource(id="ibge", name="IBGE", tier="official", format="ibge_api", url="https://api.example/noticias")
+    out = news.collect_source(source, backend=store.LocalBackend(tmp_path), client=_client({source.url: _Resp(b'{"erro": 1}')}))
+    assert out == {"failed": 1}
