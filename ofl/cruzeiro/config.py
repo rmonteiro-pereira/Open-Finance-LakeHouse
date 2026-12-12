@@ -45,3 +45,12 @@ class CruzeiroSettings(DatabaseSettings):
         if len(value.get_secret_value().encode()) < MINIMUM_PEPPER_BYTES:
             raise ValueError("key pepper must contain at least 32 bytes")
         return value
+
+
+class APISettings(CruzeiroSettings):
+    """Configure the public API without requiring admission bootstrap identity."""
+
+    first_owner_subject: str | None = Field(default=None, min_length=1)
+    snapshot_url: str
+
+    _validate_snapshot_url = field_validator("snapshot_url")(snapshot_url)

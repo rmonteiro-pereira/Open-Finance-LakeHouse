@@ -16,8 +16,7 @@ from ofl.cruzeiro.snapshot_refresh import SnapshotRefresh
 class RefreshProbe:
     """Observe worker refresh attempts and shutdown without external networking."""
 
-    def __init__(self, error=None):
-        self.error = error or SnapshotError("invalid candidate")
+    def __init__(self):
         self.refreshed = Event()
         self.retried = Event()
         self.cancelled = Event()
@@ -29,16 +28,15 @@ class RefreshProbe:
         self.refreshed.set()
         if self.calls > 1:
             self.retried.set()
-        raise self.error
+        raise SnapshotError("invalid candidate")
 
     def cancel_refresh(self):
         """Record application shutdown."""
         self.cancelled.set()
 
 
-@pytest.mark.parametrize("error", [SnapshotError("invalid candidate"), RuntimeError("unforeseen")])
-def test_daemon_refreshes_prunes_retries_and_stops(monkeypatch, error):
-    probe = RefreshProbe(error)
+def test_daemon_refreshes_prunes_retries_and_stops(monkeypatch):
+    probe = RefreshProbe()
     worker = SnapshotRefresh(probe, DatabaseSettings())
     pruned = Event()
 
@@ -117,3 +115,17 @@ def test_shutdown_cancels_an_active_http_refresh(server):
     finally:
         finished.set()
         worker.stop()
+
+
+def test_unforeseen_refresh_error_is_reported_as_a_failed_refresh(server, monkeypatch):
+    reader, _, _ = server
+    old = reader.refresh()
+
+    def fail():
+        raise RuntimeError("unforeseen")
+
+    monkeypatch.setattr(reader, "_build", fail)
+    with pytest.raises(SnapshotError):
+        reader.refresh()
+    assert reader.last_error
+    assert reader.acquire() is old

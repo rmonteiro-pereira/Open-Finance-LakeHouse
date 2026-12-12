@@ -13,7 +13,7 @@ and the bronze-to-silver-to-gold pipeline; shared infrastructure belongs to `ofl
 | `ofl/platform` | Storage, logging, metrics, lineage and Spark runtime | Shared infrastructure |
 | `ofl/documents` | Document collection | Document sources and archive storage |
 | `ofl/research` | Private research ingestion, querying and application services | Separate research settings, credentials and database |
-| `ofl/cruzeiro` | Public-service accounts, API-key lifecycle, audit events, rate windows and verified public snapshots | Dedicated PostgreSQL database; serving reads accounts and changes only permitted key columns; no research imports |
+| `ofl/cruzeiro` | Public HTTP API, accounts, API-key lifecycle, audit events, rate windows and verified public snapshots | Dedicated PostgreSQL database; serving reads accounts and changes only permitted key columns; no research imports |
 | `ofl/cli.py` | Command registration and invocation | Lazy loading of optional service dependencies |
 
 Cruzeiro's `config.py` validates its own environment settings. `db.py` owns numbered SQL
@@ -35,9 +35,19 @@ never the private research store or lakehouse credentials. `snapshot_refresh.py`
 application daemon and shutdown, reusing `rates.prune_windows` in a separate short-lived
 database transaction for hourly cleanup. No network fetch runs inside that transaction.
 
-The public HTTP layer, Keycloak integration and admission workflows are
-outside these foundations. The configured first-owner subject is data for that
-future identity boundary; it never elects the first visitor. Usage, transaction contracts,
+`api.py` owns FastAPI lifecycle, probes, route authorization and pinned snapshot reads.
+`auth.py` owns the bounded PostgreSQL pool and the short verification/counting transaction;
+it commits before any snapshot read or response. `problems.py` supplies sanitized public
+errors, and the request boundary adds server-generated IDs and common headers even to
+framework and unexpected errors. `pagination.py` signs query/snapshot-bound continuation
+state. `representations.py` preserves numeric JSON/CSV values and hashes exact response
+bytes with the snapshot identity and output version for conditional reads. `openapi.py`
+describes only the versioned public API. No request-serving database connection remains
+checked out during data reads or response sending.
+
+Keycloak integration and admission workflows remain separate. `APISettings` extends the
+existing service settings without requiring first-owner identity; `CruzeiroSettings`
+still requires it for the future admission boundary. It never elects the first visitor. Usage, transaction contracts,
 configuration and test commands are in the README's Cruzeiro section.
 
 The medallion design is detailed in [the lakehouse design](docs/architecture/redesign.md).

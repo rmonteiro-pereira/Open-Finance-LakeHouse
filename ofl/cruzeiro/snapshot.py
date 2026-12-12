@@ -14,7 +14,6 @@ from types import MappingProxyType
 import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
-from pydantic import ValidationError
 
 from .config import SnapshotSettings
 from .snapshot_contract import (
@@ -186,8 +185,8 @@ class SnapshotReader:
         with self._refresh_lock:
             try:
                 candidate = self._build()
-            except (SnapshotError, ValidationError, ValueError) as exc:
-                self.last_error = str(exc)
+            except Exception as exc:  # noqa: BLE001 - any failure must show in the status and keep the old version
+                self.last_error = f"{type(exc).__name__}: {exc}"
                 raise SnapshotError("snapshot refresh refused; previous version retained") from exc
             self._version = candidate
             self.last_error = None

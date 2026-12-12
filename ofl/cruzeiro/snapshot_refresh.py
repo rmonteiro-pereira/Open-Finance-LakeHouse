@@ -61,8 +61,6 @@ class SnapshotRefresh:
                     log.warning(
                         "cruzeiro_snapshot_refresh_refused", reason=str(exc.__cause__ or exc)
                     )
-                except Exception:  # noqa: BLE001 - a dead worker would leave the data stale without any sign
-                    log.exception("cruzeiro_snapshot_refresh_failed")
                 next_refresh = monotonic() + REFRESH_SECONDS
             if self._stop.is_set():
                 return

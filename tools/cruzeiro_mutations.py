@@ -546,6 +546,147 @@ MUTATIONS.extend(
 )
 
 
+API_TESTS = "tests/cruzeiro/test_api.py::"
+HTTP_FAILURE_TESTS = "tests/cruzeiro/test_api_failures.py::"
+MUTATIONS.extend(
+    [
+        (
+            "HTTP query credentials",
+            "ofl/cruzeiro/auth.py",
+            'credential = ""',
+            'credential = request.query_params.get("api_key", "")',
+            API_TESTS + "test_authentication_uniform_and_immediate",
+        ),
+        (
+            "HTTP mandatory verification",
+            "ofl/cruzeiro/auth.py",
+            "if verified is None:",
+            "if False:",
+            API_TESTS + "test_authentication_uniform_and_immediate",
+        ),
+        (
+            "HTTP persisted daily counts",
+            "ofl/cruzeiro/auth.py",
+            'kinds = ["minute", "day"]',
+            'kinds = ["minute"]',
+            API_TESTS + "test_scope_counting_conditional_and_files",
+        ),
+        (
+            "HTTP file counts",
+            "ofl/cruzeiro/auth.py",
+            'kinds.append("files_hour")',
+            "pass",
+            API_TESTS + "test_scope_counting_conditional_and_files",
+        ),
+        (
+            "HTTP routed path for limits",
+            "ofl/cruzeiro/auth.py",
+            'request.scope["path"].endswith("/file")',
+            'request.url.path.endswith("/file")',
+            HTTP_FAILURE_TESTS + "test_host_header_cannot_hide_a_file_request_from_its_limit",
+        ),
+        (
+            "HTTP junk key refusal before the pool",
+            "ofl/cruzeiro/auth.py",
+            "if parse(credential) is None:",
+            "if False:",
+            HTTP_FAILURE_TESTS + "test_malformed_keys_never_wait_for_the_database",
+        ),
+        (
+            "HTTP quota decision",
+            "ofl/cruzeiro/auth.py",
+            "if not count.allowed",
+            "if False",
+            API_TESTS + "test_concurrent_instances_count_every_request",
+        ),
+        (
+            "HTTP scope enforcement",
+            "ofl/cruzeiro/api.py",
+            "if scope and scope not in request.state.verified.key.scopes:",
+            "if False:",
+            API_TESTS + "test_scope_counting_conditional_and_files",
+        ),
+        (
+            "HTTP private catalog",
+            "ofl/cruzeiro/api.py",
+            'if item.redistribution != "private"',
+            "if True",
+            API_TESTS + "test_catalog_scope_and_restrictions",
+        ),
+        (
+            "HTTP private lookup",
+            "ofl/cruzeiro/api.py",
+            'metadata is None or metadata.redistribution == "private"',
+            "metadata is None",
+            API_TESTS + "test_catalog_scope_and_restrictions",
+        ),
+        (
+            "HTTP derived observations",
+            "ofl/cruzeiro/api.py",
+            'if metadata.redistribution != "open":',
+            "if False:",
+            API_TESTS + "test_catalog_scope_and_restrictions",
+        ),
+        (
+            "HTTP cursor signature",
+            "ofl/cruzeiro/pagination.py",
+            "if not hmac.compare_digest(signature, raw[:32]):",
+            "if False:",
+            API_TESTS + "test_cursors_pin_query_and_snapshot",
+        ),
+        (
+            "HTTP cursor query binding",
+            "ofl/cruzeiro/pagination.py",
+            "if cursor.model_dump(exclude=query) != expected.model_dump(exclude=query):",
+            "if False:",
+            API_TESTS + "test_cursors_pin_query_and_snapshot",
+        ),
+        (
+            "HTTP cursor snapshot binding",
+            "ofl/cruzeiro/pagination.py",
+            "if cursor.snapshot != expected.snapshot:",
+            "if False:",
+            API_TESTS + "test_cursors_pin_query_and_snapshot",
+        ),
+        (
+            "HTTP page maximum",
+            "ofl/cruzeiro/api.py",
+            "Query(ge=1, le=10000)",
+            "Query(ge=1, le=10001)",
+            API_TESTS + "test_exact_values_dates_and_formats",
+        ),
+        (
+            "HTTP page default",
+            "ofl/cruzeiro/api.py",
+            "Query(ge=1, le=10000)] = 1000",
+            "Query(ge=1, le=10000)] = 999",
+            HTTP_FAILURE_TESTS + "test_default_and_maximum_page_sizes",
+        ),
+        (
+            "HTTP conditional response",
+            "ofl/cruzeiro/representations.py",
+            'if etag in matches or "*" in matches:',
+            "if False:",
+            API_TESTS + "test_scope_counting_conditional_and_files",
+        ),
+        (
+            "HTTP null values",
+            "ofl/cruzeiro/representations.py",
+            "json.dumps(row.value, allow_nan=False)",
+            "json.dumps(row.value or 0, allow_nan=False)",
+            API_TESTS + "test_exact_values_dates_and_formats",
+        ),
+        (
+            "HTTP exact decimals",
+            "ofl/cruzeiro/representations.py",
+            "str(row.value)",
+            "str(float(row.value))",
+            HTTP_FAILURE_TESTS + "test_exact_decimal_representation_and_etag_variation",
+        ),
+    ]
+)
+
+
 def _limits() -> None:
     os.nice(19)
     if hasattr(os, "sched_getaffinity"):
@@ -555,7 +696,7 @@ def _limits() -> None:
     resource.setrlimit(resource.RLIMIT_AS, (maximum_bytes, maximum_bytes))
 
 
-def _run(directory: Path, test: str) -> subprocess.CompletedProcess:
+def _run(directory: Path, test: str, *, timeout: int = 60) -> subprocess.CompletedProcess:
     environment = os.environ | {
         "PYTHONPATH": str(directory),
         "PYTHONDONTWRITEBYTECODE": "1",
@@ -569,7 +710,7 @@ def _run(directory: Path, test: str) -> subprocess.CompletedProcess:
         env=environment,
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=timeout,
         check=False,
     )
 
@@ -593,7 +734,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="cruzeiro-mutations-") as temporary:
         directory = Path(temporary)
         _copy_sources(directory)
-        baseline = _run(directory, "tests/cruzeiro")
+        baseline = _run(directory, "tests/cruzeiro", timeout=180)
         if baseline.returncode != 0 or " passed" not in baseline.stdout:
             print("Baseline failed; no mutations run")
             print(baseline.stdout)

@@ -166,3 +166,33 @@ def server(published):
         http.shutdown()
         http.server_close()
         thread.join()
+
+
+@pytest.fixture
+def service(store, owner, server):
+    """Serve a verified snapshot with a fully scoped key on the real database."""
+    from fastapi.testclient import TestClient  # noqa: PLC0415
+
+    from ofl.cruzeiro.api import create_app  # noqa: PLC0415
+    from ofl.cruzeiro.config import APISettings  # noqa: PLC0415
+    from ofl.cruzeiro.keys import KeyRequest, create  # noqa: PLC0415
+
+    reader = server[0]
+    reader.refresh()
+    settings = APISettings(
+        database_url=store.serving_url,
+        key_pepper=store.settings.key_pepper,
+        snapshot_url="http://localhost/",
+    )
+    with store.connect() as connection:
+        issued = create(
+            connection,
+            owner,
+            KeyRequest(name="http", scopes=("catalog:read", "series:read", "files:read")),
+            store.settings,
+            request_id=uuid4(),
+        )
+    app = create_app(settings, reader=reader)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        client.headers["Authorization"] = "Bearer " + issued.credential.get_secret_value()
+        yield client, app, issued
