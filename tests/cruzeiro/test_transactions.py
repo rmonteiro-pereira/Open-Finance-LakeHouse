@@ -4,6 +4,7 @@
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from importlib.resources import files
 from queue import Queue
 from uuid import uuid4
 
@@ -82,7 +83,9 @@ def test_migration_waits_for_advisory_lock(empty_store):
                 )
             finally:
                 connection.commit()
-        assert len(future.result(timeout=5)) == 2
+        assert len(future.result(timeout=5)) == len(
+            list(files("ofl.cruzeiro").joinpath("migrations").iterdir())
+        )
 
 
 def test_caller_rollback_undoes_key_and_audit(store, owner):
@@ -101,8 +104,18 @@ def test_caller_rollback_undoes_key_and_audit(store, owner):
 
 
 def test_caught_audit_failure_preserves_outer_transaction(store, owner):
+    with store.connect() as connection:
+        retained = create(
+            connection,
+            owner,
+            KeyRequest(name="retained", scopes=("catalog:read",)),
+            store.settings,
+            request_id=uuid4(),
+        )
     with store.connect(migration=True) as connection:
-        connection.execute("ALTER TABLE audit_log ADD CONSTRAINT reject_events CHECK (false)")
+        connection.execute(
+            "ALTER TABLE audit_log ADD CONSTRAINT reject_events CHECK (false) NOT VALID"
+        )
     with store.connect() as connection:
         with pytest.raises(psycopg.errors.CheckViolation):
             create(
@@ -112,13 +125,12 @@ def test_caught_audit_failure_preserves_outer_transaction(store, owner):
                 store.settings,
                 request_id=uuid4(),
             )
-        assert list_keys(connection, owner) == []
-        connection.execute("UPDATE users SET name = 'Retained change' WHERE id = %s", (owner,))
-    with store.connect() as connection:
-        assert (
-            connection.execute("SELECT name FROM users WHERE id = %s", (owner,)).fetchone()[0]
-            == "Retained change"
+        assert [key.id for key in list_keys(connection, owner)] == [retained.key.id]
+        connection.execute(
+            "UPDATE api_keys SET requests_per_minute = 7 WHERE id = %s", (retained.key.id,)
         )
+    with store.connect() as connection:
+        assert list_keys(connection, owner)[0].requests_per_minute == 7
 
 
 def test_rotation_failure_at_limit_keeps_original_usable(store, owner):
@@ -179,7 +191,7 @@ def test_public_functions_accept_dictionary_row_connections(store, owner):
         assert revoke(connection, owner, issued.key.id, request_id=uuid4())
 
 
-@pytest.mark.parametrize("change", ["revoke", "suspend"])
+@pytest.mark.parametrize("change", ["revoke", "suspend", "demote"])
 def test_committed_changes_visible_to_next_request(store, owner, change):
 
     with store.connect() as connection:
@@ -192,9 +204,11 @@ def test_committed_changes_visible_to_next_request(store, owner, change):
         )
     with store.connect() as verifier:
         assert verify(verifier, issued.credential.get_secret_value(), store.settings)
-    with store.connect() as writer:
+    with store.connect(migration=True) as writer:
         if change == "revoke":
             assert revoke(writer, owner, issued.key.id, request_id=uuid4())
+        elif change == "demote":
+            writer.execute("UPDATE users SET role = 'reader' WHERE id = %s", (owner,))
         else:
             writer.execute("UPDATE users SET status = 'suspended' WHERE id = %s", (owner,))
     with store.connect() as verifier:

@@ -134,8 +134,8 @@ MUTATIONS = [
     (
         "owner lock",
         KEYS,
-        "SELECT role, status FROM users WHERE id = %s FOR UPDATE",
-        "SELECT role, status FROM users WHERE id = %s",
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+        "SELECT hashtextextended(%s, 0)",
         TX_TESTS + "test_tenth_key_waits_for_uncommitted_creation",
     ),
     (
@@ -191,8 +191,8 @@ MUTATIONS = [
     (
         "revoke owner isolation",
         KEYS,
-        "WHERE id = %s AND user_id = %s ",
-        "WHERE id = %s AND %s IS NOT NULL ",
+        "WHERE id = %s AND (user_id = %s OR %s = 'owner') ",
+        "WHERE id = %s AND (%s IS NOT NULL OR %s = 'owner') ",
         KEY_TESTS + "test_owner_isolation",
     ),
     (
@@ -261,7 +261,7 @@ MUTATIONS = [
     (
         "invite single use",
         ACCOUNTS_SQL,
-        "IF OLD.used_at IS NOT NULL AND NEW IS DISTINCT FROM OLD THEN",
+        "IF OLD.used_at IS NOT NULL AND (NEW.used_at IS DISTINCT FROM OLD.used_at OR NEW.used_by IS DISTINCT FROM OLD.used_by) THEN",
         "IF false THEN",
         DB_TESTS + "test_invite_use_is_permanent",
     ),
@@ -301,6 +301,157 @@ MUTATIONS = [
         KEY_TESTS + "test_key_requests_reject_unbounded_lifetime_and_admin_scope",
     ),
 ]
+
+BOUNDARY_TESTS = "tests/cruzeiro/test_boundaries.py::"
+MUTATIONS.extend(
+    [
+        (
+            "member verification",
+            KEYS,
+            " AND u.role IN ('member', 'owner')",
+            "",
+            TX_TESTS + "test_committed_changes_visible_to_next_request",
+        ),
+        (
+            "read committed required",
+            KEYS,
+            'cursor.fetchone()[0] != "read committed"',
+            "False",
+            BOUNDARY_TESTS + "test_lifecycle_refuses_repeatable_read_before_changes",
+        ),
+        (
+            "owner revocation",
+            KEYS,
+            "OR %s = 'owner'",
+            "OR %s = 'nobody'",
+            BOUNDARY_TESTS + "test_owner_revokes_suspended_users_key_with_real_actor",
+        ),
+        (
+            "revocation actor",
+            KEYS,
+            'actor_id=actor_id, action="key.revoke"',
+            'actor_id=UUID(int=0), action="key.revoke"',
+            BOUNDARY_TESTS + "test_owner_revokes_suspended_users_key_with_real_actor",
+        ),
+        (
+            "rotation validity",
+            KEYS,
+            'validity_days=previous["validity_days"]',
+            "validity_days=365",
+            BOUNDARY_TESTS + "test_rotation_keeps_chosen_validity_in_overlap",
+        ),
+        (
+            "finite key lifetime",
+            KEYS_SQL,
+            "isfinite(created_at) AND isfinite(expires_at) AND expires_at <= created_at + interval '365 days'",
+            "true",
+            BOUNDARY_TESTS + "test_database_rejects_unbounded_issuance",
+        ),
+        (
+            "expiry cannot increase",
+            KEYS_SQL,
+            "IF NEW.expires_at > OLD.expires_at THEN",
+            "IF false THEN",
+            BOUNDARY_TESTS + "test_database_refuses_expiry_extension",
+        ),
+        (
+            "key update columns",
+            DATABASE,
+            "GRANT SELECT, INSERT ON api_keys",
+            "GRANT SELECT, INSERT, UPDATE ON api_keys",
+            BOUNDARY_TESTS + "test_serving_columns_are_restricted",
+        ),
+        (
+            "account read only",
+            DATABASE,
+            "GRANT SELECT ON users",
+            "GRANT SELECT, INSERT, UPDATE ON users",
+            BOUNDARY_TESTS + "test_serving_columns_are_restricted",
+        ),
+        (
+            "admission privileges withheld",
+            DATABASE,
+            "GRANT SELECT ON users",
+            "GRANT SELECT ON users, invites, access_requests",
+            BOUNDARY_TESTS + "test_serving_columns_are_restricted",
+        ),
+        (
+            "invite identity",
+            ACCOUNTS_SQL,
+            "IF (to_jsonb(NEW) - ARRAY['used_at', 'used_by', 'revoked_at'])",
+            "IF false AND (to_jsonb(NEW) - ARRAY['used_at', 'used_by', 'revoked_at'])",
+            BOUNDARY_TESTS + "test_invite_identity_and_transitions_are_permanent",
+        ),
+        (
+            "invite revocation",
+            ACCOUNTS_SQL,
+            "IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN",
+            "IF false THEN",
+            BOUNDARY_TESTS + "test_invite_identity_and_transitions_are_permanent",
+        ),
+        (
+            "invite eligibility",
+            ACCOUNTS_SQL,
+            "AND (NEW.revoked_at IS NOT NULL OR OLD.expires_at <= clock_timestamp())",
+            "AND false",
+            BOUNDARY_TESTS + "test_unavailable_invite_cannot_be_used",
+        ),
+        (
+            "audit target format",
+            KEYS_SQL,
+            "target_id ~ '^[a-zA-Z0-9]{12}$' OR target_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'",
+            "true",
+            BOUNDARY_TESTS + "test_database_rejects_secret_audit_target",
+        ),
+        (
+            "migration destination",
+            DATABASE,
+            'tables and "cruzeiro_migrations" not in tables',
+            "False",
+            BOUNDARY_TESTS + "test_migrate_refuses_untracked_nonempty_schema",
+        ),
+        (
+            "migration prefix",
+            DATABASE,
+            "applied != expected[: len(applied)]",
+            "False",
+            BOUNDARY_TESTS + "test_migrate_refuses_divergent_inventory",
+        ),
+    ]
+)
+
+MUTATIONS.extend(
+    [
+        (
+            "independent fixture passwords",
+            "tests/cruzeiro/conftest.py",
+            "serving_password = secrets.token_urlsafe(32)",
+            "serving_password = migration_password",
+            BOUNDARY_TESTS + "test_fixture_roles_have_independent_passwords",
+        ),
+        (
+            "numeric migration order",
+            DATABASE,
+            "key=lambda item: item[0]",
+            "key=lambda item: item[1].name",
+            BOUNDARY_TESTS + "test_migrate_applies_suffix_in_numeric_order",
+        ),
+        (
+            "scoped table privileges",
+            DATABASE,
+            'sql.SQL("REVOKE ALL ON {} FROM PUBLIC, {}").format(sql.Identifier(table), role)',
+            'sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, {}").format(role)',
+            BOUNDARY_TESTS + "test_migrate_preserves_unrelated_privileges",
+        ),
+        (
+            "scoped function privileges",
+            DATABASE,
+            'sql.SQL("REVOKE EXECUTE ON FUNCTION {}() FROM PUBLIC, {}").format(\n                sql.Identifier(function), role\n            )',
+            'sql.SQL("REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, {}").format(role)',
+            BOUNDARY_TESTS + "test_migrate_preserves_unrelated_privileges",
+        ),
+    ]
+)
 
 
 def _limits() -> None:

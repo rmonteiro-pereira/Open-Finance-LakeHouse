@@ -64,7 +64,7 @@ def test_secret_never_stored_or_logged(store, owner, caplog):
     assert hash_secret(parsed.secret, store.settings.key_pepper) != hash_secret(
         parsed.secret, SecretStr("other-pepper" * 4)
     )
-    with store.connect() as connection:
+    with store.connect(migration=True) as connection:
         verified = verify(connection, credential, store.settings)
         assert verified.owner_id == owner
         assert verified.key.id == issued.key.id
@@ -129,7 +129,7 @@ def test_invalid_keys_indistinguishable_and_revocation_immediate(store, owner):
 def test_suspension_and_expiry_immediate(store, owner):
     issued = issue(store, owner)
     credential = issued.credential.get_secret_value()
-    with store.connect() as connection:
+    with store.connect(migration=True) as connection:
         assert verify(connection, credential, store.settings)
         connection.execute("UPDATE users SET status = 'suspended' WHERE id = %s", (owner,))
         assert verify(connection, credential, store.settings) is None
@@ -197,7 +197,7 @@ def test_audit_failure_rolls_back_change(store, owner):
 
 def test_lifecycle_rejects_unavailable_owners_and_keys(store, owner):
     issued = issue(store, owner)
-    with store.connect() as connection:
+    with store.connect(migration=True) as connection:
         with pytest.raises(KeyUnavailable):
             rotate(connection, owner, "missing00000", store.settings, request_id=uuid4())
         with pytest.raises(ValueError):
@@ -231,7 +231,7 @@ def test_finite_key_lifetime(store, owner, days):
 def test_owner_isolation(store, owner):
     first = issue(store, owner)
     other = uuid4()
-    with store.connect() as connection:
+    with store.connect(migration=True) as connection:
         connection.execute(
             "INSERT INTO users(id, keycloak_subject, email, name, role, status) "
             "VALUES (%s, %s, 'other@example.test', 'Other', 'member', 'active')",

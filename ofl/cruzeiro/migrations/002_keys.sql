@@ -12,6 +12,8 @@ CREATE TABLE api_keys (
     files_per_hour integer NOT NULL DEFAULT 30 CHECK (files_per_hour > 0),
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     expires_at timestamptz NOT NULL CHECK (expires_at > created_at),
+    validity_days integer NOT NULL DEFAULT 365 CHECK (validity_days IN (90, 180, 365)),
+    CHECK (isfinite(created_at) AND isfinite(expires_at) AND expires_at <= created_at + interval '365 days'),
     revoked_at timestamptz,
     previous_key_id text REFERENCES api_keys(id),
     last_used_at timestamptz
@@ -21,6 +23,9 @@ CREATE FUNCTION preserve_key_revocation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
         RAISE EXCEPTION 'key revocation is permanent' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.expires_at > OLD.expires_at THEN
+        RAISE EXCEPTION 'key expiry cannot increase' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
 END;
@@ -40,7 +45,7 @@ CREATE TABLE audit_log (
     id uuid PRIMARY KEY,
     actor_id uuid NOT NULL,
     action text NOT NULL CHECK (action ~ '^[a-z][a-z_.]{0,63}$'),
-    target_id text NOT NULL CHECK (target_id <> ''),
+    target_id text NOT NULL CHECK (target_id ~ '^[a-zA-Z0-9]{12}$' OR target_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
     occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     request_id uuid NOT NULL,
     result text NOT NULL CHECK (result IN ('success', 'denied', 'failure'))

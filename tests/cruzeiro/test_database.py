@@ -3,6 +3,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from importlib.resources import files
 from threading import Barrier
 from uuid import uuid4
 
@@ -25,9 +26,17 @@ def test_concurrent_migrations(empty_store):
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = list(executor.map(lambda _: apply(), range(2)))
-    assert sorted(map(len, results)) == [0, 2]
+    inventory = files("ofl.cruzeiro").joinpath("migrations").iterdir()
+    expected = sorted(
+        (path.name for path in inventory if path.name.endswith(".sql")),
+        key=lambda name: int(name.split("_")[0]),
+    )
+    assert sorted(results, key=len) == [[], expected]
     with empty_store.connect(migration=True) as connection:
-        assert connection.execute("SELECT count(*) FROM cruzeiro_migrations").fetchone()[0] == 2
+        applied = connection.execute(
+            "SELECT name FROM cruzeiro_migrations ORDER BY applied_at, name"
+        ).fetchall()
+        assert [row[0] for row in applied] == expected
 
 
 @pytest.mark.parametrize(
@@ -56,7 +65,7 @@ def test_serving_role_privileges(store, owner, statement):
     "role,expiry", [("owner", "clock_timestamp() + interval '7 days'"), ("member", "NULL")]
 )
 def test_invite_role_and_required_expiry_at_database(store, owner, role, expiry):
-    with pytest.raises(psycopg.IntegrityError), store.connect() as connection:
+    with pytest.raises(psycopg.IntegrityError), store.connect(migration=True) as connection:
         connection.execute(
             "INSERT INTO invites(id, token_hash, role, created_by, expires_at) "
             f"VALUES (%s, %s, %s, %s, {expiry})",
@@ -66,7 +75,7 @@ def test_invite_role_and_required_expiry_at_database(store, owner, role, expiry)
 
 def test_invite_use_is_permanent(store, owner):
     identifier = uuid4()
-    with store.connect() as connection:
+    with store.connect(migration=True) as connection:
         connection.execute(
             "INSERT INTO invites(id, token_hash, role, created_by, expires_at) "
             "VALUES (%s, %s, 'member', %s, clock_timestamp() + interval '6 days')",
@@ -76,19 +85,19 @@ def test_invite_use_is_permanent(store, owner):
             "UPDATE invites SET used_at = clock_timestamp(), used_by = %s WHERE id = %s",
             (owner, identifier),
         )
-    with pytest.raises(psycopg.errors.CheckViolation), store.connect() as connection:
+    with pytest.raises(psycopg.errors.CheckViolation), store.connect(migration=True) as connection:
         connection.execute(
             "UPDATE invites SET used_at = NULL, used_by = NULL WHERE id = %s", (identifier,)
         )
 
 
 def test_pending_request_unique(store, owner):
-    with store.connect() as connection:
+    with store.connect(migration=True) as connection:
         connection.execute(
             "INSERT INTO access_requests(id, user_id, reason) VALUES (%s, %s, 'Data')",
             (uuid4(), owner),
         )
-    with pytest.raises(psycopg.errors.UniqueViolation), store.connect() as connection:
+    with pytest.raises(psycopg.errors.UniqueViolation), store.connect(migration=True) as connection:
         connection.execute(
             "INSERT INTO access_requests(id, user_id, reason) VALUES (%s, %s, 'Data')",
             (uuid4(), owner),
@@ -147,12 +156,12 @@ def test_user_identity_role_and_state_constraints(store, owner):
         "UPDATE users SET status = 'unknown'",
         "INSERT INTO users SELECT * FROM users",
     ):
-        with pytest.raises(psycopg.IntegrityError), store.connect() as connection:
+        with pytest.raises(psycopg.IntegrityError), store.connect(migration=True) as connection:
             connection.execute(statement)
 
 
 def test_key_expiry_and_identifier_constraints(store, owner):
-    with store.connect() as connection:
+    with store.connect(migration=True) as connection:
         create(
             connection,
             owner,
@@ -165,7 +174,7 @@ def test_key_expiry_and_identifier_constraints(store, owner):
         "INSERT INTO api_keys SELECT * FROM api_keys",
         "UPDATE api_keys SET scopes = ARRAY['admin']",
     ):
-        with pytest.raises(psycopg.IntegrityError), store.connect() as connection:
+        with pytest.raises(psycopg.IntegrityError), store.connect(migration=True) as connection:
             connection.execute(statement)
 
 
@@ -213,7 +222,7 @@ def test_rate_windows_use_key_specific_limits_and_roll_over(store, owner, kind, 
 
 
 def test_keycloak_subject_unique_independent_of_primary_key(store, owner):
-    with pytest.raises(psycopg.errors.UniqueViolation), store.connect() as connection:
+    with pytest.raises(psycopg.errors.UniqueViolation), store.connect(migration=True) as connection:
         connection.execute(
             "INSERT INTO users(id, keycloak_subject, email, name, role, status) "
             "SELECT %s, keycloak_subject, 'duplicate@example.test', 'Duplicate', 'member', 'active' "

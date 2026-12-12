@@ -271,25 +271,31 @@ Install with `uv sync --locked --extra dev --extra cruzeiro`. Configure:
 | Variable | Purpose |
 |---|---|
 | `OFL_CRUZEIRO_DATABASE_URL` | PostgreSQL connection, default `postgresql:///cruzeiro`; use the migration role for the migration command and the serving role for requests |
-| `OFL_CRUZEIRO_KEY_PEPPER` | Required external HMAC pepper, at least 32 UTF-8 bytes; no default; changing it invalidates existing keys |
+| `OFL_CRUZEIRO_KEY_PEPPER` | Required for key operations, not migrations; external HMAC pepper, at least 32 UTF-8 bytes; no default; changing it invalidates existing keys |
 | `OFL_CRUZEIRO_ENVIRONMENT` | `dev` (default) or `live`; keys from another environment are rejected |
-| `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` | Required nonempty Keycloak subject for future owner bootstrap; storing this setting does not admit or create an account |
+| `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` | Required for service settings, not migrations; nonempty Keycloak subject for future owner bootstrap; storing this setting does not admit or create an account |
 | `OFL_CRUZEIRO_TEST_DATABASE_URL` | Disposable PostgreSQL test server; unset skips database tests with an explicit reason |
 
 Provision a dedicated database owned by a migration role and an unprivileged serving role
 (default name `cruzeiro_serving`), without membership in other roles. Run
 `ofl cruzeiro-migrate --serving-role cruzeiro_serving` with the migration credentials before
-starting request workers. Numbered SQL files and their SHA-256 checksums are recorded in
+starting request workers. The command needs only `OFL_CRUZEIRO_DATABASE_URL`; pepper and
+owner-subject settings are unnecessary. Numbered SQL files and their SHA-256 checksums are recorded in
 `cruzeiro_migrations`; a transaction advisory lock serializes concurrent starts. Migration
-failure rolls back the whole attempt. Applied SQL files must not be edited.
+failure rolls back the whole attempt. The applied ledger must be an exact checksum-matching
+prefix of uniquely numbered files in numeric order. Missing, changed or reordered history
+is refused. A nonempty schema without the migration ledger is refused. Applied SQL files must not be edited.
 The migration revokes public database CREATE/TEMP and schema privileges; it is intended
 for the dedicated Cruzeiro database, not a shared application schema. Serving receives
-SELECT/INSERT/UPDATE on account and key tables, DELETE additionally on rate counters,
-and only INSERT/SELECT on audit events. Retention after 12 months requires a separate
+SELECT only on users; SELECT/INSERT on keys, with UPDATE limited to revocation, expiry,
+last use and the three limits; no access to admission requests or invites; DELETE additionally
+on rate counters; and only INSERT/SELECT on audit events. Object privilege changes affect
+only Cruzeiro tables and functions. Retention after 12 months requires a separate
 maintenance identity. Database backup coverage and a restore drill are operational prerequisites.
 
 Use `keys.create`, `list_keys`, `rotate`, `revoke` and `verify` with a psycopg connection;
-creation accepts a typed `KeyRequest`. Use the default READ COMMITTED isolation and a
+creation accepts a typed `KeyRequest`. Lifecycle changes reject isolation levels other than
+READ COMMITTED before changing data. Use a
 caller-owned transaction (`with psycopg.connect(...) as connection:`). Lifecycle functions
 use savepoints and never commit the caller's transaction; audit errors undo the key change
 even when the caller catches the error. Bare autocommit key changes and audit writes are rejected.
@@ -300,14 +306,20 @@ Creation and rotation return an `IssuedKey` with a masked `SecretStr` credential
 once with `.credential.get_secret_value()` for the eventual no-store response. Do not log
 that value. Metadata and verification results contain no credential or HMAC. Verification
 reads expiry, revocation and owner state on every call and returns `VerifiedKey` or `None`.
-Unknown, malformed, expired, revoked and suspended-owner credentials all return `None`;
+Unknown, malformed, expired, revoked and credentials without an active member or owner all return `None`;
 database errors propagate so callers can fail closed. Key lifetimes are 90, 180 or 365 days
-(default 365). Rotation preserves scopes and custom limits, creates a 365-day replacement,
+(default 365). Rotation preserves scopes, custom limits and the originally chosen validity, including
+when rotating an old key already in overlap,
 and shortens the old expiry to the earlier of its existing expiry and the overlap deadline
 (default 24 hours, range zero to seven days). Zero overlap immediately revokes the old key.
 All overlapping keys count toward the ten-active-key limit; at that limit, revoke a key or
-rotate with zero overlap. Member/owner checks apply to key changes; caller authorization
-for browser and administrative routes belongs in the HTTP layer.
+rotate with zero overlap. Member/owner checks apply to key changes. `revoke(connection, actor_id, key_id, request_id=...)`
+allows an active member to revoke their own key, or an active owner to revoke any key,
+including a suspended user’s. The audit records the actor; another member’s key and a missing
+key both return `False`. Other browser-route authorization belongs in the HTTP layer.
+The database refuses infinite lifetimes, lifetimes above 365 days and expiry extensions.
+Invites have immutable issuance terms and one-time use/revocation fields; revoked or expired
+invites cannot be consumed. Audit targets accept only UUIDs or 12-character public key IDs.
 
 `rates.count_and_check(connection, key_id, kind, now=aware_datetime)` atomically increments
 one fixed UTC window and returns count, limit, allowed and reset time. Kinds are `minute`,

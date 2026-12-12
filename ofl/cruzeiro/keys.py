@@ -133,7 +133,7 @@ def verify(
         cursor.execute(
             "SELECT k.*, u.keycloak_subject, u.role FROM api_keys k "
             "JOIN users u ON u.id = k.user_id WHERE k.id = %s AND k.environment = %s "
-            "AND k.revoked_at IS NULL AND k.expires_at > clock_timestamp() AND u.status = 'active'",
+            "AND k.revoked_at IS NULL AND k.expires_at > clock_timestamp() AND u.status = 'active' AND u.role IN ('member', 'owner')",
             (parsed.id, settings.environment),
         )
         row = cursor.fetchone()
@@ -162,14 +162,20 @@ def list_keys(connection: Connection, user_id: UUID) -> list[KeyInfo]:
         return [_metadata(row) for row in cursor.fetchall()]
 
 
-def _lock_owner(connection: Connection, user_id: UUID) -> None:
+def _lock_owner(connection: Connection, user_id: UUID) -> str:
     if connection.autocommit and connection.info.transaction_status == TransactionStatus.IDLE:
         raise ValueError("key changes require a caller-owned transaction")
     with connection.cursor(row_factory=tuple_row) as cursor:
-        cursor.execute("SELECT role, status FROM users WHERE id = %s FOR UPDATE", (user_id,))
+        cursor.execute("SHOW transaction_isolation")
+        if cursor.fetchone()[0] != "read committed":
+            raise ValueError("key changes require READ COMMITTED isolation")
+        # Serving has read-only access to accounts, so serialization uses a transaction lock.
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(user_id),))
+        cursor.execute("SELECT role, status FROM users WHERE id = %s", (user_id,))
         row = cursor.fetchone()
     if row is None or row[0] not in ("member", "owner") or row[1] != "active":
         raise KeyUnavailable("active member required")
+    return row[0]
 
 
 def _insert(
@@ -192,8 +198,8 @@ def _insert(
     parsed = parse(credential.get_secret_value())
     with connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
-            "INSERT INTO api_keys(id, user_id, name, environment, secret_hash, scopes, created_at, expires_at, previous_key_id) "
-            "VALUES (%s, %s, %s, %s, %s, %s, clock_timestamp(), clock_timestamp() + %s, %s) RETURNING *",
+            "INSERT INTO api_keys(id, user_id, name, environment, secret_hash, scopes, created_at, expires_at, previous_key_id, validity_days) "
+            "VALUES (%s, %s, %s, %s, %s, %s, statement_timestamp(), statement_timestamp() + %s, %s, %s) RETURNING *",
             (
                 parsed.id,
                 user_id,
@@ -203,6 +209,7 @@ def _insert(
                 list(dict.fromkeys(request.scopes)),
                 timedelta(days=request.validity_days),
                 previous,
+                request.validity_days,
             ),
         )
         return IssuedKey(key=_metadata(cursor.fetchone()), credential=credential)
@@ -273,7 +280,11 @@ def rotate(
             connection.execute(
                 "UPDATE api_keys SET revoked_at = clock_timestamp() WHERE id = %s", (key_id,)
             )
-        request = KeyRequest(name=previous["name"], scopes=previous["scopes"])
+        request = KeyRequest(
+            name=previous["name"],
+            scopes=previous["scopes"],
+            validity_days=previous["validity_days"],
+        )
         issued = _insert(connection, user_id, request, settings, previous=key_id)
         connection.execute(
             "UPDATE api_keys SET expires_at = LEAST(expires_at, clock_timestamp() + %s) "
@@ -290,15 +301,15 @@ def rotate(
         return issued
 
 
-def revoke(connection: Connection, user_id: UUID, key_id: str, *, request_id: UUID) -> bool:
-    """Permanently revoke an owner's key and audit the successful change."""
-    _lock_owner(connection, user_id)
+def revoke(connection: Connection, actor_id: UUID, key_id: str, *, request_id: UUID) -> bool:
+    """Revoke an actor's own key or any key for an active owner, recording the actor."""
+    actor_role = _lock_owner(connection, actor_id)
     with connection.transaction():
         with connection.cursor(row_factory=tuple_row) as cursor:
             cursor.execute(
-                "UPDATE api_keys SET revoked_at = clock_timestamp() WHERE id = %s AND user_id = %s "
+                "UPDATE api_keys SET revoked_at = clock_timestamp() WHERE id = %s AND (user_id = %s OR %s = 'owner') "
                 "AND revoked_at IS NULL RETURNING id",
-                (key_id, user_id),
+                (key_id, actor_id, actor_role),
             )
             row = cursor.fetchone()
         if row is None:
@@ -306,7 +317,7 @@ def revoke(connection: Connection, user_id: UUID, key_id: str, *, request_id: UU
         write_event(
             connection,
             AuditEvent(
-                actor_id=user_id, action="key.revoke", target_id=key_id, request_id=request_id
+                actor_id=actor_id, action="key.revoke", target_id=key_id, request_id=request_id
             ),
         )
         return True

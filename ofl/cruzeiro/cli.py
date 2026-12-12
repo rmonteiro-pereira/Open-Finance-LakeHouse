@@ -15,10 +15,10 @@ def configure(subparsers: argparse._SubParsersAction) -> None:
 
 
 def _migrate(args: argparse.Namespace) -> int:
-    from .config import CruzeiroSettings  # noqa: PLC0415
+    from .config import DatabaseSettings  # noqa: PLC0415
     from .db import migrate  # noqa: PLC0415
 
-    settings = CruzeiroSettings()
+    settings = DatabaseSettings()
     applied = migrate(settings.database_url.get_secret_value(), serving_role=args.serving_role)
     print(f"Cruzeiro migrations applied: {len(applied)}")
     return 0

@@ -2,7 +2,8 @@
 """Real PostgreSQL fixtures with a separate database and roles for every test."""
 
 import os
-from dataclasses import dataclass
+import secrets
+from dataclasses import dataclass, field
 from uuid import uuid4
 
 import pytest
@@ -19,8 +20,8 @@ from ofl.cruzeiro.db import migrate
 class Store:
     """Connect to an isolated database with either production role."""
 
-    migration_url: str
-    serving_url: str
+    migration_url: str = field(repr=False)
+    serving_url: str = field(repr=False)
     serving_role: str
     settings: CruzeiroSettings
 
@@ -49,17 +50,23 @@ def empty_store():
                     sql.Identifier(database), sql.Identifier(migration_role)
                 )
             )
-            # Passwords are inherited from the test DSN for CI's password authentication.
-            parameters = psycopg.conninfo.conninfo_to_dict(url)
-            if parameters.get("password"):
-                for role in (migration_role, serving_role):
-                    admin.execute(
-                        sql.SQL("ALTER ROLE {} PASSWORD {}").format(
-                            sql.Identifier(role), sql.Literal(parameters["password"])
-                        )
+            migration_password = secrets.token_urlsafe(32)
+            serving_password = secrets.token_urlsafe(32)
+            for role, password in (
+                (migration_role, migration_password),
+                (serving_role, serving_password),
+            ):
+                admin.execute(
+                    sql.SQL("ALTER ROLE {} PASSWORD {}").format(
+                        sql.Identifier(role), sql.Literal(password)
                     )
-            migration_url = make_conninfo(url, dbname=database, user=migration_role)
-            serving_url = make_conninfo(url, dbname=database, user=serving_role)
+                )
+            migration_url = make_conninfo(
+                url, dbname=database, user=migration_role, password=migration_password
+            )
+            serving_url = make_conninfo(
+                url, dbname=database, user=serving_role, password=serving_password
+            )
             settings = CruzeiroSettings(
                 key_pepper="test-pepper-" * 4, first_owner_subject="configured-owner"
             )
@@ -81,7 +88,7 @@ def store(empty_store):
 @pytest.fixture
 def owner(store):
     identifier = uuid4()
-    with store.connect() as connection:
+    with store.connect(migration=True) as connection:
         connection.execute(
             "INSERT INTO users(id, keycloak_subject, email, name, role, status) "
             "VALUES (%s, %s, 'member@example.test', 'Member', 'member', 'active')",

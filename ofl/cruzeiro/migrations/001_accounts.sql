@@ -35,10 +35,18 @@ CREATE TABLE invites (
 );
 CREATE FUNCTION preserve_invite_use() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF OLD.used_at IS NOT NULL AND NEW IS DISTINCT FROM OLD THEN
+    IF (to_jsonb(NEW) - ARRAY['used_at', 'used_by', 'revoked_at'])
+        IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['used_at', 'used_by', 'revoked_at']) THEN
+        RAISE EXCEPTION 'issued invite is immutable' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
+        RAISE EXCEPTION 'invite revocation is permanent' USING ERRCODE = '23514';
+    END IF;
+    IF OLD.used_at IS NOT NULL AND (NEW.used_at IS DISTINCT FROM OLD.used_at OR NEW.used_by IS DISTINCT FROM OLD.used_by) THEN
         RAISE EXCEPTION 'invite already consumed' USING ERRCODE = '23514';
     END IF;
-    IF NEW.used_at IS NOT NULL AND (OLD.revoked_at IS NOT NULL OR OLD.expires_at <= clock_timestamp()) THEN
+    IF OLD.used_at IS NULL AND NEW.used_at IS NOT NULL
+        AND (NEW.revoked_at IS NOT NULL OR OLD.expires_at <= clock_timestamp()) THEN
         RAISE EXCEPTION 'invite unavailable' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;

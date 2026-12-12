@@ -12,29 +12,28 @@ def migrate(database_url: str, *, serving_role: str = "cruzeiro_serving") -> lis
     with psycopg.connect(database_url) as connection:
         connection.execute("SELECT pg_advisory_xact_lock(736872916421)")
         _check_roles(connection, serving_role)
+        _check_schema(connection)
         connection.execute(
             "CREATE TABLE IF NOT EXISTS cruzeiro_migrations "
             "(name text PRIMARY KEY, sha256 text NOT NULL, applied_at timestamptz "
             "NOT NULL DEFAULT clock_timestamp())"
         )
-        applied = dict(connection.execute("SELECT name, sha256 FROM cruzeiro_migrations"))
+        inventory = _migration_inventory()
+        applied = list(
+            connection.execute(
+                "SELECT name, sha256 FROM cruzeiro_migrations ORDER BY applied_at, name"
+            )
+        )
+        expected = [(name, checksum) for name, checksum, _ in inventory]
+        if applied != expected[: len(applied)]:
+            raise ValueError("applied migrations must be an exact checksum-matching prefix")
         installed = []
-        for path in sorted(
-            files("ofl.cruzeiro").joinpath("migrations").iterdir(), key=lambda path: path.name
-        ):
-            if path.name.endswith(".sql"):
-                source = path.read_text()
-                checksum = hashlib.sha256(source.encode()).hexdigest()
-                if path.name in applied:
-                    if applied[path.name] != checksum:
-                        raise ValueError("applied migration checksum mismatch: " + path.name)
-                    continue
-                connection.execute(source)
-                connection.execute(
-                    "INSERT INTO cruzeiro_migrations(name, sha256) VALUES (%s, %s)",
-                    (path.name, checksum),
-                )
-                installed.append(path.name)
+        for name, checksum, source in inventory[len(applied) :]:
+            connection.execute(source)
+            connection.execute(
+                "INSERT INTO cruzeiro_migrations(name, sha256) VALUES (%s, %s)", (name, checksum)
+            )
+            installed.append(name)
         _grant_serving(connection, serving_role)
         return installed
 
@@ -71,22 +70,64 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
     connection.execute(
         sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(sql.Identifier(schema), role)
     )
-    connection.execute(
-        sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA {} FROM PUBLIC, {}").format(
-            sql.Identifier(schema), role
+    for table in (
+        "users",
+        "access_requests",
+        "invites",
+        "api_keys",
+        "rate_windows",
+        "audit_log",
+        "cruzeiro_migrations",
+    ):
+        connection.execute(
+            sql.SQL("REVOKE ALL ON {} FROM PUBLIC, {}").format(sql.Identifier(table), role)
         )
-    )
-    connection.execute(
-        sql.SQL("REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA {} FROM PUBLIC, {}").format(
-            sql.Identifier(schema), role
+    for function in ("preserve_invite_use", "preserve_key_revocation"):
+        connection.execute(
+            sql.SQL("REVOKE EXECUTE ON FUNCTION {}() FROM PUBLIC, {}").format(
+                sql.Identifier(function), role
+            )
         )
-    )
+    connection.execute(sql.SQL("GRANT SELECT ON users TO {}").format(role))
+    connection.execute(sql.SQL("GRANT SELECT, INSERT ON api_keys TO {}").format(role))
     connection.execute(
         sql.SQL(
-            "GRANT SELECT, INSERT, UPDATE ON users, access_requests, invites, api_keys TO {}"
+            "GRANT UPDATE (revoked_at, expires_at, last_used_at, requests_per_minute, requests_per_day, files_per_hour) ON api_keys TO {}"
         ).format(role)
     )
     connection.execute(
         sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON rate_windows TO {}").format(role)
     )
     connection.execute(sql.SQL("GRANT SELECT, INSERT ON audit_log TO {}").format(role))
+
+
+def _check_schema(connection: psycopg.Connection) -> None:
+    tables = {
+        row[0]
+        for row in connection.execute(
+            "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()"
+        )
+    }
+    if tables and "cruzeiro_migrations" not in tables:
+        raise ValueError("nonempty schema has no cruzeiro_migrations table")
+
+
+def _migration_inventory() -> list[tuple[str, str, str]]:
+    paths = [
+        path
+        for path in files("ofl.cruzeiro").joinpath("migrations").iterdir()
+        if path.name.endswith(".sql")
+    ]
+    numbered = []
+    for path in paths:
+        number, separator, _ = path.name.partition("_")
+        if not separator or not number.isdigit():
+            raise ValueError("migration filename needs a numeric prefix: " + path.name)
+        numbered.append((int(number), path))
+    if len({number for number, _ in numbered}) != len(numbered):
+        raise ValueError("migration numbers must be unique")
+    inventory = []
+    for _, path in sorted(numbered, key=lambda item: item[0]):
+        source = path.read_text()
+        inventory.append((path.name, hashlib.sha256(source.encode()).hexdigest(), source))
+    return inventory

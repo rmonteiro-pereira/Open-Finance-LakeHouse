@@ -13,16 +13,17 @@ and the bronze-to-silver-to-gold pipeline; shared infrastructure belongs to `ofl
 | `ofl/platform` | Storage, logging, metrics, lineage and Spark runtime | Shared infrastructure |
 | `ofl/documents` | Document collection | Document sources and archive storage |
 | `ofl/research` | Private research ingestion, querying and application services | Separate research settings, credentials and database |
-| `ofl/cruzeiro` | Public-service accounts, API-key lifecycle, audit events and rate windows | Dedicated PostgreSQL database and separate credentials; no research imports |
+| `ofl/cruzeiro` | Public-service accounts, API-key lifecycle, audit events and rate windows | Dedicated PostgreSQL database; serving reads accounts and changes only permitted key columns; no research imports |
 | `ofl/cli.py` | Command registration and invocation | Lazy loading of optional service dependencies |
 
 Cruzeiro's `config.py` validates its own environment settings. `db.py` owns numbered SQL
 migration application and grants. `keys.py` owns key parsing, HMAC verification and
 transactional creation, rotation and revocation. `audit.py` writes structured events on
 the caller's connection. `rates.py` atomically increments persisted counters and removes
-expired windows. Lifecycle operations serialize on the user's database row; migration
+expired windows. Lifecycle operations serialize on a per-user transaction advisory lock; migration
 application serializes on a transaction advisory lock. Store constraints enforce the
-account, request, invite and key invariants. The serving identity cannot modify or
+account, request, invite and key invariants. Admission tables are unavailable to serving
+until the admission layer exists. The serving identity cannot modify or
 remove audit history or perform DDL. Retention uses a separate maintenance identity.
 
 The public HTTP layer, Keycloak integration, admission workflows and snapshot reader are

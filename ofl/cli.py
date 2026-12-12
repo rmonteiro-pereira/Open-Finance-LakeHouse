@@ -263,9 +263,7 @@ def main(argv: list[str] | None = None) -> int:
     prod.set_defaults(func=_stream_produce)
 
     sbr = sub.add_parser("stream-bronze", help="_landing -> bronze Delta (Spark streaming)")
-    sbr.add_argument(
-        "--seconds", type=float, help="wall-clock cap (default 120s, none with --available-now)"
-    )
+    sbr.add_argument("--seconds", type=float, help="wall-clock cap (default 120s, none with --available-now)")
     sbr.add_argument("--trigger", default="10 seconds", help="micro-batch interval")
     sbr.add_argument(
         "--available-now",
@@ -275,9 +273,7 @@ def main(argv: list[str] | None = None) -> int:
     sbr.set_defaults(func=_stream_bronze)
 
     ssv = sub.add_parser("stream-silver", help="bronze Delta -> event-time OHLC silver")
-    ssv.add_argument(
-        "--seconds", type=float, help="wall-clock cap (default 120s, none with --available-now)"
-    )
+    ssv.add_argument("--seconds", type=float, help="wall-clock cap (default 120s, none with --available-now)")
     ssv.add_argument("--trigger", default="10 seconds", help="micro-batch interval")
     ssv.add_argument(
         "--available-now",
@@ -286,9 +282,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     ssv.add_argument("--window", default="1 minute", help="tumbling window width")
     ssv.add_argument("--watermark", default="2 minutes", help="allowed lateness on trade_time")
-    ssv.add_argument(
-        "--snapshot", metavar="NAME", help="write a metrics snapshot JSON under _metrics/"
-    )
+    ssv.add_argument("--snapshot", metavar="NAME", help="write a metrics snapshot JSON under _metrics/")
     ssv.set_defaults(func=_stream_silver)
 
     mart = sub.add_parser("stream-mart", help="silver OHLC -> near-real-time DuckDB mart")
@@ -305,20 +299,14 @@ def main(argv: list[str] | None = None) -> int:
     let.add_argument("action", choices=["collect", "coverage"])
     let.add_argument("--manager", action="append", help="manager id (repeatable); default: all")
     let.add_argument("--limit", type=int, help="most downloads per manager in this run")
-    let.add_argument(
-        "--interval", type=float, default=3.0, help="seconds between requests to a host"
-    )
+    let.add_argument("--interval", type=float, default=3.0, help="seconds between requests to a host")
     let.add_argument("--dry-run", action="store_true", help="list and classify, download nothing")
     let.set_defaults(func=_letters)
 
     nws = sub.add_parser("news", help="archive news feeds (documents lane)")
     nws.add_argument("action", choices=["collect"])
-    nws.add_argument(
-        "--source", action="append", help="source id (repeatable); default: all enabled"
-    )
-    nws.add_argument(
-        "--interval", type=float, default=2.0, help="seconds between requests to a host"
-    )
+    nws.add_argument("--source", action="append", help="source id (repeatable); default: all enabled")
+    nws.add_argument("--interval", type=float, default=2.0, help="seconds between requests to a host")
     nws.set_defaults(func=_news)
 
     from ofl.research.cli import configure as configure_research

@@ -8,13 +8,21 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 MINIMUM_PEPPER_BYTES = 32
 
 
-class CruzeiroSettings(BaseSettings):
-    """Load Cruzeiro credentials and reject an unusable server pepper."""
+class DatabaseSettings(BaseSettings):
+    """Load only the connection setting needed by migrations."""
 
     model_config = SettingsConfigDict(
         env_prefix="OFL_CRUZEIRO_", extra="ignore", hide_input_in_errors=True
     )
     database_url: SecretStr = SecretStr("postgresql:///cruzeiro")
+
+
+class CruzeiroSettings(DatabaseSettings):
+    """Load Cruzeiro credentials and reject an unusable server pepper."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="OFL_CRUZEIRO_", extra="ignore", hide_input_in_errors=True
+    )
     key_pepper: SecretStr
     environment: Literal["dev", "live"] = "dev"
     first_owner_subject: str = Field(min_length=1)
