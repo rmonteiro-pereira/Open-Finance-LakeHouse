@@ -262,9 +262,9 @@ uv run ruff check .            # configured, not gated — currently exits non-z
 
 ## Cruzeiro database and API keys
 
-`ofl.cruzeiro` provides the separate PostgreSQL schema, key lifecycle, structured audit
-and atomic rate counters for the public data service. HTTP routes, browser identity and
-admission workflows are separate layers. It does not use research credentials or data.
+`ofl.cruzeiro` provides the separate PostgreSQL schema, key lifecycle, structured audit,
+atomic rate counters and a verified snapshot reader for the public data service. HTTP
+routes, browser identity and admission workflows are separate layers. It does not use research credentials or data.
 
 Install with `uv sync --locked --extra dev --extra cruzeiro`. Configure:
 
@@ -274,7 +274,43 @@ Install with `uv sync --locked --extra dev --extra cruzeiro`. Configure:
 | `OFL_CRUZEIRO_KEY_PEPPER` | Required for key operations, not migrations; external HMAC pepper, at least 32 UTF-8 bytes; no default; changing it invalidates existing keys |
 | `OFL_CRUZEIRO_ENVIRONMENT` | `dev` (default) or `live`; keys from another environment are rejected |
 | `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` | Required for service settings, not migrations; nonempty Keycloak subject for future owner bootstrap; storing this setting does not admit or create an account |
+| `OFL_CRUZEIRO_SNAPSHOT_URL` | Required public snapshot root for `SnapshotSettings`; HTTPS, or HTTP on `localhost`, `127.0.0.1` or `::1` for local checks; no credentials, query or fragment |
 | `OFL_CRUZEIRO_TEST_DATABASE_URL` | Disposable PostgreSQL test server; unset skips database tests with an explicit reason |
+
+Use `SnapshotReader(SnapshotSettings())` from `ofl.cruzeiro.snapshot` and call
+`refresh()` to load `latest.json`, its manifest and catalog, observations and eligible
+marts. `acquire()` returns an immutable `SnapshotVersion`; retain that object for the
+whole request so catalog, observations, status and files use the same release. Before
+the first successful refresh, `acquire()` raises `LookupError`. A failed refresh raises
+`SnapshotError`, records `last_error` and preserves the previous version.
+
+A version exposes `series` and `tables` metadata, `observations(key, date_from=...,
+date_to=..., offset=0, limit=1000)`, `table_file(name)` and `status(now=...)`.
+Dates are `datetime.date`, interval endpoints are inclusive and pages allow at most
+10,000 observations. The series/date index uses binary search without scanning other
+series. Numeric values retain their Parquet Python types, including decimals; nulls
+and floating NaNs become `None`. Table downloads return the exact verified Parquet
+bytes. Non-open series cannot return observations. Tables require both
+`redistribution: open` and `download: true`; other table files are never fetched, and
+non-open tables claiming `download: true` reject the whole candidate.
+
+All release paths must remain under `snapshots/<run_id>/`. Reads reject redirects and
+encoded bodies, cap metadata at 2 MiB and each Parquet at 32 MiB while streaming, and
+use a 3-second connect timeout, 1-second socket read timeout and 30-second total body
+budget enforced below HTTP parsing on each socket read, including headers and chunk
+framing. Parquets must match manifest SHA-256, bytes, row count and ordered column names/types. The publisher does not include checksums
+for JSON metadata; these are schema-validated and tied to the pointer's release identity.
+
+The application can own `SnapshotRefresh(reader, DatabaseSettings())` from
+`ofl.cruzeiro.snapshot_refresh`: call `start()` at startup and `stop()` at shutdown.
+Its daemon refreshes immediately and every five minutes thereafter, and prunes expired
+rate windows hourly through `rates.prune_windows` in a separate serving transaction.
+Network reads never hold a database transaction. Shutdown cancels streaming and joins
+the worker; the stopped reader cannot refresh again. Refresh and maintenance failures
+are logged without response bodies or database credentials. Versions are held in memory;
+there is no disk fallback across process restarts, and retained requests keep their old
+version alive until released. The HTTP layer should reuse `keys.verify` and
+`rates.count_and_check` when it is added.
 
 Provision a dedicated database owned by a migration role and an unprivileged serving role
 (default name `cruzeiro_serving`), without membership in other roles. Run

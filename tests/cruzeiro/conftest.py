@@ -4,16 +4,24 @@
 import os
 import secrets
 from dataclasses import dataclass, field
+from datetime import date
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 from uuid import uuid4
 
+import duckdb
 import pytest
 
 psycopg = pytest.importorskip("psycopg", reason="install the cruzeiro extra for PostgreSQL tests")
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
-from ofl.cruzeiro.config import CruzeiroSettings
+from ofl.cruzeiro.config import CruzeiroSettings, SnapshotSettings
 from ofl.cruzeiro.db import migrate
+from ofl.cruzeiro.snapshot import SnapshotReader
+from ofl.publish import LocalTarget, publish
+from ofl.registry import load_registry
 
 
 @dataclass
@@ -95,3 +103,66 @@ def owner(store):
             (identifier, str(identifier)),
         )
     return identifier
+
+
+@pytest.fixture
+def published(tmp_path):
+    registry = load_registry("sources/registry.yml")
+    with duckdb.connect(config={"threads": 1}) as connection:
+        connection.execute(
+            "CREATE TABLE mart_macro_dashboard AS SELECT DATE '2024-01-01' AS month, 1.234567890123::DECIMAL(18,12) AS value"
+        )
+        connection.execute(
+            "CREATE TABLE mart_di_curve_slope AS SELECT DATE '2024-01-01' AS trade_date, 2.0 AS value"
+        )
+        connection.execute(
+            "CREATE TABLE fact_observation(series_id VARCHAR, date DATE, value DOUBLE)"
+        )
+        connection.executemany(
+            "INSERT INTO fact_observation VALUES (?, ?, ?)",
+            [
+                ("selic", date(2024, 1, 1), 0.12345678901234567),
+                ("selic", date(2024, 1, 2), None),
+                ("selic", date(2024, 1, 3), 2.718281828459045),
+                ("ipca", date(2024, 1, 1), 1.25),
+                ("b3_oi", date(2024, 1, 1), 99.0),
+            ],
+        )
+        manifest = publish(
+            connection,
+            LocalTarget(tmp_path),
+            run_id="good",
+            registry=registry,
+            relation=lambda _layer, table: table,
+        )
+    return tmp_path, manifest
+
+
+@pytest.fixture
+def server(published):
+    root, _ = published
+    requests = []
+    overrides = {}
+
+    class Handler(SimpleHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            if self.path in overrides:
+                overrides[self.path](self)
+                return
+            super().do_GET()
+
+        def log_message(self, *_args):
+            pass
+
+    http = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(root)))
+    thread = Thread(target=http.serve_forever, daemon=True)
+    thread.start()
+    reader = SnapshotReader(SnapshotSettings(snapshot_url=f"http://127.0.0.1:{http.server_port}"))
+    try:
+        yield reader, requests, overrides
+    finally:
+        reader.cancel_refresh()
+        http.shutdown()
+        http.server_close()
+        thread.join()

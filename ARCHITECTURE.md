@@ -13,7 +13,7 @@ and the bronze-to-silver-to-gold pipeline; shared infrastructure belongs to `ofl
 | `ofl/platform` | Storage, logging, metrics, lineage and Spark runtime | Shared infrastructure |
 | `ofl/documents` | Document collection | Document sources and archive storage |
 | `ofl/research` | Private research ingestion, querying and application services | Separate research settings, credentials and database |
-| `ofl/cruzeiro` | Public-service accounts, API-key lifecycle, audit events and rate windows | Dedicated PostgreSQL database; serving reads accounts and changes only permitted key columns; no research imports |
+| `ofl/cruzeiro` | Public-service accounts, API-key lifecycle, audit events, rate windows and verified public snapshots | Dedicated PostgreSQL database; serving reads accounts and changes only permitted key columns; no research imports |
 | `ofl/cli.py` | Command registration and invocation | Lazy loading of optional service dependencies |
 
 Cruzeiro's `config.py` validates its own environment settings. `db.py` owns numbered SQL
@@ -26,8 +26,17 @@ account, request, invite and key invariants. Admission tables are unavailable to
 until the admission layer exists. The serving identity cannot modify or
 remove audit history or perform DDL. Retention uses a separate maintenance identity.
 
-The public HTTP layer, Keycloak integration, admission workflows and snapshot reader are
-outside these database foundations. The configured first-owner subject is data for that
+`snapshot_contract.py` validates public metadata and release paths. `snapshot_http.py`
+streams bounded HTTP bodies without redirects. `snapshot.py` verifies publish-format
+Parquets, builds immutable catalog/file maps and per-series date indexes, and swaps one
+version reference after full validation. Callers pin that version for the whole request;
+failed refreshes preserve the previous one. These modules read only the public snapshot,
+never the private research store or lakehouse credentials. `snapshot_refresh.py` owns the
+application daemon and shutdown, reusing `rates.prune_windows` in a separate short-lived
+database transaction for hourly cleanup. No network fetch runs inside that transaction.
+
+The public HTTP layer, Keycloak integration and admission workflows are
+outside these foundations. The configured first-owner subject is data for that
 future identity boundary; it never elects the first visitor. Usage, transaction contracts,
 configuration and test commands are in the README's Cruzeiro section.
 

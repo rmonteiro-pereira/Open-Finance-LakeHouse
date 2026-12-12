@@ -475,6 +475,77 @@ MUTATIONS.extend(
 )
 
 
+SNAPSHOT = "ofl/cruzeiro/snapshot.py"
+SNAPSHOT_TESTS = "tests/cruzeiro/test_snapshot.py::"
+MUTATIONS.extend(
+    [
+        (
+            "snapshot open table licence",
+            SNAPSHOT,
+            'descriptor.redistribution != "open" and descriptor.download',
+            "False",
+            SNAPSHOT_TESTS + "test_derived_download_refused_without_fetch",
+        ),
+        (
+            "snapshot open series licence",
+            SNAPSHOT,
+            'key not in series or series[key].redistribution != "open" or day is None',
+            "key not in series or day is None",
+            SNAPSHOT_TESTS + "test_non_open_catalog_observations_refused",
+        ),
+        (
+            "snapshot checksum",
+            SNAPSHOT,
+            "hashlib.sha256(payload).hexdigest() != descriptor.sha256",
+            "False",
+            SNAPSHOT_TESTS + "test_corrupted_file_keeps_old_version",
+        ),
+        (
+            "snapshot row count",
+            SNAPSHOT,
+            "table.num_rows != descriptor.rows",
+            "False",
+            SNAPSHOT_TESTS + "test_wrong_count_keeps_old_version",
+        ),
+        (
+            "snapshot column types",
+            SNAPSHOT,
+            "list(zip(columns, types, strict=True)) != expected",
+            "False",
+            SNAPSHOT_TESTS + "test_wrong_columns_keeps_old_version",
+        ),
+        (
+            "snapshot release confinement",
+            "ofl/cruzeiro/snapshot_contract.py",
+            "not path.startswith(prefix)",
+            "False",
+            SNAPSHOT_TESTS + "test_path_escape_keeps_old_version",
+        ),
+        (
+            "snapshot path components",
+            "ofl/cruzeiro/snapshot_contract.py",
+            'any(part in {"", ".", ".."} for part in path.split("/"))',
+            "False",
+            SNAPSHOT_TESTS + "test_path_escape_keeps_old_version",
+        ),
+        (
+            "snapshot streaming byte limit",
+            "ofl/cruzeiro/snapshot_http.py",
+            "len(payload) + len(chunk) > maximum",
+            "False",
+            SNAPSHOT_TESTS + "test_oversized_body_refused",
+        ),
+        (
+            "snapshot declared file limit",
+            SNAPSHOT,
+            "descriptor.bytes > FILE_BYTES",
+            "False",
+            SNAPSHOT_TESTS + "test_declared_file_size_refused",
+        ),
+    ]
+)
+
+
 def _limits() -> None:
     os.nice(19)
     if hasattr(os, "sched_getaffinity"):
@@ -485,7 +556,13 @@ def _limits() -> None:
 
 
 def _run(directory: Path, test: str) -> subprocess.CompletedProcess:
-    environment = os.environ | {"PYTHONPATH": str(directory), "PYTHONDONTWRITEBYTECODE": "1"}
+    environment = os.environ | {
+        "PYTHONPATH": str(directory),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "MALLOC_ARENA_MAX": "2",
+        "OPENBLAS_NUM_THREADS": "1",
+        "OMP_NUM_THREADS": "1",
+    }
     return subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "--tb=short", test],
         cwd=directory,
@@ -498,6 +575,7 @@ def _run(directory: Path, test: str) -> subprocess.CompletedProcess:
 
 
 def _copy_sources(destination: Path) -> None:
+    shutil.copytree(ROOT / "sources", destination / "sources")
     shutil.copytree(ROOT / "ofl", destination / "ofl", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(
         ROOT / "tests/cruzeiro",
