@@ -61,8 +61,8 @@ function baseUrl(): string {
   return url.replace(/\/+$/, "");
 }
 
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${baseUrl()}/${path}`);
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(`${baseUrl()}/${path}`, { signal });
   if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
   return res.json() as Promise<T>;
 }
@@ -81,6 +81,20 @@ function toLine(rows: Record<string, unknown>[], dateColumn: string, valueColumn
     line.v.push(value == null ? null : Number(value));
   }
   return line;
+}
+
+const SNAPSHOT_AGE_TIMEOUT_MS = 5_000;
+
+/** When the newest snapshot was generated, read from its manifest alone (no marts are downloaded). */
+export async function getSnapshotGeneratedAt(): Promise<string> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+
+  // One deadline for both reads, so a server that stalls halfway turns into an error the page can show.
+  const deadline = AbortSignal.timeout(SNAPSHOT_AGE_TIMEOUT_MS);
+  const latest = await getJson<{ manifest: string }>("latest.json", deadline);
+  const manifest = await getJson<Manifest>(latest.manifest, deadline);
+  return manifest.generated_at;
 }
 
 export async function getDashboard(): Promise<Dashboard> {

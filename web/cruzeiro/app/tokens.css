@@ -1,0 +1,79 @@
+/*
+ * Cruzeiro identity tokens, round 5, dark and light.
+ * Reference: /home/rodrigo/mallbench-inputs/shared/design-approved-ofl/identidade/v02-20261123-cruzeiro-r5-com-condicao/cruzeiro-r5-live-v6.html
+ * sha256 1261ef5ea709 (values from the data-look="v5" rules of its template-v5.html).
+ * Left out on purpose, as the owner's condition: the neon line glow and the pulsing end point.
+ * Manrope and Geist Mono are bundled with next/font/local so builds need no font downloads.
+ */
+:root {
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 40px;
+  --radius-card: 14px;
+
+  /* Light is the base; dark overrides below. */
+  color-scheme: light;
+  --bg: #eef3f9;
+  --surface: #ffffff;
+  --elev: #e4ebf4;
+  --border: #d5dde8;
+  --strong: #a9b6c6;
+  --text: #0b1620;
+  --muted: #3d4a59;
+  --accent: #006a61;
+  --on-brand: #ffffff;
+  --accent-soft: rgba(0, 160, 138, 0.13);
+  --ok: #006241;
+  --late: #9a5b00;
+  --brand-fill: linear-gradient(135deg, #007f73, #1660c9);
+  --page: radial-gradient(1100px 460px at 10% -10%, rgba(0, 160, 138, 0.17), transparent 62%), radial-gradient(900px 420px at 98% -6%, rgba(26, 115, 232, 0.14), transparent 60%), #eef3f9;
+  --card: #ffffff;
+  --card-shadow: 0 1px 0 rgba(11, 22, 32, 0.04), 0 14px 30px -24px rgba(11, 22, 32, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #05070c;
+    --surface: #0c1118;
+    --elev: #141b25;
+    --border: #1d2633;
+    --strong: #2c3848;
+    --text: #eef1f5;
+    --muted: #9aa7b5;
+    --accent: #2be4cf;
+    --on-brand: #03131a;
+    --accent-soft: rgba(43, 228, 207, 0.14);
+    --ok: #34e0a1;
+    --late: #e0a03a;
+    --brand-fill: linear-gradient(135deg, #19d3c5, #3a8bff);
+    --page: radial-gradient(1100px 460px at 12% -8%, rgba(25, 211, 197, 0.16), transparent 62%), radial-gradient(900px 420px at 96% -4%, rgba(58, 139, 255, 0.14), transparent 60%), #05070c;
+    --card: linear-gradient(180deg, #101722, #0b1017);
+    --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 40px -28px rgba(0, 0, 0, 0.9);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #05070c;
+  --surface: #0c1118;
+  --elev: #141b25;
+  --border: #1d2633;
+  --strong: #2c3848;
+  --text: #eef1f5;
+  --muted: #9aa7b5;
+  --accent: #2be4cf;
+  --on-brand: #03131a;
+  --accent-soft: rgba(43, 228, 207, 0.14);
+  --ok: #34e0a1;
+  --late: #e0a03a;
+  --brand-fill: linear-gradient(135deg, #19d3c5, #3a8bff);
+  --page: radial-gradient(1100px 460px at 12% -8%, rgba(25, 211, 197, 0.16), transparent 62%), radial-gradient(900px 420px at 96% -4%, rgba(58, 139, 255, 0.14), transparent 60%), #05070c;
+  --card: linear-gradient(180deg, #101722, #0b1017);
+  --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 40px -28px rgba(0, 0, 0, 0.9);
+}
