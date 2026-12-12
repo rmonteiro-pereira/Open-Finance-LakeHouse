@@ -285,6 +285,7 @@ owner-subject settings are unnecessary. Numbered SQL files and their SHA-256 che
 failure rolls back the whole attempt. All names resolve only in the initial current schema; a missing current schema is refused. The applied ledger must be an exact checksum-matching
 prefix of uniquely numbered files in numeric order. Missing, changed or reordered history
 is refused. A nonempty schema without the migration ledger is refused. Applied SQL files must not be edited.
+The ledger format of commit 1444d9b, which had no ordinal, was never deployed, so there is no upgrade path from it.
 The migration revokes public database CREATE/TEMP and schema privileges; it is intended
 for the dedicated Cruzeiro database, not a shared application schema. Serving receives
 SELECT only on users; SELECT/INSERT on keys, with UPDATE limited to revocation, expiry,
