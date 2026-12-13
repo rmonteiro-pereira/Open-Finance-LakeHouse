@@ -8,8 +8,10 @@ from urllib.parse import quote
 
 from mcp import types
 from mcp.server.lowlevel import Server
+from mcp.server.streamable_http import MCP_PROTOCOL_VERSION_HEADER
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.shared.version import SUPPORTED_PROTOCOL_VERSIONS
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
@@ -85,6 +87,10 @@ TOOL_DESCRIPTIONS = {
 async def check_mcp_request(request: Request) -> None:
     """Reject unsafe transport input after the existing key check has committed."""
     check_origin(request, required=False)
+    # The library repeats an unknown version in its reply, and a key may have been pasted there by mistake.
+    versions = request.headers.getlist(MCP_PROTOCOL_VERSION_HEADER)
+    if any(version not in SUPPORTED_PROTOCOL_VERSIONS for version in versions):
+        raise Problem(400, "invalid_request", "Unsupported MCP protocol version")
     body = await read_json_body(request)
     try:
         message = json.loads(body)

@@ -8,8 +8,10 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from mcp.server.streamable_http import StreamableHTTPServerTransport
 from test_mcp import live_mcp, rpc, session_at  # noqa: F401
 
+from ofl.cruzeiro import api, request_checks
 from ofl.cruzeiro.keys import generate, revoke
 
 
@@ -174,3 +176,63 @@ def test_slow_body_and_query_do_not_hold_connections_or_event_loop(live_mcp, mon
                     assert not (await call).isError
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize(
+    "path,headers",
+    [("/mcp", {}), ("/account-api/access-requests", {"Origin": "https://cruzeiro.example"})],
+)
+def test_stalled_upload_ends_at_the_deadline(live_mcp, monkeypatch, path, headers):
+    url, app, key_headers = live_mcp
+    app.state.settings.public_origin = "https://cruzeiro.example"
+    monkeypatch.setattr(request_checks, "BODY_SECONDS", 0.2)
+
+    async def exercise():
+        # An ordinary HTTP client waits for its own upload before it reads the reply.
+        address = httpx.URL(url)
+        reader, writer = await asyncio.open_connection(address.host, address.port)
+        fields = {
+            "Host": address.netloc.decode(),
+            "Content-Type": "application/json",
+            "Content-Length": "100",
+            **key_headers,
+            **headers,
+        }
+        lines = [f"POST {path} HTTP/1.1", *(f"{name}: {value}" for name, value in fields.items())]
+        writer.write(("\r\n".join(lines) + "\r\n\r\n{").encode())
+        await writer.drain()
+        try:
+            # Reading to the end also proves that the server lets go of the connection.
+            return await asyncio.wait_for(reader.read(), 5)
+        finally:
+            writer.close()
+
+    reply = asyncio.run(exercise())
+    assert reply.startswith(b"HTTP/1.1 408 ")
+    assert b'"code":"body_timeout"' in reply
+
+
+def test_unsupported_protocol_version_is_not_echoed(service):
+    client, _, _ = service
+    response = client.post("/mcp", json=rpc(), headers={"MCP-Protocol-Version": "cz_dev_misplaced"})
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_request"
+    assert "misplaced" not in response.text
+
+
+def test_library_failure_is_logged_with_its_request_id(service, monkeypatch):
+    client, _, _ = service
+    events = []
+
+    def fail(*_):
+        raise RuntimeError("private detail")
+
+    monkeypatch.setattr(StreamableHTTPServerTransport, "_create_json_response", fail)
+    monkeypatch.setattr(api.log, "error", lambda event, **fields: events.append((event, fields)))
+    response = client.post(
+        "/mcp", json=rpc(), headers={"Accept": "application/json, text/event-stream"}
+    )
+    assert response.status_code == 500
+    assert "private detail" not in response.text
+    expected = {"request_id": response.headers["x-request-id"], "status": 500}
+    assert events == [("cruzeiro_mcp_transport_failed", expected)]

@@ -388,7 +388,7 @@ write operation. Scope, licence and cursor refusals are MCP tool errors carrying
 public `code` and `detail`. Unexpected tool errors return `internal_error` without internal details.
 
 `/mcp` accepts POST only (other methods return 405), JSON bodies up to 16 KiB (larger
-bodies return 413; another content type returns 415), and one JSON-RPC message per
+bodies return 413; one still arriving after 10 seconds returns 408; another content type returns 415), and one JSON-RPC message per
 request (batches return 400). A foreign or ambiguous origin returns 403. Replies use JSON;
 there are no sessions or persistent event streams. Every POST authenticates and counts
 before reading its body, including initialization, notifications, discovery and rejected

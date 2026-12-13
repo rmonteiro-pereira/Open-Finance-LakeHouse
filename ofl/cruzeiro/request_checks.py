@@ -1,10 +1,13 @@
 """Shared body and origin enforcement for public HTTP transports."""
 
+import asyncio
+
 from starlette.requests import Request
 
 from .problems import Problem
 
 MAX_BODY_BYTES = 16 * 1024
+BODY_SECONDS = 10
 
 
 def check_origin(request: Request, *, required: bool) -> None:
@@ -17,12 +20,16 @@ def check_origin(request: Request, *, required: bool) -> None:
 
 
 async def read_json_body(request: Request, *, allow_empty: bool = False) -> bytes:
-    """Read a bounded JSON body without retaining an unbounded incoming chunk."""
+    """Read a JSON body bounded in size and in the time it may take to arrive."""
     body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > MAX_BODY_BYTES:
-            raise Problem(413, "body_too_large", "Request body exceeds 16 KB")
-        body.extend(chunk)
+    try:
+        async with asyncio.timeout(BODY_SECONDS):
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > MAX_BODY_BYTES:
+                    raise Problem(413, "body_too_large", "Request body exceeds 16 KB")
+                body.extend(chunk)
+    except TimeoutError as exc:
+        raise Problem(408, "body_timeout", "Request body did not arrive in time") from exc
     request._body = bytes(body)
     content_types = request.headers.getlist("content-type")
     if (body or not allow_empty) and (

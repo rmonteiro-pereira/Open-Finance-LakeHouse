@@ -11,6 +11,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.routing import Route
 
+from ofl.platform.logging import get_logger
+
 from . import queries
 from .account_api import router as account_router
 from .account_auth import check_account_request
@@ -21,6 +23,8 @@ from .mcp import MCPTransport, check_mcp_request, create_mcp
 from .problems import Problem, log_failure, problem_response
 from .snapshot import SnapshotReader
 from .snapshot_refresh import SnapshotRefresh
+
+log = get_logger(__name__)
 
 
 def create_app(
@@ -93,6 +97,13 @@ async def _request_boundary(request: Request, call_next):
         if request.scope["path"].startswith("/account-api/"):
             await check_account_request(request)
         response = await call_next(request)
+        if request.scope["path"] == "/mcp" and response.status_code >= 500:  # noqa: PLR2004
+            # The library turns its own failures into replies, and its log messages are suppressed.
+            log.error(
+                "cruzeiro_mcp_transport_failed",
+                request_id=request.state.request_id,
+                status=response.status_code,
+            )
     except Problem as exc:
         response = problem_response(exc, request.state.request_id)
     except Exception as exc:  # noqa: BLE001 - unexpected errors must not expose credentials or internals
