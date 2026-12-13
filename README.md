@@ -407,11 +407,11 @@ no CORS headers. Its server-generated request ID is also used for any audit even
 | `POST /account-api/keys/{id}/rotate` | Own key only; optional JSON `overlap_hours`, integer 0–168, default 24; 201 with replacement `key` and one-time `credential` |
 | `DELETE /account-api/keys/{id}` | Own key only; 204 |
 | `GET /account-api/admin/access-requests` | Active owner; pending applicants with identity and reason |
-| `POST /account-api/admin/access-requests/{id}/approve` | Optional `role`: `reader` (default) or `member`; 204 |
+| `POST /account-api/admin/access-requests/{id}/approve` | No body required; admits an active member; 204 |
 | `POST /account-api/admin/access-requests/{id}/refuse` | No body or empty JSON object; 204 |
-| `GET, POST /account-api/admin/invites` | GET safe metadata; POST takes `role` (`reader` or `member`) and optional `email`; 201 with `invite` and one-time `credential` |
+| `GET, POST /account-api/admin/invites` | GET safe metadata; POST takes optional `email`; 201 with `invite` and one-time `credential` |
 | `DELETE /account-api/admin/invites/{id}` | Revokes invitation; 204 |
-| `GET /account-api/admin/users`; `PATCH /account-api/admin/users/{id}` | GET account metadata; PATCH requires `role` and `status` (`active` or `suspended`), returns changed account |
+| `GET /account-api/admin/users`; `PATCH /account-api/admin/users/{id}` | GET account metadata; PATCH requires `role` (`member` or `owner`) and `status` (`active` or `suspended`), returns changed account |
 | `GET /account-api/admin/keys`; `PATCH, DELETE /account-api/admin/keys/{id}` | GET all holders and key metadata; PATCH requires `requests_per_minute`, `requests_per_day`, `files_per_hour`, returns metadata; DELETE revokes, 204 |
 | `GET /account-api/admin/audit` | Active owner; audit events newest first |
 
@@ -510,7 +510,7 @@ more than one hour old. It never extends that age. Key removal is observed on re
 including the next verification after the cache becomes older than one hour.
 Never log tokens or exception chains containing token input.
 
-`accounts.sign_in(connection, identity, settings, request_id=...)` creates a pending reader unless
+`accounts.sign_in(connection, identity, settings, request_id=...)` creates a pending member unless
 the verified realm role grants ownership, and refreshes name/email on later sign-ins. Call it on every browser request; an unchanged existing
 identity takes no advisory or row lock, writes nothing and adds no audit event. Keycloak
 configuration assigns the realm role `cruzeiro-owner` to each owner's accounts before sign-in.
@@ -520,7 +520,7 @@ present, must be a list of strings, or the token is refused. Client roles, group
 have no effect. No owner identity is stored in service settings or bootstrap state; the old
 `OFL_CRUZEIRO_FIRST_OWNER_SUBJECT` environment variable is ignored.
 Every browser request that succeeds makes a role holder an active owner, including pending, refused,
-suspended, reader and member accounts, with one `account.owner_granted` audit event naming
+suspended and member accounts, with one `account.owner_granted` audit event naming
 the person as actor. A request that fails saves nothing, the grant included; opening `/account-api/me` is enough
 to restore it. An owner may also make another person an owner here. Multiple configured owners are normal, including on an empty or restored
 database. An erased account stays deleted; signing in creates a new owner account.
@@ -532,16 +532,16 @@ API keys continue to follow database role/status, without consulting realm roles
 removing surrounding whitespace, refuses whitespace-only reasons, and requires a
 matching identity with a nonempty verified email. Active, suspended and deleted people cannot
 request access. One pending request is allowed; refusal starts a thirty-day cooldown.
-`decide_request(..., approve=..., role="reader" | "member")` rechecks the acting owner and admits
+`decide_request(..., approve=...)` rechecks the acting owner and admits an active member (preserving ownership)
 or refuses exactly once; subsequent decisions raise `AdmissionConflict` without changing state.
 
-`invites.create_invite` accepts an `InviteRequest` with role `reader` or `member` and optional
+`invites.create_invite` accepts an `InviteRequest` with optional
 email. It returns an `IssuedInvite` with a masked credential for one-time display in a no-store
 response. The 32 random bytes are stored only as an HMAC under the server pepper with the separate
 `cruzeiro:invite:v1` domain. Invites expire after seven days. `accept_invite` requires a signed-in,
 non-suspended person and matching verified email; a bound email compares case-insensitively.
-Consumption requires the creator to remain an active owner, is single-use, preserves a higher
-existing role and closes a pending request.
+Consumption requires the creator to remain an active owner, is single-use, admits an active member while preserving
+existing ownership and closes a pending request.
 Unknown, used, revoked, expired and inactive-creator invites raise the same `InviteUnavailable`, including expiry
 during consumption. `list_invites` returns metadata only; it and `revoke_invite` require an active owner.
 
@@ -562,7 +562,7 @@ exposes its deadline as `access_request.can_request_at`. Invitations remain usab
 No API route shows the link, but until the wait ends someone with direct access to the database could
 match the deadline to the deleted account's refusal and so to the person's new account.
 Deleted accounts are final; the original external identity may sign in again as a new pending
-reader. Audit retains only account/request/invite identifiers, never identity claims or reasons.
+member. Audit retains only account/request/invite identifiers, never identity claims or reasons.
 Each mutation includes its audit insertion; any insertion failure rolls back the whole operation.
 Admission and key lifecycle calls take the shared admission transaction lock, then person locks
 in sorted identifier order, before row changes. This serializes these low-volume writes across
@@ -577,6 +577,15 @@ longer than 1000 characters remain stored; new request reasons are bounded at th
 and a database trigger on insertion or changed reasons. Decisions can preserve an unchanged
 historical reason without failing the new length bound. Account HTTP routes remain separate
 from these domain functions.
+
+Migration `004_members.sql` converts every reader to member, including deleted accounts,
+restricts account roles to member and owner, and removes the invitation role column.
+All other account data and admission, key and audit history remain unchanged.
+Unused, unexpired invitations issued before the migration still admit active members.
+Pending, refused and suspended members cannot create, list or use keys.
+Approval and invitation bodies reject `role` as an unknown field with HTTP 400.
+After 004, the previous image can no longer create people or invites. Roll back by restoring
+the pre-migration database dump together with the previous image; the image alone is insufficient.
 
 Owner reads are `admission.list_requests`, `accounts.list_users`, `owner_operations.list_owner_keys` and
 `owner_operations.list_audit`, each taking `(connection, actor_id, cursor=None, limit=200)`. Every call

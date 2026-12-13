@@ -61,15 +61,11 @@ def test_serving_role_privileges(store, owner, statement):
         connection.execute(statement)
 
 
-@pytest.mark.parametrize(
-    "role,expiry", [("owner", "clock_timestamp() + interval '7 days'"), ("member", "NULL")]
-)
-def test_invite_role_and_required_expiry_at_database(store, owner, role, expiry):
+def test_invite_required_expiry_at_database(store, owner):
     with pytest.raises(psycopg.IntegrityError), store.connect(migration=True) as connection:
         connection.execute(
-            "INSERT INTO invites(id, token_hash, role, created_by, expires_at) "
-            f"VALUES (%s, %s, %s, %s, {expiry})",
-            (uuid4(), bytes(32), role, owner),
+            "INSERT INTO invites(id, token_hash, created_by, expires_at) VALUES (%s, %s, %s, NULL)",
+            (uuid4(), bytes(32), owner),
         )
 
 
@@ -77,8 +73,8 @@ def test_invite_use_is_permanent(store, owner):
     identifier = uuid4()
     with store.connect(migration=True) as connection:
         connection.execute(
-            "INSERT INTO invites(id, token_hash, role, created_by, expires_at) "
-            "VALUES (%s, %s, 'member', %s, clock_timestamp() + interval '6 days')",
+            "INSERT INTO invites(id, token_hash, created_by, expires_at) "
+            "VALUES (%s, %s, %s, clock_timestamp() + interval '6 days')",
             (identifier, bytes(32), owner),
         )
         connection.execute(

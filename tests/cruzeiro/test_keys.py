@@ -209,7 +209,7 @@ def test_lifecycle_rejects_unavailable_owners_and_keys(store, owner):
                 request_id=uuid4(),
                 overlap=timedelta(days=8),
             )
-        connection.execute("UPDATE users SET role = 'reader' WHERE id = %s", (owner,))
+        connection.execute("UPDATE users SET status = 'pending' WHERE id = %s", (owner,))
         with pytest.raises(KeyUnavailable):
             create(
                 connection,

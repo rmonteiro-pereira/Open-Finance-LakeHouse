@@ -80,7 +80,7 @@ def test_changes_require_admission_and_unchanged_is_noop(store, administrator, a
                 connection,
                 administrator,
                 account.id,
-                role="reader",
+                role="member",
                 status="suspended",
                 request_id=uuid4(),
             )
@@ -115,7 +115,7 @@ def test_invite_creator_must_remain_active_owner(
         issued = create_invite(
             connection,
             administrator,
-            InviteRequest(role="member"),
+            InviteRequest(),
             store.settings,
             request_id=uuid4(),
         )
@@ -356,8 +356,8 @@ def test_cleanup_preserves_refused_person_with_history(store, administrator, app
             )
         elif history == "invite":
             connection.execute(
-                "INSERT INTO invites(id, token_hash, role, created_by, expires_at, used_by, used_at) "
-                "VALUES (%s, decode(repeat('00', 32), 'hex'), 'reader', %s, clock_timestamp() + interval '1 day', %s, clock_timestamp())",
+                "INSERT INTO invites(id, token_hash, created_by, expires_at, used_by, used_at) "
+                "VALUES (%s, decode(repeat('00', 32), 'hex'), %s, clock_timestamp() + interval '1 day', %s, clock_timestamp())",
                 (uuid4(), administrator, account.id),
             )
         else:
@@ -374,7 +374,7 @@ def test_user_pages_handle_timestamp_ties_and_full_page(store, administrator):
     with store.connect(migration=True) as connection:
         connection.execute(
             "INSERT INTO users(id, keycloak_subject, email, name, role, status, created_at) SELECT gen_random_uuid(), 'person-' || number, '', "
-            "'', 'reader', 'pending', '2020-01-01'::timestamptz FROM generate_series(1, 205) AS number"
+            "'', 'member', 'pending', '2020-01-01'::timestamptz FROM generate_series(1, 205) AS number"
         )
     with store.connect() as connection:
         expected = [

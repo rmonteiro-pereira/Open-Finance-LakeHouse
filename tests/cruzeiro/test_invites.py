@@ -33,7 +33,7 @@ def test_invite_single_use_binding_and_pending_closure(store, administrator, app
         issued = create_invite(
             connection,
             administrator,
-            InviteRequest(role="member", email="PERSON@EXAMPLE.TEST"),
+            InviteRequest(email="PERSON@EXAMPLE.TEST"),
             store.settings,
             request_id=uuid4(),
         )
@@ -84,7 +84,7 @@ def test_invites_uniform_unavailability_and_no_demotion(store, administrator, ad
         issued = create_invite(
             connection,
             administrator,
-            InviteRequest(role="reader"),
+            InviteRequest(),
             store.settings,
             request_id=uuid4(),
         )
@@ -100,7 +100,7 @@ def test_invites_uniform_unavailability_and_no_demotion(store, administrator, ad
         revoked = create_invite(
             connection,
             administrator,
-            InviteRequest(role="reader"),
+            InviteRequest(),
             store.settings,
             request_id=uuid4(),
         )
@@ -108,7 +108,7 @@ def test_invites_uniform_unavailability_and_no_demotion(store, administrator, ad
         expired = create_invite(
             connection,
             administrator,
-            InviteRequest(role="reader"),
+            InviteRequest(),
             store.settings,
             request_id=uuid4(),
         )
@@ -162,7 +162,7 @@ def test_invite_entropy_domain_and_verified_email(store, administrator, applican
         issued = create_invite(
             connection,
             administrator,
-            InviteRequest(role="reader"),
+            InviteRequest(),
             store.settings,
             request_id=uuid4(),
         )

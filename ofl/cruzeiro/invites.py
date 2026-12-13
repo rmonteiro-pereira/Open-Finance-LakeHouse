@@ -3,7 +3,6 @@
 import hmac
 import secrets
 from datetime import datetime
-from typing import Literal
 from uuid import UUID, uuid4
 
 from psycopg import Connection
@@ -22,10 +21,9 @@ class InviteUnavailable(ValueError):
 
 
 class InviteRequest(BaseModel):
-    """Restrict invitations to admission roles and an optional bound email."""
+    """Validate an optional email binding for member admission."""
 
-    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
-    role: Literal["reader", "member"]
+    model_config = ConfigDict(frozen=True, hide_input_in_errors=True, extra="forbid")
     email: str | None = Field(default=None, min_length=1, max_length=320)
 
 
@@ -33,7 +31,6 @@ class InviteInfo(BaseModel):
     """Expose invitation metadata without its authentication digest."""
 
     id: UUID
-    role: Literal["reader", "member"]
     email: str | None
     created_by: UUID
     created_at: datetime
@@ -73,9 +70,9 @@ def create_invite(
         identifier = uuid4()
         with connection.cursor(row_factory=dict_row) as cursor:
             cursor.execute(
-                "INSERT INTO invites(id, token_hash, role, email, created_by, created_at, expires_at) "
-                "VALUES (%s, %s, %s, %s, %s, statement_timestamp(), statement_timestamp() + interval '7 days') RETURNING *",
-                (identifier, _digest(credential, settings), request.role, request.email, actor_id),
+                "INSERT INTO invites(id, token_hash, email, created_by, created_at, expires_at) "
+                "VALUES (%s, %s, %s, %s, statement_timestamp(), statement_timestamp() + interval '7 days') RETURNING *",
+                (identifier, _digest(credential, settings), request.email, actor_id),
             )
             info = InviteInfo(**cursor.fetchone())
         record(connection, actor_id, "invite.create", identifier, request_id)
@@ -119,10 +116,7 @@ def accept_invite(
             if exc.diag.message_primary != "invite unavailable":
                 raise
             raise InviteUnavailable("invite unavailable") from exc
-        role = account.role if account.role in {"member", "owner"} else row["role"]
-        connection.execute(
-            "UPDATE users SET role = %s, status = 'active' WHERE id = %s", (role, user_id)
-        )
+        connection.execute("UPDATE users SET status = 'active' WHERE id = %s", (user_id,))
         connection.execute(
             "UPDATE access_requests SET status = 'approved', decided_by = %s, decided_at = clock_timestamp() WHERE user_id = %s AND status = 'pending'",
             (row["created_by"], user_id),

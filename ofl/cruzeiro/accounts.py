@@ -16,7 +16,7 @@ from .identity import Identity
 from .keys import require_read_committed
 from .pagination import OwnerCursor, OwnerPage, owner_rows
 
-Role = Literal["reader", "member", "owner"]
+Role = Literal["member", "owner"]
 Status = Literal["pending", "active", "suspended", "refused", "deleted"]
 
 
@@ -165,7 +165,7 @@ def _refresh_identity(
                     )
                 action = "account.owner_granted" if grant_owner else "account.refresh"
             else:
-                role = "owner" if identity.owner else "reader"
+                role = "owner" if identity.owner else "member"
                 status = "active" if identity.owner else "pending"
                 connection.execute(
                     "INSERT INTO users(id, keycloak_subject, email, name, role, status, refusal_subject_hash) VALUES (%s, %s, %s, %s, %s, %s, %s)",
@@ -194,7 +194,7 @@ def change_user(
     request_id: UUID,
 ) -> Person:
     """Change a user's role and availability, preserving the database's last owner rule."""
-    if role not in {"reader", "member", "owner"} or status not in {"active", "suspended"}:
+    if role not in {"member", "owner"} or status not in {"active", "suspended"}:
         raise ValueError("unsupported account transition")
     with account_transaction(connection, actor_id, user_id):
         require_owner(connection, actor_id)

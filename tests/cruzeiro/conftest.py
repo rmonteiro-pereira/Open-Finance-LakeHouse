@@ -247,7 +247,7 @@ def applicant(store):
 
 @pytest.fixture
 def admitted_applicant(store, administrator, applicant):
-    """Admit a reader through an owner decision before testing account changes."""
+    """Admit a member through an owner decision before testing account changes."""
     from ofl.cruzeiro.admission import (  # noqa: PLC0415
         AccessRequest,
         decide_request,

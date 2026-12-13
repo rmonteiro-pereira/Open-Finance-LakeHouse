@@ -208,7 +208,7 @@ def test_committed_changes_visible_to_next_request(store, owner, change):
         if change == "revoke":
             assert revoke(writer, owner, issued.key.id, request_id=uuid4())
         elif change == "demote":
-            writer.execute("UPDATE users SET role = 'reader' WHERE id = %s", (owner,))
+            writer.execute("UPDATE users SET status = 'pending' WHERE id = %s", (owner,))
         else:
             writer.execute("UPDATE users SET status = 'suspended' WHERE id = %s", (owner,))
     with store.connect() as verifier:

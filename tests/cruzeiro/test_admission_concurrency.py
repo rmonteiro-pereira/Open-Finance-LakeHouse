@@ -74,11 +74,11 @@ def test_direct_owner_changes_wait_before_reading_other_owners(
         with store.connect() as connection:
             backend.append(connection.info.backend_pid)
             started.set()
-            connection.execute("UPDATE users SET role = 'reader' WHERE id = %s", (account.id,))
+            connection.execute("UPDATE users SET role = 'member' WHERE id = %s", (account.id,))
 
     with ThreadPoolExecutor(max_workers=1) as executor:
         with store.connect() as connection:
-            connection.execute("UPDATE users SET role = 'reader' WHERE id = %s", (administrator,))
+            connection.execute("UPDATE users SET role = 'member' WHERE id = %s", (administrator,))
             future = executor.submit(demote)
             try:
                 assert started.wait(timeout=5)
@@ -128,7 +128,7 @@ def test_invite_waits_for_creator_suspension(store, administrator, admitted_appl
         issued = create_invite(
             connection,
             administrator,
-            InviteRequest(role="member"),
+            InviteRequest(),
             store.settings,
             request_id=uuid4(),
         )

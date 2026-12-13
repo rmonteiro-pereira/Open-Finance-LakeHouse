@@ -87,7 +87,7 @@ def test_identity_failures_before_pool_and_signin(  # noqa: PLR0917
         (
             "PATCH",
             "/account-api/admin/users/" + str(uuid4()),
-            {"role": "reader", "status": "active"},
+            {"role": "member", "status": "active"},
         ),
         ("DELETE", "/account-api/me", None),
     ],
@@ -145,7 +145,7 @@ def test_json_size_unknown_fields_and_framework_errors(account_service):
         (
             "patch",
             f"/account-api/admin/users/{uuid4()}",
-            {"role": "reader", "status": "active", "extra": True},
+            {"role": "member", "status": "active", "extra": True},
         ),
         (
             "patch",
@@ -168,7 +168,7 @@ def test_json_size_unknown_fields_and_framework_errors(account_service):
 
 @pytest.mark.parametrize(
     "status,role",
-    [("pending", "reader"), ("refused", "reader"), ("suspended", "member"), ("active", "reader")],
+    [("pending", "member"), ("refused", "member"), ("suspended", "member")],
 )
 def test_status_privileges_and_self_service(account_service, store, status, role):
     client, _, headers = account_service
@@ -197,12 +197,12 @@ def test_status_privileges_and_self_service(account_service, store, status, role
     for method, path, body in [
         ("post", f"/account-api/admin/access-requests/{uuid4()}/approve", {}),
         ("post", f"/account-api/admin/access-requests/{uuid4()}/refuse", {}),
-        ("post", "/account-api/admin/invites", {"role": "member"}),
+        ("post", "/account-api/admin/invites", {}),
         ("delete", f"/account-api/admin/invites/{uuid4()}", None),
         (
             "patch",
             f"/account-api/admin/users/{owner['id']}",
-            {"role": "reader", "status": "active"},
+            {"role": "member", "status": "active"},
         ),
         (
             "patch",
@@ -336,7 +336,7 @@ def test_database_errors_and_audit_failure_are_sanitized(
     with store.connect(migration=True) as connection:
         connection.execute("REVOKE INSERT ON audit_log FROM " + store.serving_role)
     _problem(
-        client.post("/account-api/admin/invites", headers=headers(), json={"role": "member"}),
+        client.post("/account-api/admin/invites", headers=headers(), json={}),
         503,
         "database_unavailable",
     )
@@ -465,7 +465,7 @@ def test_failed_commit_is_never_answered_as_success(account_service, store):
             "CREATE CONSTRAINT TRIGGER refuse_commit AFTER INSERT ON invites "
             "DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION refuse_commit()"
         )
-    response = client.post("/account-api/admin/invites", headers=headers(), json={"role": "member"})
+    response = client.post("/account-api/admin/invites", headers=headers(), json={})
     _problem(response, 503, "database_unavailable")
     assert "credential" not in response.text
     with store.connect() as connection:

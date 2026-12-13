@@ -158,7 +158,6 @@ def test_rotation_keeps_chosen_validity_in_overlap(store, owner, days):
 @pytest.mark.parametrize(
     "assignment",
     [
-        "role = 'reader'",
         "email = 'changed@example.test'",
         "created_by = gen_random_uuid()",
         "created_at = created_at - interval '1 hour'",
@@ -175,7 +174,7 @@ def test_invite_identity_and_transitions_are_permanent(store, owner, assignment)
     identifier = uuid4()
     with store.connect(migration=True) as connection:
         connection.execute(
-            "INSERT INTO invites(id, token_hash, role, created_by, expires_at) VALUES (%s, %s, 'member', %s, clock_timestamp() + interval '6 days')",
+            "INSERT INTO invites(id, token_hash, created_by, expires_at) VALUES (%s, %s, %s, clock_timestamp() + interval '6 days')",
             (identifier, bytes(32), owner),
         )
         connection.execute(
@@ -202,7 +201,7 @@ def test_unavailable_invite_cannot_be_used(store, owner, state):
             else "clock_timestamp() + interval '6 days'"
         )
         connection.execute(
-            f"INSERT INTO invites(id, token_hash, role, created_by, created_at, expires_at) VALUES (%s, %s, 'member', %s, {created}, {expiry})",
+            f"INSERT INTO invites(id, token_hash, created_by, created_at, expires_at) VALUES (%s, %s, %s, {created}, {expiry})",
             (identifier, bytes(32), owner),
         )
         if state == "revoked":
@@ -309,7 +308,7 @@ def test_migrate_applies_suffix_in_numeric_order(store, monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "role,status", [("member", "suspended"), ("owner", "suspended"), ("reader", "active")]
+    "role,status", [("member", "suspended"), ("owner", "suspended"), ("member", "pending")]
 )
 def test_revoke_requires_active_member_or_owner(store, owner, role, status):
     issued = issue(store, owner)
@@ -337,7 +336,7 @@ def test_verify_refuses_stale_repeatable_read_snapshot(store, owner):
             == "member"
         )
         with store.connect(migration=True) as writer:
-            writer.execute("UPDATE users SET role = 'reader' WHERE id = %s", (owner,))
+            writer.execute("UPDATE users SET status = 'pending' WHERE id = %s", (owner,))
         with pytest.raises(ValueError, match="READ COMMITTED"):
             verify(verifier, issued.credential.get_secret_value(), store.settings)
         assert (

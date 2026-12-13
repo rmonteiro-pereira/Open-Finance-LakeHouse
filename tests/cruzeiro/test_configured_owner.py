@@ -45,10 +45,9 @@ def test_two_configured_owners_on_first_request(account_service, store):
 @pytest.mark.parametrize(
     ("role", "status"),
     [
-        ("reader", "pending"),
-        ("reader", "refused"),
-        ("reader", "suspended"),
-        ("reader", "active"),
+        ("member", "pending"),
+        ("member", "refused"),
+        ("member", "suspended"),
         ("member", "active"),
         ("owner", "suspended"),
     ],
@@ -99,7 +98,7 @@ def test_only_exact_verified_realm_role_grants_owner(account_service, store, cla
     response = client.get("/account-api/me", headers=credential)
     assert response.status_code == expected
     if expected == 200:
-        assert (response.json()["role"], response.json()["status"]) == ("reader", "pending")
+        assert (response.json()["role"], response.json()["status"]) == ("member", "pending")
         assert client.get("/account-api/admin/users", headers=credential).status_code == 403
     with store.connect() as connection:
         assert (
@@ -118,15 +117,15 @@ def test_role_loss_demotion_and_deleted_replacement(account_service, store):
     path = "/account-api/admin/users/" + first["id"]
     assert (
         client.patch(
-            path, headers=second_headers, json={"role": "reader", "status": "active"}
+            path, headers=second_headers, json={"role": "member", "status": "active"}
         ).status_code
         == 200
     )
-    assert client.get("/account-api/me", headers=no_role).json()["role"] == "reader"
+    assert client.get("/account-api/me", headers=no_role).json()["role"] == "member"
     assert client.get("/account-api/me", headers=headers()).json()["role"] == "owner"
     assert (
         client.patch(
-            path, headers=second_headers, json={"role": "reader", "status": "active"}
+            path, headers=second_headers, json={"role": "member", "status": "active"}
         ).status_code
         == 200
     )
@@ -134,7 +133,7 @@ def test_role_loss_demotion_and_deleted_replacement(account_service, store):
         client.patch(
             "/account-api/admin/users/" + second["id"],
             headers=second_headers,
-            json={"role": "reader", "status": "active"},
+            json={"role": "member", "status": "active"},
         ).status_code
         == 409
     )
