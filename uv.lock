@@ -2014,6 +2014,7 @@ airflow = [
 ]
 cruzeiro = [
     { name = "fastapi" },
+    { name = "mcp" },
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "uvicorn" },
@@ -2073,6 +2074,7 @@ requires-dist = [
     { name = "fastapi", marker = "extra == 'research'", specifier = ">=0.115,<1" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27,<1" },
     { name = "httpx", marker = "extra == 'research'", specifier = ">=0.27,<1" },
+    { name = "mcp", marker = "extra == 'cruzeiro'", specifier = ">=1.26,<2" },
     { name = "mcp", marker = "extra == 'research'", specifier = ">=1.26,<2" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "opencv-python-headless", marker = "extra == 'research-ocr'", specifier = ">=4.10,<5" },
