@@ -586,6 +586,9 @@ Pending, refused and suspended members cannot create, list or use keys.
 Approval and invitation bodies reject `role` as an unknown field with HTTP 400.
 After 004, the previous image can no longer create people or invites. Roll back by restoring
 the pre-migration database dump together with the previous image; the image alone is insufficient.
+Take the dump, migrate, then switch the service at once. Until the switch, the previous image answers 503 to
+listing or creating invitations, to approvals without `role` and to first sign-ins; those requests save nothing and can be repeated.
+Existing keys and `/api/v1` keep working throughout.
 
 Owner reads are `admission.list_requests`, `accounts.list_users`, `owner_operations.list_owner_keys` and
 `owner_operations.list_audit`, each taking `(connection, actor_id, cursor=None, limit=200)`. Every call
