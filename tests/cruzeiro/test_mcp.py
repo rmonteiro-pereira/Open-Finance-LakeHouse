@@ -276,15 +276,22 @@ def test_unexpected_failure_and_sdk_logs(live_mcp, monkeypatch, caplog):
     assert not any(record.name.startswith("mcp.") for record in caplog.records)
 
 
-def test_fifty_parallel_calls_release_connections(live_mcp):
+def test_burst_is_answered_or_refused_and_releases_connections(live_mcp):
     url, app, headers = live_mcp
+    headers = {**headers, "Accept": "application/json, text/event-stream"}
 
     async def exercise():
-        async with session_at(url, headers) as session:
-            results = await asyncio.gather(
-                *(session.call_tool("get_series", {"key": "selic"}) for _ in range(50))
-            )
-            assert all(not result.isError for result in results)
+        async with httpx.AsyncClient(base_url=url, headers=headers, timeout=15) as http:
+            call = rpc("get_series", {"key": "selic"})
+            replies = await asyncio.gather(*(http.post("/mcp", json=call) for _ in range(50)))
+            served = [reply for reply in replies if reply.status_code == 200]
+            refused = [reply for reply in replies if reply.status_code != 200]
+            assert served
+            assert all(not reply.json()["result"]["isError"] for reply in served)
+            # A slow machine may fill the bounded queue for connections, and must then refuse cleanly.
+            assert all(reply.status_code == 503 for reply in refused)
+            assert all(reply.json()["code"] == "database_unavailable" for reply in refused)
+            assert (await http.post("/mcp", json=call)).status_code == 200
         stats = app.state.pool.get_stats()
         assert stats["pool_available"] == stats["pool_size"]
 

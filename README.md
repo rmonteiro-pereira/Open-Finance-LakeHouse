@@ -393,7 +393,8 @@ request (batches return 400). A foreign or ambiguous origin returns 403. Replies
 there are no sessions or persistent event streams. Every POST authenticates and counts
 before reading its body, including initialization, notifications, discovery and rejected
 messages. The API and MCP share minute/day limits and 401/429/503 refusals with rate
-headers; one HTTP request consumes one request. Tool execution runs outside the event
+headers; one HTTP request consumes one request. A burst beyond the 20 requests that can hold or wait for a database
+connection may get 503 `database_unavailable`; retry after a moment. Tool execution runs outside the event
 loop and never retains a serving database connection while reading or sending data.
 
 Private series and tables are absent from catalogs and answer 404. Derived catalog items
