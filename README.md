@@ -314,7 +314,7 @@ publisher does not include checksums for JSON metadata; these are schema-validat
 
 The application can own `SnapshotRefresh(reader, DatabaseSettings())` from
 `ofl.cruzeiro.snapshot_refresh`: call `start()` at startup and `stop()` at shutdown.
-Its daemon refreshes immediately and every five minutes thereafter, and prunes expired
+Its daemon refreshes immediately and every five minutes thereafter (every 15 seconds until the first load succeeds), and prunes expired
 rate windows hourly through `rates.prune_windows` in a separate serving transaction.
 Network reads never hold a database transaction. Shutdown cancels streaming and joins
 the worker; the stopped reader cannot refresh again. Refresh and maintenance failures
