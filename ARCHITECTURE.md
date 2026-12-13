@@ -35,7 +35,9 @@ common lock before row locks. The frozen migration retains `admission_state` and
 that historical marker nor grants serving SELECT on it. Ownership originates only in the
 verified token’s exact `realm_access.roles` entry `cruzeiro-owner`, carried as a typed boolean
 by `identity.py`. Each browser sign-in promotes role holders to active owners and audits the
-change once; role loss does not demote existing owners. Database role/status still governs keys.
+change once; role loss does not demote existing owners. Account roles are member and owner; status gates key access. Approval and invitation
+consumption activate members while preserving ownership. Migration 004 converts historical
+readers, restores the deleted-account trigger before commit and removes invitation roles.
 The serving role receives only the admission
 columns needed by these functions. `pagination.py` also carries typed owner keyset cursors, bounded pages and account HTTP
 signatures bound to actor, route and page size. Unchanged sign-ins return through a read-only path before the admission lock.

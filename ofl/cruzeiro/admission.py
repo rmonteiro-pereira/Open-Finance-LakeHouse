@@ -1,7 +1,6 @@
 """Access request creation and single-decision owner review."""
 
 from datetime import datetime
-from typing import Literal
 from uuid import UUID, uuid4
 
 from psycopg import Connection
@@ -67,12 +66,9 @@ def decide_request(
     identifier: UUID,
     *,
     approve: bool,
-    role: Literal["reader", "member"] = "reader",
     request_id: UUID,
 ) -> None:
     """Approve or refuse exactly once and change the applicant in the same transaction."""
-    if role not in {"reader", "member"}:
-        raise ValueError("admission role must be reader or member")
     with account_transaction(connection):
         row = connection.execute(
             "SELECT user_id, status FROM access_requests WHERE id = %s", (identifier,)
@@ -92,9 +88,7 @@ def decide_request(
                 (status, actor_id, identifier),
             )
             if approve:
-                connection.execute(
-                    "UPDATE users SET role = %s, status = 'active' WHERE id = %s", (role, user_id)
-                )
+                connection.execute("UPDATE users SET status = 'active' WHERE id = %s", (user_id,))
             else:
                 connection.execute("UPDATE users SET status = 'refused' WHERE id = %s", (user_id,))
             record(connection, actor_id, "request." + status, identifier, request_id)

@@ -65,7 +65,7 @@ def test_sign_in_concurrent_owner_and_refresh(store):
             connection, Identity(subject="visitor"), store.settings, request_id=uuid4()
         )
         assert (refreshed.name, refreshed.email) == ("New", "new@example.test")
-        assert (visitor.role, visitor.status) == ("reader", "pending")
+        assert (visitor.role, visitor.status) == ("member", "pending")
         assert connection.execute("SELECT count(*) FROM users").fetchone()[0] == 2
 
 
@@ -113,7 +113,7 @@ def test_access_request_validation_and_account_eligibility(store, administrator,
             connection,
             administrator,
             account.id,
-            role="reader",
+            role="member",
             status="active",
             request_id=uuid4(),
         )
@@ -125,7 +125,7 @@ def test_access_request_validation_and_account_eligibility(store, administrator,
             connection,
             administrator,
             account.id,
-            role="reader",
+            role="member",
             status="suspended",
             request_id=uuid4(),
         )
@@ -182,7 +182,6 @@ def test_concurrent_opposite_decisions_are_once(store, administrator, applicant)
             administrator,
             identifier,
             approve=bool(index),
-            role="member",
             request_id=uuid4(),
         ),
     )
@@ -193,7 +192,7 @@ def test_concurrent_opposite_decisions_are_once(store, administrator, applicant)
         ).fetchone()[0]
         current = person(connection, account.id)
         assert (current.status, current.role) == (
-            ("active", "member") if status == "approved" else ("refused", "reader")
+            ("active", "member") if status == "approved" else ("refused", "member")
         )
         assert (
             connection.execute(
@@ -216,7 +215,7 @@ def test_last_active_owner_concurrent_changes(store, administrator, admitted_app
             connection,
             owners[index],
             owners[index],
-            role="reader",
+            role="member",
             status="active",
             request_id=uuid4(),
         ),
@@ -303,14 +302,14 @@ def test_actor_authorization_rechecked(store, administrator, admitted_applicant)
                 connection,
                 account.id,
                 administrator,
-                role="reader",
+                role="member",
                 status="active",
                 request_id=uuid4(),
             ),
             lambda: create_invite(
                 connection,
                 account.id,
-                InviteRequest(role="member"),
+                InviteRequest(),
                 store.settings,
                 request_id=uuid4(),
             ),
@@ -333,7 +332,7 @@ def test_actor_authorization_rechecked(store, administrator, admitted_applicant)
             create_invite(
                 connection,
                 account.id,
-                InviteRequest(role="reader"),
+                InviteRequest(),
                 store.settings,
                 request_id=uuid4(),
             )
@@ -344,4 +343,4 @@ def test_first_visitor_is_never_elected(store):
         visitor = sign_in(
             connection, Identity(subject="visitor"), store.settings, request_id=uuid4()
         )
-        assert visitor.role == "reader" and visitor.status == "pending"
+        assert visitor.role == "member" and visitor.status == "pending"

@@ -183,7 +183,7 @@ def test_refusal_wait_survives_repeated_deletion(account_service, store):
         assert connection.execute(
             "SELECT refusal_subject_hash FROM users WHERE status = 'deleted'"
         ).fetchall() == [(None,), (None,)]
-    _accept(client, headers, "waiting", _invite(client, headers, role="reader"))
+    _accept(client, headers, "waiting", _invite(client, headers))
     admitted = client.get("/account-api/me", headers=headers("waiting")).json()
     assert admitted["status"] == "active"
     assert "access_request" not in admitted

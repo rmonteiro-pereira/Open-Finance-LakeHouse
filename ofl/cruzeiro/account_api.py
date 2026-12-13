@@ -54,15 +54,8 @@ class AcceptanceBody(BaseModel):
     credential: SecretStr = Field(min_length=1, max_length=1024)
 
 
-class ApprovalBody(BaseModel):
-    """Grant an admission role without permitting owner escalation."""
-
-    model_config = ConfigDict(extra="forbid")
-    role: Literal["reader", "member"] = "reader"
-
-
-class RefusalBody(BaseModel):
-    """Allow an empty refusal object without arbitrary stored detail."""
+class DecisionBody(BaseModel):
+    """Allow an empty decision object without a role or arbitrary stored detail."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -148,7 +141,7 @@ def me(session: Session):
 
 
 @router.delete("/me", status_code=204)
-def delete_me(session: Session, body: RefusalBody | None = None):
+def delete_me(session: Session, body: DecisionBody | None = None):
     """Erase the caller's account in the same transaction as its audit event."""
     accounts.delete_account(session.connection, session.person.id, request_id=session.request_id)
     return Response(status_code=204)
@@ -217,7 +210,7 @@ def rotate_key(
 
 
 @router.delete("/keys/{identifier}", status_code=204)
-def revoke_key(identifier: str, session: Session, body: RefusalBody | None = None):
+def revoke_key(identifier: str, session: Session, body: DecisionBody | None = None):
     """Revoke a caller's own key without exposing another person's metadata."""
     row = session.connection.execute(
         "SELECT id FROM api_keys WHERE id = %s AND user_id = %s", (identifier, session.person.id)
@@ -236,21 +229,20 @@ def list_requests(request: Request, session: Session, page: Page):
 
 
 @router.post("/admin/access-requests/{identifier}/approve", status_code=204)
-def approve_request(identifier: UUID, session: Session, body: ApprovalBody | None = None):
+def approve_request(identifier: UUID, session: Session, body: DecisionBody | None = None):
     """Approve a pending application exactly once."""
     admission.decide_request(
         session.connection,
         session.person.id,
         identifier,
         approve=True,
-        role=(body or ApprovalBody()).role,
         request_id=session.request_id,
     )
     return Response(status_code=204)
 
 
 @router.post("/admin/access-requests/{identifier}/refuse", status_code=204)
-def refuse_request(identifier: UUID, session: Session, body: RefusalBody | None = None):
+def refuse_request(identifier: UUID, session: Session, body: DecisionBody | None = None):
     """Refuse a pending application exactly once."""
     admission.decide_request(
         session.connection,
@@ -282,7 +274,7 @@ def create_invite(body: InviteBody, request: Request, session: Session):
 
 
 @router.delete("/admin/invites/{identifier}", status_code=204)
-def revoke_invite(identifier: UUID, session: Session, body: RefusalBody | None = None):
+def revoke_invite(identifier: UUID, session: Session, body: DecisionBody | None = None):
     """Revoke an invitation as an active owner."""
     invites.revoke_invite(
         session.connection, session.person.id, identifier, request_id=session.request_id
@@ -325,7 +317,7 @@ def change_key_limits(identifier: str, body: LimitsBody, session: Session):
 
 
 @router.delete("/admin/keys/{identifier}", status_code=204)
-def revoke_owner_key(identifier: str, session: Session, body: RefusalBody | None = None):
+def revoke_owner_key(identifier: str, session: Session, body: DecisionBody | None = None):
     """Revoke any key as an active owner."""
     if not keys.revoke(
         session.connection, session.person.id, identifier, request_id=session.request_id

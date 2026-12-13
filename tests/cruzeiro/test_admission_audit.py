@@ -29,7 +29,7 @@ def test_audit_failure_undoes_admission(store, administrator, applicant, operati
         issued = create_invite(
             connection,
             administrator,
-            InviteRequest(role="member"),
+            InviteRequest(),
             store.settings,
             request_id=uuid4(),
         )
@@ -61,7 +61,7 @@ def test_audit_failure_undoes_admission(store, administrator, applicant, operati
             "invite": lambda: create_invite(
                 connection,
                 administrator,
-                InviteRequest(role="reader"),
+                InviteRequest(),
                 store.settings,
                 request_id=uuid4(),
             ),
@@ -80,7 +80,7 @@ def test_audit_failure_undoes_admission(store, administrator, applicant, operati
                 connection,
                 administrator,
                 account.id,
-                role="member",
+                role="owner",
                 status="active",
                 request_id=uuid4(),
             ),

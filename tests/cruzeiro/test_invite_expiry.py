@@ -13,7 +13,7 @@ def test_expiry_between_lookup_and_update_is_uniform(store, administrator, appli
         issued = create_invite(
             connection,
             administrator,
-            InviteRequest(role="reader"),
+            InviteRequest(),
             store.settings,
             request_id=uuid4(),
         )

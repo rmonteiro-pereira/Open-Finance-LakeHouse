@@ -83,7 +83,7 @@ class VerifiedKey(BaseModel):
     key: KeyInfo
     owner_id: UUID
     owner_subject: str
-    owner_role: Literal["reader", "member", "owner"]
+    owner_role: Literal["member", "owner"]
 
 
 def generate(environment: Literal["dev", "live"]) -> SecretStr:

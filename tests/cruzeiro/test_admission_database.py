@@ -18,7 +18,7 @@ from ofl.cruzeiro.keys import KeyRequest, create, verify
 @pytest.mark.parametrize(
     "statement",
     [
-        "UPDATE users SET role = 'reader' WHERE role = 'owner'",
+        "UPDATE users SET role = 'member' WHERE role = 'owner'",
         "UPDATE users SET status = 'suspended' WHERE role = 'owner'",
         "DELETE FROM users WHERE role = 'owner'",
     ],
@@ -97,7 +97,10 @@ def test_upgrade_from_existing_two_migrations(empty_store):
             store.settings,
             request_id=uuid4(),
         )
-    assert migrate(store.migration_url, serving_role=store.serving_role) == ["003_admission.sql"]
+    assert migrate(store.migration_url, serving_role=store.serving_role) == [
+        "003_admission.sql",
+        "004_members.sql",
+    ]
     assert migrate(store.migration_url, serving_role=store.serving_role) == []
     with store.connect() as connection:
         assert (
@@ -133,7 +136,7 @@ def test_existing_role_holder_becomes_owner(store):
     identifier = uuid4()
     with store.connect(migration=True) as connection:
         connection.execute(
-            "INSERT INTO users(id, keycloak_subject, email, name, role, status) VALUES (%s, 'configured-owner', '', '', 'reader', 'pending')",
+            "INSERT INTO users(id, keycloak_subject, email, name, role, status) VALUES (%s, 'configured-owner', '', '', 'member', 'pending')",
             (identifier,),
         )
     with store.connect() as connection:
@@ -162,7 +165,7 @@ def test_upgrade_preserves_long_reasons_and_erases_legacy_deleted(empty_store):
                 (name, hashlib.sha256(source.encode()).hexdigest()),
             )
         connection.execute(
-            "INSERT INTO users(id, keycloak_subject, email, name, role, status) VALUES (%s, 'legacy-deleted', 'old@example.test', 'Old', 'reader', 'deleted'), (%s, 'configured-owner', '', '', 'reader', 'pending')",
+            "INSERT INTO users(id, keycloak_subject, email, name, role, status) VALUES (%s, 'legacy-deleted', 'old@example.test', 'Old', 'member', 'deleted'), (%s, 'configured-owner', '', '', 'member', 'pending')",
             (deleted, pending),
         )
         connection.execute(

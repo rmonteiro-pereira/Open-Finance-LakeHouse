@@ -14,10 +14,8 @@ def _request(client, headers, subject, reason="Data analysis"):
     return response.json()["id"]
 
 
-def _invite(client, headers, role="member", **fields):
-    response = client.post(
-        "/account-api/admin/invites", headers=headers(), json={"role": role, **fields}
-    )
+def _invite(client, headers, **fields):
+    response = client.post("/account-api/admin/invites", headers=headers(), json=fields)
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -48,7 +46,7 @@ def test_two_people_and_owner_journey(account_service, store, capsys):
     decision = client.post(
         f"/account-api/admin/access-requests/{request_id}/approve",
         headers=headers(),
-        json={"role": "member"},
+        json={},
     )
     assert decision.status_code == 204, decision.text
     issued = _key(client, headers, "first")
@@ -165,7 +163,7 @@ def test_refusal_cooldown_and_invite_reentry(account_service):
         ).status_code
         == 409
     )
-    invitation = _invite(client, headers, role="reader")
+    invitation = _invite(client, headers)
     assert (
         client.post(
             "/account-api/invites/accept",
@@ -214,7 +212,7 @@ def test_pending_conflicts_and_missing_objects(account_service):
     )
     for method, path, body in [
         ("post", f"/account-api/admin/access-requests/{uuid4()}/approve", {}),
-        ("patch", f"/account-api/admin/users/{uuid4()}", {"role": "reader", "status": "active"}),
+        ("patch", f"/account-api/admin/users/{uuid4()}", {"role": "member", "status": "active"}),
         ("delete", f"/account-api/admin/invites/{uuid4()}", None),
         ("delete", "/account-api/admin/keys/missing", None),
         (

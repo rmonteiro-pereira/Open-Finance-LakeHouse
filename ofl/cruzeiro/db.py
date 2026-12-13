@@ -116,7 +116,7 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
         ("access_requests", "id, user_id, reason", "reason, status, decided_by, decided_at"),
         (
             "invites",
-            "id, token_hash, role, email, created_by, created_at, expires_at",
+            "id, token_hash, email, created_by, created_at, expires_at",
             "used_at, used_by, revoked_at, email",
         ),
     ):

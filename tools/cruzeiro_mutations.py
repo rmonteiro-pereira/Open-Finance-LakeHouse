@@ -140,9 +140,9 @@ MUTATIONS = [
         TX_TESTS + "test_tenth_key_waits_for_uncommitted_creation",
     ),
     (
-        "owner privilege",
+        "owner status",
         KEYS,
-        'row[0] not in ("member", "owner")',
+        'row[1] != "active"',
         "False",
         KEY_TESTS + "test_lifecycle_rejects_unavailable_owners_and_keys",
     ),
@@ -246,18 +246,11 @@ MUTATIONS = [
         DB_TESTS + "test_concurrent_rate_count_loses_no_requests",
     ),
     (
-        "invite role",
-        ACCOUNTS_SQL,
-        "CHECK (role IN ('reader', 'member'))",
-        "CHECK (role IN ('reader', 'member', 'owner'))",
-        DB_TESTS + "test_invite_role_and_required_expiry_at_database",
-    ),
-    (
         "invite expiry",
         ACCOUNTS_SQL,
         "expires_at timestamptz NOT NULL",
         "expires_at timestamptz",
-        DB_TESTS + "test_invite_role_and_required_expiry_at_database",
+        DB_TESTS + "test_invite_required_expiry_at_database",
     ),
     (
         "invite single use",
@@ -329,9 +322,9 @@ MUTATIONS.extend(
             BOUNDARY_TESTS + "test_migrate_refuses_namesake_in_later_schema",
         ),
         (
-            "member verification",
+            "pending verification",
             KEYS,
-            " AND u.role IN ('member', 'owner')",
+            "AND u.status = 'active'",
             "",
             TX_TESTS + "test_committed_changes_visible_to_next_request",
         ),
@@ -967,11 +960,32 @@ MUTATIONS.extend(
             "tests/cruzeiro/test_invites.py::test_invites_uniform_unavailability_and_no_demotion",
         ),
         (
-            "invite higher role",
+            "invite activation",
             "ofl/cruzeiro/invites.py",
-            'account.role if account.role in {"member", "owner"} else row["role"]',
-            'row["role"]',
-            "tests/cruzeiro/test_invites.py::test_invite_entropy_domain_and_verified_email",
+            "UPDATE users SET status = 'active'",
+            "UPDATE users SET status = 'pending'",
+            "tests/cruzeiro/test_members.py::test_admission_activates_members_and_rejects_role",
+        ),
+        (
+            "approval activation",
+            "ofl/cruzeiro/admission.py",
+            "UPDATE users SET status = 'active'",
+            "UPDATE users SET status = 'pending'",
+            "tests/cruzeiro/test_members.py::test_admission_activates_members_and_rejects_role",
+        ),
+        (
+            "member role constraint",
+            "ofl/cruzeiro/migrations/004_members.sql",
+            "CHECK (role IN ('member', 'owner'))",
+            "CHECK (role IN ('reader', 'member', 'owner'))",
+            "tests/cruzeiro/test_members.py::test_historical_invite_and_deleted_guard",
+        ),
+        (
+            "deleted guard restored",
+            "ofl/cruzeiro/migrations/004_members.sql",
+            "ALTER TABLE users ENABLE TRIGGER account_integrity;",
+            "",
+            "tests/cruzeiro/test_members.py::test_historical_invite_and_deleted_guard",
         ),
         (
             "invite pending closure",
@@ -1523,6 +1537,26 @@ MUTATIONS.append(
         "HAVING max(r.decided_at) + interval '30 days' > '-infinity'::timestamptz",
         "tests/cruzeiro/test_account_erasure.py::test_expired_refusal_leaves_no_subject_wait",
     )
+)
+
+
+MUTATIONS.extend(
+    [
+        (
+            "first sign-in member",
+            "ofl/cruzeiro/accounts.py",
+            'role = "owner" if identity.owner else "member"',
+            'role = "owner"',
+            "tests/cruzeiro/test_members.py::test_admission_activates_members_and_rejects_role",
+        ),
+        (
+            "invite ownership preservation",
+            "ofl/cruzeiro/invites.py",
+            "UPDATE users SET status = 'active'",
+            "UPDATE users SET role = 'member', status = 'active'",
+            "tests/cruzeiro/test_invites.py::test_invite_entropy_domain_and_verified_email",
+        ),
+    ]
 )
 
 
