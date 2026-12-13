@@ -17,6 +17,7 @@ from .snapshot_contract import SnapshotError
 
 log = get_logger(__name__)
 REFRESH_SECONDS = 300
+FIRST_LOAD_RETRY_SECONDS = 15
 PRUNE_SECONDS = 3600
 
 
@@ -59,6 +60,14 @@ class SnapshotRefresh:
         ) as connection:
             cleanup_refused(connection, request_id=uuid4())
 
+    def _refresh_wait(self) -> int:
+        """Retry soon while nothing is loaded, because the service cannot answer until then."""
+        try:
+            self.reader.acquire()
+        except LookupError:
+            return FIRST_LOAD_RETRY_SECONDS
+        return REFRESH_SECONDS
+
     def _run(self) -> None:
         next_refresh = monotonic()
         next_prune = monotonic() + PRUNE_SECONDS
@@ -71,7 +80,7 @@ class SnapshotRefresh:
                     log.warning(
                         "cruzeiro_snapshot_refresh_refused", reason=str(exc.__cause__ or exc)
                     )
-                next_refresh = monotonic() + REFRESH_SECONDS
+                next_refresh = monotonic() + self._refresh_wait()
             if self._stop.is_set():
                 return
             if now >= next_prune:

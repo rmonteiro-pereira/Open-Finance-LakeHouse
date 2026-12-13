@@ -1,0 +1,165 @@
+"""Shared authorized snapshot queries and exact public representations."""
+
+from datetime import UTC, date, datetime
+from typing import Literal
+
+from fastapi import Request
+
+from .pagination import Cursor, decode_cursor, encode_cursor
+from .problems import Problem
+from .representations import data_response, observation_response
+
+
+def acquire_version(request: Request, scope: str | None = None):
+    """Authorize and pin one immutable snapshot."""
+    if scope and scope not in request.state.verified.key.scopes:
+        raise Problem(403, "insufficient_scope", "Required scope is missing")
+    try:
+        return request.app.state.reader.acquire()
+    except LookupError as exc:
+        raise Problem(503, "snapshot_unavailable", "No snapshot available") from exc
+
+
+def _series(version, key):
+    metadata = version.series.get(key)
+    if metadata is None or metadata.redistribution == "private":
+        raise Problem(404, "not_found", "Series not found")
+    return metadata
+
+
+def _series_metadata(version, metadata):
+    available = metadata.redistribution == "open" and bool(
+        version.observations(metadata.key, limit=1)
+    )
+    reason = None
+    if metadata.redistribution == "derived":
+        reason = "not_redistributable"
+    elif not available:
+        reason = "no_observations"
+    return {**metadata.model_dump(), "available": available, "reason": reason}
+
+
+def series_list(
+    request: Request,
+    source: str | None = None,
+    domain: str | None = None,
+    frequency: str | None = None,
+):
+    """Read the visible catalog using exact metadata filters."""
+    version = acquire_version(request, "catalog:read")
+    filters = {"source": source, "domain": domain, "frequency": frequency}
+    items = [
+        _series_metadata(version, item)
+        for item in version.series.values()
+        if item.redistribution != "private"
+        and all(value is None or getattr(item, name) == value for name, value in filters.items())
+    ]
+    return data_response(request, version, {"snapshot_id": version.run_id, "series": items})
+
+
+def series_detail(request: Request, key: str):
+    """Read one visible series and its availability."""
+    version = acquire_version(request, "catalog:read")
+    return data_response(
+        request,
+        version,
+        {"snapshot_id": version.run_id, **_series_metadata(version, _series(version, key))},
+    )
+
+
+def tables(request: Request):
+    """Read visible table metadata without fetching files."""
+    version = acquire_version(request, "catalog:read")
+    items = [
+        {
+            **item.model_dump(exclude={"path"}),
+            "available": item.redistribution == "open" and item.download,
+            "reason": "not_redistributable" if item.redistribution == "derived" else None,
+        }
+        for item in version.tables.values()
+        if item.redistribution != "private"
+    ]
+    return data_response(request, version, {"snapshot_id": version.run_id, "tables": items})
+
+
+def table_file(request: Request, name: str):
+    """Read an authorized redistributable table file."""
+    version = acquire_version(request, "files:read")
+    item = version.tables.get(name)
+    if item is None or item.redistribution == "private":
+        raise Problem(404, "not_found", "Table not found")
+    if item.redistribution != "open":
+        raise Problem(403, "not_redistributable", "Redistribution is not permitted")
+    if not item.download:
+        raise Problem(404, "file_unavailable", "Table file is unavailable")
+    return data_response(
+        request,
+        version,
+        version.table_file(name),
+        etag=version.file_etags[name],
+        media_type="application/vnd.apache.parquet",
+        headers={
+            "X-Checksum-Sha256": item.sha256,
+            "Content-Disposition": f'attachment; filename="{name}.parquet"',
+        },
+    )
+
+
+def status(request: Request):
+    """Read snapshot health and the verified key limits."""
+    version = acquire_version(request)
+    key = request.state.verified.key
+    payload = {
+        **version.status(now=datetime.now(UTC)),
+        "last_refresh_result": "failed" if request.app.state.reader.last_error else "success",
+        "scopes": key.scopes,
+        "expires_at": key.expires_at,
+        "limits": {
+            "minute": key.requests_per_minute,
+            "day": key.requests_per_day,
+            "files_hour": key.files_per_hour,
+        },
+    }
+    return data_response(request, version, payload)
+
+
+def observations(
+    request: Request,
+    key: str,
+    *,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    limit: int = 1000,
+    cursor: str | None = None,
+    format: Literal["json", "csv"] = "json",
+):
+    """Read an authorized page with signed continuation state."""
+    version = acquire_version(request, "series:read")
+    metadata = _series(version, key)
+    if metadata.redistribution != "open":
+        raise Problem(403, "not_redistributable", "Redistribution is not permitted")
+    if date_from and date_to and date_from > date_to:
+        raise Problem(400, "invalid_request", "Date interval is reversed")
+    state = Cursor(
+        snapshot=version.fingerprint,
+        series=key,
+        date_from=date_from.isoformat() if date_from else None,
+        date_to=date_to.isoformat() if date_to else None,
+        format=format,
+        limit=limit,
+        offset=1,
+    )
+    secret = request.app.state.settings.key_pepper.get_secret_value().encode()
+    offset = decode_cursor(cursor, state, secret) if cursor is not None else 0
+    rows = version.observations(
+        key, date_from=date_from, date_to=date_to, offset=offset, limit=limit
+    )
+    following = version.observations(
+        key, date_from=date_from, date_to=date_to, offset=offset + len(rows), limit=1
+    )
+    continuation = (
+        encode_cursor(state.model_copy(update={"offset": offset + len(rows)}), secret)
+        if following
+        else None
+    )
+    return observation_response(request, version, rows, continuation, format)

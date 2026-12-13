@@ -59,7 +59,17 @@ never the private research store or lakehouse credentials. `snapshot_refresh.py`
 application daemon and shutdown, reusing `rates.prune_windows` in a separate short-lived
 database transaction for hourly cleanup. No network fetch runs inside that transaction.
 
-`api.py` owns FastAPI lifecycle, probes, route authorization and pinned snapshot reads.
+`api.py` owns FastAPI lifecycle, probes and HTTP routing. `queries.py` owns shared
+scope/licence enforcement, pinned snapshot reads and cursor-bound paging for both the
+API and MCP. `mcp.py` adapts those queries to five read-only tools using the official
+stateless Streamable HTTP transport with JSON replies. It validates typed tool arguments
+and executes synchronous queries in the thread pool, returning exact representation text
+rather than parsing numbers again. `request_checks.py` owns common bounded JSON-body
+and exact-origin checks, reused by the account and MCP HTTP boundaries. MCP authenticates
+and commits counters before these body checks. Its transport manager shares application
+lifespan with the database pool; it retains no client sessions. SDK diagnostics are
+filtered before rendering, and unexpected tool failures use the application's logging,
+which records where they happened without exception messages.
 `auth.py` owns the bounded PostgreSQL pool and the short verification/counting transaction;
 it commits before any snapshot read or response. `problems.py` supplies sanitized public
 errors, and the request boundary adds server-generated IDs and common headers even to

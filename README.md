@@ -263,7 +263,7 @@ uv run ruff check .            # configured, not gated — currently exits non-z
 ## Cruzeiro public API and API keys
 
 `ofl.cruzeiro` provides the separate PostgreSQL schema, key lifecycle, structured audit,
-atomic rate counters, a verified snapshot reader and the public HTTP API. Browser identity
+atomic rate counters, a verified snapshot reader and the public HTTP API and MCP transport. Browser identity
 verification and transactional admission are domain functions, exposed separately through
 `/account-api`. It does not use research credentials or data.
 
@@ -314,7 +314,7 @@ publisher does not include checksums for JSON metadata; these are schema-validat
 
 The application can own `SnapshotRefresh(reader, DatabaseSettings())` from
 `ofl.cruzeiro.snapshot_refresh`: call `start()` at startup and `stop()` at shutdown.
-Its daemon refreshes immediately and every five minutes thereafter, and prunes expired
+Its daemon refreshes immediately and every five minutes thereafter (every 15 seconds until the first load succeeds), and prunes expired
 rate windows hourly through `rates.prune_windows` in a separate serving transaction.
 Network reads never hold a database transaction. Shutdown cancels streaming and joins
 the worker; the stopped reader cannot refresh again. Refresh and maintenance failures
@@ -355,6 +355,47 @@ An exhausted window returns 429 with `Retry-After`; denied counts still commit.
 | `/api/openapi.json` | Public | `/api/v1` schema, bearer scheme, parameters, errors, continuation/rate/cache headers, binary Parquet schema and examples |
 | `/healthz` | Public, intended for internal probes | Process liveness, without reading the database or snapshot |
 | `/readyz` | Public, intended for internal probes | 200 when PostgreSQL answers and a snapshot is loaded; otherwise 503 |
+
+Assistants connect to the same service at `https://<public-host>/mcp` using MCP
+Streamable HTTP and an `Authorization: Bearer <key>` header on every request. Configure
+the assistant's remote MCP connector with that URL and header; use the same issued key
+as for `/api/v1`. Assistants normally omit `Origin`; any supplied origin must exactly
+match `OFL_CRUZEIRO_PUBLIC_ORIGIN`. No OAuth login or session cookie is used by MCP.
+For example, an initialized MCP client can invoke `get_series` as follows:
+
+```bash
+curl https://<public-host>/mcp \
+  -H "Authorization: Bearer $CRUZEIRO_KEY" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_series","arguments":{"key":"selic"}}}'
+```
+
+| MCP tool | Scope | Arguments and result |
+|---|---|---|
+| `list_series` | `catalog:read` | Optional exact `source`, `domain`, `frequency`; same catalog JSON as the API |
+| `get_series` | `catalog:read` | `key`; same series JSON as the API, including units and availability |
+| `get_observations` | `series:read` | `key`, optional inclusive ISO dates `from`/`to`, `limit` 1–500 (default 100), `cursor`; same observation JSON as the API |
+| `list_tables` | `catalog:read` | No arguments; same table metadata plus `file_url` and `file_scope: files:read` on available tables |
+| `get_status` | Any valid key | No arguments; same status JSON as the API |
+
+All five tools are read-only. Results contain the API's exact JSON text, retaining numeric
+precision and representing missing values as `null`. Observation paging uses the same
+signed `next_cursor`, filters, limit and snapshot rules as the API. Table addresses use
+the configured public origin when present, otherwise the request base URL. Fetching a
+file requires a separate API GET with `files:read`; MCP exposes no file transfer, SQL or
+write operation. Scope, licence and cursor refusals are MCP tool errors carrying the API's
+public `code` and `detail`. Unexpected tool errors return `internal_error` without internal details.
+
+`/mcp` accepts POST only (other methods return 405), JSON bodies up to 16 KiB (larger
+bodies return 413; one still arriving after 10 seconds returns 408; another content type returns 415), and one JSON-RPC message per
+request (batches return 400). A foreign or ambiguous origin returns 403. Replies use JSON;
+there are no sessions or persistent event streams. Every POST authenticates and counts
+before reading its body, including initialization, notifications, discovery and rejected
+messages. The API and MCP share minute/day limits and 401/429/503 refusals with rate
+headers; one HTTP request consumes one request. A burst beyond the 20 requests that can hold or wait for a database
+connection may get 503 `database_unavailable`; retry after a moment. Tool execution runs outside the event
+loop and never retains a serving database connection while reading or sending data.
 
 Private series and tables are absent from catalogs and answer 404. Derived catalog items
 have `available: false` and `reason: not_redistributable`; their observations and files

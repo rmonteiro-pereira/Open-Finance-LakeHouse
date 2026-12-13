@@ -24,6 +24,9 @@ def problem_response(problem: Problem, request_id: str) -> JSONResponse:
     headers = {}
     if problem.status == HTTPStatus.UNAUTHORIZED:
         headers["WWW-Authenticate"] = "Bearer"
+    if problem.status == HTTPStatus.REQUEST_TIMEOUT:
+        # Without this the server keeps waiting for the rest of the abandoned upload.
+        headers["Connection"] = "close"
     return JSONResponse(
         {
             "type": "about:blank",

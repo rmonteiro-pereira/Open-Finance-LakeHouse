@@ -30,6 +30,10 @@ class RefreshProbe:
             self.retried.set()
         raise SnapshotError("invalid candidate")
 
+    def acquire(self):
+        """Hold data from an earlier refresh."""
+        return "loaded"
+
     def cancel_refresh(self):
         """Record application shutdown."""
         self.cancelled.set()
@@ -59,6 +63,33 @@ def test_daemon_refreshes_prunes_retries_and_stops(monkeypatch):
         worker.stop()
     assert probe.cancelled.is_set()
     assert not worker._thread.is_alive()
+
+
+def test_failed_first_load_is_retried_before_the_next_regular_refresh(monkeypatch):
+    class EmptyProbe(RefreshProbe):
+        def acquire(self):
+            raise LookupError("no snapshot")
+
+    probe = EmptyProbe()
+    worker = SnapshotRefresh(probe, DatabaseSettings())
+    monkeypatch.setattr(snapshot_refresh, "FIRST_LOAD_RETRY_SECONDS", 0.01)
+    worker.start()
+    try:
+        assert probe.retried.wait(2)
+    finally:
+        worker.stop()
+
+
+def test_failed_refresh_with_data_loaded_waits_for_the_next_regular_refresh(monkeypatch):
+    probe = RefreshProbe()
+    worker = SnapshotRefresh(probe, DatabaseSettings())
+    monkeypatch.setattr(snapshot_refresh, "FIRST_LOAD_RETRY_SECONDS", 0.01)
+    worker.start()
+    try:
+        assert probe.refreshed.wait(2)
+        assert not probe.retried.wait(0.2)
+    finally:
+        worker.stop()
 
 
 def test_prune_uses_serving_transaction_and_preserves_live_windows(store, owner):
