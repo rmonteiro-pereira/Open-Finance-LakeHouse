@@ -1,0 +1,176 @@
+# ruff: noqa: PLR2004, F811
+"""Verify MCP HTTP safety before dispatch and while clients are slow."""
+
+import asyncio
+import json
+from threading import Event
+from uuid import uuid4
+
+import httpx
+import pytest
+from test_mcp import live_mcp, rpc, session_at  # noqa: F401
+
+from ofl.cruzeiro.keys import generate, revoke
+
+
+def test_transport_guards_and_auth_before_body(service):
+    client, _, _ = service
+    headers = {"Accept": "application/json, text/event-stream"}
+    for method in ("GET", "DELETE", "PATCH", "PUT", "HEAD", "OPTIONS"):
+        assert client.request(method, "/mcp").status_code == 405
+    cases = [
+        ({"json": [rpc(), rpc()]}, 400, "invalid_request"),
+        ({"json": rpc(), "headers": {"Origin": "https://foreign.example"}}, 403, "origin_refused"),
+        (
+            {"content": b"x" * 16385, "headers": {"Content-Type": "application/json"}},
+            413,
+            "body_too_large",
+        ),
+        ({"content": "{}", "headers": {"Content-Type": "text/plain"}}, 415, "json_required"),
+        (
+            {"content": "not-json", "headers": {"Content-Type": "application/json"}},
+            400,
+            "invalid_request",
+        ),
+    ]
+    for options, status, code in cases:
+        response = client.post("/mcp", **options)
+        assert response.status_code == status
+        assert response.json()["code"] == code
+        assert "ratelimit" in response.headers
+    client.headers.pop("Authorization")
+    for credential in (None, "junk", generate("dev").get_secret_value()):
+        authorization = {"Authorization": "Bearer " + credential} if credential else {}
+        response = client.post("/mcp", content=b"x" * 16385, headers=headers | authorization)
+        assert response.status_code == 401
+        assert response.json()["code"] == "unauthorized"
+        assert response.headers["www-authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize("state", ["revoked", "expired", "suspended"])
+def test_key_lifecycle_over_mcp(service, store, owner, state):
+    client, _, issued = service
+    with store.connect(migration=state == "suspended") as connection:
+        if state == "revoked":
+            revoke(connection, owner, issued.key.id, request_id=uuid4())
+        elif state == "expired":
+            connection.execute(
+                "UPDATE api_keys SET expires_at = created_at + interval '1 microsecond' WHERE id = %s",
+                (issued.key.id,),
+            )
+        else:
+            connection.execute("UPDATE users SET status = 'suspended' WHERE id = %s", (owner,))
+    response = client.post("/mcp", json=rpc())
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
+
+
+def test_shared_rate_limit(service, store):
+    client, _, issued = service
+    with store.connect() as connection:
+        connection.execute(
+            "UPDATE api_keys SET requests_per_minute = 2 WHERE id = %s", (issued.key.id,)
+        )
+    assert client.get("/api/v1/status").status_code == 200
+    headers = {"Accept": "application/json, text/event-stream"}
+    assert client.post("/mcp", json=rpc(), headers=headers).status_code == 200
+    for response in (
+        client.post("/mcp", json=rpc(), headers=headers),
+        client.get("/api/v1/status"),
+    ):
+        assert response.status_code == 429
+        assert response.json()["code"] == "rate_limited"
+        assert int(response.headers["retry-after"]) > 0
+        assert '"minute";r=0;' in response.headers["ratelimit"]
+
+
+def test_authentication_never_consumes_an_untrusted_body(service):
+    client, _, _ = service
+    client.headers.pop("Authorization")
+
+    def unreadable():
+        raise AssertionError("unauthenticated body was read")
+        yield b""
+
+    assert client.post("/mcp", content=unreadable()).status_code == 401
+
+
+def test_origin_and_body_boundary(service):
+    client, app, _ = service
+    app.state.settings.public_origin = "https://cruzeiro.example.test"
+    headers = {
+        "Accept": "application/json, text/event-stream",
+        "Origin": app.state.settings.public_origin,
+    }
+    assert client.post("/mcp", json=rpc(), headers=headers).status_code == 200
+    duplicate = [
+        ("Origin", app.state.settings.public_origin),
+        ("Origin", app.state.settings.public_origin),
+    ]
+    assert client.post("/mcp", json=rpc(), headers=duplicate).status_code == 403
+    body = json.dumps(rpc()).encode()
+    exact = body + b" " * (16384 - len(body))
+    response = client.post(
+        "/mcp", content=exact, headers=headers | {"Content-Type": "application/json"}
+    )
+    assert response.status_code == 200
+
+
+def test_database_failure_is_http_503(service, store):
+    client, _, _ = service
+    with store.connect(migration=True) as connection:
+        connection.execute(
+            "ALTER TABLE rate_windows ADD CONSTRAINT refuse_mcp_count CHECK (kind != 'day')"
+        )
+    response = client.post("/mcp", json=rpc())
+    assert response.status_code == 503
+    assert response.json()["code"] == "database_unavailable"
+
+
+def test_slow_body_and_query_do_not_hold_connections_or_event_loop(live_mcp, monkeypatch):
+    url, app, headers = live_mcp
+    entered = Event()
+    release = Event()
+    acquire = app.state.reader.acquire
+
+    def slow_read():
+        entered.set()
+        assert release.wait(10)
+        return acquire()
+
+    async def exercise():
+        async with httpx.AsyncClient(base_url=url, headers=headers, timeout=10) as http:
+            body_started = asyncio.Event()
+            finish_body = asyncio.Event()
+
+            async def slow_body():
+                yield b"{"
+                body_started.set()
+                await finish_body.wait()
+                yield b"}"
+
+            request = asyncio.create_task(
+                http.post("/mcp", content=slow_body(), headers={"Content-Type": "application/json"})
+            )
+            await body_started.wait()
+            try:
+                # An unrelated API request completes while the first body is still incomplete.
+                assert (await http.get("/api/v1/status")).status_code == 200
+                stats = app.state.pool.get_stats()
+                assert stats["pool_available"] == stats["pool_size"]
+            finally:
+                finish_body.set()
+                assert (await request).status_code == 400
+            async with session_at(url, headers) as session:
+                monkeypatch.setattr(app.state.reader, "acquire", slow_read)
+                call = asyncio.create_task(session.call_tool("get_series", {"key": "selic"}))
+                try:
+                    assert await asyncio.to_thread(entered.wait, 5)
+                    stats = app.state.pool.get_stats()
+                    assert stats["pool_available"] == stats["pool_size"]
+                    assert (await http.get("/healthz")).status_code == 200
+                finally:
+                    release.set()
+                    assert not (await call).isError
+
+    asyncio.run(exercise())

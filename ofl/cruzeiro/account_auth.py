@@ -21,8 +21,8 @@ from .identity import Identity, IdentityKeysUnavailable, InvalidIdentity
 from .invites import InviteUnavailable
 from .keys import KeyLimitReached, KeyUnavailable
 from .problems import Problem, log_failure
+from .request_checks import check_origin, read_json_body
 
-MAX_BODY_BYTES = 16 * 1024
 MUTATING_METHODS = {"POST", "PATCH", "DELETE"}
 
 
@@ -30,21 +30,8 @@ async def check_account_request(request: Request) -> None:
     """Bound mutation bodies and reject foreign or ambiguous origins before routing."""
     if request.method not in MUTATING_METHODS:
         return
-    origins = request.headers.getlist("origin")
-    if len(origins) != 1 or origins[0] != request.app.state.settings.public_origin:
-        raise Problem(403, "origin_refused", "Public origin required")
-    body = bytearray()
-    async for chunk in request.stream():
-        body.extend(chunk)
-        if len(body) > MAX_BODY_BYTES:
-            raise Problem(413, "body_too_large", "Request body exceeds 16 KB")
-    request._body = bytes(body)
-    content_types = request.headers.getlist("content-type")
-    if body and (
-        len(content_types) != 1
-        or content_types[0].split(";", 1)[0].strip().lower() != "application/json"
-    ):
-        raise Problem(415, "json_required", "JSON request body required")
+    check_origin(request, required=True)
+    await read_json_body(request, allow_empty=True)
 
 
 def _identity(request: Request) -> Identity:
