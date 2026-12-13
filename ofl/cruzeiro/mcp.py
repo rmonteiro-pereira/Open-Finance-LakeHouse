@@ -100,7 +100,7 @@ async def check_mcp_request(request: Request) -> None:
     except (ValueError, ValidationError) as exc:
         raise Problem(400, "invalid_request", "Invalid JSON-RPC message") from exc
     # A newer client may announce its own version here; the library then answers with one both sides know.
-    if getattr(envelope, "method", None) == "initialize":
+    if isinstance(envelope, types.JSONRPCRequest) and envelope.method == "initialize":
         return
     # The library repeats an unknown version in its reply, and a key may have been pasted there by mistake.
     versions = request.headers.getlist(MCP_PROTOCOL_VERSION_HEADER)

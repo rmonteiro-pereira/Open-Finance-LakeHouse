@@ -242,6 +242,15 @@ def test_initialize_negotiates_a_version_this_server_does_not_know(service):
     assert response.json()["result"]["protocolVersion"] in SUPPORTED_PROTOCOL_VERSIONS
 
 
+def test_reply_dressed_as_initialize_does_not_skip_the_version_check(service):
+    client, _, _ = service
+    reply = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "error": {"code": 1, "message": ""}}
+    response = client.post("/mcp", json=reply, headers={"MCP-Protocol-Version": "cz_dev_misplaced"})
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_request"
+    assert "misplaced" not in response.text
+
+
 def test_client_leaving_during_its_upload_is_not_a_service_failure(service):
     _, app, _ = service
 
