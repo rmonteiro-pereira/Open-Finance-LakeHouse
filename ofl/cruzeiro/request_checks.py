@@ -2,7 +2,7 @@
 
 import asyncio
 
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 
 from .problems import Problem
 
@@ -30,6 +30,8 @@ async def read_json_body(request: Request, *, allow_empty: bool = False) -> byte
                 body.extend(chunk)
     except TimeoutError as exc:
         raise Problem(408, "body_timeout", "Request body did not arrive in time") from exc
+    except ClientDisconnect as exc:
+        raise Problem(400, "client_disconnected", "Request body was not completed") from exc
     request._body = bytes(body)
     content_types = request.headers.getlist("content-type")
     if (body or not allow_empty) and (

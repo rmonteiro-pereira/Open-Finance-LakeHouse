@@ -9,10 +9,13 @@ from uuid import uuid4
 import httpx
 import pytest
 from mcp.server.streamable_http import StreamableHTTPServerTransport
+from mcp.shared.version import SUPPORTED_PROTOCOL_VERSIONS
+from starlette.requests import Request
 from test_mcp import live_mcp, rpc, session_at  # noqa: F401
 
 from ofl.cruzeiro import api, request_checks
 from ofl.cruzeiro.keys import generate, revoke
+from ofl.cruzeiro.problems import Problem
 
 
 def test_transport_guards_and_auth_before_body(service):
@@ -218,6 +221,37 @@ def test_unsupported_protocol_version_is_not_echoed(service):
     assert response.status_code == 400
     assert response.json()["code"] == "invalid_request"
     assert "misplaced" not in response.text
+
+
+def test_initialize_negotiates_a_version_this_server_does_not_know(service):
+    client, _, _ = service
+    parameters = {
+        "protocolVersion": "2099-01-01",
+        "capabilities": {},
+        "clientInfo": {"name": "newer client", "version": "1"},
+    }
+    response = client.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": parameters},
+        headers={
+            "Accept": "application/json, text/event-stream",
+            "MCP-Protocol-Version": "2099-01-01",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["result"]["protocolVersion"] in SUPPORTED_PROTOCOL_VERSIONS
+
+
+def test_client_leaving_during_its_upload_is_not_a_service_failure(service):
+    _, app, _ = service
+
+    async def leave():
+        return {"type": "http.disconnect"}
+
+    request = Request({"type": "http", "method": "POST", "headers": [], "app": app}, leave)
+    with pytest.raises(Problem) as refused:
+        asyncio.run(request_checks.read_json_body(request))
+    assert refused.value.code == "client_disconnected"
 
 
 def test_library_failure_is_logged_with_its_request_id(service, monkeypatch):

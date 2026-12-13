@@ -87,10 +87,6 @@ TOOL_DESCRIPTIONS = {
 async def check_mcp_request(request: Request) -> None:
     """Reject unsafe transport input after the existing key check has committed."""
     check_origin(request, required=False)
-    # The library repeats an unknown version in its reply, and a key may have been pasted there by mistake.
-    versions = request.headers.getlist(MCP_PROTOCOL_VERSION_HEADER)
-    if any(version not in SUPPORTED_PROTOCOL_VERSIONS for version in versions):
-        raise Problem(400, "invalid_request", "Unsupported MCP protocol version")
     body = await read_json_body(request)
     try:
         message = json.loads(body)
@@ -103,6 +99,13 @@ async def check_mcp_request(request: Request) -> None:
             types.ClientNotification.model_validate(message)
     except (ValueError, ValidationError) as exc:
         raise Problem(400, "invalid_request", "Invalid JSON-RPC message") from exc
+    # A newer client may announce its own version here; the library then answers with one both sides know.
+    if getattr(envelope, "method", None) == "initialize":
+        return
+    # The library repeats an unknown version in its reply, and a key may have been pasted there by mistake.
+    versions = request.headers.getlist(MCP_PROTOCOL_VERSION_HEADER)
+    if any(version not in SUPPORTED_PROTOCOL_VERSIONS for version in versions):
+        raise Problem(400, "invalid_request", "Unsupported MCP protocol version")
 
 
 def _tool_error(problem: Problem) -> types.CallToolResult:
