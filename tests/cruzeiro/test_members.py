@@ -134,7 +134,8 @@ def upgraded_members(empty_store):
     with empty_store.connect(migration=True) as connection:
         before = _stored_columns(connection)
     assert db.migrate(empty_store.migration_url, serving_role=empty_store.serving_role) == [
-        "004_members.sql"
+        "004_members.sql",
+        "005_saved_items.sql",
     ]
     assert db.migrate(empty_store.migration_url, serving_role=empty_store.serving_role) == []
     with empty_store.connect(migration=True) as connection:

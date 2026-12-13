@@ -447,6 +447,10 @@ no CORS headers. Its server-generated request ID is also used for any audit even
 | `GET, POST /account-api/keys` | Active member or owner; GET lists own metadata; POST takes `name`, `scopes`, optional `validity_days` (90, 180 or 365, default 365) and returns 201 with `key` and one-time `credential` |
 | `POST /account-api/keys/{id}/rotate` | Own key only; optional JSON `overlap_hours`, integer 0–168, default 24; 201 with replacement `key` and one-time `credential` |
 | `DELETE /account-api/keys/{id}` | Own key only; 204 |
+| `GET, POST /account-api/followed-series` | Active member or owner; GET own items; POST `{series}` returns 201 with `{series, created_at}`; maximum 200 |
+| `DELETE /account-api/followed-series/{series}` | Active member or owner; own item only; 204, or 404 when absent |
+| `GET, POST /account-api/saved-comparisons` | Active member or owner; GET own definitions; POST `{name, series, period, mode}` returns 201 with the saved definition; maximum 50 |
+| `DELETE /account-api/saved-comparisons/{id}` | Active member or owner; own definition only; 204, with the same 404 for absent or foreign items |
 | `GET /account-api/admin/access-requests` | Active owner; pending applicants with identity and reason |
 | `POST /account-api/admin/access-requests/{id}/approve` | No body required; admits an active member; 204 |
 | `POST /account-api/admin/access-requests/{id}/refuse` | No body or empty JSON object; 204 |
@@ -460,11 +464,28 @@ All admin routes require an active owner. Self-service routes allow every accoun
 as permitted by the domain; suspended accounts cannot request admission or consume invites.
 A deleted account's identity is erased, so a later sign-in with the former realm subject
 creates a new pending account; an unexpired refusal wait still prevents a new request, while
-an invitation may admit the person. Keys require an active member or owner. Every POST, PATCH and
+an invitation may admit the person. Keys, followed series and saved comparisons require an
+active member or owner, including listing and removal. Every POST, PATCH and
 DELETE requires exactly one `Origin` header equal to `OFL_CRUZEIRO_PUBLIC_ORIGIN`, including
 requests without a body. Nonempty bodies require `Content-Type: application/json`, are
 limited to 16 KiB, and reject unknown fields. Bodyless DELETE requests may send no body or `{}`.
 GET requests only perform sign-in's identity refresh and otherwise do not mutate state.
+
+Saved comparison replies contain `id`, `name`, `series`, `period`, `mode` and `created_at`,
+without a person identifier. Following preserves the first creation date on repeats and
+only keeps a personal list; it sends no notice when new data arrives. Comparisons
+store definitions, never observations: `name` has 1–120 characters and cannot be blank after
+trimming, `series` contains 1–10 unique keys in order, `period` is `all`, `2y`, `1y` or `6m`,
+and `mode` is `base_100` or `percent_change`. Periods remain relative to current data.
+Invalid bodies and extra fields return 400 `invalid_request`, as on the other routes. Adding requires
+every series to exist in the loaded public catalog; derived series are allowed, private
+and unknown series share 404, and no loaded snapshot gives 503 `snapshot_unavailable`.
+Listing and removal need no snapshot; items remain available if a series leaves the catalog.
+Per-person mutation locks enforce totals under simultaneous requests; exceeding a total
+returns 409 `conflict`, while repeating an existing follow succeeds even at the limit.
+Suspension preserves items; account erasure deletes them through a database trigger,
+including direct status updates and older application versions. Neither kind of item
+creates audit entries, and names and series keys are excluded from service logs.
 
 All account lists return `{ "items": [...], "next_cursor": "..." }`, with null at the end.
 Use `limit` (default 1,000, maximum 10,000) and the returned `cursor` with the same limit.
@@ -498,6 +519,7 @@ for the dedicated Cruzeiro database, not a shared application schema. Serving re
 SELECT on accounts, requests and invites; column-scoped INSERT/UPDATE
 on account identity and subject HMAC, role/status, request creation/decision/erasure and invite issuance/use/revocation/email erasure;
 SELECT/INSERT on keys, with UPDATE limited to neutral name erasure, revocation, expiry, last use and the three limits;
+SELECT/INSERT/DELETE only on followed series and saved comparisons;
 SELECT/INSERT/UPDATE/DELETE on expiring refusal waits and rate counters; and only INSERT/SELECT on audit events. Serving cannot delete
 people or invites or rewrite creation times. The `admission_state` table remains only because
 migration 003 is already applied; the service never reads it and serving has no SELECT privilege on it. A constrained
@@ -622,6 +644,10 @@ from these domain functions.
 Migration `004_members.sql` converts every reader to member, including deleted accounts,
 restricts account roles to member and owner, and removes the invitation role column.
 All other account data and admission, key and audit history remain unchanged.
+Migration `005_saved_items.sql` adds personal followed series and saved comparisons, their
+owner pagination indexes, comparison constraints and the account-erasure trigger without
+changing existing people or keys. Older application images ignore the new tables while
+the trigger continues to erase their rows when an account becomes deleted.
 Unused, unexpired invitations issued before the migration still admit active members.
 Pending, refused and suspended members cannot create, list or use keys.
 Approval and invitation bodies reject `role` as an unknown field with HTTP 400.
@@ -675,6 +701,7 @@ OFL_CRUZEIRO_TEST_DATABASE_URL='postgresql://postgres@localhost/cruzeiro_test' \
   .venv/bin/python -m pytest -q tests/cruzeiro
 OFL_CRUZEIRO_TEST_DATABASE_URL='postgresql://postgres@localhost/cruzeiro_test' \
   .venv/bin/python tools/cruzeiro_mutations.py
+# Optional: select only personal-list guards with --match "saved items".
 ```
 
 The `cruzeiro` CI job supplies PostgreSQL 17, runs the public-function and HTTP integration tests
@@ -682,9 +709,12 @@ and removes individual security guarantees to prove the corresponding tests fail
 command covers token verification, admission, database backstops, keys and the public API in
 disposable source copies, with two CPU cores and a 2 GiB address-space cap. A guarantee enforced
 by both the service and a database trigger is removed from both layers in the same mutation.
-Only a failed behavioral test counts as a kill; collection errors and skips fail the gate.
-Admission tests include separate-connection races, observable lock waits, audit rollback and an
-upgrade from existing 001/002 accounts and keys.
+Use `--match TEXT` to select mutation names and baseline their test files; without it the
+baseline and mutations cover all Cruzeiro guards. Only a failed behavioral test counts as
+a kill; collection errors and skips fail the gate.
+Admission tests include separate-connection races, observable lock waits, audit rollback and
+upgrades from existing 001/002 and 004 accounts and keys. Personal-list tests cover ownership,
+parallel limits, catalog visibility, database constraints, grants and account erasure.
 
 ---
 
