@@ -278,10 +278,10 @@ def test_unexpected_failure_and_sdk_logs(live_mcp, monkeypatch, caplog):
 
 def test_burst_is_answered_or_refused_and_releases_connections(live_mcp):
     url, app, headers = live_mcp
-    headers = {**headers, "Accept": "application/json, text/event-stream"}
 
     async def exercise():
         async with httpx.AsyncClient(base_url=url, headers=headers, timeout=15) as http:
+            http.headers["Accept"] = "application/json, text/event-stream"
             call = rpc("get_series", {"key": "selic"})
             replies = await asyncio.gather(*(http.post("/mcp", json=call) for _ in range(50)))
             served = [reply for reply in replies if reply.status_code == 200]
