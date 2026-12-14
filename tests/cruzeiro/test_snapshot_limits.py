@@ -24,7 +24,7 @@ def test_unchanged_refresh_only_reads_pointer_and_manifest(server):
     assert reader.last_error is None
 
 
-@pytest.mark.parametrize("inputs", [[], ["missing"], ["selic", "b3_oi"]])
+@pytest.mark.parametrize("inputs", [[], ["missing"], ["selic", "igp_m"]])
 def test_table_inputs_require_open_catalog_series(published, server, inputs):
     reader, requests, _ = server
     old = reader.refresh()

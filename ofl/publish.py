@@ -319,7 +319,9 @@ def publish(
                 | info
                 | {"inputs": list(MART_INPUTS[name])}
             )
-            uploads.append((key, path))
+            # The target is public, so a listed file that may not be downloaded must not be there at all.
+            if tier == "open":
+                uploads.append((key, path))
             log.info("publish_mart", mart=name, rows=info["rows"], tier=tier)
 
         if not marts:

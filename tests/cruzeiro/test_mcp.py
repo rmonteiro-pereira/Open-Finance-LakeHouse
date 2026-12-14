@@ -187,7 +187,7 @@ def test_tool_refusals_match_api(live_mcp):
             for name, arguments, path in (
                 ("get_series", {"key": "missing"}, "/api/v1/series/missing"),
                 ("get_series", {"key": "b3"}, "/api/v1/series/b3"),
-                ("get_observations", {"key": "b3_oi"}, "/api/v1/series/b3_oi/observations"),
+                ("get_observations", {"key": "igp_m"}, "/api/v1/series/igp_m/observations"),
                 ("get_observations", {"key": "b3"}, "/api/v1/series/b3/observations"),
                 (
                     "get_observations",
