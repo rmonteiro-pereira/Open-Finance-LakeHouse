@@ -106,7 +106,9 @@ def test_snapshot_holds_only_what_may_be_shown(con, tmp_path, registry):
         catalog["selic"] | {"rows": 2, "first_date": "2024-01-02", "last_date": "2024-01-03"}
         == catalog["selic"]
     )
-    assert catalog["anbima_ima_b"]["rows"] is None
+    paused_anbima = {"anbima", "anbima_ima_b", "anbima_ima_b5", "anbima_irf_m"}
+    assert paused_anbima <= registry.series.keys()
+    assert paused_anbima.isdisjoint(catalog)
 
     latest = json.loads((tmp_path / "latest.json").read_text())
     assert latest["manifest"] == "snapshots/r1/manifest.json"
