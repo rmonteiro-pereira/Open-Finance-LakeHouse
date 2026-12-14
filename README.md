@@ -895,7 +895,7 @@ Published Parquet files also embed a JSON `attribution` map keyed by input serie
 each table and observations manifest entry carries the same map. Older snapshots without these fields remain readable.
 `ofl/attribution.py` holds the terms; a new central bank series claims the ODbL only after it is added there.
 
-A aplicação web pública usa `CRUZEIRO_PUBLIC_ORIGIN` para mostrar os endereços de API e MCP (por exemplo, `https://ofl.vanir.dev.br`). Sem essa variável, mostra “endereço ainda não configurado”. `SNAPSHOT_URL` indica apenas a origem dos dados e não substitui o endereço público.
+A aplicação web pública usa `CRUZEIRO_PUBLIC_ORIGIN` para mostrar os endereços de API e MCP (por exemplo, `https://cruzeiro.example.org`). Sem essa variável, mostra “endereço ainda não configurado”. `SNAPSHOT_URL` indica apenas a origem dos dados e não substitui o endereço público.
 
 Comparação visual local das telas públicas: [instruções de teste](web/cruzeiro/test-support/README.md). O snapshot de comparação nunca deve ser publicado ou usado em produção.
 

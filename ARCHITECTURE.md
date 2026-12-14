@@ -25,7 +25,7 @@ quality summaries. Server-rendered route components retain the full observations
 components receive only summaries and points drawn by their SVG charts. Source and licence
 conditions come from optional catalog attribution, preserving each calculated input separately.
 `domain/query.ts` validates URL state against public availability at the route boundary; client controls share that canonical state. Unavailable series never enter the public view.
-The overview, comparison, connection, public catalog and four series sections share the shell, URL controls, Base UI primitives,
+The overview, comparison, connection, public catalog and four series sections share the shell (which also hosts open lists and dialogs, so that they take its theme), URL controls, Base UI primitives,
 and chart frame. The presentation CSS retains the approved selectors, declarations and cascade in files grouped by subject; the SVG renderer retains the same geometry in typed chart modules. Local-only comparison tools in `web/cruzeiro/test-support` create a snapshot fixture without changing the production reader. `domain/comparison.ts` aligns published monthly closes before calculating normalized levels, calendar windows, volatility, drawdown and correlation. The overview composes the existing chart renderer and source publication table; connection examples use the configured public site origin and public snapshot values. The account address `/app/acesso` is reserved for
 the separate account interface; these public screens do not authenticate or save personal data.
 

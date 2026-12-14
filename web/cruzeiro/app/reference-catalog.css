@@ -25,39 +25,6 @@ dialog::backdrop {
   max-width: 100%;
   min-width: 0;
 }
-.select summary {
-  cursor: pointer;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  align-items: baseline;
-}
-.select summary::after {
-  content: "⌄";
-  margin-left: 8px;
-}
-.select .choices {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  min-width: 100%;
-  width: max-content;
-  max-width: min(400px, calc(100vw - 64px));
-  max-height: 320px;
-  overflow-y: auto;
-  background: var(--d-surface);
-  padding: 8px;
-  border: 1px solid var(--d-strong);
-  border-radius: 8px;
-  z-index: 5;
-  box-shadow: var(--d-card-shadow);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.choices button {
-  padding: 8px !important;
-}
 .name-row {
   min-width: 0;
   max-width: 100%;

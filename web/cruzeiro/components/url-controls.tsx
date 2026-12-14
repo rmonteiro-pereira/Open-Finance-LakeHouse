@@ -1,7 +1,7 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useContext, type ReactNode } from "react";
 import { queryHref, type ParsedQuery } from "../domain/query";
 import { Choice, TabNavigation } from "./primitives";
 
@@ -64,17 +64,4 @@ export function SeriesTabs({ value }: { value: string }) {
       onChange={(next) => update("tab", next)}
     />
   );
-}
-
-/** Keep the compact catalog page size shareable after the viewport is known. */
-export function CatalogViewport() {
-  const router = useRouter();
-  const search = useSearchParams();
-  useEffect(() => {
-    if (search.has("size") || !window.matchMedia("(max-width: 1100px)").matches) return;
-    const next = new URLSearchParams(search.toString());
-    next.set("size", "5");
-    router.replace(`/series?${next}`, { scroll: false });
-  }, [router, search]);
-  return null;
 }
