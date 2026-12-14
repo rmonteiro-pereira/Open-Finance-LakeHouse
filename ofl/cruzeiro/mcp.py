@@ -16,6 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
+from ofl.attribution import SHARE_ALIKE
+
 from . import queries
 from .problems import Problem, log_failure
 from .request_checks import check_origin, read_json_body
@@ -61,6 +63,11 @@ class SDKLogFilter(logging.Filter):
         return not record.pathname.startswith(sdk_path)
 
 
+INSTRUCTIONS = (
+    "Brazilian economic data, read only. Every series, observation page and table has an attribution: show its name and "
+    f"link when you present the numbers. For data licensed under ODbL: {SHARE_ALIKE} "
+    "Where license is null, no open licence was confirmed."
+)
 TOOL_QUERIES = {
     "list_series": (Filters, queries.series_list),
     "get_series": (SeriesKey, queries.series_detail),
@@ -143,7 +150,7 @@ def _read_tool(request: Request, name: str, arguments: dict) -> str:
 
 def create_mcp() -> StreamableHTTPSessionManager:
     """Create the official transport with JSON replies and no session state."""
-    server = Server("Cruzeiro")
+    server = Server("Cruzeiro", instructions=INSTRUCTIONS)
 
     @server.list_tools()
     async def list_tools():

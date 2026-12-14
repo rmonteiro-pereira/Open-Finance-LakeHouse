@@ -43,13 +43,14 @@ defaults:
   # What `ofl publish` may put in the public snapshot, per source (a series may
   # override with its own `redistribution`). A source with no entry is `private`.
   #   open    : open government data; published and offered for download
-  #   derived : published as derived marts with attribution, never as raw files
+  #   derived : listed in the public catalog with its terms; neither its values nor a mart using it is published
   #   private : never leaves the lakehouse
   bacen_focus: { redistribution: open }
   ibge: { redistribution: open }
   ipea: { redistribution: open }
   tesouro_direto: { redistribution: open }
-  b3_arquivos: { redistribution: derived }
+  # B3's terms forbid publishing its market data without permission, derived tables included.
+  b3_arquivos: { redistribution: private }
   b3_cotahist: { redistribution: derived }
   # Yahoo's terms forbid redistribution; `b3` is the Ibovespa level fetched from Yahoo.
   yahoo: { redistribution: private }
@@ -78,6 +79,7 @@ series:
     unit: percent
     frequency: daily
     fact: observation
+    redistribution: derived  # the institution that computes it has not been confirmed to allow reuse
     max_value: 100.0
   over:
     domain: rates
@@ -121,6 +123,7 @@ series:
     unit: percent_per_year
     frequency: daily
     fact: observation
+    redistribution: derived  # the institution that computes it has not been confirmed to allow reuse
     # See `over`: annualized CDI also peaked ~173%/yr in the early Real (1994-97).
     max_value: 300.0
   tr:
@@ -184,6 +187,7 @@ series:
     unit: percent
     frequency: monthly
     fact: observation
+    redistribution: derived  # the institution that computes it has not been confirmed to allow reuse
     max_value: 50.0
   igp_di:
     domain: inflation
@@ -194,6 +198,7 @@ series:
     unit: percent
     frequency: monthly
     fact: observation
+    redistribution: derived  # the institution that computes it has not been confirmed to allow reuse
     max_value: 50.0
   igp_10:
     domain: inflation
@@ -204,6 +209,7 @@ series:
     unit: percent
     frequency: monthly
     fact: observation
+    redistribution: derived  # the institution that computes it has not been confirmed to allow reuse
     max_value: 50.0
   ipc_fipe:
     domain: inflation
@@ -214,6 +220,7 @@ series:
     unit: percent
     frequency: monthly
     fact: observation
+    redistribution: derived  # the institution that computes it has not been confirmed to allow reuse
     max_value: 50.0
   ipca_nucleo_ms:
     domain: inflation

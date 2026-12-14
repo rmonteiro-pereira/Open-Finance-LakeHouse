@@ -347,8 +347,8 @@ An exhausted window returns 429 with `Retry-After`; denied counts still commit.
 | GET route | Scope | Response |
 |---|---|---|
 | `/api/v1/series` | `catalog:read` | `{snapshot_id, series}`; exact `source`, `domain`, `frequency` filters |
-| `/api/v1/series/{key}` | `catalog:read` | Series metadata, `last_date`, `available`, `reason` and `snapshot_id` |
-| `/api/v1/series/{key}/observations` | `series:read` | `{snapshot_id, observations: [{date, value}], next_cursor}` or CSV |
+| `/api/v1/series/{key}` | `catalog:read` | Series metadata, `last_date`, `available`, `reason`, `attribution` and `snapshot_id` |
+| `/api/v1/series/{key}/observations` | `series:read` | `{snapshot_id, observations: [{date, value}], next_cursor, attribution}` or CSV |
 | `/api/v1/tables` | `catalog:read` | `{snapshot_id, tables}` with availability and redistribution metadata |
 | `/api/v1/tables/{name}/file` | `files:read` | Original Parquet bytes, `X-Checksum-Sha256` and attachment filename |
 | `/api/v1/status` | Any valid key | `snapshot_id`, generation time, age in seconds, last refresh result, scopes, limits and expiry |
@@ -877,6 +877,19 @@ The code in this repository is released under the **MIT License** — see [`LICE
 All data comes from public APIs and files published by BACEN, IBGE, IPEA, Tesouro Nacional, ANBIMA,
 B3 and Yahoo Finance — each remains subject to its own terms of use, which the MIT license on this
 code does not extend to. Nothing here is investment advice.
+
+Reusing the data:
+
+- **Open Database License (ODbL).** Banco Central and Tesouro Transparente declare the
+  [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) for 21 of the collected series. Credit the source,
+  and if you publicly use a database made from this data, offer it under the same licence.
+- **No confirmed licence.** For the other series, including IPCA, IGP-M and CDI, no open licence was
+  confirmed. Credit the source and check its terms before you republish them.
+
+Every public API answer, the MCP server and the published catalog carry the terms of each series in
+`attribution` (`name`, `url`, `license`, `license_url`, `condition`). Tables list one entry per set of
+terms. CSV replies link the licence in the `Link` header, and table files link to the table list.
+`ofl/attribution.py` holds the terms; a new central bank series claims the ODbL only after it is added there.
 
 ## Documents lane: manager letters
 

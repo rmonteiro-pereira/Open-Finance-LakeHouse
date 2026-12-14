@@ -25,8 +25,8 @@ def con():
         "(DATE '2024-01-01', 11.75, 0.42), (DATE '2024-02-01', 11.25, 0.83)) t(month, selic_target, ipca_mom)"
     )
     con.execute(
-        "CREATE TABLE mart_di_curve_slope AS SELECT * FROM (VALUES "
-        "(DATE '2024-02-01', 0.35, 'normal')) t(trade_date, slope_2s10s_pp, curve_shape)"
+        "CREATE TABLE mart_inflation_panel AS SELECT * FROM (VALUES "
+        "(DATE '2024-02-01', 0.83, -0.52)) t(month, ipca_mom, igpm_mom)"
     )
     con.execute(
         "CREATE TABLE mart_equity_daily AS SELECT 'PETR4' AS symbol, DATE '2024-02-01' AS date, 38.1 AS close"
@@ -60,10 +60,14 @@ def test_every_mart_declares_inputs_known_to_the_registry(registry):
 
 def test_tiers_come_from_the_source_and_the_most_restrictive_wins(registry):
     assert registry.series["selic"].redistribution == "open"
-    assert registry.series["b3_oi"].redistribution == "derived"
+    for unconfirmed in ("igp_m", "igp_di", "igp_10", "ipc_fipe", "cdi", "cdi_anual"):
+        assert registry.series[unconfirmed].redistribution == "derived"
+    assert registry.series["b3_oi"].redistribution == "private"
     assert registry.series["yahoo_global"].redistribution == "private"
     assert mart_tier("mart_macro_dashboard", registry) == "open"
-    assert mart_tier("mart_di_curve_slope", registry) == "derived"
+    assert mart_tier("mart_inflation_panel", registry) == "derived"
+    for from_b3 in ("futures_curve", "open_interest", "di_curve_points", "di_curve_slope"):
+        assert mart_tier(f"mart_{from_b3}", registry) == "private"
     # One Yahoo input makes the whole equity mart private; ANBIMA's sandbox does the same to the curve.
     assert mart_tier("mart_equity_daily", registry) == "private"
     assert mart_tier("mart_yield_curve", registry) == "private"
@@ -74,9 +78,10 @@ def test_snapshot_holds_only_what_may_be_shown(con, tmp_path, registry):
     manifest = _publish(con, tmp_path, registry, run_id="r1")
 
     published = {m["name"]: m for m in manifest["marts"]}
-    assert set(published) == {"mart_macro_dashboard", "mart_di_curve_slope"}
+    assert set(published) == {"mart_macro_dashboard", "mart_inflation_panel"}
     assert published["mart_macro_dashboard"]["download"] is True
-    assert published["mart_di_curve_slope"]["download"] is False
+    assert published["mart_inflation_panel"]["download"] is False
+    assert not (tmp_path / published["mart_inflation_panel"]["path"]).exists()
     assert (
         published["mart_macro_dashboard"]
         | {"rows": 2, "min_date": "2024-01-01", "max_date": "2024-02-01"}
@@ -89,7 +94,7 @@ def test_snapshot_holds_only_what_may_be_shown(con, tmp_path, registry):
     assert reasons["mart_real_interest"] == "missing"
     assert not (tmp_path / "snapshots/r1/marts/mart_equity_daily.parquet").exists()
 
-    for mart in manifest["marts"]:
+    for mart in (item for item in manifest["marts"] if item["download"]):
         body = (tmp_path / mart["path"]).read_bytes()
         assert hashlib.sha256(body).hexdigest() == mart["sha256"]
         assert len(body) == mart["bytes"]
@@ -130,7 +135,7 @@ def test_old_snapshots_are_pruned(con, tmp_path, registry):
 
 def test_nothing_publishable_leaves_the_previous_snapshot_latest(con, tmp_path, registry):
     _publish(con, tmp_path, registry, run_id="r1")
-    con.execute("DROP TABLE mart_macro_dashboard; DROP TABLE mart_di_curve_slope")
+    con.execute("DROP TABLE mart_macro_dashboard; DROP TABLE mart_inflation_panel")
 
     with pytest.raises(PublishError):
         _publish(con, tmp_path, registry, run_id="r2")

@@ -62,7 +62,7 @@ def test_values_and_open_files_match_parquet(published, server):
             with pytest.raises(LookupError):
                 version.table_file(descriptor["name"])
     with pytest.raises(LookupError):
-        version.observations("b3_oi")
+        version.observations("igp_m")
     assert version.status(now=version.generated_at)["age_seconds"] == 0
     with pytest.raises(TypeError):
         version.series["changed"] = version.series["selic"]
@@ -132,7 +132,7 @@ def test_derived_download_refused_without_fetch(published, server):
     _change_manifest(published, change)
     requests.clear()
     _still_serves(reader, old, published)
-    assert not any("mart_di_curve_slope.parquet" in path for path in requests)
+    assert not any("mart_inflation_panel.parquet" in path for path in requests)
 
 
 def test_non_open_catalog_observations_refused(published, server):

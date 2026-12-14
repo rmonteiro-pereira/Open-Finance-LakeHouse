@@ -139,7 +139,7 @@ def published(tmp_path):
             "CREATE TABLE mart_macro_dashboard AS SELECT DATE '2024-01-01' AS month, 1.234567890123::DECIMAL(18,12) AS value"
         )
         connection.execute(
-            "CREATE TABLE mart_di_curve_slope AS SELECT DATE '2024-01-01' AS trade_date, 2.0 AS value"
+            "CREATE TABLE mart_inflation_panel AS SELECT DATE '2024-01-01' AS month, 2.0 AS value"
         )
         connection.execute(
             "CREATE TABLE fact_observation(series_id VARCHAR, date DATE, value DOUBLE)"
@@ -151,7 +151,7 @@ def published(tmp_path):
                 ("selic", date(2024, 1, 2), None),
                 ("selic", date(2024, 1, 3), 2.718281828459045),
                 ("ipca", date(2024, 1, 1), 1.25),
-                ("b3_oi", date(2024, 1, 1), 99.0),
+                ("igp_m", date(2024, 1, 1), 99.0),
             ],
         )
         manifest = publish(

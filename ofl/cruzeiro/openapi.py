@@ -2,22 +2,41 @@
 
 from fastapi.openapi.utils import get_openapi
 
+from ofl.attribution import ODBL_URL, SHARE_ALIKE, attribution
+
+DATA_TERMS = (
+    f"Series, observations and tables carry an `attribution` with their source and reuse condition. For data under the "
+    f"[Open Database License (ODbL)]({ODBL_URL}): {SHARE_ALIKE} Where `license` is null, no open licence was confirmed."
+)
+EXAMPLE_ATTRIBUTION = attribution("bacen_sgs", "selic").model_dump()
+
 EXAMPLES = {
-    "/api/v1/series": {"snapshot_id": "release", "series": [{"key": "selic", "available": True}]},
+    "/api/v1/series": {
+        "snapshot_id": "release",
+        "series": [{"key": "selic", "available": True, "attribution": EXAMPLE_ATTRIBUTION}],
+    },
     "/api/v1/series/{key}": {
         "snapshot_id": "release",
         "key": "selic",
         "last_date": "2026-12-10",
         "available": True,
+        "attribution": EXAMPLE_ATTRIBUTION,
     },
     "/api/v1/series/{key}/observations": {
         "snapshot_id": "release",
         "observations": [{"date": "2026-12-10", "value": None}],
         "next_cursor": None,
+        "attribution": EXAMPLE_ATTRIBUTION,
     },
     "/api/v1/tables": {
         "snapshot_id": "release",
-        "tables": [{"name": "mart_macro_dashboard", "available": True}],
+        "tables": [
+            {
+                "name": "mart_macro_dashboard",
+                "available": True,
+                "attribution": [EXAMPLE_ATTRIBUTION],
+            }
+        ],
     },
     "/api/v1/tables/{name}/file": "Parquet binary bytes",
     "/api/v1/status": {
@@ -46,7 +65,9 @@ ERROR_CODES = {
 
 def public_schema(app):
     """Describe only versioned data routes, never admission or health endpoints."""
-    schema = get_openapi(title=app.title, version="1.0.0", routes=app.routes)
+    schema = get_openapi(
+        title=app.title, version="1.0.0", description=DATA_TERMS, routes=app.routes
+    )
     schema.setdefault("components", {})["securitySchemes"] = {
         "BearerKey": {"type": "http", "scheme": "bearer", "bearerFormat": "cz_dev_<id>_<secret>"}
     }

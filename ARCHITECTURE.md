@@ -68,7 +68,8 @@ database transaction for hourly cleanup. No network fetch runs inside that trans
 
 `api.py` owns FastAPI lifecycle, probes and HTTP routing. `queries.py` owns shared
 scope/licence enforcement, pinned snapshot reads and cursor-bound paging for both the
-API and MCP. `mcp.py` adapts those queries to five read-only tools using the official
+API and MCP. `ofl/attribution.py` owns the source and reuse terms of each series, shared by these
+queries and by `ofl/publish.py` for the public catalog. `mcp.py` adapts those queries to five read-only tools using the official
 stateless Streamable HTTP transport with JSON replies. It validates typed tool arguments
 and executes synchronous queries in the thread pool, returning exact representation text
 rather than parsing numbers again. `request_checks.py` owns common bounded JSON-body

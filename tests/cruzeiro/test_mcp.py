@@ -23,6 +23,7 @@ from test_api_failures import _index
 from ofl.cruzeiro import queries
 from ofl.cruzeiro.api import create_app
 from ofl.cruzeiro.keys import KeyRequest, create
+from ofl.cruzeiro.mcp import create_mcp
 
 
 @pytest.fixture
@@ -54,6 +55,12 @@ def live_mcp(service, store):
         thread.join(10)
         listener.close()
         assert not thread.is_alive()
+
+
+def test_assistants_are_told_the_licence_condition():
+    instructions = create_mcp().app.instructions
+    assert "under the same licence" in instructions
+    assert "attribution" in instructions
 
 
 @asynccontextmanager
@@ -180,7 +187,7 @@ def test_tool_refusals_match_api(live_mcp):
             for name, arguments, path in (
                 ("get_series", {"key": "missing"}, "/api/v1/series/missing"),
                 ("get_series", {"key": "b3"}, "/api/v1/series/b3"),
-                ("get_observations", {"key": "b3_oi"}, "/api/v1/series/b3_oi/observations"),
+                ("get_observations", {"key": "igp_m"}, "/api/v1/series/igp_m/observations"),
                 ("get_observations", {"key": "b3"}, "/api/v1/series/b3/observations"),
                 (
                     "get_observations",
