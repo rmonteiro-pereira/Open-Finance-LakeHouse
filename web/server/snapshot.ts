@@ -63,8 +63,8 @@ function baseUrl(): string {
   return url.replace(/\/+$/, "");
 }
 
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${baseUrl()}/${path}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(`${baseUrl()}/${path}`, { signal: signal ?? AbortSignal.timeout(30_000), redirect: "error" });
   if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
   return res.json() as Promise<T>;
 }
