@@ -1,12 +1,14 @@
 """Remove one Cruzeiro security guarantee at a time and require a failing public test.
 
-Usage: OFL_CRUZEIRO_TEST_DATABASE_URL=... python tools/cruzeiro_mutations.py
+Usage: OFL_CRUZEIRO_TEST_DATABASE_URL=... python tools/cruzeiro_mutations.py [--match TEXT]
 
 Runs a baseline followed by curated Python and SQL mutations in disposable copies.
+With --match, the baseline covers the selected mutations' test files.
 Only pytest exit 1 with a failed test counts as a kill. Collection errors, skips,
 timeouts and other exits fail the gate. No source in the checkout is modified.
 """
 
+import argparse
 import os
 import resource
 import shutil
@@ -618,15 +620,15 @@ MUTATIONS.extend(
         (
             "HTTP private catalog",
             "ofl/cruzeiro/queries.py",
-            'if item.redistribution != "private"',
+            "if visible_series(item)",
             "if True",
             API_TESTS + "test_catalog_scope_and_restrictions",
         ),
         (
             "HTTP private lookup",
             "ofl/cruzeiro/queries.py",
-            'metadata is None or metadata.redistribution == "private"',
-            "metadata is None",
+            "if not visible_series(metadata):",
+            "if metadata is None:",
             API_TESTS + "test_catalog_scope_and_restrictions",
         ),
         (
@@ -1637,6 +1639,221 @@ MUTATIONS.extend(
 )
 
 
+MUTATIONS.extend(
+    [
+        (
+            "saved items followed-series status",
+            "ofl/cruzeiro/account_auth.py",
+            '"followed-series"',
+            '"unused-followed-series"',
+            "tests/cruzeiro/test_saved_items.py::test_saved_status_and_origin",
+        ),
+        (
+            "saved items saved-comparisons status",
+            "ofl/cruzeiro/account_auth.py",
+            '"saved-comparisons"',
+            '"unused-saved-comparisons"',
+            "tests/cruzeiro/test_saved_items.py::test_saved_status_and_origin",
+        ),
+        (
+            "saved items followed_series list ownership",
+            "ofl/cruzeiro/followed_series.py",
+            '"WHERE user_id = %s",',
+            '"WHERE %s::uuid IS NOT NULL",',
+            "tests/cruzeiro/test_saved_items.py::test_saved_lists_ownership_pagination_and_no_audit",
+        ),
+        (
+            "saved items followed_series delete ownership",
+            "ofl/cruzeiro/followed_series.py",
+            "DELETE FROM followed_series WHERE user_id = %s AND series = %s RETURNING series",
+            "DELETE FROM followed_series WHERE %s::uuid IS NOT NULL AND series = %s RETURNING series",
+            "tests/cruzeiro/test_saved_items.py::test_saved_lists_ownership_pagination_and_no_audit",
+        ),
+        (
+            "saved items followed_series limit",
+            "ofl/cruzeiro/followed_series.py",
+            "count >= MAX_FOLLOWED_SERIES",
+            "count > MAX_FOLLOWED_SERIES",
+            "tests/cruzeiro/test_saved_items.py::test_saved_parallel_limits",
+        ),
+        (
+            "saved items followed_series erasure",
+            "ofl/cruzeiro/migrations/005_saved_items.sql",
+            "DELETE FROM followed_series WHERE user_id = NEW.id;",
+            "DELETE FROM followed_series WHERE false;",
+            "tests/cruzeiro/test_saved_items.py::test_saved_suspension_and_erasure",
+        ),
+        (
+            "saved items serving grants",
+            "ofl/cruzeiro/db.py",
+            "GRANT SELECT, INSERT, DELETE ON followed_series, saved_comparisons TO {}",
+            "GRANT SELECT, INSERT, DELETE, UPDATE ON followed_series, saved_comparisons TO {}",
+            "tests/cruzeiro/test_saved_items_database.py::test_saved_serving_grants",
+        ),
+        (
+            "saved items saved_comparisons list ownership",
+            "ofl/cruzeiro/saved_comparisons.py",
+            "SELECT id, name, series, period, mode, created_at FROM saved_comparisons WHERE user_id = %s",
+            "SELECT id, name, series, period, mode, created_at FROM saved_comparisons WHERE %s::uuid IS NOT NULL",
+            "tests/cruzeiro/test_saved_items.py::test_saved_lists_ownership_pagination_and_no_audit",
+        ),
+        (
+            "saved items saved_comparisons delete ownership",
+            "ofl/cruzeiro/saved_comparisons.py",
+            "DELETE FROM saved_comparisons WHERE user_id = %s AND id = %s RETURNING id",
+            "DELETE FROM saved_comparisons WHERE %s::uuid IS NOT NULL AND id = %s RETURNING id",
+            "tests/cruzeiro/test_saved_items.py::test_saved_lists_ownership_pagination_and_no_audit",
+        ),
+        (
+            "saved items saved_comparisons limit",
+            "ofl/cruzeiro/saved_comparisons.py",
+            "count >= MAX_SAVED_COMPARISONS",
+            "count > MAX_SAVED_COMPARISONS",
+            "tests/cruzeiro/test_saved_items.py::test_saved_parallel_limits",
+        ),
+        (
+            "saved items saved_comparisons erasure",
+            "ofl/cruzeiro/migrations/005_saved_items.sql",
+            "DELETE FROM saved_comparisons WHERE user_id = NEW.id;",
+            "DELETE FROM saved_comparisons WHERE false;",
+            "tests/cruzeiro/test_saved_items.py::test_saved_suspension_and_erasure",
+        ),
+        (
+            "saved items private visibility",
+            "ofl/cruzeiro/queries.py",
+            'metadata is not None and metadata.redistribution != "private"',
+            "metadata is not None",
+            "tests/cruzeiro/test_saved_items.py::test_saved_visibility_and_missing_snapshot",
+        ),
+        (
+            "saved items follow visibility",
+            "ofl/cruzeiro/account_api.py",
+            "require_series(acquire_version(request), body.series)",
+            "acquire_version(request)",
+            "tests/cruzeiro/test_saved_items.py::test_saved_visibility_and_missing_snapshot",
+        ),
+        (
+            "saved items comparison visibility",
+            "ofl/cruzeiro/account_api.py",
+            "require_series(version, series)",
+            "pass",
+            "tests/cruzeiro/test_saved_items.py::test_saved_visibility_and_missing_snapshot",
+        ),
+        (
+            "saved items duplicate at limit",
+            "ofl/cruzeiro/followed_series.py",
+            "if row is not None:",
+            "if False:",
+            "tests/cruzeiro/test_saved_items.py::test_saved_parallel_limits",
+        ),
+        (
+            "saved items preserved follow date",
+            "ofl/cruzeiro/followed_series.py",
+            "created_at=row[1]",
+            'created_at=__import__("datetime").datetime.now(__import__("datetime").UTC)',
+            "tests/cruzeiro/test_saved_items.py::test_saved_lists_ownership_pagination_and_no_audit",
+        ),
+        (
+            "saved items period constraint",
+            "ofl/cruzeiro/migrations/005_saved_items.sql",
+            "CHECK (period IN ('all', '2y', '1y', '6m'))",
+            "CHECK (true)",
+            "tests/cruzeiro/test_saved_items_database.py::test_saved_constraints",
+        ),
+        (
+            "saved items mode constraint",
+            "ofl/cruzeiro/migrations/005_saved_items.sql",
+            "CHECK (mode IN ('base_100', 'percent_change'))",
+            "CHECK (true)",
+            "tests/cruzeiro/test_saved_items_database.py::test_saved_constraints",
+        ),
+        (
+            "saved items name length constraint",
+            "ofl/cruzeiro/migrations/005_saved_items.sql",
+            "char_length(name) BETWEEN 1 AND 120",
+            "true",
+            "tests/cruzeiro/test_saved_items_database.py::test_saved_constraints",
+        ),
+        (
+            "saved items series count constraint",
+            "ofl/cruzeiro/migrations/005_saved_items.sql",
+            "cardinality(series) BETWEEN 1 AND 10",
+            "true",
+            "tests/cruzeiro/test_saved_items_database.py::test_saved_constraints",
+        ),
+        (
+            "saved items null series constraint",
+            "ofl/cruzeiro/migrations/005_saved_items.sql",
+            "array_position(series, NULL) IS NULL",
+            "true",
+            "tests/cruzeiro/test_saved_items_database.py::test_saved_constraints",
+        ),
+        (
+            "saved items body extra fields",
+            "ofl/cruzeiro/saved_comparisons.py",
+            'extra="forbid"',
+            'extra="ignore"',
+            "tests/cruzeiro/test_saved_items.py::test_saved_bad_bodies",
+        ),
+        (
+            "saved items body repeated series",
+            "ofl/cruzeiro/saved_comparisons.py",
+            "len(set(value)) != len(value)",
+            "False",
+            "tests/cruzeiro/test_saved_items.py::test_saved_bad_bodies",
+        ),
+        (
+            "saved items body blank name",
+            "ofl/cruzeiro/saved_comparisons.py",
+            "if not value.strip():",
+            "if False:",
+            "tests/cruzeiro/test_saved_items.py::test_saved_bad_bodies",
+        ),
+        (
+            "saved items body zero byte",
+            "ofl/cruzeiro/saved_comparisons.py",
+            'if "\\x00" in value:',
+            "if False:",
+            "tests/cruzeiro/test_saved_items.py::test_saved_bad_bodies",
+        ),
+        (
+            "saved items unfollow key shape",
+            "ofl/cruzeiro/account_api.py",
+            "def unfollow_series(series: Identifier,",
+            "def unfollow_series(series: str,",
+            "tests/cruzeiro/test_saved_items.py::test_unfollow_rejects_a_key_the_database_cannot_hold",
+        ),
+    ]
+)
+
+
+MUTATIONS.extend(
+    [
+        (
+            "saved items body minimum series",
+            "ofl/cruzeiro/saved_comparisons.py",
+            "min_length=1, max_length=10",
+            "min_length=0, max_length=10",
+            "tests/cruzeiro/test_saved_items.py::test_saved_bad_bodies",
+        ),
+        (
+            "saved items body maximum series",
+            "ofl/cruzeiro/saved_comparisons.py",
+            "min_length=1, max_length=10",
+            "min_length=1, max_length=11",
+            "tests/cruzeiro/test_saved_items.py::test_saved_bad_bodies",
+        ),
+        (
+            "saved items body name length",
+            "ofl/cruzeiro/saved_comparisons.py",
+            "min_length=1, max_length=120",
+            "min_length=1, max_length=121",
+            "tests/cruzeiro/test_saved_items.py::test_saved_bad_bodies",
+        ),
+    ]
+)
+
+
 def _limits() -> None:
     os.nice(19)
     if hasattr(os, "sched_getaffinity"):
@@ -1646,7 +1863,10 @@ def _limits() -> None:
     resource.setrlimit(resource.RLIMIT_AS, (maximum_bytes, maximum_bytes))
 
 
-def _run(directory: Path, test: str, *, timeout: int = 60) -> subprocess.CompletedProcess:
+def _run(
+    directory: Path, test: str | list[str], *, timeout: int = 60
+) -> subprocess.CompletedProcess:
+    tests = [test] if isinstance(test, str) else test
     environment = os.environ | {
         "PYTHONPATH": str(directory),
         "PYTHONDONTWRITEBYTECODE": "1",
@@ -1655,7 +1875,7 @@ def _run(directory: Path, test: str, *, timeout: int = 60) -> subprocess.Complet
         "OMP_NUM_THREADS": "1",
     }
     return subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "--tb=short", test],
+        [sys.executable, "-m", "pytest", "-q", "--tb=short", *tests],
         cwd=directory,
         env=environment,
         capture_output=True,
@@ -1703,18 +1923,29 @@ def main() -> int:
     if not os.environ.get("OFL_CRUZEIRO_TEST_DATABASE_URL"):
         print("OFL_CRUZEIRO_TEST_DATABASE_URL is required; mutation proof cannot be skipped")
         return 2
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--match", help="Run only mutation names containing this text")
+    arguments = parser.parse_args()
+    selected = [
+        mutation for mutation in MUTATIONS if not arguments.match or arguments.match in mutation[0]
+    ]
+    if not selected:
+        parser.error("no mutations match")
     _limits()
     with tempfile.TemporaryDirectory(prefix="cruzeiro-mutations-") as temporary:
         directory = Path(temporary)
         _copy_sources(directory)
-        baseline = _run(directory, "tests/cruzeiro", timeout=180)
+        baseline_tests = "tests/cruzeiro"
+        if arguments.match:
+            baseline_tests = sorted({mutation[4].split("::")[0] for mutation in selected})
+        baseline = _run(directory, baseline_tests, timeout=180)
         if baseline.returncode != 0 or " passed" not in baseline.stdout:
             print("Baseline failed; no mutations run")
             print(baseline.stdout)
             return 2
         print("Baseline:", baseline.stdout.strip().splitlines()[-1], flush=True)
         killed = 0
-        for name, filename, original, replacement, test in MUTATIONS:
+        for name, filename, original, replacement, test in selected:
             sources = _apply_mutation(directory, name, filename, original, replacement)
             try:
                 result = _run(directory, test)
@@ -1731,8 +1962,8 @@ def main() -> int:
             if not is_killed:
                 print(result.stdout)
                 print(result.stderr)
-        print(f"Security removals killed: {killed}/{len(MUTATIONS)}")
-        return 0 if killed == len(MUTATIONS) else 1
+        print(f"Security removals killed: {killed}/{len(selected)}")
+        return 0 if killed == len(selected) else 1
 
 
 if __name__ == "__main__":

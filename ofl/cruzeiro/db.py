@@ -86,6 +86,8 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
         "cruzeiro_migrations",
         "admission_state",
         "refusal_waits",
+        "followed_series",
+        "saved_comparisons",
     ):
         connection.execute(
             sql.SQL("REVOKE ALL ON {} FROM PUBLIC, {}").format(sql.Identifier(table), role)
@@ -98,6 +100,7 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
         "preserve_request_decision",
         "preserve_refusal_delete",
         "erase_unused_invites",
+        "erase_saved_items",
     ):
         connection.execute(
             sql.SQL("REVOKE EXECUTE ON FUNCTION {}() FROM PUBLIC, {}").format(
@@ -130,6 +133,11 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
                 sql.SQL(update_columns), sql.Identifier(table), role
             )
         )
+    connection.execute(
+        sql.SQL("GRANT SELECT, INSERT, DELETE ON followed_series, saved_comparisons TO {}").format(
+            role
+        )
+    )
     connection.execute(sql.SQL("GRANT DELETE ON access_requests TO {}").format(role))
     connection.execute(sql.SQL("GRANT SELECT, INSERT ON api_keys TO {}").format(role))
     connection.execute(

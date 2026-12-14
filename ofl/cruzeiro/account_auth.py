@@ -68,7 +68,10 @@ def _authorize(request: Request, account: Person) -> None:
     if path.startswith("/account-api/admin/"):
         if account.status != "active" or account.role != "owner":
             raise Problem(403, "owner_required", "Active owner required")
-    elif path == "/account-api/keys" or path.startswith("/account-api/keys/"):
+    elif any(
+        path == f"/account-api/{segment}" or path.startswith(f"/account-api/{segment}/")
+        for segment in ("keys", "followed-series", "saved-comparisons")
+    ):
         if account.status != "active" or account.role not in {"member", "owner"}:
             raise Problem(403, "not_admitted", "Active member required")
 

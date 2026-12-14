@@ -100,6 +100,7 @@ def test_upgrade_from_existing_two_migrations(empty_store):
     assert migrate(store.migration_url, serving_role=store.serving_role) == [
         "003_admission.sql",
         "004_members.sql",
+        "005_saved_items.sql",
     ]
     assert migrate(store.migration_url, serving_role=store.serving_role) == []
     with store.connect() as connection:

@@ -20,9 +20,15 @@ def acquire_version(request: Request, scope: str | None = None):
         raise Problem(503, "snapshot_unavailable", "No snapshot available") from exc
 
 
-def _series(version, key):
+def visible_series(metadata) -> bool:
+    """Share the public catalog visibility rule across readers and account additions."""
+    return metadata is not None and metadata.redistribution != "private"
+
+
+def require_series(version, key):
+    """Return visible catalog metadata or the same absence for private and unknown keys."""
     metadata = version.series.get(key)
-    if metadata is None or metadata.redistribution == "private":
+    if not visible_series(metadata):
         raise Problem(404, "not_found", "Series not found")
     return metadata
 
@@ -51,7 +57,7 @@ def series_list(
     items = [
         _series_metadata(version, item)
         for item in version.series.values()
-        if item.redistribution != "private"
+        if visible_series(item)
         and all(value is None or getattr(item, name) == value for name, value in filters.items())
     ]
     return data_response(request, version, {"snapshot_id": version.run_id, "series": items})
@@ -63,7 +69,7 @@ def series_detail(request: Request, key: str):
     return data_response(
         request,
         version,
-        {"snapshot_id": version.run_id, **_series_metadata(version, _series(version, key))},
+        {"snapshot_id": version.run_id, **_series_metadata(version, require_series(version, key))},
     )
 
 
@@ -135,7 +141,7 @@ def observations(
 ):
     """Read an authorized page with signed continuation state."""
     version = acquire_version(request, "series:read")
-    metadata = _series(version, key)
+    metadata = require_series(version, key)
     if metadata.redistribution != "open":
         raise Problem(403, "not_redistributable", "Redistribution is not permitted")
     if date_from and date_to and date_from > date_to:

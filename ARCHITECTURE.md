@@ -19,6 +19,13 @@ and the bronze-to-silver-to-gold pipeline; shared infrastructure belongs to `ofl
 Cruzeiro's `config.py` validates its own environment settings. `db.py` owns numbered SQL
 migration application and grants. `keys.py` owns key parsing, HMAC verification and
 transactional creation, rotation, revocation and safe per-holder key listings.
+`followed_series.py` and `saved_comparisons.py` own personal list storage and bounded
+creation-order reads through `pagination.owner_rows`. Account mutation locks serialize their
+per-person totals; `queries.py` supplies the single public series visibility rule against an
+already loaded immutable catalog. These stores neither fetch snapshots nor write audit events.
+Migration 005 adds their tables, indexes and comparison constraints; a database trigger owns
+their erasure when a user becomes deleted, including updates from older application images.
+The serving role receives only SELECT, INSERT and DELETE on these tables.
 `owner_operations.py` composes accounts, keys and audit for owner quota changes, holder
 listings and newest-first audit pages; none of those lower modules imports it.
 `audit.py` reads and writes structured events on
@@ -35,7 +42,7 @@ common lock before row locks. The frozen migration retains `admission_state` and
 that historical marker nor grants serving SELECT on it. Ownership originates only in the
 verified token’s exact `realm_access.roles` entry `cruzeiro-owner`, carried as a typed boolean
 by `identity.py`. Each browser sign-in promotes role holders to active owners and audits the
-change once; role loss does not demote existing owners. Account roles are member and owner; status gates key access. Approval and invitation
+change once; role loss does not demote existing owners. Account roles are member and owner; status gates key and personal-list access. Approval and invitation
 consumption activate members while preserving ownership. Migration 004 converts historical
 readers, restores the deleted-account trigger before commit and removes invitation roles.
 The serving role receives only the admission
@@ -79,8 +86,8 @@ values and hashes exact response bytes with the snapshot identity and output ver
 conditional reads; table ETags are prepared once during version construction from the
 fingerprint, output version and checksum. `auth.py` charges the hourly file window only
 for GET requests matching the exact table file route in the ASGI scope. `openapi.py`
-describes only the versioned public API. No request-serving database connection remains
-checked out during data reads or response sending.
+describes only the versioned public API. Public API and MCP database connections are released before snapshot reads or response sending;
+account additions only inspect the in-memory catalog within their account transaction.
 
 `identity.py` verifies Keycloak tokens with PyJWT and performs bounded, cached JWKS reads before
 admission transactions. `IdentitySettings` requires both explicit realm endpoints; it is separate

@@ -73,11 +73,19 @@ class KeyCursor(BaseModel):
     id: str
 
 
+class SeriesCursor(BaseModel):
+    """Carry a series key under its own field, so a key shaped like a UUID stays text."""
+
+    model_config = ConfigDict(frozen=True, strict=True)
+    created_at: datetime
+    series: str
+
+
 class OwnerPage(BaseModel, Generic[Item]):
     """Return bounded metadata with a typed continuation value."""
 
     items: list[Item]
-    next_cursor: OwnerCursor | KeyCursor | None
+    next_cursor: OwnerCursor | KeyCursor | SeriesCursor | None
 
 
 def owner_rows(
@@ -115,7 +123,7 @@ class AccountCursor(BaseModel):
     actor: UUID
     route: str
     limit: int = Field(ge=1, le=10000)
-    position: OwnerCursor | KeyCursor
+    position: OwnerCursor | KeyCursor | SeriesCursor
 
 
 def encode_account_cursor(cursor: AccountCursor, secret: bytes) -> str:

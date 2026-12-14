@@ -7,10 +7,20 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from . import accounts, admission, invites, keys, owner_operations
+from . import (
+    accounts,
+    admission,
+    followed_series,
+    invites,
+    keys,
+    owner_operations,
+    saved_comparisons,
+)
 from .account_auth import AccountSession, account_session
 from .pagination import AccountCursor, decode_account_cursor, encode_account_cursor
 from .problems import Problem
+from .queries import acquire_version, require_series
+from .snapshot_contract import Identifier
 
 router = APIRouter(prefix="/account-api", include_in_schema=False)
 Session = Annotated[AccountSession, Depends(account_session)]
@@ -330,3 +340,45 @@ def revoke_owner_key(identifier: str, session: Session, body: DecisionBody | Non
 def list_audit(request: Request, session: Session, page: Page):
     """Read audit history newest first as an active owner."""
     return _page(request, session, page, owner_operations.list_audit)
+
+
+@router.get("/followed-series")
+def list_followed_series(request: Request, session: Session, page: Page):
+    """List the caller's followed series in creation order."""
+    return _page(request, session, page, followed_series.list_followed)
+
+
+@router.post("/followed-series", status_code=201)
+def follow_series(body: followed_series.FollowRequest, request: Request, session: Session):
+    """Follow a visible catalog series without sending notifications."""
+    require_series(acquire_version(request), body.series)
+    return followed_series.add(session.connection, session.person.id, body)
+
+
+@router.delete("/followed-series/{series}", status_code=204)
+def unfollow_series(series: Identifier, session: Session):
+    """Remove the caller's followed series independently of the current catalog."""
+    followed_series.remove(session.connection, session.person.id, series)
+    return Response(status_code=204)
+
+
+@router.get("/saved-comparisons")
+def list_saved_comparisons(request: Request, session: Session, page: Page):
+    """List the caller's saved definitions in creation order."""
+    return _page(request, session, page, saved_comparisons.list_saved)
+
+
+@router.post("/saved-comparisons", status_code=201)
+def save_comparison(body: saved_comparisons.ComparisonRequest, request: Request, session: Session):
+    """Save a comparison only when every series is in the loaded public catalog."""
+    version = acquire_version(request)
+    for series in body.series:
+        require_series(version, series)
+    return saved_comparisons.add(session.connection, session.person.id, body)
+
+
+@router.delete("/saved-comparisons/{identifier}", status_code=204)
+def remove_comparison(identifier: UUID, session: Session):
+    """Remove a caller-owned saved comparison."""
+    saved_comparisons.remove(session.connection, session.person.id, identifier)
+    return Response(status_code=204)
