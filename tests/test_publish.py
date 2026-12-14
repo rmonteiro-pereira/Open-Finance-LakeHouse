@@ -204,3 +204,14 @@ def test_hidden_runs_are_neither_listed_nor_deleted(con, tmp_path, registry, mon
     assert {item["run_id"] for item in index["snapshots"]} == set(sorted(expected)[-keep:])
     assert all(path.read_bytes() == contents for path, contents in protected.items())
     assert json.loads((tmp_path / "latest.json").read_text())["run_id"] == "r5"
+
+
+def test_a_withdrawn_run_cannot_be_published_again(con, tmp_path, registry, monkeypatch):
+    for run_id in ("r1", "r2"):
+        _publish(con, tmp_path, registry, run_id=run_id)
+    before = {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+    monkeypatch.setenv("OFL_PUBLISH_FIRST_RUN", "r2")
+
+    with pytest.raises(PublishError, match="older than OFL_PUBLISH_FIRST_RUN"):
+        _publish(con, tmp_path, registry, run_id="r1")
+    assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before

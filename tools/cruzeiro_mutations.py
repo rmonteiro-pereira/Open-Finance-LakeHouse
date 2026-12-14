@@ -1948,6 +1948,13 @@ MUTATIONS.extend(
             "tests/test_publish.py::test_hidden_runs_are_neither_listed_nor_deleted",
         ),
         (
+            "download credit withdrawn run refused",
+            "ofl/publish.py",
+            "if first_run and run_id < first_run:",
+            "if False:",
+            "tests/test_publish.py::test_a_withdrawn_run_cannot_be_published_again",
+        ),
+        (
             "download credit B3 private",
             "sources/registry.yml",
             "b3_cotahist: { redistribution: private }",

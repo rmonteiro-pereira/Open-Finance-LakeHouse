@@ -299,6 +299,10 @@ def publish(
     registry = registry or load_registry()
     now = datetime.now(UTC)
     run_id = run_id or now.strftime("%Y%m%dT%H%M%SZ")
+    first_run = os.getenv("OFL_PUBLISH_FIRST_RUN")
+    if first_run and run_id < first_run:
+        # Stop before any upload: publishing it would overwrite a withdrawn run and make it the latest.
+        raise PublishError(f"run {run_id} is older than OFL_PUBLISH_FIRST_RUN={first_run}")
     base = f"snapshots/{run_id}"
     marts: list[dict] = []
     skipped: list[dict] = []

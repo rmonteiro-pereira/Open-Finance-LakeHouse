@@ -235,7 +235,7 @@ Configuration is environment-driven — no secrets in code:
 |---|---|
 | `MINIO_ENDPOINT` / `MINIO_USER` / `MINIO_PASSWORD` | Object store connection. Defaults are MinIO's *published* factory credentials so a scratch localhost stack needs no setup — `Settings` raises if they would be sent anywhere but loopback |
 | `LAKEHOUSE_BUCKET` / `AWS_REGION` | Bucket and nominal region |
-| `OFL_PUBLISH_FIRST_RUN` | Optional first visible run id (inclusive, lexicographic order). Older runs are omitted from `index.json` and protected from retention deletion; their files stay in storage. Unset preserves normal retention. |
+| `OFL_PUBLISH_FIRST_RUN` | Optional first visible run id (inclusive, lexicographic order). Older runs are omitted from `index.json` and protected from retention deletion; their files stay in storage. Publishing a run id older than this is refused. Unset preserves normal retention. |
 | `OFL_REGISTRY` | Registry path override (defaults to `sources/registry.yml`) |
 | `OFL_SPARK_DRIVER_MEMORY` / `OFL_SPARK_JARS_PACKAGED` | Silver-lane Spark tuning |
 | `OPENLINEAGE_URL` / `OFL_PUSHGATEWAY_URL` | Lineage & metrics backends (optional; unset = no-op) |

@@ -60,7 +60,7 @@ const SKIP_NOTE = {
 const STATUS: Record<Status, { icon: string; label: string }> = {
   fresh: { icon: "●", label: "Fresh" },
   late: { icon: "▲", label: "Late" },
-  "marts only": { icon: "◇", label: "In marts only" },
+  "listed only": { icon: "◇", label: "Listed only" },
   withheld: { icon: "–", label: "Withheld" },
   "no data": { icon: "–", label: "No observations" },
 };
@@ -70,6 +70,22 @@ function StatusLabel({ value }: { value: Status }) {
     <span className={`status ${value.replace(" ", "-")}`}>
       <span aria-hidden="true">{STATUS[value].icon}</span> {STATUS[value].label}
     </span>
+  );
+}
+
+const CHARTED_SERIES = ["selic_meta", "ipca", "divida_pib", "usd_brl"];
+
+/** Name the source and reuse condition of every series the charts are drawn from. */
+function ChartCredits({ series }: { series: Series[] }) {
+  const charted = series.filter((item) => CHARTED_SERIES.includes(item.key) && item.attribution);
+  return (
+    <ul className="note" aria-label="Sources of the charts">
+      {charted.map((item) => (
+        <li key={item.key}>
+          {item.name}: {item.attribution?.name}. {item.attribution?.condition}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -129,6 +145,7 @@ export default async function Page() {
           Rates, inflation and the currency
         </h2>
         <Charts macro={macro} usdBrl={usdBrl} />
+        <ChartCredits series={series} />
       </section>
 
       <section aria-labelledby="pipeline-title">

@@ -141,12 +141,12 @@ export async function getDashboard(): Promise<Dashboard> {
 // so the newest one is routinely over three months old just before the next release.
 const MAX_AGE_DAYS: Record<string, number> = { daily: 7, weekly: 21, monthly: 110, quarterly: 200, annual: 500 };
 
-export type Status = "fresh" | "late" | "marts only" | "withheld" | "no data";
+export type Status = "fresh" | "late" | "listed only" | "withheld" | "no data";
 
 /** Where a series stands in this snapshot: its licence tier first, then how recent it is. */
 export function status(series: Series, asOf: string): Status {
   if (series.redistribution === "private") return "withheld";
-  if (series.redistribution === "derived") return "marts only";
+  if (series.redistribution === "derived") return "listed only";
   if (!series.last_date) return "no data";
   const ageDays = (Date.parse(asOf) - Date.parse(series.last_date)) / 86_400_000;
   return ageDays <= (MAX_AGE_DAYS[series.frequency] ?? 75) ? "fresh" : "late";

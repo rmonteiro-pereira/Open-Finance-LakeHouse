@@ -37,6 +37,8 @@ test("listed tables and published source terms are visible", async () => {
   expect(html).toContain(series.attribution.name);
   expect(html).toContain(series.attribution.condition);
   expect(html).not.toContain("bacen_sgs");
+  const chartSources = html.split('aria-label="Sources of the charts"')[1].split("</ul>")[0];
+  expect(chartSources).toContain(series.attribution.condition);
 });
 
 test("older catalog entries retain their source name", async () => {
