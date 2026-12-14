@@ -16,6 +16,8 @@ type Props = {
   /** Visible window, epoch milliseconds. */
   from: number;
   format: (value: number) => string;
+  /** Source and reuse condition of each series drawn here. */
+  credits: string[];
   /** Draw a baseline at zero when the data crosses it. */
   zeroLine?: boolean;
 };
@@ -40,7 +42,7 @@ function lastValue(data: Line): { t: number; v: number } | null {
   return null;
 }
 
-export function LineChart({ title, subtitle, series, from, format, zeroLine }: Props) {
+export function LineChart({ title, subtitle, series, from, format, credits, zeroLine }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
   const [hover, setHover] = useState<number | null>(null);
@@ -217,6 +219,11 @@ export function LineChart({ title, subtitle, series, from, format, zeroLine }: P
           </table>
         </div>
       </details>
+      <ul className="note" aria-label={`Sources of ${title}`}>
+        {credits.map((credit) => (
+          <li key={credit}>{credit}</li>
+        ))}
+      </ul>
     </figure>
   );
 }

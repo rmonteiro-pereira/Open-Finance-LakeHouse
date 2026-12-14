@@ -16,7 +16,9 @@ const RANGES = [
 const percent = (value: number) => `${value.toFixed(1)}%`;
 const brl = (value: number) => value.toFixed(2);
 
-export function Charts({ macro, usdBrl }: Pick<Dashboard, "macro" | "usdBrl">) {
+type Props = Pick<Dashboard, "macro" | "usdBrl"> & { rateCredits: string[]; currencyCredits: string[] };
+
+export function Charts({ macro, usdBrl, rateCredits, currencyCredits }: Props) {
   const [range, setRange] = useState<(typeof RANGES)[number]["label"]>("10Y");
   const years = RANGES.find((r) => r.label === range)?.years ?? null;
   const end = usdBrl.t[usdBrl.t.length - 1];
@@ -37,6 +39,7 @@ export function Charts({ macro, usdBrl }: Pick<Dashboard, "macro" | "usdBrl">) {
           subtitle="Monthly average of the Selic target, IPCA over 12 months, and the rate net of inflation. Percent."
           from={from}
           format={percent}
+          credits={rateCredits}
           zeroLine
           series={[
             { key: "selic", label: "Selic target", color: "var(--series-1)", data: macro.selic_target },
@@ -49,6 +52,7 @@ export function Charts({ macro, usdBrl }: Pick<Dashboard, "macro" | "usdBrl">) {
           subtitle="PTAX selling rate published by the central bank. BRL per USD, daily."
           from={from}
           format={brl}
+          credits={currencyCredits}
           series={[{ key: "usd", label: "USD/BRL", color: "var(--series-1)", data: usdBrl }]}
         />
       </div>

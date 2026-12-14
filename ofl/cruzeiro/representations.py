@@ -44,13 +44,24 @@ def data_response(
     return Response(payload, media_type=media_type, headers=output_headers)
 
 
-def observation_response(request, version, rows, continuation, format, *, attribution):
+def credit_links(version, credits) -> str:
+    """Link each input's credit to the same release's public catalog without key scopes."""
+    links = []
+    for key, terms in credits.items():
+        title = f"{key}: {terms.name}. {terms.condition}"
+        if terms.license:
+            title += f" Licence: {terms.license}."
+        links.append(f'<{version.catalog_url}>; rel="describedby"; title={json.dumps(title)}')
+    return ", ".join(links)
+
+
+def observation_response(request, version, rows, continuation, format, *, attribution, series_key):
     """Serialize the bounded page without casting decimals or nonfinite floats."""
-    headers = {}
+    headers = {"Link": credit_links(version, {series_key: attribution})}
     if continuation:
         headers["X-Next-Cursor"] = continuation
     if attribution.license_url:
-        headers["Link"] = f'<{attribution.license_url}>; rel="license"'
+        headers["Link"] += f', <{attribution.license_url}>; rel="license"'
     if format == "csv":
         output = io.StringIO(newline="")
         writer = csv.writer(output)

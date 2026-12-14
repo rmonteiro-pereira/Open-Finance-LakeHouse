@@ -25,7 +25,9 @@ SNAPSHOT_URL=https://<where the deployment serves the bucket> bun run dev
 - Colours follow a palette checked for colour-blind separation in light and dark.
 
 Licence tiers come from the snapshot, not from this code: a mart marked `download: false`
-is charted but not linked, and a withheld mart is listed with the reason.
+is labelled “Listed only” and has no file link; a withheld mart is listed with the reason.
+The series catalogue shows the source name and reuse condition from the published `attribution`.
+Older catalogues without that field show the source handler name. B3 market data is withheld.
 
 ## Cruzeiro (`cruzeiro/`)
 

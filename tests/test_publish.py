@@ -5,7 +5,9 @@ import json
 
 import duckdb
 import pytest
+from pyarrow import parquet
 
+from ofl.attribution import attribution
 from ofl.publish import MART_INPUTS, LocalTarget, PublishError, mart_tier, publish
 from ofl.registry import load_registry
 from ofl.transform.gold.runner import MODELS
@@ -169,3 +171,47 @@ def test_target_is_a_folder_or_a_bucket_on_the_lakehouse_store(tmp_path, monkeyp
 
     monkeypatch.setenv("OFL_PUBLISH_DIR", str(tmp_path))
     assert isinstance(default_target(), LocalTarget)
+
+
+def test_downloaded_files_and_manifest_credit_the_same_inputs(con, tmp_path, registry):
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+    for descriptor in [*manifest["marts"], manifest["observations"]]:
+        credits = descriptor["attribution"]
+        inputs = descriptor.get("inputs") or sorted(
+            item.key for item in registry.active() if item.redistribution == "open"
+        )
+        assert credits == {
+            key: attribution(registry.series[key].handler, key).model_dump() for key in inputs
+        }
+        if descriptor.get("download", True):
+            metadata = parquet.read_metadata(tmp_path / descriptor["path"]).metadata
+            assert json.loads(metadata[b"attribution"]) == credits
+    assert registry.series["b3_cotahist"].redistribution == "private"
+
+
+@pytest.mark.parametrize("keep", [1, 3])
+def test_hidden_runs_are_neither_listed_nor_deleted(con, tmp_path, registry, monkeypatch, keep):
+    for run_id in ("r1", "r2", "r3"):
+        _publish(con, tmp_path, registry, run_id=run_id)
+    protected = {
+        path: path.read_bytes() for path in (tmp_path / "snapshots/r1").rglob("*") if path.is_file()
+    }
+    monkeypatch.setenv("OFL_PUBLISH_FIRST_RUN", "r2")
+    for run_id in ("r4", "r5"):
+        _publish(con, tmp_path, registry, run_id=run_id, keep=keep)
+    index = json.loads((tmp_path / "index.json").read_text())
+    expected = {"r2", "r3", "r4", "r5"}
+    assert {item["run_id"] for item in index["snapshots"]} == set(sorted(expected)[-keep:])
+    assert all(path.read_bytes() == contents for path, contents in protected.items())
+    assert json.loads((tmp_path / "latest.json").read_text())["run_id"] == "r5"
+
+
+def test_a_withdrawn_run_cannot_be_published_again(con, tmp_path, registry, monkeypatch):
+    for run_id in ("r1", "r2"):
+        _publish(con, tmp_path, registry, run_id=run_id)
+    before = {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+    monkeypatch.setenv("OFL_PUBLISH_FIRST_RUN", "r2")
+
+    with pytest.raises(PublishError, match="older than OFL_PUBLISH_FIRST_RUN"):
+        _publish(con, tmp_path, registry, run_id="r1")
+    assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before

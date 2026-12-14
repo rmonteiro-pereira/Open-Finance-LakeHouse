@@ -34,3 +34,15 @@ def test_task_pod_meets_the_restricted_level_and_reads_platform_s3_keys(ofl_dags
     secrets_from = [source.secret_ref.name for source in task.env_from]
     assert "ofl-s3-creds" in secrets_from
     assert "minio-creds" not in secrets_from
+
+
+def test_publish_task_passes_first_public_run(monkeypatch):
+    monkeypatch.setenv("OFL_PUBLISH_BUCKET", "public-snapshots")
+    monkeypatch.setenv("OFL_PUBLISH_FIRST_RUN", "20261214T000000Z")
+    monkeypatch.syspath_prepend(str(DAGS_DIR))
+    sys.modules.pop("ofl_dags", None)
+    module = importlib.import_module("ofl_dags")
+    task = module.gold_dag.get_task("publish_snapshot")
+    environment = {item.name: item.value for item in task.env_vars}
+    assert environment["OFL_PUBLISH_FIRST_RUN"] == "20261214T000000Z"
+    assert environment["OFL_PUBLISH_BUCKET"] == "public-snapshots"

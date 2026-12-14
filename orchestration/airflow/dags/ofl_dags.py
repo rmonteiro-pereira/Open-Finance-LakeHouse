@@ -86,6 +86,7 @@ SILVER_TRIGGER = os.getenv("OFL_SILVER_TRIGGER", "cycle")
 # OFL_PUBLISH_SECRET points OFL_PUBLISH_* elsewhere. With neither set the deployment
 # publishes nothing and `ofl_gold` has no publish task.
 PUBLISH_BUCKET = os.getenv("OFL_PUBLISH_BUCKET", "")
+PUBLISH_FIRST_RUN = os.getenv("OFL_PUBLISH_FIRST_RUN", "")
 PUBLISH_SECRET = os.getenv("OFL_PUBLISH_SECRET", "")
 
 # Pushgateway for per-series metrics — surfaced to pods so the ingest CLI and the
@@ -310,7 +311,14 @@ with DAG(
         _gold >> _pod(
             "publish_snapshot",
             ["publish"],
-            env_vars=[k8s.V1EnvVar(name="OFL_PUBLISH_BUCKET", value=PUBLISH_BUCKET)] if PUBLISH_BUCKET else [],
+            env_vars=[
+                k8s.V1EnvVar(name=name, value=value)
+                for name, value in (
+                    ("OFL_PUBLISH_BUCKET", PUBLISH_BUCKET),
+                    ("OFL_PUBLISH_FIRST_RUN", PUBLISH_FIRST_RUN),
+                )
+                if value
+            ],
             env_from=(
                 [k8s.V1EnvFromSource(secret_ref=k8s.V1SecretEnvSource(name=PUBLISH_SECRET))]
                 if PUBLISH_SECRET

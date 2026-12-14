@@ -21,7 +21,7 @@ Parquet rather than Delta: a browser can query Parquet over HTTP range requests
 **Licence tiers.** Every series carries ``redistribution`` in the registry (``open``,
 ``derived`` or ``private``). A mart takes the most restrictive tier among the series
 that feed it (``MART_INPUTS``): ``private`` marts are never written, ``derived`` marts
-are written for charts but flagged ``download: false``, ``open`` marts are offered for
+are listed but not uploaded and flagged ``download: false``, ``open`` marts are offered for
 download. Raw observations are exported for ``open`` series only.
 
 The target is a bucket (``OFL_PUBLISH_BUCKET``, optional ``OFL_PUBLISH_PREFIX``). By default
@@ -220,9 +220,17 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _write_parquet(con: duckdb.DuckDBPyConnection, select: str, path: Path) -> dict:
+def _credits(registry: Registry, inputs) -> dict:
+    return {key: attribution(registry.series[key].handler, key).model_dump() for key in inputs}
+
+
+def _write_parquet(con: duckdb.DuckDBPyConnection, select: str, path: Path, credits: dict) -> dict:
     """Run ``select`` into a Parquet file and describe what landed."""
-    con.execute(f"COPY ({select}) TO '{path.as_posix()}' (FORMAT PARQUET, COMPRESSION ZSTD)")
+    credit_json = json.dumps(credits, ensure_ascii=False).replace("'", "''")
+    con.execute(
+        f"COPY ({select}) TO '{path.as_posix()}' "
+        f"(FORMAT PARQUET, COMPRESSION ZSTD, KV_METADATA {{attribution: '{credit_json}'}})"
+    )
     scan = f"read_parquet('{path.as_posix()}')"
     columns = [
         {"name": row[0], "type": row[1]}
@@ -291,6 +299,10 @@ def publish(
     registry = registry or load_registry()
     now = datetime.now(UTC)
     run_id = run_id or now.strftime("%Y%m%dT%H%M%SZ")
+    first_run = os.getenv("OFL_PUBLISH_FIRST_RUN")
+    if first_run and run_id < first_run:
+        # Stop before any upload: publishing it would overwrite a withdrawn run and make it the latest.
+        raise PublishError(f"run {run_id} is older than OFL_PUBLISH_FIRST_RUN={first_run}")
     base = f"snapshots/{run_id}"
     marts: list[dict] = []
     skipped: list[dict] = []
@@ -304,8 +316,9 @@ def publish(
                 skipped.append({"name": name, "reason": "private"})
                 continue
             path = work / f"{name}.parquet"
+            credits = _credits(registry, MART_INPUTS[name])
             try:
-                info = _write_parquet(con, f"SELECT * FROM {relation('gold', name)}", path)
+                info = _write_parquet(con, f"SELECT * FROM {relation('gold', name)}", path, credits)
             except Exception as exc:  # noqa: BLE001 - a mart that is not there is reported, not fatal
                 log.warning("publish_mart_unavailable", mart=name, error=str(exc))
                 skipped.append({"name": name, "reason": "missing"})
@@ -317,7 +330,7 @@ def publish(
             marts.append(
                 {"name": name, "path": key, "redistribution": tier, "download": tier == "open"}
                 | info
-                | {"inputs": list(MART_INPUTS[name])}
+                | {"inputs": list(MART_INPUTS[name]), "attribution": credits}
             )
             # The target is public, so a listed file that may not be downloaded must not be there at all.
             if tier == "open":
@@ -341,6 +354,7 @@ def publish(
                     f"SELECT series_id, date, value FROM {relation('silver', 'fact_observation')} "
                     f"WHERE series_id IN ({quoted}) ORDER BY series_id, date",
                     path,
+                    _credits(registry, open_keys),
                 )
                 rows = con.execute(
                     f"SELECT series_id, count(*), min(date)::VARCHAR, max(date)::VARCHAR "
@@ -348,7 +362,11 @@ def publish(
                 ).fetchall()
                 stats = {r[0]: (r[1], r[2], r[3]) for r in rows}
                 key = f"{base}/series/observations.parquet"
-                observations = {"path": key, "series": len(stats)} | info
+                observations = {
+                    "path": key,
+                    "series": len(stats),
+                    "attribution": _credits(registry, open_keys),
+                } | info
                 uploads.append((key, path))
             except Exception as exc:  # noqa: BLE001 - the marts are still worth publishing
                 log.warning("publish_observations_unavailable", error=str(exc))
@@ -375,7 +393,7 @@ def publish(
 
 
 def _update_pointers(target: Target, manifest: dict, *, keep: int) -> None:
-    """Add the snapshot to ``index.json``, drop the oldest beyond ``keep``, move ``latest.json``."""
+    """Filter public history before retention, preserve hidden files, and move ``latest.json``."""
     run_id = manifest["run_id"]
     raw = target.read("index.json")
     known = json.loads(raw)["snapshots"] if raw else []
@@ -388,6 +406,10 @@ def _update_pointers(target: Target, manifest: dict, *, keep: int) -> None:
         },
     }
     snapshots = [entry] + [s for s in known if s["run_id"] != run_id]
+    first_run = os.getenv("OFL_PUBLISH_FIRST_RUN")
+    if first_run:
+        # Hidden releases stay in storage even when the visible history exceeds retention.
+        snapshots = [snapshot for snapshot in snapshots if snapshot["run_id"] >= first_run]
     snapshots.sort(key=lambda s: s["generated_at"], reverse=True)
     kept, dropped = snapshots[:keep], snapshots[keep:]
     target.write(
