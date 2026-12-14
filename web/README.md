@@ -36,14 +36,14 @@ The public product app shares this package and lockfile with the other Next appl
 ```bash
 bun install --frozen-lockfile
 SNAPSHOT_URL=https://ofl.vanir.dev.br bun run cruzeiro:dev
-SNAPSHOT_URL=https://ofl.vanir.dev.br bun run cruzeiro:build
+bun run cruzeiro:build     # needs no data address: pages read the snapshot when opened
 SNAPSHOT_URL=https://ofl.vanir.dev.br bun run cruzeiro:start --port 3417
 bun test cruzeiro
 bun node_modules/typescript/bin/tsc --noEmit -p cruzeiro/tsconfig.json
 bun run lint cruzeiro/app cruzeiro/components cruzeiro/domain server/snapshot.ts
 ```
 
-`SNAPSHOT_URL` points to the public snapshot. `CRUZEIRO_PUBLIC_ORIGIN` optionally sets the site origin used in API and MCP examples; when absent it defaults to the origin of `SNAPSHOT_URL`. Set it explicitly when the site and snapshot use different origins. For example, `CRUZEIRO_PUBLIC_ORIGIN=https://ofl.vanir.dev.br`. Examples contain only `SUA_CHAVE`, never a credential. `server/snapshot.ts` pins the manifest, catalog, observations and three downloadable open marts to one release, entirely on the server, cached for ten minutes. Public reads have a thirty-second deadline. The browser receives catalog summaries and only the observations drawn by each chart. The six unavailable series are absent from catalog, search and selectors, and their detail routes return not found. The derived IGP-M series is also unavailable.
+`SNAPSHOT_URL` points to the public snapshot. `CRUZEIRO_PUBLIC_ORIGIN` optionally sets the site origin used in API and MCP examples; when absent the page says that the address is not configured yet. Set it explicitly when the site and snapshot use different origins. For example, `CRUZEIRO_PUBLIC_ORIGIN=https://ofl.vanir.dev.br`. Examples contain only `SUA_CHAVE`, never a credential. `server/snapshot.ts` pins the manifest, catalog, observations and three downloadable open marts to one release, entirely on the server, cached for ten minutes. Public reads have a thirty-second deadline. The browser receives catalog summaries and only the observations drawn by each chart. The six unavailable series are absent from catalog, search and selectors, and their detail routes return not found. The derived IGP-M series is also unavailable.
 
 `cruzeiro/domain/metadata.ts` holds Portuguese names, units, frequencies and deadlines. Unknown names fall back to the catalog. `comparison.ts` owns common-month alignment, compound levels, normalized bases, monthly-return correlation and range positions. `numbers.ts` owns calendar windows, all-observation extremes, monthly closes, annual changes and exact rounded axes; adjacent tests use hand-calculated examples. `series.ts` joins these rules to catalog attribution and calculates rolling inflation. Source and licence conditions remain those of the catalog.
 
