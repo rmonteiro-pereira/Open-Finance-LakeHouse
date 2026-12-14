@@ -44,7 +44,7 @@ export function change12(rows: readonly Point[], points: boolean): number | null
   if (!latest) return null;
   const cutoff = shiftMonths(latest[0], -12);
   const previous = rows.findLast((row) => row[0] <= cutoff);
-  if (!previous || (!points && previous[1] === 0)) return null;
+  if (!previous || (!points && previous[1] <= 0)) return null;
   return points ? latest[1] - previous[1] : (latest[1] / previous[1] - 1) * 100;
 }
 /** Monthly differences compare closes within the selected open calendar window. */
@@ -66,9 +66,12 @@ export function monthlyBarChanges(rows: readonly Point[], period: Period): Point
 export function yearTotal(rows: readonly Point[], year: number, kind: "inflation" | "points" | "relative"): number | null {
   const values = monthlyRows(rows).filter((row) => row[0].startsWith(String(year)));
   if (!values.length) return null;
+  const currentYear = new Date().getUTCFullYear();
+  const requiredMonths = year === currentYear ? Number(values.at(-1)![0].slice(5, 7)) : 12;
+  if (values.length !== requiredMonths || values.some(([date], index) => Number(date.slice(5, 7)) !== index + 1)) return null;
   if (kind === "inflation") return (values.reduce((level, row) => level * (1 + row[1] / 100), 1) - 1) * 100;
   const previous = rows.findLast((row) => row[0] < `${year}-01-01`);
-  if (!previous || (kind === "relative" && previous[1] === 0)) return null;
+  if (!previous || (kind === "relative" && previous[1] <= 0)) return null;
   const latest = values[values.length - 1][1];
   return kind === "points" ? latest - previous[1] : (latest / previous[1] - 1) * 100;
 }

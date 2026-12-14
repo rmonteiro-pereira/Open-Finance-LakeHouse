@@ -67,3 +67,20 @@ As regras de calendário e números permanecem no módulo de domínio. O início
 Os limites documentados são 60 consultas por minuto, 10.000 por dia, 30 arquivos por hora e dez chaves ativas. Os máximos ajustáveis são 600, 100.000 e 300. O endpoint de observações da API aceita até 10.000 valores por página; a ferramenta MCP get_observations aceita até 500. Nenhuma dessas instruções fornece uma credencial.
 
 A base 100 inclui o mês comum na borda inicial, inclusive quando ele antecede o limite de calendário. Essa base é necessária para calcular a variação, enquanto os gráficos históricos de uma série continuam usando o limite inicial exclusivo. As janelas de retorno podem consultar a história anterior à janela desenhada; a coluna Desde começa no primeiro mês comum de toda a história, como no desenho de comparação.
+
+Quando a comparação inclui uma taxa de nível, o desenho usa “Variação” no resumo, nas janelas, na correlação e na dispersão. Esse comportamento permanece; “Retorno” é reservado às séries acumuladas e aos preços.
+
+A dispersão corrige dois defeitos do desenho: os rótulos de Dólar e Euro são separados verticalmente quando colidem, e o eixo horizontal tem menos marcas no telefone para manter os números legíveis.
+
+As razões exigem base positiva. Retornos mensais usam somente meses adjacentes; volatilidade e correlação com menos de dois retornos válidos mostram “dados insuficientes”. O total anual exige todos os meses do ano completo, ou de janeiro até o último mês publicado no ano corrente.
+
+## Filtros suspensos
+
+O Rodrigo marcou a faixa de filtros da tela Séries como "bug visual" em 14/12/2026. Os defeitos já existiam no mock aprovado em 13/12 e foram corrigidos de propósito:
+
+| Antes | Agora |
+| --- | --- |
+| Abrir um filtro não fechava o outro; Esc e clique fora não fechavam nada | Um filtro aberto por vez; fecha com Esc, com a escolha e com clique fora |
+| A seta ficava abaixo da linha do texto | Seta centralizada com o texto |
+| Filtros com 36 px ao lado de uma busca com 43 px | Todos com 43 px |
+| Só o texto abria a lista; a borda não respondia | O filtro inteiro responde |

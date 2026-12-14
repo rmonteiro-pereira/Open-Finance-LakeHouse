@@ -1,5 +1,5 @@
-# The public site (web/). Lint and type-check only: a build needs a published snapshot
-# to read, and CI has none.
+# The public sites (web/). Lint, types and unit tests. The images workflow builds the pages, which read the
+# published snapshot only when someone opens them.
 name: web
 
 on:
@@ -40,3 +40,6 @@ jobs:
       # `next typegen` writes the route types (LayoutProps and friends) a build would.
       - name: Type-check
         run: bunx next typegen && bunx tsc --noEmit
+
+      - name: Unit tests
+        run: bun test app cruzeiro

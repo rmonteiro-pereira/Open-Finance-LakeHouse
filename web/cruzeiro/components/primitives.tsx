@@ -1,28 +1,42 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
+import { Select } from "@base-ui/react/select";
 import { Tabs } from "@base-ui/react/tabs";
-import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { createContext, useContext, type ReactNode } from "react";
 
-/** Token-styled select with library keyboard navigation and positioning. */
+/** Element inside the themed shell that receives lists and dialogs. Outside it they would lose colours and type. */
+export const OverlayHost = createContext<HTMLElement | null>(null);
+
+/** One-value filter. The library keeps a single list open and closes it on Esc, on a choice and on a click outside. */
 export function Choice({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
-  function choose(event: React.MouseEvent<HTMLButtonElement>, next: string) {
-    event.currentTarget.closest("details")?.removeAttribute("open");
-    onChange(next);
-  }
+  const host = useContext(OverlayHost);
+  const current = options.find(([key]) => key === value)?.[1] ?? "Todas";
   return (
-    <details className="select">
-      <summary>
-        {label} <small>{options.find(([key]) => key === value)?.[1] ?? "Todas"}</small>
-      </summary>
-      <div className="choices">
-        {options.map(([key, text]) => (
-          <button className="plain" data-choice={label} data-value={key} key={key} onClick={(event) => choose(event, key)}>
-            {text}
-          </button>
-        ))}
-      </div>
-    </details>
+    <Select.Root value={value} onValueChange={(next) => onChange(String(next ?? ""))} modal={false}>
+      <Select.Trigger className="select" data-filter={label}>
+        <span className="select-text">
+          {label} <small>{current}</small>
+        </span>
+        <Select.Icon className="select-arrow">
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </Select.Icon>
+      </Select.Trigger>
+      <Select.Portal container={host ?? undefined}>
+        <Select.Positioner className="choice-position" sideOffset={4} align="start" collisionPadding={16} alignItemWithTrigger={false}>
+          <Select.Popup className="choice-list">
+            {options.map(([key, text]) => (
+              <Select.Item className="choice" data-choice={label} data-value={key} value={key} key={key}>
+                <Select.ItemText>{text}</Select.ItemText>
+              </Select.Item>
+            ))}
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
+    </Select.Root>
   );
 }
 
@@ -33,19 +47,24 @@ export function Surface({
   children,
   kind = "dialog",
   navigationTrigger = false,
+  active = false,
 }: {
   title: string;
   trigger: ReactNode;
   children: ReactNode;
   kind?: "dialog" | "drawer";
   navigationTrigger?: boolean;
+  active?: boolean;
 }) {
+  const host = useContext(OverlayHost);
+  // A new page gets a new dialog, so following a link in the menu also closes it.
+  const pathname = usePathname();
   return (
-    <Dialog.Root>
-      <Dialog.Trigger className={navigationTrigger ? undefined : "btn"} nativeButton={!navigationTrigger} render={navigationTrigger ? <a /> : undefined}>
+    <Dialog.Root key={pathname}>
+      <Dialog.Trigger data-on={active ? "" : undefined} className={navigationTrigger ? undefined : "btn"} nativeButton={!navigationTrigger} render={navigationTrigger ? <a /> : undefined}>
         {trigger}
       </Dialog.Trigger>
-      <Dialog.Portal>
+      <Dialog.Portal container={host ?? undefined}>
         <Dialog.Backdrop className="backdrop" />
         <Dialog.Popup className={`modal ${kind}`}>
           <div className="drawer-head">

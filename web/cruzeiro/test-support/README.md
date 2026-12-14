@@ -49,11 +49,15 @@ A seleção de período exclui o dia do limite de calendário e inclui a última
 
 ## Conjunto de períodos
 
-O repositório guarda cinco séries publicadas, desde 2023, em 20 janelas. O conjunto completo tem 164 janelas e fica só na máquina de quem confere, porque inclui séries que não podemos publicar e este repositório é público:
+O repositório guarda cinco séries publicadas, desde 2023, em 20 janelas. O conjunto completo tem 164 janelas e fica só na máquina de quem confere, porque inclui séries que não podemos publicar e este repositório é público. Defina `DIRETORIO_EXTERNO` com um caminho absoluto fora do repositório:
 
 ```sh
-bun web/cruzeiro/test-support/period_fixture.mjs MOCK_SOURCE /tmp/periodos.json all
-PERIOD_FIXTURE=/tmp/periodos.json bun test web/cruzeiro/domain/period-fixture.test.mjs
+bun web/cruzeiro/test-support/period_fixture.mjs MOCK_SOURCE "$DIRETORIO_EXTERNO/periodos.json" all
+PERIOD_FIXTURE="$DIRETORIO_EXTERNO/periodos.json" bun test web/cruzeiro/domain/period-fixture.test.mjs
 ```
 
 `PERIOD_FIXTURE` é opcional. Sem ela, o teste usa o conjunto do repositório.
+
+Os dois scripts de captura aceitam um quarto argumento opcional com o HTML congelado. Cada estado começa com a referência recarregada, sem herdar filtros ou abas anteriores. A pasta de cada estado contém `frozen.png`, `reference.png` (cópia ajustada) e `candidate.png`. `pixels.py` preenche as duas colunas quando esses arquivos existem. A comparação em destaque usa quatro séries e `highlight=eur_brl`; clicar no nome da série alterna esse estado e a URL o conserva.
+
+`review-browser.mjs ORIGEM DIRETORIO_DE_RESULTADOS` cobre parâmetros inválidos, colunas repetidas, seleção de linhas, paginação desabilitada, destaque de quatro séries após recarregar e Menu ativo no telefone. `snapshot-reader-case.mjs` isola o leitor público em um processo para que os testes do dashboard não substituam seu módulo.

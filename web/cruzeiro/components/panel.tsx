@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { rangePosition } from "../domain/comparison";
 import { show, type DisplaySeries } from "../domain/series";
 import { change12, dateLabel, extremes, formatChange, periodPoints, type Period } from "../domain/numbers";
-import { field, parsePeriod, type Query } from "../domain/query";
+import { type ParsedQuery } from "../domain/query";
 import { ChangeLabel } from "./change-label";
 import { Chart, Sparkline } from "./chart";
 import { monthText } from "./chart-rendering";
@@ -99,7 +99,7 @@ function InflationBand({ series, period }: { series: DisplaySeries[]; period: Pe
   const selic = series.find((item) => item.key === "selic_meta");
   const inflation = series.find((item) => item.key === "ipca_12m");
   const real = series.find((item) => item.key === "juro_real");
-  if (!selic || !inflation || !real)
+  if (!selic || !inflation)
     return (
       <div className="notice" role="status">
         Dados parciais: sem base para comparar juros e inflação.
@@ -119,10 +119,14 @@ function InflationBand({ series, period }: { series: DisplaySeries[]; period: Pe
           <h6>Selic contra inflação</h6>
           <span className="meta">A área pintada é o juro real · inflação até {monthText(inflation.last_date!)}</span>
         </div>
-        <span className="now">
-          <small>Juro real atual</small>
-          <b>{show(real, real.points.at(-1)![1])}</b>
-        </span>
+        {real ? (
+          <span className="now">
+            <small>Juro real atual</small>
+            <b>{show(real, real.points.at(-1)![1])}</b>
+          </span>
+        ) : (
+          <span role="status">Juro real indisponível nesta publicação.</span>
+        )}
       </div>
       <Chart lines={lines} title="Selic contra inflação" band />
     </div>
@@ -130,10 +134,9 @@ function InflationBand({ series, period }: { series: DisplaySeries[]; period: Pe
 }
 
 /** Public snapshot indicators in the approved dashboard markup. */
-export function Panel({ series, query, publication }: { series: DisplaySeries[]; query: Query; publication: string }) {
-  const selected = field(query, "set", "Macro Brasil");
-  const set = sets[selected] ? selected : "Macro Brasil";
-  const period = parsePeriod({ period: "1A", ...query });
+export function Panel({ series, query, publication }: { series: DisplaySeries[]; query: ParsedQuery; publication: string }) {
+  const set = query.set ?? "Macro Brasil";
+  const period = query.period ?? "1A";
   const indicators = sets[set].flatMap((key) => series.filter((item) => item.key === key));
   const ipca = series.find((item) => item.key === "ipca");
   const latest = series.find((item) => item.key === "selic_meta")?.last_date;

@@ -3,6 +3,7 @@
 import { parquetReadObjects } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { cacheLife } from "next/cache";
+import { connection } from "next/server";
 
 export type Tier = "open" | "derived" | "private";
 
@@ -161,7 +162,7 @@ export type Attribution = {
   condition: string;
 };
 /** Catalog series with its verified public terms. */
-export type PublicSeries = Series & { attribution: Attribution };
+export type PublicSeries = Series & { attribution?: Attribution };
 /** Public observations grouped by series; retained exclusively on the server. */
 export type PublicSnapshot = {
   manifest: Manifest;
@@ -170,8 +171,17 @@ export type PublicSnapshot = {
   tables: Record<string, Record<string, unknown>[]>;
 };
 
-/** Read one pinned release and its three open tables for the Cruzeiro screens. */
+/**
+ * The public release the Cruzeiro pages draw from, read when a page is asked for and never while the image is built.
+ * The address is only known at run time, and a page rendered at build time would keep old data.
+ */
 export async function getPublicSnapshot(): Promise<PublicSnapshot> {
+  await connection();
+  return readPublicSnapshot();
+}
+
+/** Read one pinned release with an optional real-interest table. */
+async function readPublicSnapshot(): Promise<PublicSnapshot> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
 
@@ -180,15 +190,15 @@ export async function getPublicSnapshot(): Promise<PublicSnapshot> {
   const manifest = await getJson<Manifest>(latest.manifest, deadline);
   const catalog = await getJson<{ series: PublicSeries[] }>(manifest.catalog, deadline);
   if (!manifest.observations) throw new Error("The snapshot has no public observations.");
-  const openTables = manifest.marts.filter((mart) => mart.redistribution === "open" && mart.download);
-  const [rows, ...tables] = await Promise.all([
+  const realInterest = manifest.marts.find((mart) => mart.name === "mart_real_interest" && mart.redistribution === "open" && mart.download);
+  const [rows, realRows] = await Promise.all([
     getRows(manifest.observations.path, ["series_id", "date", "value"]),
-    ...openTables.map((mart) =>
-      getRows(
-        mart.path,
-        mart.columns.map((column) => column.name),
-      ),
-    ),
+    realInterest
+      ? getRows(
+          realInterest.path,
+          realInterest.columns.map((column) => column.name),
+        ).catch(() => undefined)
+      : undefined,
   ]);
   const observations: PublicSnapshot["observations"] = {};
   for (const row of rows) {
@@ -202,6 +212,6 @@ export async function getPublicSnapshot(): Promise<PublicSnapshot> {
     manifest,
     catalog: catalog.series,
     observations,
-    tables: Object.fromEntries(openTables.map((mart, index) => [mart.name, tables[index]])),
+    tables: realRows ? { mart_real_interest: realRows } : {},
   };
 }

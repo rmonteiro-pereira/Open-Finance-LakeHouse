@@ -7,7 +7,7 @@ import { chartInspector, drawLine, label, node } from "./chart-rendering";
 import { niceScale } from "./chart-axes";
 
 /** Approved comparison line geometry with a common normalized monthly base. */
-export function ComparisonChart({ items, mode }: { items: ComparedSeries[]; mode: string }) {
+export function ComparisonChart({ items, mode, highlight }: { items: ComparedSeries[]; mode: string; highlight: string }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!host.current) return;
@@ -25,6 +25,7 @@ export function ComparisonChart({ items, mode }: { items: ComparedSeries[]; mode
         })),
         {
           height: window.innerWidth < 600 ? 280 : 380,
+          focus: highlight,
           baseline: variation ? 0 : 100,
           nonnegative: !variation,
           tickStep: !variation && items.every((item) => Math.max(...item.points.map((point) => point[1])) - Math.min(...item.points.map((point) => point[1])) < 80) ? 20 : undefined,
@@ -35,11 +36,16 @@ export function ComparisonChart({ items, mode }: { items: ComparedSeries[]; mode
     observer.observe(plot);
     draw();
     return () => observer.disconnect();
-  }, [items, mode]);
+  }, [items, mode, highlight]);
   return <div className="plot" ref={host} data-chart="comparison" />;
 }
 
-function riskPlot(plot: HTMLElement, items: ComparedSeries[]) {
+function riskPlot(plot: HTMLElement, candidates: ComparedSeries[]) {
+  const items = candidates.filter((item): item is ComparedSeries & { total: number; volatility: number } => item.total !== null && item.volatility !== null);
+  if (!items.length) {
+    plot.textContent = "dados insuficientes";
+    return;
+  }
   const width = plot.clientWidth;
   const height = 300;
   const left = 52;
@@ -61,13 +67,13 @@ function riskPlot(plot: HTMLElement, items: ComparedSeries[]) {
     svg.append(node("line", { x1: left, x2: right, y1: y(value), y2: y(value), stroke: value === 0 ? "var(--d-axis)" : "var(--d-grid)" }));
     svg.append(label(left - 6, y(value) + 4, number(value, vertical.digits) + "%", { anchor: "end" }));
   });
-  horizontal.ticks.forEach((value) =>
-    svg.append(label(x(value), height - 22, number(value, horizontal.digits) + "%", { anchor: value === 0 ? "start" : value === horizontal.maximum ? "end" : "middle" })),
-  );
+  horizontal.ticks
+    .filter((_, index) => width >= 500 || index % 2 === 0)
+    .forEach((value) => svg.append(label(x(value), height - 22, number(value, horizontal.digits) + "%", { anchor: value === 0 ? "start" : value === horizontal.maximum ? "end" : "middle" })));
   svg.append(label(right, height - 5, "volatilidade anual →", { anchor: "end", sans: true }));
   svg.append(label(left + 4, 14, "↑ variação no período", { sans: true }));
-  riskMarks(svg, items, { x, y, left, right, bottom });
   plot.replaceChildren(svg);
+  riskMarks(svg, items, { x, y, left, right, bottom });
   chartInspector(plot, svg, {
     width,
     left,
@@ -77,26 +83,34 @@ function riskPlot(plot: HTMLElement, items: ComparedSeries[]) {
     x: (index) => x(items[index].volatility),
     count: items.length,
     name: "Risco contra variação",
-    describe: (index) => `<b>${items[index].name}</b><span>Variação ${number(items[index].total)}%</span><span>Volatilidade anual ${number(items[index].volatility)}%</span>`,
+    describe: (index) => [{ text: items[index].name, strong: true }, { text: `Variação ${number(items[index].total)}%` }, { text: `Volatilidade anual ${number(items[index].volatility)}%` }],
   });
 }
 
-function riskMarks(svg: SVGSVGElement, items: ComparedSeries[], frame: { x: (value: number) => number; y: (value: number) => number; left: number; right: number; bottom: number }) {
-  const occupied: { left: number; right: number; y: number }[] = [];
+function riskMarks(
+  svg: SVGSVGElement,
+  items: (ComparedSeries & { total: number; volatility: number })[],
+  frame: { x: (value: number) => number; y: (value: number) => number; left: number; right: number; bottom: number },
+) {
+  const occupied: DOMRect[] = [];
   items.forEach((item) => {
     const pointX = frame.x(item.volatility);
     const pointY = frame.y(item.total);
     const flip = pointX > frame.left + (frame.right - frame.left) * 0.7;
     let labelY = pointY + 4;
     const labelX = pointX + (flip ? -12 : 12);
-    const textWidth = item.name.length * 7;
-    const labelLeft = flip ? labelX - textWidth : labelX;
-    const touching = occupied.some((box) => labelLeft < box.right + 4 && labelLeft + textWidth > box.left - 4 && Math.abs(labelY - box.y) < 20);
-    if (touching) labelY += labelY > frame.bottom - 24 ? -24 : 24;
-    occupied.push({ left: labelLeft, right: labelLeft + textWidth, y: labelY });
+    const mark = label(labelX, labelY, item.name, { anchor: flip ? "end" : "start", sans: true, strong: true, size: 12.5 });
+    svg.append(mark);
+    let bounds = mark.getBBox();
+    while (occupied.some((box) => bounds.x < box.x + box.width + 4 && bounds.x + bounds.width > box.x - 4 && bounds.y < box.y + box.height + 4 && bounds.y + bounds.height > box.y - 4)) {
+      labelY += pointY > frame.bottom - 48 ? -20 : 20;
+      mark.setAttribute("y", String(labelY));
+      bounds = mark.getBBox();
+    }
+    occupied.push(bounds);
+    if (labelY !== pointY + 4) svg.append(node("line", { x1: pointX, y1: pointY, x2: labelX, y2: labelY - 4, stroke: item.color, "stroke-width": 1 }));
     svg.append(node("circle", { cx: pointX, cy: pointY, r: 8, fill: "var(--d-surface)" }));
     svg.append(node("circle", { cx: pointX, cy: pointY, r: 6, fill: item.color }));
-    svg.append(label(labelX, labelY, item.name, { anchor: flip ? "end" : "start", sans: true, strong: true, size: 12.5 }));
   });
 }
 

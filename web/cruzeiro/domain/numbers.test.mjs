@@ -104,18 +104,13 @@ describe("published values", () => {
     expect(monthlyBarChanges([], "Tudo")).toEqual([]);
   });
   test("annual totals distinguish points, relative change and compounded inflation", () => {
-    expect(yearTotal(irregular, 2024, "points")).toBe(10);
-    expect(yearTotal(irregular, 2024, "relative")).toBe(100);
-    expect(
-      yearTotal(
-        [
-          ["2024-01-01", 10],
-          ["2024-02-01", 20],
-        ],
-        2024,
-        "inflation",
-      ),
-    ).toBeCloseTo(32, 10);
+    const complete = [["2023-12-01", 10], ...Array.from({ length: 12 }, (_, index) => [`2024-${String(index + 1).padStart(2, "0")}-01`, index === 11 ? 20 : 10])];
+    expect(yearTotal(complete, 2024, "points")).toBe(10);
+    expect(yearTotal(complete, 2024, "relative")).toBe(100);
+    expect(yearTotal([["2024-01-01", 10], ["2024-02-01", 20], ...Array.from({ length: 10 }, (_, index) => [`2024-${String(index + 3).padStart(2, "0")}-01`, 0])], 2024, "inflation")).toBeCloseTo(
+      32,
+      10,
+    );
     expect(yearTotal(irregular, 2022, "inflation")).toBeNull();
     expect(yearTotal([["2024-01-01", 2]], 2024, "points")).toBeNull();
   });
@@ -155,10 +150,7 @@ describe("boundary values and Portuguese presentation", () => {
     ).toEqual([]);
   });
   test("zero baselines are valid for points and unavailable for relative totals", () => {
-    const points = [
-      ["2023-12-01", 0],
-      ["2024-01-01", 2],
-    ];
+    const points = [["2023-12-01", 0], ...Array.from({ length: 12 }, (_, index) => [`2024-${String(index + 1).padStart(2, "0")}-01`, 2])];
     expect(yearTotal(points, 2024, "points")).toBe(2);
     expect(yearTotal(points, 2024, "relative")).toBeNull();
   });

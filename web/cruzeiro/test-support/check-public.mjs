@@ -66,12 +66,12 @@ async function interactions(page) {
     if ((await page.getByRole("link", { name: label, exact: true }).getAttribute("href")) !== "/app/acesso") throw Error("Invalid access action: " + label);
   }
   await open(page, "/painel");
-  await page.locator(".select summary").click();
-  await page.getByRole("button", { name: "Juros", exact: true }).click();
+  await page.locator("button.select").click();
+  await page.getByRole("option", { name: "Juros", exact: true }).click();
   await page.waitForURL(/set=Juros/);
   if ((await page.locator(".kpi").count()) !== 5) throw Error("Interest set contains a duplicate or withheld series");
-  await page.locator(".select summary").click();
-  await page.getByRole("button", { name: "Inflação", exact: true }).click();
+  await page.locator("button.select").click();
+  await page.getByRole("option", { name: "Inflação", exact: true }).click();
   await page.waitForURL(/set=/);
   await page.waitForFunction(() => document.querySelectorAll(".kpi").length === 4);
   await open(page, "/conectar");

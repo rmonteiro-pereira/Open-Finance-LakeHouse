@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [referenceFile, candidateOrigin, outputDirectory] = process.argv.slice(2);
+const [referenceFile, candidateOrigin, outputDirectory, frozenFile] = process.argv.slice(2);
 const selectedScreens = process.env.CAPTURE_SCREENS?.split(",");
 const tabs = [
   ["historico", "Histórico"],
@@ -62,7 +62,8 @@ async function overflow(page) {
 async function capture() {
   fs.mkdirSync(outputDirectory, { recursive: true });
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BINARY, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--disable-background-networking"] });
-  const records = [];
+  const recordsFile = path.join(outputDirectory, "captures.json");
+  const records = fs.existsSync(recordsFile) ? JSON.parse(fs.readFileSync(recordsFile)) : [];
   for (const width of [1440, 390, 768]) {
     for (const theme of ["dark", "light"]) {
       const context = await browser.newContext({ viewport: { width, height: 1000 }, colorScheme: theme, deviceScaleFactor: 1 });
@@ -73,8 +74,13 @@ async function capture() {
         const name = `${scenario.screen}-${width}-${theme}`;
         const directory = path.join(outputDirectory, name);
         fs.mkdirSync(directory, { recursive: true });
-        if (width !== 768 && !fs.existsSync(path.join(directory, "reference.png"))) {
-          await page.goto(pathToFileURL(path.resolve(referenceFile)).href + "#" + scenario.hash);
+        for (const [file, imageName] of [
+          [referenceFile, "reference.png"],
+          [frozenFile, "frozen.png"],
+        ]) {
+          if (!file || width === 768 || fs.existsSync(path.join(directory, imageName))) continue;
+          await page.goto("about:blank");
+          await page.goto(pathToFileURL(path.resolve(file)).href + "#" + scenario.hash);
           await page.evaluate(
             ({ theme, changes }) => {
               Object.assign(state, changes, { theme });
@@ -83,7 +89,7 @@ async function capture() {
             { theme, changes: scenario.state },
           );
           await page.evaluate(() => document.fonts.ready);
-          await page.screenshot({ path: path.join(directory, "reference.png"), fullPage: true });
+          await page.screenshot({ path: path.join(directory, imageName), fullPage: true });
         }
         await page.goto(candidateOrigin + scenario.route, { waitUntil: "networkidle" });
         await page.waitForSelector(`.ofl[data-t="${theme}"]`);
@@ -93,6 +99,8 @@ async function capture() {
         await page.addStyleTag({ content: "nextjs-portal { display: none; }" });
         if (width !== 768) await page.screenshot({ path: path.join(directory, "candidate.png"), fullPage: true });
         const findings = await overflow(page);
+        const existing = records.findIndex((record) => record.directory === name);
+        if (existing !== -1) records.splice(existing, 1);
         records.push({ screen: scenario.screen, width, theme, directory: name, overflow: findings });
         fs.writeFileSync(path.join(outputDirectory, "captures.json"), JSON.stringify(records, null, 2));
         console.log(name);

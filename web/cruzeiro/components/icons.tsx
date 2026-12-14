@@ -1,6 +1,8 @@
 /** Consistent outline navigation icons. */
 export function Icon({ name }: { name: string }) {
   const paths: Record<string, string> = {
+    source: "M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18",
+    download: "M12 4v11M7 11l5 5 5-5M4 20h16",
     home: "M4 11l8-7 8 7v9H4zM10 20v-6h4v6",
     panel: "M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z",
     list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",

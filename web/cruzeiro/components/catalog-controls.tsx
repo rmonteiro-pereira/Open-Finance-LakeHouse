@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { queryHref, type Query } from "../domain/query";
 
@@ -75,21 +75,32 @@ function subscribe(callback: () => void) {
 }
 
 /** Render the catalog's approved table or compact cards without hidden duplicate markup. */
-export function CatalogLayout({ table, cards, drawer, pagination, selected }: { table: ReactNode; cards: ReactNode; drawer: ReactNode; pagination: ReactNode; selected: boolean }) {
+export function CatalogLayout({
+  table,
+  cards,
+  drawer,
+  pagination,
+  selected,
+  query,
+}: {
+  query: Query;
+  table: ReactNode;
+  cards: ReactNode;
+  drawer: ReactNode;
+  pagination: ReactNode;
+  selected: boolean;
+}) {
   const phone = useSyncExternalStore(
     subscribe,
     () => window.innerWidth <= 1100,
     () => false,
   );
-  const search = useSearchParams();
   const router = useRouter();
   useEffect(() => {
-    if (search.has("size")) return;
+    if (query.size) return;
     const size = window.innerWidth <= 900 ? "5" : "25";
-    const next = new URLSearchParams(search.toString());
-    next.set("size", size);
-    router.replace(`/series?${next}`, { scroll: false });
-  }, [router, search]);
+    router.replace(queryHref("/series", query, { size }), { scroll: false });
+  }, [router, query]);
   if (phone)
     return (
       <>

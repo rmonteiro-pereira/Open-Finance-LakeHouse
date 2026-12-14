@@ -9,6 +9,7 @@ export type RenderLine = { key: string; name: string; rows: Point[]; color: stri
 export type Geometry = { xDate: (date: string) => number; y: (value: number) => number; left: number; right: number; top: number; bottom: number; phone: boolean };
 type LabelSettings = { anchor?: string; size?: number; strong?: boolean; sans?: boolean };
 type DrawOptions = {
+  focus?: string;
   tickStep?: number;
   height?: number;
   left?: number;
@@ -20,7 +21,8 @@ type DrawOptions = {
   band?: boolean;
   axis?: (value: number, digits: number) => string;
 };
-type Inspector = { width: number; left: number; right: number; top: number; bottom: number; x: (index: number) => number; count: number; name: string; describe: (index: number) => string };
+type TooltipText = { text: string; strong?: boolean; color?: string };
+type Inspector = { width: number; left: number; right: number; top: number; bottom: number; x: (index: number) => number; count: number; name: string; describe: (index: number) => TooltipText[] };
 let gradientCount = 0;
 /** Portuguese month labels shared by the approved axes. */
 export function monthText(date: string) {
@@ -66,7 +68,18 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     cross.setAttribute("x1", String(config.x(selected)));
     cross.setAttribute("x2", String(config.x(selected)));
     cross.setAttribute("visibility", "visible");
-    tip.innerHTML = config.describe(selected);
+    tip.replaceChildren(
+      ...config.describe(selected).map((part) => {
+        const text = document.createElement(part.strong ? "b" : "span");
+        text.textContent = part.text;
+        if (part.color) {
+          const swatch = document.createElement("i");
+          swatch.style.background = part.color;
+          text.prepend(swatch);
+        }
+        return text;
+      }),
+    );
     tip.hidden = false;
     const ratio = plot.clientWidth / config.width;
     tip.style.left = Math.max(0, Math.min(plot.clientWidth - tip.offsetWidth, config.x(selected) * ratio + 12)) + "px";
@@ -153,7 +166,7 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
     .slice()
     .reverse()
     .forEach((line) => {
-      const focused = true;
+      const focused = !options.focus || options.focus === line.key;
       const color = focused ? line.color : "var(--d-neutral)";
       svg.append(node("path", { d: pathFor(line), fill: "none", stroke: color, "stroke-width": focused ? 2.5 : 1.75, "stroke-linecap": "round", "stroke-linejoin": "round", class: "ln" }));
       const last = line.rows.at(-1)!;
@@ -173,17 +186,13 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
     name: lines.map((line) => line.name).join(", "),
     describe: (index) => {
       const date = dates[index];
-      return (
-        "<b>" +
-        dateLabel(date) +
-        "</b>" +
-        lines
-          .map((line) => {
-            const row = line.rows.findLast((row) => row[0] <= date);
-            return '<span><i style="background:' + line.color + '"></i>' + line.name + ": " + (row ? (line.precise || line.format)(row[1]) : "sem dado") + "</span>";
-          })
-          .join("")
-      );
+      return [
+        { text: dateLabel(date), strong: true },
+        ...lines.map((line) => {
+          const row = line.rows.findLast((row) => row[0] <= date);
+          return { text: line.name + ": " + (row ? (line.precise || line.format)(row[1]) : "sem dado"), color: line.color };
+        }),
+      ];
     },
   });
 }

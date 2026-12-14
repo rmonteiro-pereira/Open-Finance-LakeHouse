@@ -40,7 +40,14 @@ function CatalogCell({ item, column, publication }: { item: CatalogRow; column: 
   if (column === "value")
     return (
       <>
-        {show(item, item.latest[1])}
+        {item.unit === "index" ? (
+          <>
+            {show(item, item.latest[1]).replace(" índice", "")}
+            <small>índice</small>
+          </>
+        ) : (
+          show(item, item.latest[1])
+        )}
         {item.unit === "percent_per_year" && <small>a.a.</small>}
       </>
     );

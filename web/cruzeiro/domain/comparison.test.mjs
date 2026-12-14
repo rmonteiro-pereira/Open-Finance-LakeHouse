@@ -38,8 +38,8 @@ describe("comparison normalization", () => {
     ]);
     expect(items[0].total).toBeCloseTo(50);
     expect(items[0].fall).toBeCloseTo(-25);
-    expect(items[0].returns).toEqual([-25, 100]);
-    expect(items[0].volatility).toBeCloseTo(62.5 * Math.sqrt(12));
+    expect(items[0].returns).toEqual([-25, null]);
+    expect(items[0].volatility).toBeNull();
     expect(items[0].firstCommonMonth).toBe("2023-02");
     expect(items[0].windows[5]).toBeCloseTo(50);
     expect(items[0].color).toBe("var(--d-c2)");
@@ -88,9 +88,9 @@ describe("comparison normalization", () => {
     expect(compareSeries([series("a", [["2024-01-01", 0]])], "Tudo")).toEqual([]);
     const item = compareSeries([series("a", [["2024-01-01", 2]])], "2A")[0];
     expect(item.points).toEqual([["2024-01-01", 100]]);
-    expect(item.windows).toEqual([null, null, null, null, null, 0]);
-    expect(item.volatility).toBe(0);
-    expect(item.fall).toBe(0);
+    expect(item.windows).toEqual([null, null, null, null, null, null]);
+    expect(item.volatility).toBeNull();
+    expect(item.fall).toBeNull();
   });
 });
 

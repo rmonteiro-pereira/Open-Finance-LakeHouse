@@ -1,4 +1,4 @@
-import { field, type Query } from "../domain/query";
+import { catalogPage, catalogSize, field, type ParsedQuery, type Query } from "../domain/query";
 import { frequencyNames, seriesMetadata } from "../domain/metadata";
 import { type DisplaySeries, catalogRow } from "../domain/series";
 import { Surface } from "./primitives";
@@ -142,10 +142,10 @@ function Pagination({ query, page, size, count }: { query: Query; page: number; 
         {page * size + 1} a {Math.min(count, (page + 1) * size)} de {count}
       </span>
       <div className="tools">
-        <CatalogButton className="btn" data-action="previous" query={query} updates={{ page: String(Math.max(0, page - 1)) }}>
+        <CatalogButton className="btn" data-action="previous" disabled={page === 0} query={query} updates={{ page: String(Math.max(0, page - 1)) }}>
           Anterior
         </CatalogButton>
-        <CatalogButton className="btn" data-action="next" query={query} updates={{ page: String(page + 1) }}>
+        <CatalogButton className="btn" data-action="next" disabled={(page + 1) * size >= count} query={query} updates={{ page: String(page + 1) }}>
           Próxima
         </CatalogButton>
         <UrlChoice
@@ -188,23 +188,17 @@ function EmptyCatalog({ query }: { query: Query }) {
 }
 
 /** Filtered and paginated public catalog with the approved table, cards and drawer. */
-export function Catalog({ series, query, publication }: { series: DisplaySeries[]; query: Query; publication: string }) {
+export function Catalog({ series, query, publication }: { series: DisplaySeries[]; query: ParsedQuery; publication: string }) {
   const filtered = selectRows(series, query);
-  const requestedSize = Number(field(query, "size"));
-  const size = [5, 10, 25, 41, 50].includes(requestedSize) ? requestedSize : 25;
-  const page = Math.max(0, Math.min(Math.ceil(filtered.length / size) - 1, Number(field(query, "page")) || 0));
+  const size = catalogSize(query);
+  const page = catalogPage(field(query, "page"), filtered.length, size);
+  query = { ...query, page: String(page) };
   const rows = filtered.slice(page * size, (page + 1) * size).map(catalogRow);
   const wanted = field(query, "selected", "selic_meta");
   let selected = series.find((item) => item.key === wanted && rows.some((row) => row.key === item.key));
   if (!selected && wanted !== "none") selected = series.find((item) => item.key === rows[0]?.key);
-  let columns = allColumns;
-  if (query.columns) {
-    const requested = Array.isArray(query.columns) ? query.columns : query.columns.split(",");
-    columns = requested.filter((key) => allColumns.includes(key));
-  }
-  const marked = field(query, "marked", "selic_meta,ipca_12m")
-    .split(",")
-    .filter((key) => series.some((item) => item.key === key));
+  const columns = query.columns ?? allColumns;
+  const marked = field(query, "marked").split(",").filter(Boolean);
   const published = series.filter((item) => item.layer !== "ouro").length;
   const selectionQuery = { ...query, selected: selected?.key ?? "none" };
   const pagination = <Pagination query={query} page={page} size={size} count={filtered.length} />;
@@ -220,6 +214,7 @@ export function Catalog({ series, query, publication }: { series: DisplaySeries[
         </div>
       </div>
       <Filters query={query} />
+      {!series.some((item) => item.key === "juro_real") && <p role="status">Juro real indisponível nesta publicação.</p>}
       <span className="meta">
         {filtered.length !== series.length && `${filtered.length} de `}
         {series.length} séries: {published} publicadas e {series.length - published} calculadas pelo Cruzeiro
@@ -236,6 +231,7 @@ export function Catalog({ series, query, publication }: { series: DisplaySeries[
         <EmptyCatalog query={query} />
       ) : (
         <CatalogLayout
+          query={query}
           selected={!!selected}
           table={<CatalogTable rows={rows} columns={columns} query={selectionQuery} publication={publication} />}
           cards={<CatalogCards rows={rows} query={selectionQuery} />}

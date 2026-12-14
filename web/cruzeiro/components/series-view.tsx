@@ -1,10 +1,11 @@
+import { alignHistory, comparisonUnavailable } from "../domain/comparison";
 import Link from "next/link";
 import { ChangeLabel } from "./change-label";
 import { SeriesLayout, DesktopActions } from "./series-layout";
 import type { DisplaySeries } from "../domain/series";
 import { show } from "../domain/series";
 import { change12, dateLabel, extremes, formatChange, monthlyChanges, monthlyBarChanges, monthlyRows, number, periodPoints, periodStart, yearTotal, type Period } from "../domain/numbers";
-import { field, type Query } from "../domain/query";
+import { field, type Query, type ParsedQuery } from "../domain/query";
 import { Chart, type ChartLine, type CycleMark } from "./chart";
 import { QualityCard, NameRow } from "./series-facts";
 import { SourcePublication } from "./source-publication";
@@ -120,16 +121,16 @@ function HistoryCard({ item, series, period, query, publication }: { item: Displ
   const lines = [chartLine(item, period)];
   if (comparison && comparison.key !== item.key) {
     const line = chartLine(comparison, period);
-    line.points = comparison.points;
     lines.push(line);
   }
   const incompatible = comparison && !(item.unit.startsWith("percent") && comparison.unit.startsWith("percent")) && item.unit !== comparison.unit;
-  if (incompatible)
-    for (const line of lines) {
-      const base = line.points[0]?.[1];
-      line.points = base ? line.points.map(([date, value]) => [date, (value / base) * 100]) : [];
+  if (incompatible) {
+    const aligned = alignHistory([item, comparison], period);
+    lines.forEach((line, index) => {
+      line.points = aligned[index];
       line.unit = "index";
-    }
+    });
+  }
   return (
     <div className="card">
       <div className="card-head">
@@ -142,6 +143,7 @@ function HistoryCard({ item, series, period, query, publication }: { item: Displ
           <PeriodControl value={period} />
         </div>
       </div>
+      {incompatible && !lines[0].points.length && <p role="status">{comparisonUnavailable([{ ...item, points: periodPoints(item.points, period) }, comparison])}</p>}
       <Chart lines={lines} title={`Histórico de ${item.label}`} marks={item.key === "selic_meta" ? cycleMarks(item, period) : []} />
       {item.key.startsWith("focus_") && item.key.endsWith("fim_ano") && <p className="meta">Em janeiro, a previsão passa a se referir ao fim do novo ano.</p>}
       <div className="foot">
@@ -182,6 +184,7 @@ function BandCard({ series, period }: { series: DisplaySeries[]; period: Period 
           <h6>Distância para a inflação</h6>
           <span className="meta">A área pintada é o juro real · inflação até {monthText(inflation.last_date)}</span>
         </div>
+        {!real && <span role="status">Juro real indisponível nesta publicação.</span>}
         {real && (
           <span className="now">
             <small>Juro real atual</small>
@@ -241,8 +244,10 @@ function MonthlyTable({ item, series, query }: { item: DisplaySeries; series: Di
     let kind: "inflation" | "points" | "relative" = "relative";
     if (item.unit.startsWith("percent")) kind = "points";
     if (["ipca", "inpc"].includes(item.key)) kind = "inflation";
-    if (kind === "inflation") return number(yearTotal(item.points, year, kind)) + "%";
-    return formatChange(yearTotal(item.points, year, kind), kind === "points");
+    const value = yearTotal(item.points, year, kind);
+    if (value === null) return "dados insuficientes";
+    if (kind === "inflation") return number(value) + "%";
+    return formatChange(value, kind === "points");
   }
   return (
     <div className="card">
@@ -303,10 +308,9 @@ function MonthlyTable({ item, series, query }: { item: DisplaySeries; series: Di
   );
 }
 /** Series detail with four sections and calculations from the pinned public snapshot. */
-export function SeriesView({ item, series, period, query, generatedAt }: { item: DisplaySeries; series: DisplaySeries[]; period: Period; query: Query; generatedAt: string }) {
+export function SeriesView({ item, series, period, query, generatedAt }: { item: DisplaySeries; series: DisplaySeries[]; period: Period; query: ParsedQuery; generatedAt: string }) {
   const publication = publicationText(generatedAt);
-  const requestedTab = field(query, "tab", "historico");
-  const tab = ["historico", "indicadores", "mes-a-mes", "qualidade-e-origem"].includes(requestedTab) ? requestedTab : "historico";
+  const tab = query.tab ?? "historico";
   const marks = cycleMarks(item, period);
   const latest = item.points.at(-1)!;
   const annualChange =
@@ -354,6 +358,7 @@ export function SeriesView({ item, series, period, query, generatedAt }: { item:
               <span>
                 <ChangeLabel value={change12(item.points, item.unit.startsWith("percent"))} text={annualChange.replace(" em 12 meses", "")} /> em 12 meses
               </span>
+              {item.key === "selic_meta" && !real && <span role="status">Juro real indisponível nesta publicação.</span>}
               {item.key === "selic_meta" && real && <span>{show(real, real.points.at(-1)![1])} de juro real</span>}
               <span>
                 Último valor de {observationDate(item, latest[0])}

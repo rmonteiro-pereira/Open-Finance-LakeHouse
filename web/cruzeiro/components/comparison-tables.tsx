@@ -24,8 +24,12 @@ export function ComparisonName({ item }: { item: ComparedSeries }) {
 }
 /** Signed measured return, preserving direction without relying on color. */
 export function ReturnValue({ value, points = false }: { value: number | null; points?: boolean }) {
-  if (value === null) return <>sem base</>;
+  if (value === null) return <>dados insuficientes</>;
   return <ChangeLabel value={value} text={formatChange(value, points)} />;
+}
+function fallLabel(value: number | null) {
+  if (value === null) return "dados insuficientes";
+  return value === 0 ? "nenhuma" : `${number(value)}%`;
 }
 /** Volatility and maximum peak-to-trough decline for the selected window. */
 export function ComparisonSummary({ items, noun }: { items: ComparedSeries[]; noun: string }) {
@@ -50,8 +54,8 @@ export function ComparisonSummary({ items, noun }: { items: ComparedSeries[]; no
                 <td>
                   <ReturnValue value={item.total} />
                 </td>
-                <td>{number(item.volatility)}%</td>
-                <td>{item.fall === 0 ? "nenhuma" : `${number(item.fall)}%`}</td>
+                <td>{item.volatility === null ? "dados insuficientes" : `${number(item.volatility)}%`}</td>
+                <td>{fallLabel(item.fall)}</td>
               </tr>
             ))}
           </tbody>
@@ -150,9 +154,11 @@ export function ComparisonMatrix({ items, returnsOnly }: { items: ComparedSeries
                       </td>
                     );
                   const value = correlation(row.returns, column.returns);
+                  const pairedCount = row.returns.filter((value, index) => value !== null && column.returns[index] !== null).length;
+                  const unavailable = pairedCount < 2 ? "dados insuficientes" : "sem dispersão";
                   return (
                     <td key={column.key} className={`cor ${(value ?? 0) < 0 ? "neg" : "pos"}`} style={{ "--share": `${Math.abs(value ?? 0) * 32}%` } as CSSProperties}>
-                      {value === null ? "sem dispersão" : number(value)}
+                      {value === null ? unavailable : number(value)}
                     </td>
                   );
                 })}

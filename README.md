@@ -14,7 +14,7 @@ cluster.**
 
 > **Polars extracts → Spark refines → DuckDB serves.** One engine per lane, every lane driven by a
 > single source registry ([`sources/registry.yml`](sources/registry.yml)). Adding a BACEN series is
-> a one-entry YAML change; adding a *kind* of source is one handler.
+> a one-entry YAML change; adding a _kind_ of source is one handler.
 
 This is deliberately **small data** — no engine here is load-bearing for volume. Each is chosen as
 the right tool for its lane, and the engineering that matters is the part that survives production:
@@ -104,8 +104,8 @@ Design decisions worth calling out:
 - **Per-series isolation.** Every series is its own static task with its own bronze Asset and its
   own `on_failure_callback`. A failing API or a rejected data contract withholds exactly one asset
   and raises exactly one individually-attributable alert — siblings keep running.
-- **DAG per *handler*, not per domain.** The blast radius of an API outage, an expired token or a
-  rate-limit is the *source*, so that is the DAG boundary.
+- **DAG per _handler_, not per domain.** The blast radius of an API outage, an expired token or a
+  rate-limit is the _source_, so that is the DAG boundary.
 - **Silver/gold stay singletons** with `max_active_runs=1` and idempotent `MERGE`, so a bursty
   stream of bronze asset events coalesces into one safe run.
 - **Memory is governed by Airflow pools**, not by DAG granularity: all ingest pods share
@@ -117,20 +117,20 @@ Design decisions worth calling out:
 
 ## Tech stack
 
-| Layer | Choice | Why it's here |
-|---|---|---|
-| Extraction | **Polars** | API pulls are I/O-bound and single-machine; fast, low-RAM, excellent date/number parsing |
-| Storage | **Delta Lake** on **MinIO** (S3-compatible) | ACID upserts, time travel, schema enforcement; catalog of record |
-| Conform / refine | **Spark 3.5 + delta-spark** | Idempotent `MERGE`, window functions, `OPTIMIZE`/`ZORDER`, `VACUUM` |
-| Serving | **DuckDB** (`delta_scan`) | Query-on-the-lake: sub-second SQL over Delta straight from object storage; writes back via delta-rs |
-| Streaming | **Spark Structured Streaming** | Event-time windows + watermark, checkpointed exactly-once, `Trigger.AvailableNow` so the lane is cron-shaped — see [Streaming lane](#streaming-lane) |
-| Orchestration | **Airflow 3** (Assets, `KubernetesPodOperator`) | Data-aware scheduling, per-series assets, pool-based concurrency |
-| Data quality | **Pandera** (Polars-native) | Contracts at ingest: dtypes, non-null keys, `(series_id, date)` uniqueness, per-series sanity bounds |
-| Lineage / catalog | **OpenLineage → OpenMetadata** | Run-level + column-level lineage, env-gated so local runs need no backend |
-| Metrics / alerting | **Prometheus Pushgateway → Alertmanager** | Short-lived pods *push* freshness/DQ/failure gauges; per-series alerts |
-| Config | **Pydantic Settings** (12-factor) | No secrets in code — env vars / sealed secrets only, and [`ofl/config.py`](ofl/config.py) *refuses to start* if the vendor default credentials would be sent to a non-loopback endpoint |
-| Packaging | **uv**, **hatchling**, **pytest** (+ **ruff** and **mypy**, configured but not yet gated) | Reproducible installs; offline tests and local Spark integrity checks gate CI — see [Honest caveats](#honest-caveats) |
-| Platform | **Talos Linux Kubernetes**, **Flux CD**, **Sealed Secrets**, **GHCR** | GitOps-managed self-hosted cluster; see [`GUIA_ACESSO_FERRAMENTAS.md`](GUIA_ACESSO_FERRAMENTAS.md) |
+| Layer              | Choice                                                                                    | Why it's here                                                                                                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Extraction         | **Polars**                                                                                | API pulls are I/O-bound and single-machine; fast, low-RAM, excellent date/number parsing                                                                                                |
+| Storage            | **Delta Lake** on **MinIO** (S3-compatible)                                               | ACID upserts, time travel, schema enforcement; catalog of record                                                                                                                        |
+| Conform / refine   | **Spark 3.5 + delta-spark**                                                               | Idempotent `MERGE`, window functions, `OPTIMIZE`/`ZORDER`, `VACUUM`                                                                                                                     |
+| Serving            | **DuckDB** (`delta_scan`)                                                                 | Query-on-the-lake: sub-second SQL over Delta straight from object storage; writes back via delta-rs                                                                                     |
+| Streaming          | **Spark Structured Streaming**                                                            | Event-time windows + watermark, checkpointed exactly-once, `Trigger.AvailableNow` so the lane is cron-shaped — see [Streaming lane](#streaming-lane)                                    |
+| Orchestration      | **Airflow 3** (Assets, `KubernetesPodOperator`)                                           | Data-aware scheduling, per-series assets, pool-based concurrency                                                                                                                        |
+| Data quality       | **Pandera** (Polars-native)                                                               | Contracts at ingest: dtypes, non-null keys, `(series_id, date)` uniqueness, per-series sanity bounds                                                                                    |
+| Lineage / catalog  | **OpenLineage → OpenMetadata**                                                            | Run-level + column-level lineage, env-gated so local runs need no backend                                                                                                               |
+| Metrics / alerting | **Prometheus Pushgateway → Alertmanager**                                                 | Short-lived pods _push_ freshness/DQ/failure gauges; per-series alerts                                                                                                                  |
+| Config             | **Pydantic Settings** (12-factor)                                                         | No secrets in code — env vars / sealed secrets only, and [`ofl/config.py`](ofl/config.py) _refuses to start_ if the vendor default credentials would be sent to a non-loopback endpoint |
+| Packaging          | **uv**, **hatchling**, **pytest** (+ **ruff** and **mypy**, configured but not yet gated) | Reproducible installs; offline tests and local Spark integrity checks gate CI — see [Honest caveats](#honest-caveats)                                                                   |
+| Platform           | **Talos Linux Kubernetes**, **Flux CD**, **Sealed Secrets**, **GHCR**                     | GitOps-managed self-hosted cluster; see [`GUIA_ACESSO_FERRAMENTAS.md`](GUIA_ACESSO_FERRAMENTAS.md)                                                                                      |
 
 Heavy deps are **extras**, so the core install stays light:
 `.[spark]`, `.[streaming]`, `.[airflow]`, `.[yahoo]`, `.[lineage]`, `.[dev]`, `.[cruzeiro]`.
@@ -142,42 +142,42 @@ Heavy deps are **extras**, so the core install stays light:
 **51 registered series across 10 source handlers** (47 active; four ANBIMA series paused) — all driven from
 [`sources/registry.yml`](sources/registry.yml).
 
-| Domain | Series | What's in it |
-|---|---:|---|
-| `inflation` | 12 | IPCA, IPCA-15, INPC, IGP-M/DI/10, IPC-FIPE, 4 IPCA core measures, Focus 12m IPCA expectation |
-| `rates` | 9 | SELIC (over + Copom target), CDI (daily + annualized), TR, TLP, poupança, Focus end-of-year SELIC |
-| `fiscal` | 8 | Gross (DBGG) & net (DLSP) debt/GDP, primary balance, international reserves, IBC-Br, IPEA GDP/debt series |
-| `market` | 8 | Tesouro Direto (7 bonds), ANBIMA TPF + IMA-B / IMA-B 5 / IRF-M, Ibovespa, IBGE unemployment, global benchmarks (S&P 500, Nasdaq, VIX, US 10Y, DXY, Brent, EUR/USD, USD/MXN) |
-| `fx` | 4 | USD/BRL (PTAX buy & commercial), EUR/BRL, Focus end-of-year USD/BRL |
-| `equities` | 4 | Yahoo ETF / commodity / currency families (11 symbols) + B3 COTAHIST official cash-market OHLCV |
-| `credit` | 3 | Total outstanding credit (SFN), household & corporate NPL rates |
-| `derivatives` | 2 | B3 open interest and settlement/price files (futures: DI1, DOL, IND, WIN, WDO, agribusiness) |
-| `reference` | 1 | B3 instrument registry → `dim_instrument` (expiry, multiplier, strike, ISIN) |
+| Domain        | Series | What's in it                                                                                                                                                                |
+| ------------- | -----: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inflation`   |     12 | IPCA, IPCA-15, INPC, IGP-M/DI/10, IPC-FIPE, 4 IPCA core measures, Focus 12m IPCA expectation                                                                                |
+| `rates`       |      9 | SELIC (over + Copom target), CDI (daily + annualized), TR, TLP, poupança, Focus end-of-year SELIC                                                                           |
+| `fiscal`      |      8 | Gross (DBGG) & net (DLSP) debt/GDP, primary balance, international reserves, IBC-Br, IPEA GDP/debt series                                                                   |
+| `market`      |      8 | Tesouro Direto (7 bonds), ANBIMA TPF + IMA-B / IMA-B 5 / IRF-M, Ibovespa, IBGE unemployment, global benchmarks (S&P 500, Nasdaq, VIX, US 10Y, DXY, Brent, EUR/USD, USD/MXN) |
+| `fx`          |      4 | USD/BRL (PTAX buy & commercial), EUR/BRL, Focus end-of-year USD/BRL                                                                                                         |
+| `equities`    |      4 | Yahoo ETF / commodity / currency families (11 symbols) + B3 COTAHIST official cash-market OHLCV                                                                             |
+| `credit`      |      3 | Total outstanding credit (SFN), household & corporate NPL rates                                                                                                             |
+| `derivatives` |      2 | B3 open interest and settlement/price files (futures: DI1, DOL, IND, WIN, WDO, agribusiness)                                                                                |
+| `reference`   |      1 | B3 instrument registry → `dim_instrument` (expiry, multiplier, strike, ISIN)                                                                                                |
 
-| Handler | Series | Source |
-|---|---:|---|
-| `bacen_sgs` | 30 | BACEN SGS open API (rates, inflation, FX, fiscal, credit) |
-| `anbima` | 4 | ANBIMA Feed API (OAuth) — paused because access is unavailable; excluded from collection, publication and freshness checks |
-| `yahoo` | 4 | Yahoo Finance (ETFs, commodities, currencies, global benchmarks) |
-| `bacen_focus` | 3 | BACEN Focus market-expectations survey (Olinda OData) |
-| `ipea` | 3 | IPEAdata |
-| `b3_arquivos` | 3 | B3 public market-data portal (`arquivos.b3.com.br`) daily CSVs |
-| `tesouro_direto` | 1 | Tesouro Transparente CKAN dataset |
-| `b3` | 1 | Ibovespa index levels |
-| `b3_cotahist` | 1 | Official B3 COTAHIST annual files (15-ticker blue-chip watchlist, 2024–2025) |
-| `ibge` | 1 | IBGE PNAD Contínua unemployment |
+| Handler          | Series | Source                                                                                                                     |
+| ---------------- | -----: | -------------------------------------------------------------------------------------------------------------------------- |
+| `bacen_sgs`      |     30 | BACEN SGS open API (rates, inflation, FX, fiscal, credit)                                                                  |
+| `anbima`         |      4 | ANBIMA Feed API (OAuth) — paused because access is unavailable; excluded from collection, publication and freshness checks |
+| `yahoo`          |      4 | Yahoo Finance (ETFs, commodities, currencies, global benchmarks)                                                           |
+| `bacen_focus`    |      3 | BACEN Focus market-expectations survey (Olinda OData)                                                                      |
+| `ipea`           |      3 | IPEAdata                                                                                                                   |
+| `b3_arquivos`    |      3 | B3 public market-data portal (`arquivos.b3.com.br`) daily CSVs                                                             |
+| `tesouro_direto` |      1 | Tesouro Transparente CKAN dataset                                                                                          |
+| `b3`             |      1 | Ibovespa index levels                                                                                                      |
+| `b3_cotahist`    |      1 | Official B3 COTAHIST annual files (15-ticker blue-chip watchlist, 2024–2025)                                               |
+| `ibge`           |      1 | IBGE PNAD Contínua unemployment                                                                                            |
 
 ### Silver star schema
 
-| Table | Grain | Fed by |
-|---|---|---|
-| `fact_observation` | `(series_id, date)` | 40 single-value macro series, unioned into one canonical long table |
-| `fact_security_price` | `(symbol, date)` | 6 OHLCV sources (Yahoo families, Ibovespa, COTAHIST) |
-| `fact_treasury` | `(bond, date)` | Tesouro Direto + ANBIMA TPF |
-| `fact_open_interest` | `(symbol, date)` | B3 derivatives open positions |
-| `fact_derivatives_quote` | `(symbol, date)` | B3 consolidated trades + daily settlement |
-| `dim_series` · `dim_date` · `dim_instrument` | — | Registry-derived catalog, 1980–2035 calendar, B3 contract registry |
-| `series_metrics` | `(series_id, date)` | Spark window functions: pct change, rolling 3/12 avg, 12-period vol |
+| Table                                        | Grain               | Fed by                                                              |
+| -------------------------------------------- | ------------------- | ------------------------------------------------------------------- |
+| `fact_observation`                           | `(series_id, date)` | 40 single-value macro series, unioned into one canonical long table |
+| `fact_security_price`                        | `(symbol, date)`    | 6 OHLCV sources (Yahoo families, Ibovespa, COTAHIST)                |
+| `fact_treasury`                              | `(bond, date)`      | Tesouro Direto + ANBIMA TPF                                         |
+| `fact_open_interest`                         | `(symbol, date)`    | B3 derivatives open positions                                       |
+| `fact_derivatives_quote`                     | `(symbol, date)`    | B3 consolidated trades + daily settlement                           |
+| `dim_series` · `dim_date` · `dim_instrument` | —                   | Registry-derived catalog, 1980–2035 calendar, B3 contract registry  |
+| `series_metrics`                             | `(series_id, date)` | Spark window functions: pct change, rolling 3/12 avg, 12-period vol |
 
 ### Gold marts
 
@@ -231,15 +231,15 @@ ofl gold --dry-run            # compute marts without writing
 
 Configuration is environment-driven — no secrets in code:
 
-| Variable | Purpose |
-|---|---|
-| `MINIO_ENDPOINT` / `MINIO_USER` / `MINIO_PASSWORD` | Object store connection. Defaults are MinIO's *published* factory credentials so a scratch localhost stack needs no setup — `Settings` raises if they would be sent anywhere but loopback |
-| `LAKEHOUSE_BUCKET` / `AWS_REGION` | Bucket and nominal region |
-| `OFL_PUBLISH_FIRST_RUN` | Optional first visible run id (inclusive, lexicographic order). Older runs are omitted from `index.json` and protected from retention deletion; their files stay in storage. Publishing a run id older than this is refused. Unset preserves normal retention. |
-| `OFL_REGISTRY` | Registry path override (defaults to `sources/registry.yml`) |
-| `OFL_SPARK_DRIVER_MEMORY` / `OFL_SPARK_JARS_PACKAGED` | Silver-lane Spark tuning |
-| `OPENLINEAGE_URL` / `OFL_PUSHGATEWAY_URL` | Lineage & metrics backends (optional; unset = no-op) |
-| `OFL_B3_WINDOW` | `YYYY-MM-DD..YYYY-MM-DD` backfill window for the B3 portal lane; fact tables replace only returned dates (also for registry `start`/`end`), preserving all others. Instruments remain a latest-day whole-table snapshot; daily fact runs append. |
+| Variable                                              | Purpose                                                                                                                                                                                                                                                        |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MINIO_ENDPOINT` / `MINIO_USER` / `MINIO_PASSWORD`    | Object store connection. Defaults are MinIO's _published_ factory credentials so a scratch localhost stack needs no setup — `Settings` raises if they would be sent anywhere but loopback                                                                      |
+| `LAKEHOUSE_BUCKET` / `AWS_REGION`                     | Bucket and nominal region                                                                                                                                                                                                                                      |
+| `OFL_PUBLISH_FIRST_RUN`                               | Optional first visible run id (inclusive, lexicographic order). Older runs are omitted from `index.json` and protected from retention deletion; their files stay in storage. Publishing a run id older than this is refused. Unset preserves normal retention. |
+| `OFL_REGISTRY`                                        | Registry path override (defaults to `sources/registry.yml`)                                                                                                                                                                                                    |
+| `OFL_SPARK_DRIVER_MEMORY` / `OFL_SPARK_JARS_PACKAGED` | Silver-lane Spark tuning                                                                                                                                                                                                                                       |
+| `OPENLINEAGE_URL` / `OFL_PUSHGATEWAY_URL`             | Lineage & metrics backends (optional; unset = no-op)                                                                                                                                                                                                           |
+| `OFL_B3_WINDOW`                                       | `YYYY-MM-DD..YYYY-MM-DD` backfill window for the B3 portal lane; fact tables replace only returned dates (also for registry `start`/`end`), preserving all others. Instruments remain a latest-day whole-table snapshot; daily fact runs append.               |
 
 **Containers.** Two offline images (pods have no external egress), built from `docker/`:
 
@@ -272,16 +272,16 @@ Install with `uv sync --locked --extra dev --extra cruzeiro`. Cruzeiro requires 
 0.118 so account transactions commit before their HTTP response is sent. The `dev` extra includes
 HTTPX for the HTTP integration tests. Configure:
 
-| Variable | Purpose |
-|---|---|
-| `OFL_CRUZEIRO_DATABASE_URL` | PostgreSQL connection, default `postgresql:///cruzeiro`; use the migration role for the migration command and the serving role for requests |
-| `OFL_CRUZEIRO_KEY_PEPPER` | External HMAC pepper, at least 32 UTF-8 bytes; required for keys, invites and refusal HMACs, not migrations; no default; changing it invalidates credentials and surviving refusal waits |
-| `OFL_CRUZEIRO_ENVIRONMENT` | `dev` (default) or `live`; keys from another environment are rejected |
-| `OFL_CRUZEIRO_ISSUER` | Exact Keycloak realm issuer; required for account HTTP routes and by `IdentitySettings` |
-| `OFL_CRUZEIRO_JWKS_URL` | Explicit realm signing-key endpoint; required for account HTTP routes and by `IdentitySettings`; HTTPS or local HTTP only |
-| `OFL_CRUZEIRO_PUBLIC_ORIGIN` | Exact browser origin, e.g. `https://cruzeiro.example.org`; HTTPS or local HTTP, without a path or trailing slash; required for account HTTP routes |
-| `OFL_CRUZEIRO_SNAPSHOT_URL` | Required public snapshot root for `SnapshotSettings`; HTTPS, or HTTP on `localhost`, `127.0.0.1` or `::1` for local checks; no credentials, query or fragment |
-| `OFL_CRUZEIRO_TEST_DATABASE_URL` | Disposable PostgreSQL test server; unset skips database tests with an explicit reason |
+| Variable                         | Purpose                                                                                                                                                                                  |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OFL_CRUZEIRO_DATABASE_URL`      | PostgreSQL connection, default `postgresql:///cruzeiro`; use the migration role for the migration command and the serving role for requests                                              |
+| `OFL_CRUZEIRO_KEY_PEPPER`        | External HMAC pepper, at least 32 UTF-8 bytes; required for keys, invites and refusal HMACs, not migrations; no default; changing it invalidates credentials and surviving refusal waits |
+| `OFL_CRUZEIRO_ENVIRONMENT`       | `dev` (default) or `live`; keys from another environment are rejected                                                                                                                    |
+| `OFL_CRUZEIRO_ISSUER`            | Exact Keycloak realm issuer; required for account HTTP routes and by `IdentitySettings`                                                                                                  |
+| `OFL_CRUZEIRO_JWKS_URL`          | Explicit realm signing-key endpoint; required for account HTTP routes and by `IdentitySettings`; HTTPS or local HTTP only                                                                |
+| `OFL_CRUZEIRO_PUBLIC_ORIGIN`     | Exact browser origin, e.g. `https://cruzeiro.example.org`; HTTPS or local HTTP, without a path or trailing slash; required for account HTTP routes                                       |
+| `OFL_CRUZEIRO_SNAPSHOT_URL`      | Required public snapshot root for `SnapshotSettings`; HTTPS, or HTTP on `localhost`, `127.0.0.1` or `::1` for local checks; no credentials, query or fragment                            |
+| `OFL_CRUZEIRO_TEST_DATABASE_URL` | Disposable PostgreSQL test server; unset skips database tests with an explicit reason                                                                                                    |
 
 Use `SnapshotReader(SnapshotSettings())` from `ofl.cruzeiro.snapshot` and call
 `refresh()` to load `latest.json`, its manifest and catalog, observations and eligible
@@ -345,17 +345,17 @@ consume both minute and day counters, including 403, 304, validation failures an
 unknown versioned routes. Requests ending in `/file` also consume the hourly file window.
 An exhausted window returns 429 with `Retry-After`; denied counts still commit.
 
-| GET route | Scope | Response |
-|---|---|---|
-| `/api/v1/series` | `catalog:read` | `{snapshot_id, series}`; exact `source`, `domain`, `frequency` filters |
-| `/api/v1/series/{key}` | `catalog:read` | Series metadata, `last_date`, `available`, `reason`, `attribution` and `snapshot_id` |
-| `/api/v1/series/{key}/observations` | `series:read` | `{snapshot_id, observations: [{date, value}], next_cursor, attribution}` or CSV |
-| `/api/v1/tables` | `catalog:read` | `{snapshot_id, tables}` with availability and redistribution metadata |
-| `/api/v1/tables/{name}/file` | `files:read` | Original Parquet bytes, `X-Checksum-Sha256` and attachment filename |
-| `/api/v1/status` | Any valid key | `snapshot_id`, generation time, age in seconds, last refresh result, scopes, limits and expiry |
-| `/api/openapi.json` | Public | `/api/v1` schema, bearer scheme, parameters, errors, continuation/rate/cache headers, binary Parquet schema and examples |
-| `/healthz` | Public, intended for internal probes | Process liveness, without reading the database or snapshot |
-| `/readyz` | Public, intended for internal probes | 200 when PostgreSQL answers and a snapshot is loaded; otherwise 503 |
+| GET route                           | Scope                                | Response                                                                                                                 |
+| ----------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `/api/v1/series`                    | `catalog:read`                       | `{snapshot_id, series}`; exact `source`, `domain`, `frequency` filters                                                   |
+| `/api/v1/series/{key}`              | `catalog:read`                       | Series metadata, `last_date`, `available`, `reason`, `attribution` and `snapshot_id`                                     |
+| `/api/v1/series/{key}/observations` | `series:read`                        | `{snapshot_id, observations: [{date, value}], next_cursor, attribution}` or CSV                                          |
+| `/api/v1/tables`                    | `catalog:read`                       | `{snapshot_id, tables}` with availability and redistribution metadata                                                    |
+| `/api/v1/tables/{name}/file`        | `files:read`                         | Original Parquet bytes, `X-Checksum-Sha256` and attachment filename                                                      |
+| `/api/v1/status`                    | Any valid key                        | `snapshot_id`, generation time, age in seconds, last refresh result, scopes, limits and expiry                           |
+| `/api/openapi.json`                 | Public                               | `/api/v1` schema, bearer scheme, parameters, errors, continuation/rate/cache headers, binary Parquet schema and examples |
+| `/healthz`                          | Public, intended for internal probes | Process liveness, without reading the database or snapshot                                                               |
+| `/readyz`                           | Public, intended for internal probes | 200 when PostgreSQL answers and a snapshot is loaded; otherwise 503                                                      |
 
 Assistants connect to the same service at `https://<public-host>/mcp` using MCP
 Streamable HTTP and an `Authorization: Bearer <key>` header on every request. Configure
@@ -372,13 +372,13 @@ curl https://<public-host>/mcp \
   --data '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_series","arguments":{"key":"selic"}}}'
 ```
 
-| MCP tool | Scope | Arguments and result |
-|---|---|---|
-| `list_series` | `catalog:read` | Optional exact `source`, `domain`, `frequency`; same catalog JSON as the API |
-| `get_series` | `catalog:read` | `key`; same series JSON as the API, including units and availability |
-| `get_observations` | `series:read` | `key`, optional inclusive ISO dates `from`/`to`, `limit` 1–500 (default 100), `cursor`; same observation JSON as the API |
-| `list_tables` | `catalog:read` | No arguments; same table metadata plus `file_url` and `file_scope: files:read` on available tables |
-| `get_status` | Any valid key | No arguments; same status JSON as the API |
+| MCP tool           | Scope          | Arguments and result                                                                                                     |
+| ------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `list_series`      | `catalog:read` | Optional exact `source`, `domain`, `frequency`; same catalog JSON as the API                                             |
+| `get_series`       | `catalog:read` | `key`; same series JSON as the API, including units and availability                                                     |
+| `get_observations` | `series:read`  | `key`, optional inclusive ISO dates `from`/`to`, `limit` 1–500 (default 100), `cursor`; same observation JSON as the API |
+| `list_tables`      | `catalog:read` | No arguments; same table metadata plus `file_url` and `file_scope: files:read` on available tables                       |
+| `get_status`       | Any valid key  | No arguments; same status JSON as the API                                                                                |
 
 All five tools are read-only. Results contain the API's exact JSON text, retaining numeric
 precision and representing missing values as `null`. Observation paging uses the same
@@ -439,27 +439,27 @@ pool checkout; sign-in and each account operation share a short committed transa
 Every account response, including errors and redirects, has `Cache-Control: no-store` and
 no CORS headers. Its server-generated request ID is also used for any audit events.
 
-| Account route | Request and result |
-|---|---|
-| `GET /account-api/me` | Any logged-in status; returns `id`, `name`, `email`, `role`, `status` and, when present, `access_request` with `state` and `can_request_at` (refusal date plus 30 days, including an unexpired wait surviving account deletion; otherwise null) |
-| `DELETE /account-api/me` | Erases the caller and revokes keys; 204, subject to the last-owner rule |
-| `POST /account-api/access-requests` | `{ "reason": "Data analysis" }`; verified email required; 201 with `id` |
-| `POST /account-api/invites/accept` | `{ "credential": "<invitation-secret>" }`; verified email and domain admission rules apply; 204 |
-| `GET, POST /account-api/keys` | Active member or owner; GET lists own metadata; POST takes `name`, `scopes`, optional `validity_days` (90, 180 or 365, default 365) and returns 201 with `key` and one-time `credential` |
-| `POST /account-api/keys/{id}/rotate` | Own key only; optional JSON `overlap_hours`, integer 0–168, default 24; 201 with replacement `key` and one-time `credential` |
-| `DELETE /account-api/keys/{id}` | Own key only; 204 |
-| `GET, POST /account-api/followed-series` | Active member or owner; GET own items; POST `{series}` returns 201 with `{series, created_at}`; maximum 200 |
-| `DELETE /account-api/followed-series/{series}` | Active member or owner; own item only; 204, or 404 when absent |
-| `GET, POST /account-api/saved-comparisons` | Active member or owner; GET own definitions; POST `{name, series, period, mode}` returns 201 with the saved definition; maximum 50 |
-| `DELETE /account-api/saved-comparisons/{id}` | Active member or owner; own definition only; 204, with the same 404 for absent or foreign items |
-| `GET /account-api/admin/access-requests` | Active owner; pending applicants with identity and reason |
-| `POST /account-api/admin/access-requests/{id}/approve` | No body required; admits an active member; 204 |
-| `POST /account-api/admin/access-requests/{id}/refuse` | No body or empty JSON object; 204 |
-| `GET, POST /account-api/admin/invites` | GET safe metadata; POST takes optional `email`; 201 with `invite` and one-time `credential` |
-| `DELETE /account-api/admin/invites/{id}` | Revokes invitation; 204 |
-| `GET /account-api/admin/users`; `PATCH /account-api/admin/users/{id}` | GET account metadata; PATCH requires `role` (`member` or `owner`) and `status` (`active` or `suspended`), returns changed account |
-| `GET /account-api/admin/keys`; `PATCH, DELETE /account-api/admin/keys/{id}` | GET all holders and key metadata; PATCH requires `requests_per_minute`, `requests_per_day`, `files_per_hour`, returns metadata; DELETE revokes, 204 |
-| `GET /account-api/admin/audit` | Active owner; audit events newest first |
+| Account route                                                               | Request and result                                                                                                                                                                                                                              |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /account-api/me`                                                       | Any logged-in status; returns `id`, `name`, `email`, `role`, `status` and, when present, `access_request` with `state` and `can_request_at` (refusal date plus 30 days, including an unexpired wait surviving account deletion; otherwise null) |
+| `DELETE /account-api/me`                                                    | Erases the caller and revokes keys; 204, subject to the last-owner rule                                                                                                                                                                         |
+| `POST /account-api/access-requests`                                         | `{ "reason": "Data analysis" }`; verified email required; 201 with `id`                                                                                                                                                                         |
+| `POST /account-api/invites/accept`                                          | `{ "credential": "<invitation-secret>" }`; verified email and domain admission rules apply; 204                                                                                                                                                 |
+| `GET, POST /account-api/keys`                                               | Active member or owner; GET lists own metadata; POST takes `name`, `scopes`, optional `validity_days` (90, 180 or 365, default 365) and returns 201 with `key` and one-time `credential`                                                        |
+| `POST /account-api/keys/{id}/rotate`                                        | Own key only; optional JSON `overlap_hours`, integer 0–168, default 24; 201 with replacement `key` and one-time `credential`                                                                                                                    |
+| `DELETE /account-api/keys/{id}`                                             | Own key only; 204                                                                                                                                                                                                                               |
+| `GET, POST /account-api/followed-series`                                    | Active member or owner; GET own items; POST `{series}` returns 201 with `{series, created_at}`; maximum 200                                                                                                                                     |
+| `DELETE /account-api/followed-series/{series}`                              | Active member or owner; own item only; 204, or 404 when absent                                                                                                                                                                                  |
+| `GET, POST /account-api/saved-comparisons`                                  | Active member or owner; GET own definitions; POST `{name, series, period, mode}` returns 201 with the saved definition; maximum 50                                                                                                              |
+| `DELETE /account-api/saved-comparisons/{id}`                                | Active member or owner; own definition only; 204, with the same 404 for absent or foreign items                                                                                                                                                 |
+| `GET /account-api/admin/access-requests`                                    | Active owner; pending applicants with identity and reason                                                                                                                                                                                       |
+| `POST /account-api/admin/access-requests/{id}/approve`                      | No body required; admits an active member; 204                                                                                                                                                                                                  |
+| `POST /account-api/admin/access-requests/{id}/refuse`                       | No body or empty JSON object; 204                                                                                                                                                                                                               |
+| `GET, POST /account-api/admin/invites`                                      | GET safe metadata; POST takes optional `email`; 201 with `invite` and one-time `credential`                                                                                                                                                     |
+| `DELETE /account-api/admin/invites/{id}`                                    | Revokes invitation; 204                                                                                                                                                                                                                         |
+| `GET /account-api/admin/users`; `PATCH /account-api/admin/users/{id}`       | GET account metadata; PATCH requires `role` (`member` or `owner`) and `status` (`active` or `suspended`), returns changed account                                                                                                               |
+| `GET /account-api/admin/keys`; `PATCH, DELETE /account-api/admin/keys/{id}` | GET all holders and key metadata; PATCH requires `requests_per_minute`, `requests_per_day`, `files_per_hour`, returns metadata; DELETE revokes, 204                                                                                             |
+| `GET /account-api/admin/audit`                                              | Active owner; audit events newest first                                                                                                                                                                                                         |
 
 All admin routes require an active owner. Self-service routes allow every account status
 as permitted by the domain; suspended accounts cannot request admission or consume invites.
@@ -772,7 +772,7 @@ The parts that make this behave like a system rather than a set of scripts:
 - **Data contracts at the door.** Pandera validates every bronze write; a violation fails that
   series only, records a DQ metric, and withholds its asset so silver never sees bad data.
 - **Post-build checks at the other end.** Each gold mart's `checks/*.sql` run against the freshly
-  computed result *before* it overwrites the published table — plain SELECTs returning violating
+  computed result _before_ it overwrites the published table — plain SELECTs returning violating
   rows, in the same DuckDB connection that built the mart. They assert what fixture tests can't:
   the monthly panel is a dense month grid (a single missing month silently corrupts every
   12-month `ROWS BETWEEN 11 PRECEDING` window), every DI curve point lies between its bracketing
@@ -780,7 +780,7 @@ The parts that make this behave like a system rather than a set of scripts:
   recomputation (calendar-interval `product()` vs the mart's row-window `exp/sum/ln`). A
   violation fails the gold task and pushes the same DQ metrics the bronze gate does.
 - **Per-series observability.** Ingest pods push `ofl_series_last_success_timestamp_seconds` (the
-  latest landed *data* date, not wall-clock), plus DQ and failure gauges, keyed by
+  latest landed _data_ date, not wall-clock), plus DQ and failure gauges, keyed by
   `{series, source, domain, cadence}` — the same series key joins Prometheus, OpenMetadata and the
   OpenLineage job name. Alerts fire per series, only after retries are exhausted.
 - **Resilient extractors.** The BACEN SGS lane walks the API's forced 10-year windows and dedups the
@@ -827,17 +827,17 @@ The parts that are the actual engineering, not the demo:
 - **Event-time, not processing-time.** 1-minute OHLC windows keyed on the exchange's trade
   timestamp with an explicit watermark, so late and out-of-order arrivals land in the bar they
   belong to instead of the bar that happened to be open.
-- **Idempotent by checkpoint *and* by Delta transaction.** Offsets and commits live in per-query
+- **Idempotent by checkpoint _and_ by Delta transaction.** Offsets and commits live in per-query
   checkpoint directories, and each `foreachBatch` Delta write carries `txnAppId`/`txnVersion`, so a
   batch replayed after a mid-write crash is recognised by the Delta log and skipped instead of
   double-written. [`tools/streaming_idempotence.py`](tools/streaming_idempotence.py) runs two
-  `Trigger.AvailableNow` passes in separate processes and compares counts, so this is a *measured*
+  `Trigger.AvailableNow` passes in separate processes and compares counts, so this is a _measured_
   claim rather than an asserted one.
 - **`Trigger.AvailableNow`, so the lane costs ~nothing.** The expensive thing about streaming is a
   cluster left on, not Spark. Each run drains what has arrived and exits, which makes the whole
   lane cron-shaped and free to operate.
 - **Never schema-inferred.** The wire format is pinned as DDL in
-  [`ofl/streaming/schema.py`](ofl/streaming/schema.py). Reading with the *text* source and applying
+  [`ofl/streaming/schema.py`](ofl/streaming/schema.py). Reading with the _text_ source and applying
   `from_json` ourselves turns a malformed record into **a row we can route** — rejects go to
   `bronze/trades_dead_letter` verbatim with a `reason`, replayable once the cause is understood,
   instead of failing the task or vanishing.
@@ -850,7 +850,7 @@ The parts that are the actual engineering, not the demo:
 
 The **streaming lane** has shipped — see [Streaming lane](#streaming-lane) above. What is left:
 
-- **Streaming: promote the cron tier to *live*.** The lane runs `Trigger.AvailableNow` end to end
+- **Streaming: promote the cron tier to _live_.** The lane runs `Trigger.AvailableNow` end to end
   today; making the scheduled tier durable needs an always-on object store for Delta +
   checkpoints between ephemeral runs. Provisioning that bucket is human-gated and deliberately
   not automated — see [`docs/STREAMING.md`](docs/STREAMING.md) §Roadmap.
@@ -894,6 +894,8 @@ the `Link` titles name each input series, source and reuse condition, and its li
 Published Parquet files also embed a JSON `attribution` map keyed by input series in their key/value metadata;
 each table and observations manifest entry carries the same map. Older snapshots without these fields remain readable.
 `ofl/attribution.py` holds the terms; a new central bank series claims the ODbL only after it is added there.
+
+A aplicação web pública usa `CRUZEIRO_PUBLIC_ORIGIN` para mostrar os endereços de API e MCP (por exemplo, `https://ofl.vanir.dev.br`). Sem essa variável, mostra “endereço ainda não configurado”. `SNAPSHOT_URL` indica apenas a origem dos dados e não substitui o endereço público.
 
 Comparação visual local das telas públicas: [instruções de teste](web/cruzeiro/test-support/README.md). O snapshot de comparação nunca deve ser publicado ou usado em produção.
 

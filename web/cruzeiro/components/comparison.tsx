@@ -1,26 +1,32 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { compareSeries } from "../domain/comparison";
+import { comparisonUnavailable, compareSeries } from "../domain/comparison";
 import type { DisplaySeries } from "../domain/series";
-import { field, parsePeriod, type Query } from "../domain/query";
+import { field, type ParsedQuery } from "../domain/query";
 import { monthText } from "./chart-rendering";
 import { ComparisonChart, ComparisonRisk } from "./comparison-chart";
 import { ComparisonMatrix, ComparisonSummary, ComparisonWindows } from "./comparison-tables";
-import { ComparisonMode, ComparisonSearch, RemoveComparison } from "./comparison-controls";
+import { ComparisonMode, ComparisonSearch, RemoveComparison, HighlightComparison } from "./comparison-controls";
 import { PeriodControl } from "./url-controls";
 
 const shortNames: Record<string, string> = { selic_meta: "Meta Selic", eur_brl: "Euro", usd_brl: "Dólar", ipca: "IPCA", inpc: "INPC", selic: "Selic" };
 
 /** Shareable public comparison with a common monthly baseline. */
-export function Comparison({ series, query }: { series: DisplaySeries[]; query: Query }) {
-  const selected = [...new Set(field(query, "selected", field(query, "series", "selic_meta,eur_brl,usd_brl,ipca")).split(","))].filter((key) => series.some((item) => item.key === key));
-  const period = parsePeriod(query);
-  const mode = field(query, "mode") === "Variação %" ? "Variação %" : "Base 100";
+export function Comparison({ series, query }: { series: DisplaySeries[]; query: ParsedQuery }) {
+  const selected = field(query, "selected")
+    .split(",")
+    .filter((key) => key !== "none" && key);
+  const highlighted = field(query, "highlight");
+  const period = query.period ?? "2A";
+  const mode = query.mode ?? "Base 100";
   const items = compareSeries(
     selected.flatMap((key) => series.filter((item) => item.key === key)),
     period,
-  ).map((item) => ({ ...item, name: shortNames[item.key] ?? item.name }));
-  const window = ["1", "3", "6", "12", "24"].includes(field(query, "window")) ? field(query, "window") : "24";
+  ).map((item) => ({
+    ...item,
+    name: shortNames[item.key] ?? item.name,
+  }));
+  const window = query.window ?? "24";
   const returnsOnly = items.every((item) => ["selic", "ipca", "inpc", "usd_brl", "usd_brl_compra", "eur_brl"].includes(item.key));
   const noun = returnsOnly ? "Retorno" : "Variação";
   return (
@@ -45,7 +51,7 @@ export function Comparison({ series, query }: { series: DisplaySeries[]; query: 
       <ComparisonSearch options={series.map((item) => ({ key: item.key, name: item.label }))} selected={selected} />
       {!items.length ? (
         <div className="notice" role="status">
-          <h5>{selected.length ? "Sem mês comum para a comparação" : "Nenhuma série na comparação"}</h5>
+          <h5>{selected.length ? comparisonUnavailable(series.filter((item) => selected.includes(item.key))) : "Nenhuma série na comparação"}</h5>
           <p>Escolha uma série pela busca.</p>
         </div>
       ) : (
@@ -54,12 +60,12 @@ export function Comparison({ series, query }: { series: DisplaySeries[]; query: 
             {items.map((item) => (
               <div className="pick" style={{ "--p": item.color } as CSSProperties} key={item.key}>
                 <i style={{ background: item.color }} />
-                <div>
+                <HighlightComparison seriesKey={item.key} active={highlighted === item.key}>
                   <b>{item.name}</b>
                   <small>
                     {item.code} · {monthText(item.points[0][0])} a {monthText(item.points.at(-1)![0])}
                   </small>
-                </div>
+                </HighlightComparison>
                 <RemoveComparison seriesKey={item.key} name={item.name} selected={selected} />
               </div>
             ))}
@@ -88,7 +94,7 @@ export function Comparison({ series, query }: { series: DisplaySeries[]; query: 
                   ))}
                 </div>
                 {selected.some((key) => key.startsWith("focus_") && key.endsWith("fim_ano")) && <p className="meta focus-note">Em janeiro, a previsão passa a se referir ao fim do novo ano.</p>}
-                <ComparisonChart items={items} mode={mode} />
+                <ComparisonChart items={items} mode={mode} highlight={highlighted} />
                 <div className="foot">
                   <details className="formula-inline">
                     <summary>Como a base 100 é calculada</summary>

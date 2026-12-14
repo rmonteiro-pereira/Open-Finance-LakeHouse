@@ -65,6 +65,6 @@ export function drawBars(plot: HTMLElement, key: string, points: Point[]) {
     x: (index) => left + (index + 0.5) * slot,
     count: bars.length,
     name: "Mudanças mensais",
-    describe: (index) => "<b>" + monthText(bars[index][0]) + "</b><span>" + number(bars[index][1]) + "</span>",
+    describe: (index) => [{ text: monthText(bars[index][0]), strong: true }, { text: number(bars[index][1]) }],
   });
 }

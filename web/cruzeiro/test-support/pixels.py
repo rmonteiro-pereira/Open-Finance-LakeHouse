@@ -63,10 +63,13 @@ def matrix(directory: Path, frozen: Path | None = None) -> list[dict]:
             continue
         arguments = (directory / item["directory"], item["screen"], item["width"], item["theme"])
         frozen_percentage = None
+        frozen_file = directory / item["directory"] / "frozen.png"
         if frozen:
             frozen_percentage = compare(
                 *arguments, reference_file=frozen / item["directory"] / "reference.png"
             )["percentage"]
+        elif frozen_file.exists():
+            frozen_percentage = compare(*arguments, reference_file=frozen_file)["percentage"]
         result = compare(*arguments)
         result["against_frozen"] = frozen_percentage
         result["against_scratch"] = result.pop("percentage")
@@ -77,7 +80,9 @@ def matrix(directory: Path, frozen: Path | None = None) -> list[dict]:
 
 if __name__ == "__main__":
     directory = Path(sys.argv[1])
-    results = matrix(directory, Path(sys.argv[2]) if sys.argv[2:] else None)
+    frozen_arguments = sys.argv[2:]
+    frozen_directory = Path(frozen_arguments[0]) if frozen_arguments else None
+    results = matrix(directory, frozen_directory)
     (directory / "pixels.json").write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
     print(
         json.dumps(

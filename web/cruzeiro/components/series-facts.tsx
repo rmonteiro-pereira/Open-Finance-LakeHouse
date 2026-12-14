@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Attribution } from "../../server/snapshot";
 import type { DisplaySeries } from "../domain/series";
 import { monthText } from "./chart-rendering";
 import { dateLabel } from "../domain/numbers";
@@ -80,8 +81,19 @@ const licenceConditions: Record<Licence, { original: string; portuguese: string 
 };
 
 /** Known licence conditions in Portuguese, preserving unrecognised source text. */
-export function AttributionTerms({ item }: { item: Pick<DisplaySeries, "attribution"> }) {
-  const terms = item.attribution;
+export function AttributionTerms({ item }: { item: Pick<DisplaySeries, "attribution" | "attributions"> }) {
+  const terms = item.attributions ?? (item.attribution ? [item.attribution] : []);
+  if (!terms.length) return <p className="attribution">Atribuição não disponível nesta publicação.</p>;
+  return (
+    <>
+      {terms.map((entry, index) => (
+        <SourceTerms terms={entry} key={index} />
+      ))}
+    </>
+  );
+}
+
+function SourceTerms({ terms }: { terms: Attribution }) {
   const licence = (terms.license ?? "unconfirmed") as Licence;
   const translation = licenceConditions[licence];
   const translated = translation?.original === terms.condition;
@@ -89,7 +101,7 @@ export function AttributionTerms({ item }: { item: Pick<DisplaySeries, "attribut
   return (
     <div className="attribution">
       <a href={terms.url}>{terms.name}</a>
-      <span> Licença: {terms.license_url ? <a href={terms.license_url}>{terms.license}</a> : "Licença aberta não confirmada"}</span>
+      <span> Licença: {terms.license_url ? <a href={terms.license_url}>{terms.license}</a> : (terms.license ?? "Licença aberta não confirmada")}</span>
       <p lang={translated ? "pt-BR" : undefined}>{condition}</p>
     </div>
   );

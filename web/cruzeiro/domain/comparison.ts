@@ -1,4 +1,4 @@
-import { monthlyRows, type Period, type Point } from "./numbers";
+import { periodStart, monthlyRows, type Period, type Point } from "./numbers";
 import type { DisplaySeries } from "./series";
 
 /** Normalized monthly history and measured comparison statistics. */
@@ -8,10 +8,10 @@ export type ComparedSeries = {
   code: string;
   color: string;
   points: Point[];
-  returns: number[];
-  total: number;
-  volatility: number;
-  fall: number;
+  returns: (number | null)[];
+  total: number | null;
+  volatility: number | null;
+  fall: number | null;
   firstCommonMonth: string;
   windows: (number | null)[];
 };
@@ -28,13 +28,17 @@ function deviation(values: number[]) {
 }
 
 /** Pearson correlation needs paired finite observations and nonzero dispersion. */
-export function correlation(first: number[], second: number[]): number | null {
-  if (first.length < 2 || first.length !== second.length || [...first, ...second].some((value) => !Number.isFinite(value))) return null;
-  const divisor = deviation(first) * deviation(second);
+export function correlation(first: (number | null)[], second: (number | null)[]): number | null {
+  if (first.length !== second.length) return null;
+  const pairs = first.flatMap((value, index) => (value !== null && second[index] !== null ? [[value, second[index]!] as const] : []));
+  if (pairs.length < 2 || pairs.some((pair) => pair.some((value) => !Number.isFinite(value)))) return null;
+  const left = pairs.map((pair) => pair[0]);
+  const right = pairs.map((pair) => pair[1]);
+  const divisor = deviation(left) * deviation(right);
   if (!divisor) return null;
-  const firstMean = mean(first);
-  const secondMean = mean(second);
-  return mean(first.map((value, index) => (value - firstMean) * (second[index] - secondMean))) / divisor;
+  const firstMean = mean(left);
+  const secondMean = mean(right);
+  return mean(left.map((value, index) => (value - firstMean) * (right[index] - secondMean))) / divisor;
 }
 
 /** Compound rate observations before selecting monthly closing levels. */
@@ -75,18 +79,22 @@ export function compareSeries(items: DisplaySeries[], period: Period): ComparedS
   const duration = { Tudo: 0, "2A": 24, "1A": 12, "6M": 6 }[period];
   const base = duration ? common.findLast((month) => monthIndex(month) <= end - duration) : common[0];
   const months = common.filter((month) => month >= (base ?? common[0]));
-  if (maps.some((map) => !map.get(months[0]))) return [];
+  if (maps.some((map) => !(map.get(months[0])! > 0))) return [];
   return items.map((item, index) => comparisonResult(item, index, histories[index], maps[index], common, months));
 }
 
 function comparisonResult(item: DisplaySeries, index: number, history: Point[], values: Map<string, number>, common: string[], months: string[]): ComparedSeries {
   const levels = months.map((month) => (values.get(month)! / values.get(months[0])!) * 100);
-  const returns = levels.slice(1).map((level, position) => (level / levels[position] - 1) * 100);
+  const returns = levels.slice(1).map((level, position) => {
+    if (monthIndex(months[position + 1]) - monthIndex(months[position]) !== 1 || levels[position] <= 0) return null;
+    return (level / levels[position] - 1) * 100;
+  });
+  const measuredReturns = returns.filter((value): value is number => value !== null);
   const end = monthIndex(common.at(-1)!);
   const closing = values.get(common.at(-1)!)!;
   const windows = [1, 3, 6, 12, 24, 0].map((duration) => {
     const start = duration ? history.findLast(([date]) => monthIndex(date) <= end - duration)?.[1] : values.get(common[0]);
-    return start ? (closing / start - 1) * 100 : null;
+    return start !== undefined && start > 0 && (duration > 0 || common.length > 1) ? (closing / start - 1) * 100 : null;
   });
   const colors: Record<string, string> = { selic_meta: "var(--d-neutral)", inpc: "var(--d-c4)", eur_brl: "var(--d-c2)", usd_brl: "var(--d-c1)", ipca: "var(--d-c3)" };
   return {
@@ -96,10 +104,28 @@ function comparisonResult(item: DisplaySeries, index: number, history: Point[], 
     color: colors[item.key] ?? `var(--d-c${(index % 5) + 1})`,
     points: months.map((month, position) => [month + "-01", levels[position]]),
     returns,
-    total: (levels.at(-1)! / levels[0] - 1) * 100,
-    volatility: returns.length ? deviation(returns) * Math.sqrt(12) : 0,
-    fall: deepestFall(levels),
+    total: levels.length > 1 ? (levels.at(-1)! / levels[0] - 1) * 100 : null,
+    volatility: measuredReturns.length >= 2 ? deviation(measuredReturns) * Math.sqrt(12) : null,
+    fall: levels.length > 1 ? deepestFall(levels) : null,
     firstCommonMonth: common[0],
     windows,
   };
+}
+
+/** Distinguish a missing common month from a nonpositive shared ratio base. */
+export function comparisonUnavailable(items: DisplaySeries[]): string {
+  const months = items.map((item) => new Set(cumulativeRows(item).map(([date]) => date.slice(0, 7))));
+  const common = months[0] && [...months[0]].some((month) => months.every((set) => set.has(month)));
+  return common ? "A base da comparação precisa ser maior que zero." : "As séries não têm um mês em comum para comparar.";
+}
+/** Clip different-unit overlays first, then normalize at the first common visible month. */
+export function alignHistory(items: Pick<DisplaySeries, "points">[], period: Period): Point[][] {
+  if (!items.length) return [];
+  const cutoff = periodStart(items[0].points, period);
+  const end = items[0].points.at(-1)?.[0] ?? "";
+  const histories = items.map((item) => monthlyRows(item.points.filter(([date]) => (!cutoff || date > cutoff) && date <= end)));
+  const maps = histories.map((rows) => new Map(rows.map(([date, value]) => [date.slice(0, 7), value])));
+  const months = [...maps[0].keys()].filter((month) => maps.every((map) => map.has(month)));
+  if (!months.length || maps.some((map) => !(map.get(months[0])! > 0))) return items.map(() => []);
+  return maps.map((map) => months.map((month) => [month + "-01", (map.get(month)! / map.get(months[0])!) * 100] as Point));
 }

@@ -34,7 +34,7 @@ export function CatalogDrawer({ item, publication, query }: { item: DisplaySerie
   const row = catalogRow(item);
   const focus = item.key.startsWith("focus_") && item.key.endsWith("fim_ano");
   return (
-    <CatalogDetail title={item.label}>
+    <CatalogDetail title={item.label} query={query}>
       <div className="drawer-head">
         <NameRow title={item.label} subtitle={`${item.code} · ${item.sourceLabel}`} />
         <CatalogButton className="x" data-action="close-drawer" aria-label="Fechar detalhe" query={query} updates={{ selected: "none" }}>

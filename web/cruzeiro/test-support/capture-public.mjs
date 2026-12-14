@@ -6,13 +6,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [referenceFile, candidateOrigin, outputDirectory] = process.argv.slice(2);
+const [referenceFile, candidateOrigin, outputDirectory, frozenFile] = process.argv.slice(2);
 const selectedScreens = process.env.CAPTURE_SCREENS?.split(",");
 const scenarios = [
   { screen: "painel", route: "/painel", hash: "painel", state: {} },
   { screen: "entrada", route: "/", hash: "entrada", state: {} },
   { screen: "comparar", route: "/comparar", hash: "comparar", state: {} },
-  { screen: "comparar-eur-brl", route: "/comparar?selected=eur_brl,usd_brl", hash: "comparar", state: { compared: ["eur_brl", "usd_brl"] } },
+  { screen: "comparar-eur-brl", route: "/comparar?selected=selic_meta,eur_brl,usd_brl,ipca&highlight=eur_brl", hash: "comparar", state: { focus: "eur_brl" } },
   { screen: "api", route: "/conectar", hash: "api", state: {} },
   { screen: "mcp", route: "/conectar?tab=mcp", hash: "mcp", state: {} },
 ];
@@ -65,8 +65,13 @@ async function capture() {
         const name = `${scenario.screen}-${width}-${theme}`;
         const directory = path.join(outputDirectory, name);
         fs.mkdirSync(directory, { recursive: true });
-        if (width !== 768 && !fs.existsSync(path.join(directory, "reference.png"))) {
-          await page.goto(pathToFileURL(path.resolve(referenceFile)).href + "#" + scenario.hash);
+        for (const [file, imageName] of [
+          [referenceFile, "reference.png"],
+          [frozenFile, "frozen.png"],
+        ]) {
+          if (!file || width === 768 || fs.existsSync(path.join(directory, imageName))) continue;
+          await page.goto("about:blank");
+          await page.goto(pathToFileURL(path.resolve(file)).href + "#" + scenario.hash);
           await page.evaluate(
             ({ theme, changes }) => {
               Object.assign(state, changes, { theme });
@@ -75,7 +80,7 @@ async function capture() {
             { theme, changes: scenario.state },
           );
           await page.evaluate(() => document.fonts.ready);
-          await page.screenshot({ path: path.join(directory, "reference.png"), fullPage: true });
+          await page.screenshot({ path: path.join(directory, imageName), fullPage: true });
         }
         await page.goto(candidateOrigin + scenario.route, { waitUntil: "networkidle" });
         await page.waitForSelector(`.ofl[data-t="${theme}"]`);

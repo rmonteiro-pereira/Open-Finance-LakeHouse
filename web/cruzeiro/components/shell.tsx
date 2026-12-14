@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ThemeToggle } from "../app/theme-toggle";
 import { Icon, Mark } from "./icons";
-import { Surface } from "./primitives";
+import { OverlayHost, Surface } from "./primitives";
 
 const navigation = [
   ["home", "Início", "/"],
@@ -57,6 +57,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
   const pathname = usePathname();
   const [phone, setPhone] = useState(false);
   const [theme, setTheme] = useState("light");
+  const [overlayHost, setOverlayHost] = useState<HTMLElement | null>(null);
   useEffect(() => {
     const viewport = window.matchMedia("(max-width: 900px)");
     function synchronize() {
@@ -85,6 +86,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
       ))}
       <Surface
         navigationTrigger
+        active={current("/conectar") || current("/app/acesso")}
         title="Menu"
         trigger={
           <>
@@ -105,41 +107,44 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
     </nav>
   );
   return (
-    <div className={`ofl ${phone ? "phone" : "desk"}`} data-t={theme} data-look="v5">
-      {!phone && (
-        <aside className="rail">
-          <Link href="/" aria-label="Cruzeiro, início">
-            <Mark />
-          </Link>
-          {navigation.map(([image, name, target]) => (
-            <Link key={target} href={target} title={name} aria-label={name} data-on={current(target) ? "" : undefined}>
-              <Icon name={image} />
-              <span className="rail-label">{name}</span>
+    <OverlayHost.Provider value={overlayHost}>
+      <div className={`ofl ${phone ? "phone" : "desk"}`} data-t={theme} data-look="v5">
+        {!phone && (
+          <aside className="rail">
+            <Link href="/" aria-label="Cruzeiro, início">
+              <Mark />
             </Link>
-          ))}
-        </aside>
-      )}
-      <div className="main">
-        <header className="topbar">
-          {phone && <Mark size={24} />}
-          <Link href="/" className="brand">
-            <b>Cruzeiro</b>
-            <small>open lakehouse financeiro</small>
-          </Link>
-          <Search items={items} />
-          <div className="right">
-            {latest && <span>Dados até {latest.replace(/\/(\d{2})(\d{2})$/, "/$2")}</span>}
-            <Link href="/app/acesso" className="plain" data-action="gate">
-              Baixar os dados
+            {navigation.map(([image, name, target]) => (
+              <Link key={target} href={target} title={name} aria-label={name} data-on={current(target) ? "" : undefined}>
+                <Icon name={image} />
+                <span className="rail-label">{name}</span>
+              </Link>
+            ))}
+          </aside>
+        )}
+        <div className="main">
+          <header className="topbar">
+            {phone && <Mark size={24} />}
+            <Link href="/" className="brand">
+              <b>Cruzeiro</b>
+              <small>open lakehouse financeiro</small>
             </Link>
-            <ThemeToggle />
-          </div>
-        </header>
-        <main className="content" id="conteudo">
-          {children}
-        </main>
-        {phone && mobileNavigation}
+            <Search items={items} />
+            <div className="right">
+              {latest && <span>Dados até {latest.replace(/\/(\d{2})(\d{2})$/, "/$2")}</span>}
+              <Link href="/app/acesso" className="plain" data-action="gate">
+                Baixar os dados
+              </Link>
+              <ThemeToggle />
+            </div>
+          </header>
+          <main className="content" id="conteudo">
+            {children}
+          </main>
+          {phone && mobileNavigation}
+        </div>
+        <div ref={setOverlayHost} />
       </div>
-    </div>
+    </OverlayHost.Provider>
   );
 }

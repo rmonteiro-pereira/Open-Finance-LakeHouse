@@ -4,6 +4,7 @@ import { change12, formatValue, monthlyRows, type Point, shiftMonths, periodPoin
 
 /** A public series and the observations available in its release. */
 export type DisplaySeries = PublicSeries & {
+  attributions?: Attribution[];
   label: string;
   sourceLabel: string;
   family: string;
@@ -91,7 +92,8 @@ function calculatedSeries(snapshot: PublicSnapshot, catalog: DisplaySeries[]): D
       snapshot.manifest.generated_at,
     );
     const inputs = key === "juro_real" ? [source, catalog.find((series) => series.key === "selic_meta")] : [source];
-    item.attribution = combineAttribution(inputs.flatMap((series) => (series ? [series.attribution] : [])));
+    item.attributions = inputs.flatMap((series) => (series?.attribution ? [series.attribution] : []));
+    item.attribution = undefined;
     result.push({ ...item, label, layer: "ouro" });
   }
   const inpc = catalog.find((item) => item.key === "inpc");
@@ -107,11 +109,7 @@ function calculatedSeries(snapshot: PublicSnapshot, catalog: DisplaySeries[]): D
       layer: "ouro",
     });
   }
-  return result;
-}
-
-function combineAttribution(terms: Attribution[]): Attribution {
-  return { ...terms[0], name: [...new Set(terms.map((item) => item.name))].join("; "), condition: [...new Set(terms.map((item) => item.condition))].join(" ") };
+  return result.filter((item) => item.points.length > 0);
 }
 
 /** Prepare labels and measured quality from one release; no mock values are used. */

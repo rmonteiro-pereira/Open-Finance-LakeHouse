@@ -1,20 +1,24 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { queryHref, type ParsedQuery } from "../domain/query";
 import { Choice, TabNavigation } from "./primitives";
 
-/** Update one public URL field while preserving unrelated selections. */
+const UrlContext = createContext<ParsedQuery>({});
+/** Share canonical server-parsed URL values with every interactive control. */
+export function UrlState({ query, children }: { query: ParsedQuery; children: ReactNode }) {
+  return <UrlContext.Provider value={query}>{children}</UrlContext.Provider>;
+}
+/** Update one validated public URL field while preserving supported selections. */
 export function useUrlField() {
   const router = useRouter();
   const pathname = usePathname();
-  const search = useSearchParams();
+  const query = useContext(UrlContext);
   return (field: string, value: string) => {
-    const params = new URLSearchParams(search.toString());
-    if (value) params.set(field, value);
-    else params.delete(field);
-    if (!["page", "tab", "period", "comparison", "second", "selected", "marked", "columns"].includes(field)) params.delete("page");
-    router.push(`${pathname}?${params}`, { scroll: false });
+    const updates: Record<string, string> = { [field]: value };
+    if (!["page", "tab", "period", "comparison", "second", "selected", "marked", "columns", "highlight"].includes(field)) updates.page = "";
+    router.push(queryHref(pathname, query, updates), { scroll: false });
   };
 }
 /** Select a filter directly in the URL. */

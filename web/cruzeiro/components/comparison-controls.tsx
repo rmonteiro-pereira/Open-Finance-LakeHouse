@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useUrlField } from "./url-controls";
 
 /** Comparison search and removal update the selected keys in the URL. */
@@ -59,6 +59,24 @@ export function ComparisonMode({ value }: { value: string }) {
           {mode}
         </span>
       ))}
+    </div>
+  );
+}
+
+/** Toggle the approved series highlight while retaining it in the shared URL. */
+export function HighlightComparison({ seriesKey, active, children }: { seriesKey: string; active: boolean; children: ReactNode }) {
+  const update = useUrlField();
+  function highlight() {
+    update("highlight", active ? "" : seriesKey);
+  }
+  function keyboard(event: React.KeyboardEvent) {
+    if (!["Enter", " "].includes(event.key)) return;
+    event.preventDefault();
+    highlight();
+  }
+  return (
+    <div role="button" tabIndex={0} data-focus={seriesKey} aria-pressed={active} onClick={highlight} onKeyDown={keyboard}>
+      {children}
     </div>
   );
 }
