@@ -1983,6 +1983,13 @@ MUTATIONS.extend(
             "tests/test_legacy_page.py",
         ),
         (
+            "download credit legacy page chart credits",
+            "web/app/page.tsx",
+            "        <ChartCredits series={series} />\n",
+            "",
+            "tests/test_legacy_page.py",
+        ),
+        (
             "download credit legacy page source condition",
             "web/app/page.tsx",
             "{s.attribution && <p>{s.attribution.condition}</p>}",

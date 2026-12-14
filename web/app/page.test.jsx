@@ -34,11 +34,13 @@ test("listed tables and published source terms are visible", async () => {
   expect(html).toContain("Listed only");
   expect(html).not.toContain("Charts only");
   expect(html).not.toContain("inside derived marts");
-  expect(html).toContain(series.attribution.name);
-  expect(html).toContain(series.attribution.condition);
   expect(html).not.toContain("bacen_sgs");
-  const chartSources = html.split('aria-label="Sources of the charts"')[1].split("</ul>")[0];
-  expect(chartSources).toContain(series.attribution.condition);
+  const [chartSources, rest] = html.split('aria-label="Sources of the charts"')[1].split(/<\/ul>(.*)/s);
+  const catalogue = rest.split("Series catalogue")[1];
+  for (const place of [chartSources, catalogue]) {
+    expect(place).toContain(series.attribution.name);
+    expect(place).toContain(series.attribution.condition);
+  }
 });
 
 test("older catalog entries retain their source name", async () => {
