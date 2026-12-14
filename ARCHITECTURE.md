@@ -4,17 +4,17 @@ The package separates ingestion, lakehouse transformation, private research and 
 public Cruzeiro service. Source metadata in `sources/registry.yml` drives ingestion
 and the bronze-to-silver-to-gold pipeline; shared infrastructure belongs to `ofl/platform`.
 
-| Module          | Responsibility                                                 | Boundary                                                                |
-| --------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `ofl/ingestion` | Source extraction and typed bronze landing                     | Public providers and Delta storage                                      |
-| `ofl/transform` | Spark silver conformance and DuckDB gold marts                 | Bronze, silver and gold Delta tables                                    |
-| `ofl/streaming` | Trade ingestion and event-time aggregation                     | Landing files and streaming Delta tables                                |
-| `ofl/quality`   | Data contracts                                                 | Typed lane inputs                                                       |
-| `ofl/platform`  | Storage, logging, metrics, lineage and Spark runtime           | Shared infrastructure                                                   |
-| `ofl/documents` | Document collection                                            | Document sources and archive storage                                    |
-| `ofl/research`  | Private research ingestion, querying and application services  | Separate research settings, credentials and database                    |
-| `ofl/cruzeiro`  | Public API, admission, keys, audit, rates and public snapshots | Dedicated PostgreSQL; column-scoped serving writes; no research imports |
-| `ofl/cli.py`    | Command registration and invocation                            | Lazy loading of optional service dependencies                           |
+| Module | Responsibility | Boundary |
+|---|---|---|
+| `ofl/ingestion` | Source extraction and typed bronze landing | Public providers and Delta storage |
+| `ofl/transform` | Spark silver conformance and DuckDB gold marts | Bronze, silver and gold Delta tables |
+| `ofl/streaming` | Trade ingestion and event-time aggregation | Landing files and streaming Delta tables |
+| `ofl/quality` | Data contracts | Typed lane inputs |
+| `ofl/platform` | Storage, logging, metrics, lineage and Spark runtime | Shared infrastructure |
+| `ofl/documents` | Document collection | Document sources and archive storage |
+| `ofl/research` | Private research ingestion, querying and application services | Separate research settings, credentials and database |
+| `ofl/cruzeiro` | Public API, admission, keys, audit, rates and public snapshots | Dedicated PostgreSQL; column-scoped serving writes; no research imports |
+| `ofl/cli.py` | Command registration and invocation | Lazy loading of optional service dependencies |
 
 The public Next.js application in `web/cruzeiro` reads only published snapshots through
 `web/server/snapshot.ts`. Its cached public reader pins catalog and observations to one manifest and loads only
