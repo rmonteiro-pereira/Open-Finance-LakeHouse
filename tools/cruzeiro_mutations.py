@@ -1875,6 +1875,117 @@ MUTATIONS.extend(
 )
 
 
+MUTATIONS.extend(
+    [
+        (
+            "download credit CSV catalog",
+            "ofl/cruzeiro/representations.py",
+            'headers = {"Link": credit_links(version, {series_key: attribution})}',
+            'headers = {"Link": ""}',
+            "tests/cruzeiro/test_attribution.py::test_csv_links_the_licence_without_changing_its_rows",
+        ),
+        (
+            "download credit public file link",
+            "ofl/cruzeiro/queries.py",
+            '"Link": credit_links(',
+            '"Link": "</api/v1/tables>; rel=describedby" or credit_links(',
+            "tests/cruzeiro/test_attribution.py::test_files_only_key_receives_public_credit_for_each_input",
+        ),
+        (
+            "download credit source name",
+            "ofl/cruzeiro/representations.py",
+            "{terms.name}. {terms.condition}",
+            "{terms.condition}",
+            "tests/cruzeiro/test_attribution.py::test_files_only_key_receives_public_credit_for_each_input",
+        ),
+        (
+            "download credit reuse condition",
+            "ofl/cruzeiro/representations.py",
+            "{terms.name}. {terms.condition}",
+            "{terms.name}",
+            "tests/cruzeiro/test_attribution.py::test_files_only_key_receives_public_credit_for_each_input",
+        ),
+        (
+            "download credit declared licence",
+            "ofl/cruzeiro/representations.py",
+            "if terms.license:",
+            "if False:",
+            "tests/cruzeiro/test_attribution.py::test_files_only_key_receives_public_credit_for_each_input",
+        ),
+        (
+            "download credit input series",
+            "ofl/cruzeiro/representations.py",
+            'title = f"{key}: {terms.name}. {terms.condition}"',
+            'title = f"{terms.name}. {terms.condition}"',
+            "tests/cruzeiro/test_attribution.py::test_files_only_key_receives_public_credit_for_each_input",
+        ),
+        (
+            "download credit parquet metadata",
+            "ofl/publish.py",
+            ", KV_METADATA {{attribution: '{credit_json}'}}",
+            "",
+            "tests/test_publish.py::test_downloaded_files_and_manifest_credit_the_same_inputs",
+        ),
+        (
+            "download credit manifest terms",
+            "ofl/publish.py",
+            '"attribution": credits',
+            '"attribution": {}',
+            "tests/test_publish.py::test_downloaded_files_and_manifest_credit_the_same_inputs",
+        ),
+        (
+            "download credit observations manifest terms",
+            "ofl/publish.py",
+            '"attribution": _credits(registry, open_keys)',
+            '"attribution": {}',
+            "tests/test_publish.py::test_downloaded_files_and_manifest_credit_the_same_inputs",
+        ),
+        (
+            "download credit hidden runs protected",
+            "ofl/publish.py",
+            'if snapshot["run_id"] >= first_run',
+            "if True",
+            "tests/test_publish.py::test_hidden_runs_are_neither_listed_nor_deleted",
+        ),
+        (
+            "download credit B3 private",
+            "sources/registry.yml",
+            "b3_cotahist: { redistribution: private }",
+            "b3_cotahist: { redistribution: derived }",
+            "tests/cruzeiro/test_attribution.py::test_b3_is_absent_from_public_series",
+        ),
+        (
+            "download credit legacy page listed only",
+            "web/app/page.tsx",
+            ': "Listed only"}',
+            ': "Charts only"}',
+            "tests/test_legacy_page.py",
+        ),
+        (
+            "download credit legacy page source name",
+            "web/app/page.tsx",
+            "{s.attribution?.name ?? s.source}",
+            "{s.source}",
+            "tests/test_legacy_page.py",
+        ),
+        (
+            "download credit legacy page B3 statement",
+            "web/app/page.tsx",
+            "the ANBIMA sandbox are withheld.",
+            "inside derived marts; the ANBIMA sandbox is withheld.",
+            "tests/test_legacy_page.py",
+        ),
+        (
+            "download credit legacy page source condition",
+            "web/app/page.tsx",
+            "{s.attribution && <p>{s.attribution.condition}</p>}",
+            "{null}",
+            "tests/test_legacy_page.py",
+        ),
+    ]
+)
+
+
 def _limits() -> None:
     os.nice(19)
     if hasattr(os, "sched_getaffinity"):
@@ -1909,6 +2020,16 @@ def _run(
 def _copy_sources(destination: Path) -> None:
     shutil.copy2(ROOT / "pyproject.toml", destination / "pyproject.toml")
     (destination / "tests").mkdir()
+    for filename in ("test_publish.py", "test_legacy_page.py"):
+        shutil.copy2(ROOT / "tests" / filename, destination / "tests" / filename)
+    shutil.copytree(
+        ROOT / "web",
+        destination / "web",
+        ignore=shutil.ignore_patterns("node_modules", ".next", "research", "cruzeiro"),
+    )
+    (destination / "web/node_modules").symlink_to(
+        ROOT / "web/node_modules", target_is_directory=True
+    )
     shutil.copy2(ROOT / "tests/__init__.py", destination / "tests/__init__.py")
     shutil.copytree(ROOT / "sources", destination / "sources")
     shutil.copytree(ROOT / "ofl", destination / "ofl", ignore=shutil.ignore_patterns("__pycache__"))

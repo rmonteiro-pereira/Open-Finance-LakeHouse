@@ -235,6 +235,7 @@ Configuration is environment-driven — no secrets in code:
 |---|---|
 | `MINIO_ENDPOINT` / `MINIO_USER` / `MINIO_PASSWORD` | Object store connection. Defaults are MinIO's *published* factory credentials so a scratch localhost stack needs no setup — `Settings` raises if they would be sent anywhere but loopback |
 | `LAKEHOUSE_BUCKET` / `AWS_REGION` | Bucket and nominal region |
+| `OFL_PUBLISH_FIRST_RUN` | Optional first visible run id (inclusive, lexicographic order). Older runs are omitted from `index.json` and protected from retention deletion; their files stay in storage. Unset preserves normal retention. |
 | `OFL_REGISTRY` | Registry path override (defaults to `sources/registry.yml`) |
 | `OFL_SPARK_DRIVER_MEMORY` / `OFL_SPARK_JARS_PACKAGED` | Silver-lane Spark tuning |
 | `OPENLINEAGE_URL` / `OFL_PUSHGATEWAY_URL` | Lineage & metrics backends (optional; unset = no-op) |
@@ -888,7 +889,10 @@ Reusing the data:
 
 Every public API answer, the MCP server and the published catalog carry the terms of each series in
 `attribution` (`name`, `url`, `license`, `license_url`, `condition`). Tables list one entry per set of
-terms. CSV replies link the licence in the `Link` header, and table files link to the table list.
+terms. CSV and Parquet replies link to the public catalog of the same snapshot, without requiring a key;
+the `Link` titles name each input series, source and reuse condition, and its licence when declared.
+Published Parquet files also embed a JSON `attribution` map keyed by input series in their key/value metadata;
+each table and observations manifest entry carries the same map. Older snapshots without these fields remain readable.
 `ofl/attribution.py` holds the terms; a new central bank series claims the ODbL only after it is added there.
 
 ## Documents lane: manager letters

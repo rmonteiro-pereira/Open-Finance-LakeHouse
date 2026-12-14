@@ -9,7 +9,7 @@ from ofl.attribution import attribution
 
 from .pagination import Cursor, decode_cursor, encode_cursor
 from .problems import Problem
-from .representations import data_response, observation_response
+from .representations import credit_links, data_response, observation_response
 
 
 def acquire_version(request: Request, scope: str | None = None):
@@ -121,7 +121,10 @@ def table_file(request: Request, name: str):
         headers={
             "X-Checksum-Sha256": item.sha256,
             "Content-Disposition": f'attachment; filename="{name}.parquet"',
-            "Link": '</api/v1/tables>; rel="describedby"',
+            "Link": credit_links(
+                version,
+                {key: attribution(version.series[key].source, key) for key in item.inputs},
+            ),
         },
     )
 
@@ -184,4 +187,6 @@ def observations(
         else None
     )
     terms = attribution(metadata.source, metadata.key)
-    return observation_response(request, version, rows, continuation, format, attribution=terms)
+    return observation_response(
+        request, version, rows, continuation, format, attribution=terms, series_key=key
+    )

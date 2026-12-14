@@ -61,6 +61,7 @@ class SnapshotVersion:
     run_id: str
     generated_at: datetime
     fingerprint: str
+    catalog_url: str
     _pointer_bytes: bytes
     _manifest_bytes: bytes
     file_etags: Mapping[str, str]
@@ -316,6 +317,7 @@ class SnapshotReader:
             run_id=manifest.run_id,
             generated_at=manifest.generated_at,
             fingerprint=fingerprint,
+            catalog_url=self._http.root + manifest.catalog,
             _pointer_bytes=pointer_bytes,
             _manifest_bytes=manifest_bytes,
             file_etags=MappingProxyType(

@@ -156,6 +156,8 @@ def test_real_client_all_tools_and_paging(live_mcp, monkeypatch):
                     assert table.pop("file_url") == url + f"/api/v1/tables/{table['name']}/file"
                     assert table.pop("file_scope") == "files:read"
             assert tables == (await api.get("/api/v1/tables")).json()
+            public_series = json.loads(tool_text(await session.call_tool("list_series")))["series"]
+            assert not any(item["source"].startswith("b3") for item in public_series)
             filtered = tool_text(await session.call_tool("list_series", {"source": "bcb"}))
             assert filtered == (await api.get("/api/v1/series?source=bcb")).text
             dated = tool_text(

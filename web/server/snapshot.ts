@@ -36,6 +36,7 @@ export type Series = {
   name: string;
   domain: string;
   source: string;
+  attribution?: { name: string; url: string; license?: string | null; condition: string };
   unit: string;
   frequency: string;
   redistribution: Tier;

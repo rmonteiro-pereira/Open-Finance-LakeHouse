@@ -51,7 +51,7 @@ defaults:
   tesouro_direto: { redistribution: open }
   # B3's terms forbid publishing its market data without permission, derived tables included.
   b3_arquivos: { redistribution: private }
-  b3_cotahist: { redistribution: derived }
+  b3_cotahist: { redistribution: private }
   # Yahoo's terms forbid redistribution; `b3` is the Ibovespa level fetched from Yahoo.
   yahoo: { redistribution: private }
   b3: { redistribution: private }

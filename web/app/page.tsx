@@ -47,7 +47,7 @@ function tile(label: string, line: Line, opts: { digits: number; suffix: string;
 
 const TIER_NOTE: Record<Mart["redistribution"], string> = {
   open: "Open government data",
-  derived: "Derived from B3 files",
+  derived: "Listed only",
   private: "Private",
 };
 
@@ -73,6 +73,7 @@ function StatusLabel({ value }: { value: Status }) {
   );
 }
 
+/** Show the published snapshot and each source’s reuse condition. */
 export default async function Page() {
   const { manifest, series, baseUrl, macro, usdBrl } = await getDashboard();
 
@@ -196,9 +197,7 @@ export default async function Page() {
                   <td>
                     <code title={m.sha256}>{m.sha256.slice(0, 10)}</code>
                   </td>
-                  <td className="nowrap">
-                    {m.download ? <a href={`${baseUrl}/${m.path}`}>Parquet, {size(m.bytes)}</a> : "Charts only"}
-                  </td>
+                  <td className="nowrap">{m.download ? <a href={`${baseUrl}/${m.path}`}>Parquet, {size(m.bytes)}</a> : "Listed only"}</td>
                 </tr>
               ))}
               {manifest.skipped.map((s) => (
@@ -206,7 +205,9 @@ export default async function Page() {
                   <td>
                     <code>{s.name}</code>
                   </td>
-                  <td colSpan={5} className="nowrap">Withheld: {SKIP_NOTE[s.reason]}</td>
+                  <td colSpan={5} className="nowrap">
+                    Withheld: {SKIP_NOTE[s.reason]}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -219,9 +220,8 @@ export default async function Page() {
           Series catalogue
         </h2>
         <p className="note">
-          Freshness compares each series&rsquo; newest observation with how often it is released. A series can be late
-          because its source stopped updating, not only because a run failed. Series from B3 reach this site only
-          inside derived marts; Yahoo and the ANBIMA sandbox are withheld.
+          Freshness compares each series&rsquo; newest observation with how often it is released. A series can be late because its source stopped updating, not only because a run failed. B3, Yahoo and
+          the ANBIMA sandbox are withheld.
         </p>
         <div className="card scroll tall">
           <table>
@@ -245,7 +245,10 @@ export default async function Page() {
                     <code>{s.key}</code>
                   </td>
                   <td>{s.domain}</td>
-                  <td>{s.source}</td>
+                  <td>
+                    {s.attribution?.name ?? s.source}
+                    {s.attribution && <p>{s.attribution.condition}</p>}
+                  </td>
                   <td>{s.frequency}</td>
                   <td className="num">{s.rows ? count.format(s.rows) : ""}</td>
                   <td className="nowrap">{s.last_date ?? ""}</td>

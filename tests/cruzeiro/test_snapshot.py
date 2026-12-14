@@ -399,3 +399,18 @@ def test_parser_trickle_cannot_extend_deadline(published, server, monkeypatch, s
         assert monotonic() - started < 0.5
     finally:
         stopped.set()
+
+
+def test_older_snapshots_without_download_credit_still_load(published, server):
+    root, manifest = published
+    for descriptor in [*manifest["marts"], manifest["observations"]]:
+        descriptor.pop("attribution", None)
+    (root / "snapshots/good/manifest.json").write_text(json.dumps(manifest))
+    catalog_path = root / manifest["catalog"]
+    catalog = json.loads(catalog_path.read_text())
+    for item in catalog["series"]:
+        item.pop("attribution", None)
+    catalog_path.write_text(json.dumps(catalog))
+    version = server[0].refresh()
+    assert version.observations("selic")
+    assert version.table_file("mart_macro_dashboard")
