@@ -1985,8 +1985,8 @@ MUTATIONS.extend(
         (
             "download credit legacy page chart credits",
             "web/app/page.tsx",
-            "        <ChartCredits series={series} />\n",
-            "",
+            "chartCredits(series, [\"selic_meta\", \"ipca\"])",
+            "[]",
             "tests/test_legacy_page.py",
         ),
         (

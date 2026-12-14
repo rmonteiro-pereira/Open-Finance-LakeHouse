@@ -73,20 +73,9 @@ function StatusLabel({ value }: { value: Status }) {
   );
 }
 
-const CHARTED_SERIES = ["selic_meta", "ipca", "divida_pib", "usd_brl"];
-
-/** Name the source and reuse condition of every series the charts are drawn from. */
-function ChartCredits({ series }: { series: Series[] }) {
-  const charted = series.filter((item) => CHARTED_SERIES.includes(item.key) && item.attribution);
-  return (
-    <ul className="note" aria-label="Sources of the charts">
-      {charted.map((item) => (
-        <li key={item.key}>
-          {item.name}: {item.attribution?.name}. {item.attribution?.condition}
-        </li>
-      ))}
-    </ul>
-  );
+/** Credit the published series one chart is drawn from. Older catalogs carry no terms and give no line. */
+function chartCredits(series: Series[], keys: string[]): string[] {
+  return series.filter((item) => keys.includes(item.key) && item.attribution).map((item) => `${item.name}: ${item.attribution?.name}. ${item.attribution?.condition}`);
 }
 
 /** Show the published snapshot and each source’s reuse condition. */
@@ -144,8 +133,7 @@ export default async function Page() {
         <h2 id="charts-title" className="section">
           Rates, inflation and the currency
         </h2>
-        <Charts macro={macro} usdBrl={usdBrl} />
-        <ChartCredits series={series} />
+        <Charts macro={macro} usdBrl={usdBrl} rateCredits={chartCredits(series, ["selic_meta", "ipca"])} currencyCredits={chartCredits(series, ["usd_brl"])} />
       </section>
 
       <section aria-labelledby="pipeline-title">

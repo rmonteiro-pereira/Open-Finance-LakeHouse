@@ -25,7 +25,6 @@ const dashboard = {
   usdBrl: line,
 };
 mock.module("@/server/snapshot", () => ({ getDashboard: async () => dashboard, status: () => "fresh" }));
-mock.module("@/components/Charts", () => ({ Charts: () => null }));
 const { default: Page } = await import("./page");
 
 test("listed tables and published source terms are visible", async () => {
@@ -35,12 +34,12 @@ test("listed tables and published source terms are visible", async () => {
   expect(html).not.toContain("Charts only");
   expect(html).not.toContain("inside derived marts");
   expect(html).not.toContain("bacen_sgs");
-  const [chartSources, rest] = html.split('aria-label="Sources of the charts"')[1].split(/<\/ul>(.*)/s);
-  const catalogue = rest.split("Series catalogue")[1];
-  for (const place of [chartSources, catalogue]) {
-    expect(place).toContain(series.attribution.name);
-    expect(place).toContain(series.attribution.condition);
-  }
+  const catalogue = html.split("Series catalogue")[1];
+  expect(catalogue).toContain(series.attribution.name);
+  expect(catalogue).toContain(series.attribution.condition);
+  const creditsOf = (title) => html.split(`aria-label="Sources of ${title}"`)[1].split("</ul>")[0];
+  expect(creditsOf("Policy rate, inflation and the real rate")).toContain(`IPCA: ${series.attribution.name}. ${series.attribution.condition}`);
+  expect(creditsOf("US dollar in reais")).not.toContain("IPCA");
 });
 
 test("older catalog entries retain their source name", async () => {
