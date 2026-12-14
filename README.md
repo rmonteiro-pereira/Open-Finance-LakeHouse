@@ -895,6 +895,8 @@ Published Parquet files also embed a JSON `attribution` map keyed by input serie
 each table and observations manifest entry carries the same map. Older snapshots without these fields remain readable.
 `ofl/attribution.py` holds the terms; a new central bank series claims the ODbL only after it is added there.
 
+Comparação visual local das telas públicas: [instruções de teste](web/cruzeiro/test-support/README.md). O snapshot de comparação nunca deve ser publicado ou usado em produção.
+
 ## Documents lane: manager letters
 
 Separate from the series pipeline: an archive of the letters and management reports that

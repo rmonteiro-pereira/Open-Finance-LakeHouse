@@ -1,0 +1,64 @@
+"use client";
+
+import { useState } from "react";
+import { useUrlField } from "./url-controls";
+
+/** Comparison search and removal update the selected keys in the URL. */
+export function ComparisonSearch({ options, selected }: { options: { key: string; name: string }[]; selected: string[] }) {
+  const [query, setQuery] = useState("");
+  const update = useUrlField();
+  const found = options.filter((item) => !selected.includes(item.key) && item.name.toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR")));
+  function add(key: string) {
+    update("selected", [...selected, key].join(","));
+    setQuery("");
+  }
+  return (
+    <div>
+      <label className="search comparison-search">
+        <input aria-label="Adicionar série à comparação" placeholder="Adicionar série à comparação" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <kbd>/</kbd>
+      </label>
+      {query && (
+        <div className="card" role="region" aria-label="Séries encontradas">
+          {found.map((item) => (
+            <button className="btn" key={item.key} onClick={() => add(item.key)}>
+              {item.name}
+            </button>
+          ))}
+          {!found.length && <p>Nenhuma série encontrada.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+/** Remove a selected series without saving any personal state. */
+export function RemoveComparison({ seriesKey, name, selected }: { seriesKey: string; name: string; selected: string[] }) {
+  const update = useUrlField();
+  function remove() {
+    update("selected", selected.filter((key) => key !== seriesKey).join(",") || "none");
+  }
+  return (
+    <button className="x" aria-label={`Retirar ${name}`} onClick={remove}>
+      ×
+    </button>
+  );
+}
+/** URL-backed mode keeps the exact approved segmented control. */
+export function ComparisonMode({ value }: { value: string }) {
+  const update = useUrlField();
+  function keyboard(event: React.KeyboardEvent, mode: string) {
+    if (["Enter", " "].includes(event.key)) {
+      event.preventDefault();
+      update("mode", mode);
+    }
+  }
+  return (
+    <div className="seg">
+      {["Base 100", "Variação %"].map((mode) => (
+        <span key={mode} role="button" tabIndex={0} data-mode={mode} data-on={value === mode ? "" : undefined} onClick={() => update("mode", mode)} onKeyDown={(event) => keyboard(event, mode)}>
+          {mode}
+        </span>
+      ))}
+    </div>
+  );
+}

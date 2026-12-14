@@ -1,0 +1,13 @@
+@font-face {
+  font-family: "Manrope";
+  unicode-range: U+0000-001F, U+0021-009F, U+00A1-10FFFF;
+  src: url("./fonts/Manrope.ttf") format("truetype");
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("./fonts/GeistMono.ttf") format("truetype");
+  font-weight: 400 600;
+  font-display: swap;
+}

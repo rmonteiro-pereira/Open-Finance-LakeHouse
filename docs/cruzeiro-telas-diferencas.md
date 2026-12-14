@@ -1,0 +1,69 @@
+# Cruzeiro: séries indisponíveis nas telas públicas
+
+CDI, CDI anualizado, IGP-M, IGP-DI, IGP-10 e IPC-Fipe permanecem fora do catálogo, busca, seletores e links. Suas páginas respondem como série não encontrada. A derivação IGP-M em 12 meses também não aparece. O catálogo usa as quantidades da publicação vigente, sem manter os totais ilustrativos.
+
+| Tela ou controle                              | Texto anterior                                                          | Texto atual ou remoção                                                                                          |
+| --------------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Séries, segunda linha prioritária             | CDI anualizado                                                          | Selic — taxa anualizada                                                                                         |
+| Séries, linhas e busca                        | CDI; CDI anualizado; IGP-M; IGP-DI; IGP-10; IPC-Fipe                    | Linhas removidas; nenhuma dessas séries é sugerida ou vinculada                                                 |
+| Séries, família Inflação e camada ouro        | IGP-M em 12 meses                                                       | Removida; IPCA em 12 meses já ocupa a posição de inflação                                                       |
+| Séries, detalhes da linha anualizada          | CDI anualizado                                                          | Selic — taxa anualizada, com origem e condição da Selic                                                         |
+| Séries, ação Comparar do detalhe              | Série escolhida e CDI                                                   | Série escolhida e Selic                                                                                         |
+| Série, cartão anualizado do resumo            | CDI anualizado                                                          | Selic — taxa anualizada; se a página já for da mesma série, o cartão é removido e o espaço é repartido          |
+| Série, seletores Comparar com e Segunda linha | CDI; CDI anualizado; IGP-M; IGP-DI; IGP-10; IPC-Fipe; IGP-M em 12 meses | Opções removidas; IPCA em 12 meses é a comparação inicial, com Selic meta na página do próprio IPCA em 12 meses |
+| Série, ação Comparar                          | Série atual e CDI                                                       | Série atual e Selic                                                                                             |
+| Série, fórmulas de inflação e total anual     | Produto das taxas mensais do IGP-M                                      | Fórmula aplicada somente às inflações públicas disponíveis, como IPCA e INPC                                    |
+| Gráficos, legendas e rótulos diretos          | CDI ou IGP-M                                                            | Selic ou IPCA conforme a série escolhida; nenhuma legenda das séries indisponíveis permanece                    |
+
+Início, Painel, Comparar e Conectar exibem o conteúdo público. As ações pessoais apontam para `/app/acesso`, endereço reservado para a interface de contas, sem mensagem de salvamento.
+
+As condições conhecidas de reutilização aparecem em português na aba de qualidade e origem. A ODbL exige crédito à fonte e a oferta, sob a mesma licença, de uma base feita com os dados quando ela é usada publicamente. Quando não há licença aberta confirmada, o aviso orienta consultar os termos da fonte antes de republicar. Uma condição desconhecida conserva o texto original do catálogo.
+
+Os gráficos usam passos iguais nos eixos e casas decimais suficientes para representar exatamente cada marca. Os minigráficos mostram o valor atual no cabeçalho, sem repeti-lo abaixo do desenho. Os marcadores de ciclo usam círculos e hastes; números identificam os marcos quando as chamadas não cabem juntas.
+
+## Substituições permitidas
+
+| Série retirada | Destino na apresentação pública                                                                                  |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| CDI            | Sem linha própria; as comparações de juros usam a Selic disponível.                                              |
+| CDI anualizado | Selic — taxa anualizada na segunda linha prioritária e no resumo.                                                |
+| IGP-M          | Sem linha própria; IPCA continua como inflação de referência. A derivação IGP-M em 12 meses também fica ausente. |
+| IGP-DI         | Sem substituição individual; a linha é retirada.                                                                 |
+| IGP-10         | Sem substituição individual; a linha é retirada.                                                                 |
+| IPC-Fipe       | Sem substituição individual; a linha é retirada.                                                                 |
+
+Baixar os dados no cabeçalho, Baixar a lista no catálogo, Baixar os dados no detalhe e na página da série, e Seguir a série na página da série levam a `/app/acesso`. Esses destinos conservam seus textos e não apresentam confirmação de uma operação pessoal concluída. Comparar continua usando as URLs públicas existentes.
+
+As regras de calendário e números permanecem no módulo de domínio. O início do período é exclusivo, a última observação é inclusiva e não há base sintética; as mudanças do resumo usam somente fechamentos dentro da janela. A seleção dos pontos desenhados acompanha os intervalos do desenho. Os eixos conservam marcas com espaçamento uniforme; uma eventual correção de arredondamento não autoriza alterar a série ou os seus valores.
+
+## Início, Painel, Comparar e Conectar
+
+| Lugar                                                               | Texto ou item anterior                                                          | Texto ou item atual                                                                                      |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Início, contagem de séries e fontes                                 | Totais da publicação ilustrativa                                                | Quantidades do catálogo público; Bacen e Focus agrupados como Banco Central                              |
+| Painel, conjunto Juros                                              | Meta Selic; CDI anualizado; Selic — taxa anualizada; TLP; TR; expectativa Selic | CDI anualizado removido; Selic — taxa anualizada permanece uma vez; cinco cartões compartilham a largura |
+| Painel, conjunto Inflação                                           | IPCA; IPCA em 12 meses; INPC; IGP-M; IPCA-15; IPC-Fipe                          | IGP-M e IPC-Fipe removidos; quatro cartões compartilham a largura                                        |
+| Painel, calendário IPCA                                             | 2024, 2025, 2026                                                                | Os três anos terminando no ano da última observação pública                                              |
+| Painel, publicação por fonte                                        | Quantidades e datas ilustrativas                                                | Contagens, estados e datas do catálogo e da publicação                                                   |
+| Comparar, seleção inicial                                           | CDI; Euro; Dólar; IPCA                                                          | Meta Selic; Euro; Dólar; IPCA                                                                            |
+| Comparar, linha e marcadores da referência                          | CDI                                                                             | Meta Selic, em cinza                                                                                     |
+| Comparar, janela contra a referência                                | Contra o CDI                                                                    | Contra a Selic                                                                                           |
+| Comparar, referência fora da seleção                                | CDI fora da seleção                                                             | Selic fora da seleção                                                                                    |
+| Comparar, explicação da base                                        | CDI: produto de (1 + taxa diária/100), com fechamento mensal                    | Selic: meta publicada em cada mês                                                                        |
+| Comparar, rodapé do gráfico                                         | CDI em cinza é a referência                                                     | Selic é a referência; sem Selic selecionada: Adicione a Selic para usá-la como referência                |
+| Comparar, cálculo das janelas e correlação                          | Histórias alinhadas no mês comum                                                | Mesmo cálculo, com as observações públicas e sem as séries retiradas                                     |
+| Conectar, endereço de API e MCP                                     | https://cruzeiro.polarisfinance.com.br                                          | Origem pública da configuração; exemplo de produção: https://ofl.vanir.dev.br                            |
+| Conectar, cabeçalho do exemplo                                      | Chave fictícia iniciada por cz*live*                                            | Authorization: Bearer SUA_CHAVE                                                                          |
+| Conectar, nota do exemplo                                           | A chave acima é fictícia                                                        | Substitua SUA_CHAVE pela sua chave                                                                       |
+| Conectar, data e resposta do exemplo                                | Data fixa, identificador ilustrativo e valor ilustrativo                        | Última observação Selic, identificador e valor da publicação pública                                     |
+| Conectar MCP, Listar séries                                         | Listar séries                                                                   | list_series — Listar séries                                                                              |
+| Conectar MCP, Ver uma série                                         | Ver uma série                                                                   | get_series — Ver uma série                                                                               |
+| Conectar MCP, Ler valores                                           | Ler valores                                                                     | get_observations — Ler valores                                                                           |
+| Conectar MCP, Listar tabelas                                        | Listar tabelas                                                                  | list_tables — Listar tabelas                                                                             |
+| Conectar MCP, limite por chamada                                    | Limites e permissões da chave                                                   | get_observations lê até 500 valores por página; mesmos limites e permissões da chave                     |
+| Conectar MCP, Ver a situação dos dados                              | Ver a situação dos dados                                                        | get_status — Ver a situação dos dados                                                                    |
+| Salvar comparação; Baixar a tabela; Baixar os dados; Seguir a série | Operações pessoais ou acesso                                                    | /app/acesso, sem confirmação de salvamento                                                               |
+
+Os limites documentados são 60 consultas por minuto, 10.000 por dia, 30 arquivos por hora e dez chaves ativas. Os máximos ajustáveis são 600, 100.000 e 300. O endpoint de observações da API aceita até 10.000 valores por página; a ferramenta MCP get_observations aceita até 500. Nenhuma dessas instruções fornece uma credencial.
+
+A base 100 inclui o mês comum na borda inicial, inclusive quando ele antecede o limite de calendário. Essa base é necessária para calcular a variação, enquanto os gráficos históricos de uma série continuam usando o limite inicial exclusivo. As janelas de retorno podem consultar a história anterior à janela desenhada; a coluna Desde começa no primeiro mês comum de toda a história, como no desenho de comparação.

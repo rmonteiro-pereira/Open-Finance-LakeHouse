@@ -1,0 +1,258 @@
+.ofl[data-look="v5"][data-t="dark"] {
+  --d-bg: #05070c;
+  --d-surface: #0c1118;
+  --d-elev: #141b25;
+  --d-border: #1d2633;
+  --d-strong: #2c3848;
+  --d-text: #eef1f5;
+  --d-muted: #9aa7b5;
+  --d-accent: #2be4cf;
+  --d-on-brand: #03131a;
+  --d-accent-soft: rgba(43, 228, 207, 0.14);
+  --d-row: rgba(43, 228, 207, 0.09);
+  --d-c1: #00ab9f;
+  --d-c2: #cb8200;
+  --d-c3: #9273f0;
+  --d-c4: #e4528a;
+  --d-c5: #3a86ee;
+  --d-c6: #6da81c;
+  --d-neutral: #7d8896;
+  --d-grid: #151c26;
+  --d-axis: #2c3848;
+  --d-head-bg: #111926;
+  --d-head-text: #9aa7b5;
+  --d-heat: #14b3a6;
+  --d-up: #34e0a1;
+  --d-down: #ff8370;
+  --d-tint: 20%;
+  --d-spark-shade: 0%;
+  --d-bar-up: #1fc48f;
+  --d-bar-down: #f0705c;
+  --d-brand-fill: linear-gradient(135deg, #19d3c5, #3a8bff);
+  --d-page: radial-gradient(1100px 460px at 12% -8%, rgba(25, 211, 197, 0.16), transparent 62%), radial-gradient(900px 420px at 96% -4%, rgba(58, 139, 255, 0.14), transparent 60%), #05070c;
+  --d-card: linear-gradient(180deg, #101722, #0b1017);
+  --d-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 40px -28px rgba(0, 0, 0, 0.9);
+  --d-line-glow: none;
+  --d-btn-glow: 0 8px 26px -10px rgba(43, 228, 207, 0.7);
+  --d-ink-gradient: linear-gradient(90deg, #ffffff, #7df1e2);
+  --d-mark-glow: none;
+}
+.ofl[data-look="v5"][data-t="light"] {
+  --d-bg: #eef3f9;
+  --d-surface: #ffffff;
+  --d-elev: #e4ebf4;
+  --d-border: #d5dde8;
+  --d-strong: #a9b6c6;
+  --d-text: #0b1620;
+  --d-muted: #3d4a59;
+  --d-accent: #006a61;
+  --d-on-brand: #ffffff;
+  --d-accent-soft: rgba(0, 160, 138, 0.13);
+  --d-row: rgba(0, 160, 138, 0.09);
+  --d-c1: #00a08a;
+  --d-c2: #cf7a00;
+  --d-c3: #7c4dff;
+  --d-c4: #e0357a;
+  --d-c5: #1a73e8;
+  --d-c6: #5a9e12;
+  --d-neutral: #6b7a8c;
+  --d-grid: #e4ebf4;
+  --d-axis: #a9b6c6;
+  --d-head-bg: #0d2233;
+  --d-head-text: #e3eef8;
+  --d-heat: #00a08a;
+  --d-up: #006241;
+  --d-down: #a82414;
+  --d-tint: 11%;
+  --d-spark-shade: 24%;
+  --d-bar-up: #00a374;
+  --d-bar-down: #e2553f;
+  --d-brand-fill: linear-gradient(135deg, #007f73, #1660c9);
+  --d-page: radial-gradient(1100px 460px at 10% -10%, rgba(0, 160, 138, 0.17), transparent 62%), radial-gradient(900px 420px at 98% -6%, rgba(26, 115, 232, 0.14), transparent 60%), #eef3f9;
+  --d-card: #ffffff;
+  --d-card-shadow: 0 1px 0 rgba(11, 22, 32, 0.04), 0 14px 30px -24px rgba(11, 22, 32, 0.35);
+  --d-line-glow: none;
+  --d-btn-glow: 0 8px 20px -10px rgba(22, 96, 201, 0.6);
+  --d-ink-gradient: linear-gradient(90deg, #0b1620, #005f57);
+  --d-mark-glow: none;
+}
+.ofl[data-look="v5"] {
+  background: var(--d-page);
+}
+.ofl[data-look="v5"] :is(.card, .tile, .pick, .drawer, .pcard, .start, .tray) {
+  background: var(--d-card);
+  box-shadow: var(--d-card-shadow);
+}
+.ofl[data-look="v5"] :is(.topbar, .rail, .tabbar) {
+  background: color-mix(in srgb, var(--d-surface) 80%, transparent);
+}
+.ofl[data-look="v5"] :is(.rail, .ptop) svg[role="img"] {
+  filter: var(--d-mark-glow);
+}
+.ofl[data-look="v5"] :is(.big, .hero-line) {
+  background: var(--d-ink-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.ofl[data-look="v5"] .big small {
+  color: var(--d-muted);
+}
+.ofl[data-look="v5"] .name-bar {
+  background: linear-gradient(180deg, var(--d-accent), var(--d-c5));
+}
+.ofl[data-look="v5"] .btn {
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+.ofl[data-look="v5"] .btn.primary {
+  background: var(--d-brand-fill);
+  border-color: transparent;
+  box-shadow: var(--d-btn-glow);
+}
+.ofl[data-look="v5"] :is(.btn:hover, .btn.is-hover) {
+  transform: translateY(-1px);
+  border-color: var(--d-accent);
+  box-shadow: 0 10px 24px -14px var(--d-accent);
+}
+.ofl[data-look="v5"] :is(.btn:active, .btn.is-press) {
+  transform: translateY(1px) scale(0.98);
+  box-shadow: none;
+}
+.ofl[data-look="v5"] .dir[data-d="up"] {
+  color: var(--d-up);
+}
+.ofl[data-look="v5"] .dir[data-d="down"] {
+  color: var(--d-down);
+}
+.ofl[data-look="v5"] table.grid td.sum {
+  color: var(--d-text);
+}
+.ofl[data-look="v5"] .tabs span[data-on] {
+  border-image: linear-gradient(90deg, var(--d-accent), var(--d-c5)) 1;
+}
+.ofl[data-look="v5"] .periods span[data-on] {
+  background: var(--d-brand-fill);
+  color: var(--d-on-brand);
+  border-radius: 7px;
+  border-bottom-color: transparent;
+  font-weight: 600;
+}
+.fam {
+  display: inline-flex;
+  align-items: center;
+}
+.ofl[data-look="v5"] .chip {
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.ofl[data-look="v5"] :is(.chip:hover, .chip.is-hover) {
+  border-color: var(--d-accent);
+  color: var(--d-text);
+}
+.ofl[data-look="v5"] .chip[data-on] {
+  background: var(--d-brand-fill);
+  color: var(--d-on-brand);
+  border-color: transparent;
+}
+.ofl[data-look="v5"] .chip[data-f]::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--f);
+  margin-right: 8px;
+}
+.ofl[data-look="v5"] .chip[data-on][data-f]::before {
+  background: var(--d-on-brand);
+}
+.ofl[data-look="v5"] .fd {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--f);
+  margin-right: 8px;
+}
+.ofl[data-look="v5"] .tile {
+  border-color: color-mix(in srgb, var(--d-accent) 16%, var(--d-border));
+}
+.ofl[data-look="v5"] .sa {
+  display: inline;
+}
+.ofl[data-look="v5"] .plot path.ln {
+  filter: var(--d-line-glow);
+}
+.ofl[data-look="v5"] table.grid tbody :is(tr:hover, tr.is-hover) td {
+  background: color-mix(in srgb, var(--d-accent) 7%, transparent);
+}
+.ofl[data-look="v5"] table.grid tr[data-on] td:first-child {
+  box-shadow: inset 3px 0 0 var(--d-accent);
+}
+.ofl[data-look="v5"] .marks i {
+  border-color: var(--d-accent);
+  color: var(--d-accent);
+}
+.ofl[data-look="v5"] .now {
+  border-image: linear-gradient(180deg, var(--d-accent), var(--d-c5)) 1;
+}
+.ofl[data-look="v5"] .ck[aria-pressed="true"] {
+  background: var(--d-brand-fill);
+  border-color: transparent;
+}
+.ofl[data-look="v5"] .drawer {
+  border-color: color-mix(in srgb, var(--d-accent) 45%, var(--d-strong));
+}
+.ofl[data-look="v5"] .search {
+  background: color-mix(in srgb, var(--d-surface) 72%, transparent);
+}
+@keyframes pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(2.8);
+    opacity: 0;
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ofl .btn,
+  .ofl .kpi,
+  .ofl .start {
+    transition: none;
+  }
+}
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: 10px 0;
+}
+.empty svg {
+  color: var(--d-accent);
+  filter: var(--d-mark-glow);
+}
+.empty b {
+  font-size: 15px;
+}
+.empty span {
+  font-size: 13px;
+  color: var(--d-muted);
+  max-width: 34ch;
+}

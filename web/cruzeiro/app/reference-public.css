@@ -1,0 +1,340 @@
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--d-strong);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+.seg span {
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: var(--d-muted);
+}
+.seg span[data-on] {
+  background: var(--d-accent-soft);
+  color: var(--d-text);
+}
+table.grid td i.bar {
+  display: inline-block;
+  width: 4px;
+  height: 12px;
+  border-radius: 2px;
+  margin-right: 8px;
+  vertical-align: -1px;
+}
+.picked {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.phone .picked {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pick {
+  border: 1px solid var(--d-border);
+  background: var(--d-surface);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+  min-width: 0;
+}
+.pick i {
+  width: 4px;
+  border-radius: 2px;
+  flex: none;
+}
+.pick div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.pick b {
+  font-size: 14px;
+}
+.pick small {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--d-muted);
+}
+.pick em {
+  font-style: normal;
+  color: var(--d-muted);
+}
+.hero-line {
+  font-weight: 800;
+  font-size: 34px;
+  line-height: 1.14;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  text-align: center;
+}
+.phone .hero-line {
+  font-size: 24px;
+}
+.hero-sub {
+  color: var(--d-muted);
+  font-size: 15px;
+  text-align: center;
+}
+.entry {
+  max-width: 820px;
+  margin: 24px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+}
+.starts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.phone .starts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.start {
+  border: 1px solid var(--d-border);
+  border-radius: 12px;
+  background: var(--d-surface);
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 104px;
+  justify-content: space-between;
+}
+.start svg {
+  color: var(--d-accent);
+}
+.start b {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  justify-content: center;
+}
+.stats div {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.stats b {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--d-accent);
+}
+.stats span {
+  font-size: 12.5px;
+  color: var(--d-muted);
+}
+.cor {
+  background: color-mix(in srgb, var(--d-heat) var(--share), transparent);
+}
+.ofl[data-look="v5"] :is(.card, .tile, .pick, .drawer, .pcard, .start, .tray) {
+  background: var(--d-card);
+  box-shadow: var(--d-card-shadow);
+}
+.ofl[data-look="v5"] :is(.big, .hero-line) {
+  background: var(--d-ink-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.ofl[data-look="v5"] .seg span[data-on] {
+  background: var(--d-brand-fill);
+  color: var(--d-on-brand);
+}
+.ofl[data-look="v5"] .pick {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--p) 16%, var(--d-surface)), var(--d-surface) 70%);
+}
+.ofl[data-look="v5"] .cor.pos {
+  background: color-mix(in srgb, var(--d-bar-up) var(--share), transparent);
+}
+.ofl[data-look="v5"] .cor.neg {
+  background: color-mix(in srgb, var(--d-bar-down) var(--share), transparent);
+}
+.ofl[data-look="v5"] .start {
+  --s: var(--d-c1);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--s) 16%, var(--d-surface)), var(--d-surface) 70%);
+  border-color: color-mix(in srgb, var(--s) 30%, var(--d-border));
+  transition:
+    transform 0.15s,
+    border-color 0.15s;
+}
+.ofl[data-look="v5"] .start:nth-child(2) {
+  --s: var(--d-c5);
+}
+.ofl[data-look="v5"] .start:nth-child(3) {
+  --s: var(--d-c3);
+}
+.ofl[data-look="v5"] .start:nth-child(4) {
+  --s: var(--d-c4);
+}
+.ofl[data-look="v5"] .start svg {
+  color: var(--s);
+}
+.ofl[data-look="v5"] .start:hover {
+  transform: translateY(-2px);
+  border-color: var(--s);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ofl .btn,
+  .ofl .kpi,
+  .ofl .start {
+    transition: none;
+  }
+}
+.periods span,
+.tabs span,
+.seg span,
+.start,
+.pick {
+  cursor: pointer;
+}
+.periods span:focus-visible,
+.tabs span:focus-visible,
+.seg span:focus-visible,
+[tabindex]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--d-accent);
+  outline-offset: 4px;
+}
+.table-card {
+  max-width: 100%;
+}
+.cell-label {
+  display: none;
+}
+.account {
+  max-width: 100%;
+}
+.account .card {
+  max-width: 100%;
+}
+.account.focused-screen {
+  max-width: 820px;
+  margin-inline: auto;
+  width: 100%;
+}
+.account label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--d-text);
+}
+.account label.check {
+  flex-direction: row;
+  align-items: flex-start;
+}
+.account input:not([type="checkbox"]),
+.account textarea,
+.account select,
+dialog input {
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid var(--d-strong);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--d-bg);
+  color: var(--d-text);
+}
+.account fieldset {
+  border: 1px solid var(--d-border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.account pre,
+.account code {
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  font: 12px var(--font-mono);
+}
+.account pre {
+  background: var(--d-elev);
+  padding: 16px;
+  border-radius: 8px;
+}
+.account .api-address {
+  display: block;
+}
+.account dl {
+  display: grid;
+  grid-template-columns: minmax(64px, 1fr) minmax(0, 3fr);
+  gap: 8px;
+}
+.account dd {
+  margin: 0;
+}
+.phone .account .titlebar {
+  flex-wrap: wrap;
+}
+.phone .entry {
+  margin-top: 16px;
+}
+.phone .entry .hero-sub {
+  max-width: 100%;
+}
+.phone .windows table {
+  table-layout: auto;
+  min-width: 780px;
+}
+.phone .account table,
+.phone .account tbody,
+.phone .account tr,
+.phone .account td {
+  display: block;
+  width: 100%;
+}
+.phone .account thead {
+  display: none;
+}
+.phone .account .cell-label {
+  display: block;
+  font: 12px var(--font-sans);
+  color: var(--d-muted);
+  margin-bottom: 4px;
+}
+.phone .account td {
+  text-align: left;
+  padding: 12px 0;
+}
+.phone .account .permission-column {
+  display: none;
+}
+.phone .account code {
+  font-size: 11px;
+}
+.phone .account .acts {
+  flex-direction: column;
+}
+.phone .api-address {
+  font-size: 10px;
+}
+.phone .account pre {
+  padding: 8px;
+  font-size: 10px;
+}
+.phone .account dl {
+  grid-template-columns: 1fr;
+}
+.phone .account dd {
+  margin-bottom: 8px;
+}

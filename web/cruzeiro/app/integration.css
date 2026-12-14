@@ -1,0 +1,41 @@
+.skip-link {
+  position: absolute;
+  top: -100px;
+}
+.skip-link:focus {
+  top: 8px;
+  z-index: 100;
+}
+@media (pointer: coarse) {
+  .ofl :is(.btn, .plain, .theme, .chip, .ck, .x, [data-period], [data-tab], [data-mode], summary) {
+    position: relative;
+  }
+  .ofl :is(.btn, .plain, .theme, .chip, .ck, .x, [data-period], [data-tab], [data-mode], summary)::after {
+    content: "";
+    position: absolute;
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    height: 100%;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+}
+:root[data-theme="dark"] .theme-moon,
+:root:not([data-theme="dark"]) .theme-sun {
+  display: none;
+}
+.monthly-phone {
+  display: none;
+}
+.phone .monthly-desktop {
+  display: none;
+}
+.phone .monthly-phone {
+  display: block;
+}
+
+a.plain {
+  color: inherit;
+}

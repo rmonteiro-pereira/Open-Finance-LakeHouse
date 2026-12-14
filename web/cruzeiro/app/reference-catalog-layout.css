@@ -1,0 +1,231 @@
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--d-strong);
+  color: var(--d-muted);
+  background: transparent;
+}
+button.chip {
+  cursor: pointer;
+}
+.chip[data-on] {
+  background: var(--d-text);
+  color: var(--d-bg);
+  border-color: var(--d-text);
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.state i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--d-surface);
+}
+.state[data-s="ok"] i {
+  background: var(--d-ok);
+}
+.state[data-s="late"] i {
+  background: var(--d-late);
+  border-radius: 3px;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.filters .search {
+  border-radius: 8px;
+  min-width: 240px;
+  flex: 1;
+  max-width: 320px;
+  background: var(--d-surface);
+}
+.phone .filters .search {
+  max-width: none;
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 372px;
+  gap: 16px;
+  align-items: start;
+}
+.drawer {
+  background: var(--d-surface);
+  border: 1px solid var(--d-strong);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.phone .drawer {
+  border-radius: 18px 18px 0 0;
+  border-bottom: 0;
+  margin: 0 -16px -18px;
+  padding: 10px 16px 18px;
+}
+.handle {
+  align-self: center;
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--d-strong);
+}
+.drawer-head {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.x {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--d-border);
+  display: grid;
+  place-items: center;
+  color: var(--d-muted);
+  flex: none;
+  font-size: 16px;
+}
+.tests {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.tests li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.pcard {
+  background: var(--d-surface);
+  border: 1px solid var(--d-border);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  align-items: center;
+}
+.pcard[data-on] {
+  border-color: var(--d-accent);
+  background: var(--d-row);
+}
+.pcard b {
+  font-size: 14px;
+  display: block;
+}
+.pcard .who {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+}
+.ck {
+  font: inherit;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 6px;
+  border: 1.5px solid var(--d-strong);
+  background: var(--d-surface);
+  color: transparent;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+.ck[aria-pressed="true"] {
+  background: var(--d-brand);
+  border-color: var(--d-brand);
+  color: var(--d-on-brand);
+}
+.tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--d-strong);
+  border-radius: 12px;
+  background: var(--d-surface);
+  padding: 8px 8px 8px 16px;
+  font-size: 13.5px;
+  color: var(--d-muted);
+}
+.tray b {
+  color: var(--d-text);
+}
+.tray span {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.pcard small {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--d-muted);
+  display: block;
+}
+.pcard .val {
+  text-align: right;
+  font-family: var(--font-mono);
+}
+.pcard .val b {
+  font-weight: 500;
+}
+.ofl {
+  --d-bar-up: var(--d-c1);
+  --d-bar-down: var(--d-neutral);
+  --d-c6: var(--d-c1);
+}
+.sa,
+.pulse,
+.fd,
+.rank .track em {
+  display: none;
+}
+[data-f="Juros"] {
+  --f: var(--d-c1);
+}
+[data-f="Inflação"] {
+  --f: var(--d-c2);
+}
+[data-f="Câmbio"] {
+  --f: var(--d-c5);
+}
+[data-f="Atividade"] {
+  --f: var(--d-c6);
+}
+[data-f="Fiscal"] {
+  --f: var(--d-neutral);
+}
