@@ -30,6 +30,27 @@ TX_TESTS = "tests/cruzeiro/test_transactions.py::"
 # Each removal has a public behavioural witness, including database-only constraints.
 MUTATIONS = [
     (
+        "licence claimed without a declaration",
+        "ofl/attribution.py",
+        "if series_key in LICENSED_CENTRAL_BANK_SERIES:",
+        "if True:",
+        "tests/cruzeiro/test_attribution.py::test_a_series_without_a_declared_licence_never_claims_one",
+    ),
+    (
+        "licence missing from observations",
+        "ofl/cruzeiro/representations.py",
+        "attribution.model_dump_json()",
+        "'null'",
+        "tests/cruzeiro/test_attribution.py::test_series_answers_carry_their_source_licence",
+    ),
+    (
+        "licence condition missing for assistants",
+        "ofl/cruzeiro/mcp.py",
+        'Server("Cruzeiro", instructions=INSTRUCTIONS)',
+        'Server("Cruzeiro", instructions="")',
+        "tests/cruzeiro/test_mcp.py::test_assistants_are_told_the_licence_condition",
+    ),
+    (
         "secret entropy",
         KEYS,
         "secrets.token_urlsafe(32)",

@@ -23,6 +23,7 @@ from test_api_failures import _index
 from ofl.cruzeiro import queries
 from ofl.cruzeiro.api import create_app
 from ofl.cruzeiro.keys import KeyRequest, create
+from ofl.cruzeiro.mcp import create_mcp
 
 
 @pytest.fixture
@@ -54,6 +55,12 @@ def live_mcp(service, store):
         thread.join(10)
         listener.close()
         assert not thread.is_alive()
+
+
+def test_assistants_are_told_the_licence_condition():
+    instructions = create_mcp().app.instructions
+    assert "under the same licence" in instructions
+    assert "attribution" in instructions
 
 
 @asynccontextmanager

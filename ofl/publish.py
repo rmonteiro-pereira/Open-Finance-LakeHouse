@@ -42,6 +42,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from ofl.attribution import attribution
 from ofl.platform.io import gold_uri, silver_uri
 from ofl.platform.logging import get_logger
 from ofl.registry import REDISTRIBUTION_TIERS, Registry, load_registry
@@ -258,6 +259,7 @@ def _catalog(registry: Registry, stats: dict[str, tuple[int, str, str]]) -> dict
                 "frequency": s.frequency,
                 "fact": s.fact,
                 "redistribution": s.redistribution,
+                "attribution": attribution(s.handler, s.key).model_dump(),
                 "rows": rows,
                 "first_date": first,
                 "last_date": last,

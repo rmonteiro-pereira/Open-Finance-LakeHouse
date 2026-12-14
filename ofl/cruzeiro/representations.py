@@ -44,11 +44,13 @@ def data_response(
     return Response(payload, media_type=media_type, headers=output_headers)
 
 
-def observation_response(request, version, rows, continuation, format):
+def observation_response(request, version, rows, continuation, format, *, attribution):
     """Serialize the bounded page without casting decimals or nonfinite floats."""
     headers = {}
     if continuation:
         headers["X-Next-Cursor"] = continuation
+    if attribution.license_url:
+        headers["Link"] = f'<{attribution.license_url}>; rel="license"'
     if format == "csv":
         output = io.StringIO(newline="")
         writer = csv.writer(output)
@@ -69,6 +71,8 @@ def observation_response(request, version, rows, continuation, format):
         + ",".join(observations)
         + '],"next_cursor":'
         + json.dumps(continuation)
+        + ',"attribution":'
+        + attribution.model_dump_json()
         + "}"
     ).encode()
     return data_response(request, version, payload, headers=headers)

@@ -5,6 +5,8 @@ from typing import Literal
 
 from fastapi import Request
 
+from ofl.attribution import attribution
+
 from .pagination import Cursor, decode_cursor, encode_cursor
 from .problems import Problem
 from .representations import data_response, observation_response
@@ -42,7 +44,12 @@ def _series_metadata(version, metadata):
         reason = "not_redistributable"
     elif not available:
         reason = "no_observations"
-    return {**metadata.model_dump(), "available": available, "reason": reason}
+    return {
+        **metadata.model_dump(),
+        "available": available,
+        "reason": reason,
+        "attribution": attribution(metadata.source, metadata.key),
+    }
 
 
 def series_list(
@@ -73,6 +80,12 @@ def series_detail(request: Request, key: str):
     )
 
 
+def _table_attributions(version, table):
+    """Give each distinct set of terms once, in the order of the table's inputs."""
+    inputs = [version.series[key] for key in table.inputs if key in version.series]
+    return list(dict.fromkeys(attribution(item.source, item.key) for item in inputs))
+
+
 def tables(request: Request):
     """Read visible table metadata without fetching files."""
     version = acquire_version(request, "catalog:read")
@@ -81,6 +94,7 @@ def tables(request: Request):
             **item.model_dump(exclude={"path"}),
             "available": item.redistribution == "open" and item.download,
             "reason": "not_redistributable" if item.redistribution == "derived" else None,
+            "attribution": _table_attributions(version, item),
         }
         for item in version.tables.values()
         if item.redistribution != "private"
@@ -107,6 +121,7 @@ def table_file(request: Request, name: str):
         headers={
             "X-Checksum-Sha256": item.sha256,
             "Content-Disposition": f'attachment; filename="{name}.parquet"',
+            "Link": '</api/v1/tables>; rel="describedby"',
         },
     )
 
@@ -168,4 +183,5 @@ def observations(
         if following
         else None
     )
-    return observation_response(request, version, rows, continuation, format)
+    terms = attribution(metadata.source, metadata.key)
+    return observation_response(request, version, rows, continuation, format, attribution=terms)
