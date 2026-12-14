@@ -15,6 +15,7 @@
     "cruzeiro:start": "next start cruzeiro"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "@noble/hashes": "^2.4.0",
     "d3-array": "^3.2.4",
     "d3-scale": "^4.0.2",

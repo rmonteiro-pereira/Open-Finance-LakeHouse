@@ -1,0 +1,30 @@
+{
+  "mutate": ["web/cruzeiro/domain/comparison.ts"],
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "bun test web/cruzeiro/domain/comparison.test.mjs"
+  },
+  "coverageAnalysis": "off",
+  "checkers": [],
+  "concurrency": 2,
+  "timeoutMS": 1500,
+  "timeoutFactor": 1.5,
+  "reporters": ["clear-text", "json"],
+  "jsonReporter": {
+    "fileName": ".stryker-public-report/mutation.json"
+  },
+  "tempDirName": ".stryker-public",
+  "thresholds": {
+    "high": 95,
+    "low": 95,
+    "break": 95
+  },
+  "ignorePatterns": [
+    "**",
+    "!web/cruzeiro/domain/comparison.ts",
+    "!web/cruzeiro/domain/comparison.test.mjs",
+    "!web/cruzeiro/domain/numbers.ts",
+    "!web/cruzeiro/components/chart-axes.ts",
+    "!web/cruzeiro/components/chart-rendering.ts"
+  ]
+}

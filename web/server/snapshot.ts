@@ -63,13 +63,13 @@ function baseUrl(): string {
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${baseUrl()}/${path}`, { signal });
+  const res = await fetch(`${baseUrl()}/${path}`, { signal: signal ?? AbortSignal.timeout(30_000), redirect: "error" });
   if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
   return res.json() as Promise<T>;
 }
 
 async function getRows(path: string, columns: string[]): Promise<Record<string, unknown>[]> {
-  const res = await fetch(`${baseUrl()}/${path}`);
+  const res = await fetch(`${baseUrl()}/${path}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
   if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
   return parquetReadObjects({ file: await res.arrayBuffer(), columns, compressors });
 }
@@ -150,4 +150,58 @@ export function status(series: Series, asOf: string): Status {
   if (!series.last_date) return "no data";
   const ageDays = (Date.parse(asOf) - Date.parse(series.last_date)) / 86_400_000;
   return ageDays <= (MAX_AGE_DAYS[series.frequency] ?? 75) ? "fresh" : "late";
+}
+
+/** Source attribution and reuse conditions carried by the public catalog. */
+export type Attribution = {
+  name: string;
+  url: string;
+  license: string | null;
+  license_url: string | null;
+  condition: string;
+};
+/** Catalog series with its verified public terms. */
+export type PublicSeries = Series & { attribution: Attribution };
+/** Public observations grouped by series; retained exclusively on the server. */
+export type PublicSnapshot = {
+  manifest: Manifest;
+  catalog: PublicSeries[];
+  observations: Record<string, { date: string; value: number | null }[]>;
+  tables: Record<string, Record<string, unknown>[]>;
+};
+
+/** Read one pinned release and its three open tables for the Cruzeiro screens. */
+export async function getPublicSnapshot(): Promise<PublicSnapshot> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+
+  const deadline = AbortSignal.timeout(30_000);
+  const latest = await getJson<{ manifest: string }>("latest.json", deadline);
+  const manifest = await getJson<Manifest>(latest.manifest, deadline);
+  const catalog = await getJson<{ series: PublicSeries[] }>(manifest.catalog, deadline);
+  if (!manifest.observations) throw new Error("The snapshot has no public observations.");
+  const openTables = manifest.marts.filter((mart) => mart.redistribution === "open" && mart.download);
+  const [rows, ...tables] = await Promise.all([
+    getRows(manifest.observations.path, ["series_id", "date", "value"]),
+    ...openTables.map((mart) =>
+      getRows(
+        mart.path,
+        mart.columns.map((column) => column.name),
+      ),
+    ),
+  ]);
+  const observations: PublicSnapshot["observations"] = {};
+  for (const row of rows) {
+    const key = String(row.series_id);
+    const value = row.value == null ? null : Number(row.value);
+    const date = (row.date as Date).toISOString().slice(0, 10);
+    (observations[key] ??= []).push({ date, value: value !== null && Number.isFinite(value) ? value : null });
+  }
+  for (const values of Object.values(observations)) values.sort((first, second) => first.date.localeCompare(second.date));
+  return {
+    manifest,
+    catalog: catalog.series,
+    observations,
+    tables: Object.fromEntries(openTables.map((mart, index) => [mart.name, tables[index]])),
+  };
 }

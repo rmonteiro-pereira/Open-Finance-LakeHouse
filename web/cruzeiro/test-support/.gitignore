@@ -1,0 +1,7 @@
+
+.cache/
+.snapshot/
+.captures/
+
+__pycache__/
+.ruff_cache/
