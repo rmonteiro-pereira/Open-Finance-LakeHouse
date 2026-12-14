@@ -7,7 +7,7 @@ from psycopg import Connection
 from pydantic import BaseModel, ConfigDict
 
 from .accounts import AdmissionConflict, AdmissionMissing
-from .pagination import KeyCursor, OwnerPage, owner_rows
+from .pagination import KeyCursor, OwnerPage, SeriesCursor, owner_rows
 
 MAX_FOLLOWED_SERIES = 200
 
@@ -47,18 +47,20 @@ def add(connection: Connection, user_id: UUID, request: FollowRequest) -> Follow
 
 
 def list_followed(
-    connection: Connection, user_id: UUID, *, cursor: KeyCursor | None = None, limit: int = 1000
+    connection: Connection, user_id: UUID, *, cursor: SeriesCursor | None = None, limit: int = 1000
 ) -> OwnerPage[FollowedSeries]:
     """List the caller's keys in creation order using the common account pager."""
-    rows, continuation = owner_rows(
+    position = KeyCursor(created_at=cursor.created_at, id=cursor.series) if cursor else None
+    rows, last = owner_rows(
         connection,
         "SELECT id, series, created_at FROM "
         "(SELECT series AS id, series, created_at, user_id FROM followed_series) AS follows "
         "WHERE user_id = %s",
-        cursor,
+        position,
         limit,
         parameters=(user_id,),
     )
+    continuation = SeriesCursor(created_at=last.created_at, series=last.id) if last else None
     return OwnerPage(items=[FollowedSeries(**row) for row in rows], next_cursor=continuation)
 
 

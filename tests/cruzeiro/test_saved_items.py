@@ -237,6 +237,21 @@ def test_saved_parallel_limits(saved_service, store, path, total):
         assert _post(client, headers, path, {"series": winner["series"]}) == winner
 
 
+def test_followed_page_continues_after_a_key_shaped_like_a_uuid(saved_service):
+    client, app, headers = saved_service
+    keys = ["6F9619FF-8B86-D011-B42D-00CF4FC964FF", "selic"]
+    catalog = {key: SimpleNamespace(redistribution="open") for key in keys}
+    app.state.reader = SimpleNamespace(acquire=lambda: SimpleNamespace(series=catalog))
+    for key in keys:
+        _post(client, headers, FOLLOW, {"series": key}, "configured-owner")
+    first = client.get(FOLLOW, headers=headers(), params={"limit": 1}).json()
+    second = client.get(
+        FOLLOW, headers=headers(), params={"limit": 1, "cursor": first["next_cursor"]}
+    )
+    assert second.status_code == 200, second.text
+    assert [item["series"] for item in first["items"] + second.json()["items"]] == keys
+
+
 @pytest.mark.parametrize("direct", [False, True])
 def test_saved_suspension_and_erasure(saved_service, store, direct):
     client, _, headers = saved_service
