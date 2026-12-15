@@ -135,9 +135,14 @@ function ColumnPicker({ columns, query }: { columns: string[]; query: Query }) {
   );
 }
 
-/** The last choice shows every series at once, so it is labelled with the current count. */
-function sizeOptions(count: number): [string, string][] {
-  const smaller = (["5", "10", "25"] as const).filter((size) => Number(size) < count);
+/**
+ * The last choice shows every series at once, so it is labelled with the current count.
+ * A size from an older shared link (41 or 50) is listed too while it still leaves another page.
+ */
+function sizeOptions(count: number, current: number): [string, string][] {
+  const sizes: string[] = ["5", "10", "25"];
+  if (!sizes.includes(String(current)) && current < count) sizes.push(String(current));
+  const smaller = sizes.filter((size) => Number(size) < count);
   return [...smaller.map((size): [string, string] => [size, size]), ["todas", String(count)]];
 }
 
@@ -158,7 +163,7 @@ function Pagination({ query, page, size, count }: { query: Query; page: number; 
           label="Linhas por página"
           field="size"
           value={size >= count ? "todas" : String(size)}
-          options={sizeOptions(count)}
+          options={sizeOptions(count, size)}
         />
       </div>
     </div>
@@ -201,8 +206,10 @@ export function Catalog({ series, query, publication }: { series: DisplaySeries[
   const columns = query.columns ?? allColumns;
   const marked = field(query, "marked").split(",").filter(Boolean);
   const published = series.filter((item) => item.layer !== "ouro").length;
-  // Row actions keep the selection the URL already has. Writing the docked default into it would make the phone open it as a modal.
-  const selectionQuery = selected ? query : { ...query, selected: "none" };
+  // Phone cards keep the selection the URL already has: writing the docked default into it would open it as a modal.
+  const cardQuery = selected ? query : { ...query, selected: "none" };
+  // The desktop table highlights the series the drawer shows, which may be a fallback when the default is filtered out.
+  const tableQuery = { ...query, selected: selected?.key ?? "none" };
   const pagination = <Pagination query={query} page={page} size={size} count={filtered.length} />;
   return (
     <>
@@ -235,8 +242,8 @@ export function Catalog({ series, query, publication }: { series: DisplaySeries[
         <CatalogLayout
           query={query}
           selected={!!selected}
-          table={<CatalogTable rows={rows} columns={columns} query={selectionQuery} publication={publication} />}
-          cards={<CatalogCards rows={rows} query={selectionQuery} />}
+          table={<CatalogTable rows={rows} columns={columns} query={tableQuery} publication={publication} />}
+          cards={<CatalogCards rows={rows} query={cardQuery} />}
           drawer={selected && <CatalogDrawer item={selected} query={query} publication={publication} />}
           pagination={pagination}
         />
