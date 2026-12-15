@@ -9,6 +9,8 @@ import type { SearchItem } from "./shell";
 /** Search the public catalog in a dismissible, themed modal. */
 export function Search({ items }: { items: SearchItem[] }) {
   const [query, setQuery] = useState("");
+  // The dialog stays open while its own field is emptied, so a reader can clear the term and type a new one.
+  const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const host = useContext(OverlayHost);
   const dialogInput = useRef<HTMLInputElement>(null);
@@ -23,6 +25,11 @@ export function Search({ items }: { items: SearchItem[] }) {
   }, []);
   function dismiss() {
     setQuery("");
+    setOpen(false);
+  }
+  function typeInHeader(value: string) {
+    setQuery(value);
+    if (value) setOpen(true);
   }
   function changeOpen(open: boolean) {
     if (!open) dismiss();
@@ -37,11 +44,11 @@ export function Search({ items }: { items: SearchItem[] }) {
           placeholder="Buscar série, fonte ou código"
           data-search="global"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => typeInHeader(event.target.value)}
         />
         <kbd>/</kbd>
       </label>
-      <Dialog.Root open={Boolean(query)} onOpenChange={changeOpen}>
+      <Dialog.Root open={open} onOpenChange={changeOpen}>
         <Dialog.Portal container={host ?? undefined}>
           <Dialog.Backdrop className="backdrop" />
           <Dialog.Popup className="modal dialog" id="search-results" initialFocus={dialogInput} finalFocus={input}>

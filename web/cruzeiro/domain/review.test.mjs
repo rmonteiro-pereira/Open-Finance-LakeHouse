@@ -170,3 +170,9 @@ test("a default catalog selection stays implicit when the phone page size is add
   expect(parsed.selected).toBeUndefined();
   expect(query.queryHref("/series", parsed, { size: "5" })).not.toContain("selected=");
 });
+test("the all-rows page size follows the count and older shared sizes still work", () => {
+  const keys = ["ipca", "selic_meta"];
+  expect(query.catalogSize(query.parseQuery({ size: "todas" }, keys, "catalog"), 34)).toBe(34);
+  expect(query.catalogSize(query.parseQuery({ size: "41" }, keys, "catalog"), 34)).toBe(41);
+  expect(query.catalogSize(query.parseQuery({}, keys, "catalog"), 34)).toBe(25);
+});

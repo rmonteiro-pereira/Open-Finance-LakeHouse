@@ -35,7 +35,8 @@ const enumValues = {
   period: ["Tudo", "2A", "1A", "6M"],
   mode: ["Base 100", "Variação %"],
   window: ["1", "3", "6", "12", "24"],
-  size: ["5", "10", "25", "todas"],
+  // 41 and 50 come from links shared before "todas" existed; they still show that many rows.
+  size: ["5", "10", "25", "todas", "41", "50"],
   set: ["Macro Brasil", "Juros", "Inflação", "Câmbio", "Contas públicas"],
   state: ["loading", "error", "empty", "partial"],
 } as const;

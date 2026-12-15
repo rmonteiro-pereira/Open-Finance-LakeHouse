@@ -201,7 +201,8 @@ export function Catalog({ series, query, publication }: { series: DisplaySeries[
   const columns = query.columns ?? allColumns;
   const marked = field(query, "marked").split(",").filter(Boolean);
   const published = series.filter((item) => item.layer !== "ouro").length;
-  const selectionQuery = { ...query, selected: selected?.key ?? "none" };
+  // Row actions keep the selection the URL already has. Writing the docked default into it would make the phone open it as a modal.
+  const selectionQuery = selected ? query : { ...query, selected: "none" };
   const pagination = <Pagination query={query} page={page} size={size} count={filtered.length} />;
   return (
     <>

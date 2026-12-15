@@ -127,7 +127,10 @@ function riskMarks(
     const mark = label(labelX, labelY, item.name, { anchor: flip ? "end" : "start", sans: true, strong: true, size: 12.5 });
     svg.append(mark);
     const others = occupied.filter((_, position) => position !== index);
-    const blocked = (bounds: Box) => others.some((box) => boxesTouch(bounds, box) || (labelY !== pointY + 4 && lineCrosses(box, pointX, pointY, labelX, labelY - 4)));
+    // A dot sitting on this one cannot be avoided by the leader line, so only the name has to clear it.
+    const underPoint = (box: Box) => pointX >= box.x && pointX <= box.x + box.width && pointY >= box.y && pointY <= box.y + box.height;
+    const leaderCrosses = (box: Box) => labelY !== pointY + 4 && !underPoint(box) && lineCrosses(box, pointX, pointY, labelX, labelY - 4);
+    const blocked = (bounds: Box) => others.some((box) => boxesTouch(bounds, box) || leaderCrosses(box));
     let bounds: Box = mark.getBBox();
     let tries = 0;
     while (blocked(bounds) && tries < 8) {
