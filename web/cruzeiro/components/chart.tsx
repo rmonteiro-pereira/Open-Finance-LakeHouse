@@ -11,7 +11,7 @@ export type ChartLine = { key: string; name: string; unit: string; points: Point
 export type CycleMark = { date: string; value: number; title: string; detail: string };
 
 /** Approved SVG geometry, with public observations supplied by the route. */
-/** The approved legend writes the Selic target in its short form, as the chart lines do. */
+/** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
 const legendNames: Record<string, string> = { selic_meta: "Meta Selic" };
 
 export function Chart({
@@ -91,7 +91,7 @@ export function Chart({
           {lines.map((item, index) => (
             <span key={item.key}>
               <i style={{ background: index === 0 ? "var(--d-c1)" : "var(--d-neutral)" }} />
-              {legendNames[item.key] ?? item.name}
+              {(band && legendNames[item.key]) || item.name}
             </span>
           ))}
         </div>

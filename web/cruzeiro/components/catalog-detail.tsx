@@ -33,6 +33,7 @@ export function CatalogDetail({ children, title, query }: { children: ReactNode;
   if (!phone || !tapped)
     return (
       <aside className="drawer" aria-label={label}>
+        {phone && <span className="handle" />}
         {children}
       </aside>
     );
