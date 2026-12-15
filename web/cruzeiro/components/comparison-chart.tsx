@@ -160,17 +160,15 @@ function riskMarks(
     const others = occupied.filter((_, position) => position !== index);
     const mark = label(pointX, pointY, item.name, { sans: true, strong: true, size: 12.5 });
     svg.append(mark);
-    const placement = labelPlacements(pointX, pointY, frame).find((candidate) => {
+    const placements = labelPlacements(pointX, pointY, frame);
+    const free = placements.find((candidate) => {
       moveLabel(mark, candidate);
       return !placementBlocked(mark.getBBox(), candidate, pointX, pointY, others);
     });
-    const chosen = placement ?? labelPlacements(pointX, pointY, frame)[0];
+    const chosen = free ?? placements[0];
     moveLabel(mark, chosen);
-    const bounds: Box = mark.getBBox();
-    const labelY = chosen.y;
-    const labelX = chosen.x;
-    occupied.push(bounds);
-    if (labelY !== pointY + 4) svg.append(node("line", { x1: pointX, y1: pointY, x2: labelX, y2: labelY - 4, stroke: item.color, "stroke-width": 1 }));
+    occupied.push(mark.getBBox());
+    if (chosen.y !== pointY + 4) svg.append(node("line", { x1: pointX, y1: pointY, x2: chosen.x, y2: chosen.y - 4, stroke: item.color, "stroke-width": 1 }));
     svg.append(node("circle", { cx: pointX, cy: pointY, r: 8, fill: "var(--d-surface)" }));
     svg.append(node("circle", { cx: pointX, cy: pointY, r: 6, fill: item.color }));
   });
