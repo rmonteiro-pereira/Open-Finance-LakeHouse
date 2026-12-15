@@ -1,21 +1,12 @@
+import { Suspense } from "react";
+import { getPublicSnapshot } from "../../server/snapshot";
+import { prepareSeries } from "../domain/series";
+import { dateLabel } from "../domain/numbers";
+import { Shell } from "../components/shell";
+import Loading from "./loading";
 import type { Metadata } from "next";
-import localFont from "next/font/local";
 import "./globals.css";
 import { APPLY_SAVED_THEME_SCRIPT } from "./theme-script";
-
-const manrope = localFont({
-  src: "./fonts/Manrope.ttf",
-  variable: "--font-manrope",
-  weight: "400 800",
-  display: "swap",
-});
-
-const geistMono = localFont({
-  src: "./fonts/GeistMono.ttf",
-  variable: "--font-geist-mono",
-  weight: "400 600",
-  display: "swap",
-});
 
 /** Page metadata for the Cruzeiro site. */
 export const metadata: Metadata = {
@@ -26,11 +17,37 @@ export const metadata: Metadata = {
 /** Apply the shared fonts and saved theme to every Cruzeiro page. */
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${manrope.variable} ${geistMono.variable}`} suppressHydrationWarning>
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPLY_SAVED_THEME_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <a className="skip-link" href="#conteudo">
+          Ir para o conteúdo
+        </a>
+        <Suspense
+          fallback={
+            <div className="content">
+              <Loading />
+            </div>
+          }
+        >
+          <SiteShell>{children}</SiteShell>
+        </Suspense>
+      </body>
     </html>
+  );
+}
+
+async function SiteShell({ children }: { children: React.ReactNode }) {
+  const snapshot = await getPublicSnapshot().catch(() => null);
+  if (!snapshot) return <Shell>{children}</Shell>;
+  const series = prepareSeries(snapshot);
+  const items = series.map(({ key, label, code, sourceLabel }) => ({ key, label, code, sourceLabel }));
+  const latest = series.find((item) => item.key === "selic_meta")?.last_date;
+  return (
+    <Shell items={items} latest={dateLabel(latest)}>
+      {children}
+    </Shell>
   );
 }

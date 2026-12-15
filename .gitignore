@@ -174,3 +174,5 @@ temp/*
 data/streaming/
 # mutation testing working copy (tools/mutation_gate.py)
 mutants/
+
+.cruzeiro-check/

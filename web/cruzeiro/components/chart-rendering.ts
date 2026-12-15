@@ -1,0 +1,198 @@
+import type { Point } from "../domain/numbers";
+import { number, dateLabel } from "../domain/numbers";
+import type { CycleMark } from "./chart";
+import { niceScale, dateTickIndexes, clipRowsToDomain, valueAtDate, drawEndLabels, drawCycleMarks } from "./chart-axes";
+
+/** One line in the approved SVG renderer. */
+export type RenderLine = { key: string; name: string; rows: Point[]; color: string; format: (value: number) => string; precise?: (value: number) => string; stepped?: boolean };
+/** Shared geometry for labels and cycle marks. */
+export type Geometry = { xDate: (date: string) => number; y: (value: number) => number; left: number; right: number; top: number; bottom: number; phone: boolean };
+type LabelSettings = { anchor?: string; size?: number; strong?: boolean; sans?: boolean };
+type DrawOptions = {
+  focus?: string;
+  tickStep?: number;
+  height?: number;
+  left?: number;
+  marks?: CycleMark[];
+  zero?: boolean;
+  small?: boolean;
+  nonnegative?: boolean;
+  baseline?: number;
+  band?: boolean;
+  axis?: (value: number, digits: number) => string;
+};
+type TooltipText = { text: string; strong?: boolean; color?: string };
+type Inspector = { width: number; left: number; right: number; top: number; bottom: number; x: (index: number) => number; count: number; name: string; describe: (index: number) => TooltipText[] };
+let gradientCount = 0;
+/** Portuguese month labels shared by the approved axes. */
+export function monthText(date: string) {
+  return ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(date.slice(5, 7)) - 1] + "/" + date.slice(2, 4);
+}
+/** Render the approved SVG elements without changing their order. */
+export function node<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number> = {}, textContent?: string) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
+  if (textContent !== undefined) element.textContent = textContent;
+  return element;
+}
+/** Render the approved SVG elements without changing their order. */
+export function label(x: number, y: number, text: string, settings: LabelSettings = {}) {
+  return node(
+    "text",
+    {
+      x,
+      y,
+      "text-anchor": settings.anchor || "start",
+      "font-size": settings.size || 11,
+      "font-weight": settings.strong ? 600 : 400,
+      "font-family": settings.sans ? "var(--font-sans)" : "var(--font-mono)",
+      fill: settings.strong ? "var(--d-text)" : "var(--d-muted)",
+    },
+    text,
+  );
+}
+/** Inspect the published values with pointer or keyboard. */
+export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: Inspector) {
+  const cross = node("line", { y1: config.top, y2: config.bottom, stroke: "var(--d-strong)", "stroke-width": 1, visibility: "hidden" });
+  svg.append(cross);
+  const tip = document.createElement("div");
+  tip.className = "tip";
+  tip.hidden = true;
+  plot.append(tip);
+  let selected = config.count - 1;
+  plot.tabIndex = 0;
+  plot.setAttribute("role", "group");
+  plot.setAttribute("aria-label", config.name + ". Use as setas para consultar os valores.");
+  function showAt(index: number) {
+    selected = Math.max(0, Math.min(config.count - 1, index));
+    cross.setAttribute("x1", String(config.x(selected)));
+    cross.setAttribute("x2", String(config.x(selected)));
+    cross.setAttribute("visibility", "visible");
+    tip.replaceChildren(
+      ...config.describe(selected).map((part) => {
+        const text = document.createElement(part.strong ? "b" : "span");
+        text.textContent = part.text;
+        if (part.color) {
+          const swatch = document.createElement("i");
+          swatch.style.background = part.color;
+          text.prepend(swatch);
+        }
+        return text;
+      }),
+    );
+    tip.hidden = false;
+    const ratio = plot.clientWidth / config.width;
+    tip.style.left = Math.max(0, Math.min(plot.clientWidth - tip.offsetWidth, config.x(selected) * ratio + 12)) + "px";
+    plot.setAttribute("aria-description", tip.textContent ?? "");
+  }
+  function hide() {
+    tip.hidden = true;
+    cross.setAttribute("visibility", "hidden");
+  }
+  svg.addEventListener("pointermove", (event) => {
+    const box = svg.getBoundingClientRect();
+    showAt(Math.round(((((event.clientX - box.left) / box.width) * config.width - config.left) / (config.right - config.left)) * (config.count - 1)));
+  });
+  svg.addEventListener("pointerleave", hide);
+  plot.onfocus = () => showAt(selected);
+  plot.onblur = hide;
+  plot.onkeydown = (event) => {
+    const moves: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity };
+    if (!(event.key in moves)) return;
+    event.preventDefault();
+    showAt(selected + moves[event.key]);
+  };
+}
+/** Render the approved SVG elements without changing their order. */
+export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOptions = {}) {
+  plot.replaceChildren();
+  lines = lines.filter((line) => line.rows.length);
+  if (!lines.length || !lines[0].rows.length) {
+    plot.textContent = "Não há valores neste período. Escolha outro período.";
+    return;
+  }
+  const width = plot.clientWidth;
+  const phone = width < 500;
+  const endLabels = !phone && lines.length <= 4;
+  const height = options.height || 280;
+  const left = options.left || 44;
+  const right = width - (endLabels ? 128 : 16);
+  const top = options.marks?.length ? 40 : 14;
+  const bottom = height - 28;
+  const domainStart = lines[0].rows[0][0];
+  const domainEnd = lines[0].rows.at(-1)![0];
+  lines = lines.map((line) => ({ ...line, rows: clipRowsToDomain(line.rows, domainStart, domainEnd, line.stepped) })).filter((line) => line.rows.length);
+  const dates = lines[0].rows.map((row) => row[0]);
+  const firstTime = Date.parse(dates[0]);
+  const lastTime = Date.parse(dates.at(-1)!);
+  const numeric = lines.flatMap((line) => line.rows.map((row) => row[1])).filter(Number.isFinite);
+  const scale = niceScale(numeric, options);
+  const low = scale.minimum;
+  const high = scale.maximum + (options.marks?.length ? scale.step : 0);
+  if (high > scale.maximum) scale.ticks.push(high);
+  const xDate = (date: string) => left + ((Date.parse(date) - firstTime) / (lastTime - firstTime || 1)) * (right - left);
+  const x = (index: number) => xDate(dates[index]);
+  const y = (value: number) => bottom - ((value - low) / (high - low)) * (bottom - top);
+  const svg = node("svg", { width, height, viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": lines.map((line) => line.name).join(", ") });
+  scale.ticks.forEach((value) => {
+    svg.append(node("line", { x1: left, x2: right, y1: y(value), y2: y(value), stroke: value === low ? "var(--d-axis)" : "var(--d-grid)" }));
+    svg.append(label(left - 6, y(value) + 4, options.axis ? options.axis(value, scale.digits) : number(value, scale.digits), { anchor: "end" }));
+  });
+  if (options.baseline !== undefined) svg.append(node("line", { x1: left, x2: right, y1: y(options.baseline), y2: y(options.baseline), stroke: "var(--d-axis)", "stroke-dasharray": "3 3" }));
+  dateTickIndexes(dates, right - left).forEach((index) => {
+    const anchor = index === 0 ? "start" : index === dates.length - 1 ? "end" : "middle";
+    svg.append(label(x(index), height - 6, monthText(dates[index]), { anchor }));
+  });
+  function pathFor(line: RenderLine) {
+    return line.rows.map((row, index) => (index === 0 ? "M" : line.stepped ? "H" : "L") + xDate(row[0]) + (index && line.stepped ? "V" : " ") + y(row[1])).join("");
+  }
+  if (options.band && lines.length > 1) {
+    const joined = lines[0].rows.filter((row) => row[0] >= lines[1].rows[0][0] && row[0] <= lines[1].rows.at(-1)![0]);
+    const upper = { ...lines[0], rows: joined };
+    const reverse = joined
+      .slice()
+      .reverse()
+      .map((row) => "L" + xDate(row[0]) + " " + y(valueAtDate(lines[1].rows, row[0], lines[1].stepped)))
+      .join("");
+    const gradientId = "band-" + ++gradientCount;
+    const defs = node("defs");
+    const gradient = node("linearGradient", { id: gradientId, x1: 0, y1: 0, x2: 0, y2: 1 });
+    gradient.append(node("stop", { offset: "0%", style: "stop-color:var(--d-c1);stop-opacity:.4" }), node("stop", { offset: "100%", style: "stop-color:var(--d-c1);stop-opacity:.02" }));
+    defs.append(gradient);
+    svg.append(defs);
+    svg.append(node("path", { d: pathFor(upper) + reverse + "Z", fill: "url(#" + gradientId + ")" }));
+  }
+  lines
+    .slice()
+    .reverse()
+    .forEach((line) => {
+      const focused = !options.focus || options.focus === line.key;
+      const color = focused ? line.color : "var(--d-neutral)";
+      svg.append(node("path", { d: pathFor(line), fill: "none", stroke: color, "stroke-width": focused ? 2.5 : 1.75, "stroke-linecap": "round", "stroke-linejoin": "round", class: "ln" }));
+      const last = line.rows.at(-1)!;
+      svg.append(node("circle", { cx: xDate(last[0]), cy: y(last[1]), r: 4, fill: color, stroke: "var(--d-surface)", "stroke-width": 2 }));
+    });
+  if (endLabels) drawEndLabels(svg, lines, { xDate, y, left, right, top, bottom, phone });
+  drawCycleMarks(svg, options.marks || [], lines[0], { xDate, y, left, right, top, bottom, phone });
+  plot.append(svg);
+  chartInspector(plot, svg, {
+    width,
+    left,
+    right,
+    top,
+    bottom,
+    x,
+    count: dates.length,
+    name: lines.map((line) => line.name).join(", "),
+    describe: (index) => {
+      const date = dates[index];
+      return [
+        { text: dateLabel(date), strong: true },
+        ...lines.map((line) => {
+          const row = line.rows.findLast((row) => row[0] <= date);
+          return { text: line.name + ": " + (row ? (line.precise || line.format)(row[1]) : "sem dado"), color: line.color };
+        }),
+      ];
+    },
+  });
+}

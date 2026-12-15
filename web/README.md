@@ -31,15 +31,28 @@ Older catalogues without that field show the source handler name. B3 market data
 
 ## Cruzeiro (`cruzeiro/`)
 
-The product face with the approved Cruzeiro identity, a third Next app beside the public site and `research/`. It shares this package and its lockfile. Today it has a home page (`/`, pt-BR) that says whether the data is current, and `GET /healthz`, which answers `ok` without reading the snapshot.
+The public product app shares this package and lockfile with the other Next applications. `/series` serves the catalog, filters, column selection and series drawer. `/series/[key]` serves Histórico, Indicadores, Mês a mês and Qualidade e origem. Início provides catalog search and entry links. Painel serves indicator sets, the monthly IPCA calendar, range positions, the Selic/inflation chart and source publication. Comparar aligns selected histories to a common month and renders base 100 or percentage change, return windows, volatility, drawdown and correlation. Conectar documents the public API and MCP tools. Download, follow and save actions point to the reserved account address `/app/acesso`; the account screen and authentication are outside this public-screen implementation.
 
 ```bash
-SNAPSHOT_URL=https://<snapshot bucket> bun run cruzeiro:dev     # or cruzeiro:build, then cruzeiro:start
-bun test cruzeiro                                                # the data-status rule
-docker build -f docker/Dockerfile.cruzeiro -t ofl-cruzeiro .     # from the repository root; serves on port 3000
+bun install --frozen-lockfile
+SNAPSHOT_URL=https://ofl.vanir.dev.br bun run cruzeiro:dev
+bun run cruzeiro:build     # needs no data address: pages read the snapshot when opened
+SNAPSHOT_URL=https://ofl.vanir.dev.br bun run cruzeiro:start --port 3417
+bun test cruzeiro
+bun node_modules/typescript/bin/tsc --noEmit -p cruzeiro/tsconfig.json
+bun run lint cruzeiro/app cruzeiro/components cruzeiro/domain server/snapshot.ts
 ```
 
-- `SNAPSHOT_URL` is the same setting as above. The home page reads only the manifest through `server/snapshot.ts`: "Dados atualizados em <data>" when the newest snapshot is at most two days old, otherwise "Coleta pausada desde <data>". If the snapshot cannot be read the page says so and still renders.
-- Colours come from `cruzeiro/app/tokens.css` (round-5 tokens, dark and light, following the system theme; the toggle is saved in `localStorage`). The neon line glow and the pulsing end point are not part of the approved identity.
-- Manrope (weights 400–800) and Geist Mono (400–600) are bundled from `cruzeiro/app/fonts/` with `next/font/local`, alongside their OFL licences.
-  Builds need no font downloads; both stacks retain system fallbacks.
+`SNAPSHOT_URL` points to the public snapshot. `CRUZEIRO_PUBLIC_ORIGIN` optionally sets the site origin used in API and MCP examples; when absent the page says that the address is not configured yet. Set it explicitly when the site and snapshot use different origins. For example, `CRUZEIRO_PUBLIC_ORIGIN=https://ofl.vanir.dev.br`. Examples contain only `SUA_CHAVE`, never a credential. `server/snapshot.ts` pins the manifest, catalog, observations and three downloadable open marts to one release, entirely on the server, cached for ten minutes. Public reads have a thirty-second deadline. The browser receives catalog summaries and only the observations drawn by each chart. The six unavailable series are absent from catalog, search and selectors, and their detail routes return not found. The derived IGP-M series is also unavailable.
+
+`cruzeiro/domain/metadata.ts` holds Portuguese names, units, frequencies and deadlines. Unknown names fall back to the catalog. `comparison.ts` owns common-month alignment, compound levels, normalized bases, monthly-return correlation and range positions. `numbers.ts` owns calendar windows, all-observation extremes, monthly closes, annual changes and exact rounded axes; adjacent tests use hand-calculated examples. `series.ts` joins these rules to catalog attribution and calculates rolling inflation. Source and licence conditions remain those of the catalog.
+
+`cruzeiro/components/` contains the shell, catalog, four detail sections and shared SVG chart frame. Dialogs, drawers, selects and tabs use the pinned `@base-ui/react` primitives. Filters, pagination, selected columns, drawer selection, comparison and period remain in the URL. The narrow catalog defaults to five rows. Chart inspection supports pointer, arrow keys, Home and End. Search opens with `/`; dialogs close with Escape and return focus.
+
+The `state` query supports explicit `loading`, `error` and `empty` previews on entry, panel, comparison, connection, catalog and detail routes, plus `partial` and `long` notices. Real request failures use the error boundary; real missing observations and overdue releases show measured quality notices. For example, `/series?state=error` shows the retry state without changing the snapshot. A retry removes the preview parameter.
+
+Colours, spacing, typography and geometry come from the approved CSS in `cruzeiro/app/reference-*.css`; CSS files group shell, controls, catalog, charts and series layouts. Both themes preserve full text and visible focus. Theme selection persists in localStorage and otherwise follows the system. Manrope and Geist Mono are bundled locally with their OFL licences. Builds need no font downloads. The repository has no formatter script; changed files use Prettier formatting at 200 columns.
+
+Comparar uses `selected=selic_meta,eur_brl,usd_brl,ipca`, `period=Tudo|2A|1A|6M`, `mode=Base 100|Variação %` and the phone return-table `window=1|3|6|12|24`. Defaults are the four listed series, 2A, Base 100 and 24 months. `selected=none` clears the selection. Painel uses `set=Macro Brasil|Juros|Inflação|Câmbio|Contas públicas` and defaults to 1A. Conectar uses `tab=api|mcp`. All observations, baseline preparation and comparison statistics originate on the server; the client renders only the selected chart data. The entry source count groups catalog providers by their public source label.
+
+See [presentation differences](../docs/cruzeiro-telas-diferencas.md) for series removal and connection wording. Local verification commands and scripts are in `cruzeiro/test-support/README.md`.

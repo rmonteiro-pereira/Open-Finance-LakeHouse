@@ -1,0 +1,197 @@
+* {
+  scrollbar-color: var(--d-strong) var(--d-bg);
+}
+.phone .tabbar {
+  position: static;
+  margin-top: auto;
+}
+.phone .main {
+  min-height: 100vh;
+}
+.phone .grid:not(.tight) {
+  table-layout: auto;
+}
+dialog {
+  color: var(--d-text);
+  background: var(--d-surface);
+  border: 1px solid var(--d-strong);
+  max-width: calc(100% - 32px);
+}
+dialog::backdrop {
+  background: rgba(5, 7, 12, 0.65);
+}
+.select {
+  position: relative;
+  max-width: 100%;
+  min-width: 0;
+}
+.name-row {
+  min-width: 0;
+  max-width: 100%;
+}
+.name-row > div {
+  min-width: 0;
+}
+.card-head > .tools {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 1100px) {
+}
+.phone .card .tw:has(table.tight) table {
+  table-layout: auto;
+}
+.phone .card .tw:has(table.tight) th {
+  font-size: 10px;
+  padding-inline: 3px;
+}
+[data-f="Crédito"] {
+  --f: var(--d-c4);
+}
+[data-f="Trabalho"] {
+  --f: var(--d-c6);
+}
+.drawer-spark > svg {
+  height: 72px;
+}
+.phone .mobile-drawer {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 92dvh;
+  margin: 0;
+  border: 1px solid var(--d-strong);
+  border-radius: 20px 20px 0 0;
+  padding: 16px;
+  overflow-y: auto;
+}
+p {
+  max-width: 76ch;
+}
+.rail > a:first-child {
+  margin-bottom: 10px;
+}
+@media (min-width: 1101px) and (max-width: 1350px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.brand {
+  color: var(--d-text);
+}
+.topbar .right {
+  margin-left: auto;
+  flex: none;
+}
+.theme {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-left: 0;
+  padding: 8px;
+}
+.rail a {
+  position: relative;
+}
+.rail .rail-label {
+  display: none;
+  position: absolute;
+  left: 52px;
+  top: 4px;
+  width: max-content;
+  height: auto;
+  max-width: 240px;
+  padding: 8px 12px;
+  border: 1px solid var(--d-strong);
+  border-radius: 8px;
+  background: var(--d-surface);
+  color: var(--d-text);
+  z-index: 10;
+  font-size: 13px;
+}
+.rail a:hover .rail-label,
+.rail a:focus-visible .rail-label {
+  display: block;
+}
+.drawer-spark {
+  width: 100%;
+}
+.formula-inline {
+  max-width: 100%;
+}
+.formula-inline summary {
+  color: var(--d-accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.formula-inline p {
+  font: 13px/1.6 var(--font-sans);
+  padding-top: 12px;
+  color: var(--d-text);
+}
+.catalog-table {
+  font-size: 12px;
+}
+.catalog-table td,
+.catalog-table th {
+  padding: 8px 6px;
+  line-height: 18px;
+}
+.catalog-table .check-column {
+  width: 32px;
+}
+.catalog-table .series-column {
+  width: 26%;
+}
+.catalog-table .column-value {
+  min-width: 84px;
+}
+.catalog-table .column-change {
+  min-width: 88px;
+}
+.catalog-table .column-trend {
+  width: 90px;
+  min-width: 72px;
+}
+.catalog-table .column-seen {
+  min-width: 102px;
+  font-size: 11px;
+}
+.catalog-table .column-status {
+  min-width: 74px;
+}
+.catalog-table .column-family,
+.catalog-table .column-source {
+  text-align: left;
+}
+.state {
+  flex: none;
+}
+.state i {
+  flex: none;
+}
+.state[data-s="late"] i {
+  border-radius: 50%;
+}
+.phone .topbar .right {
+  display: flex;
+  flex-basis: auto;
+  margin-left: auto;
+}
+.phone .topbar .right > span,
+.phone .topbar .right > .plain {
+  display: none;
+}
+.phone .pcard {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.phone .pcard .val {
+  display: block;
+  text-align: right;
+}
+.phone .pcard > [data-spark] {
+  grid-column: 1;
+}

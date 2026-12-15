@@ -1,0 +1,146 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { drawBars } from "./chart-bars";
+import { drawLine, type RenderLine } from "./chart-rendering";
+import { formatValue, number, shiftMonths, type Point } from "../domain/numbers";
+
+/** One rendered series, with only the observations used in this chart. */
+export type ChartLine = { key: string; name: string; unit: string; points: Point[]; stepped?: boolean };
+/** A real change annotated on the history. */
+export type CycleMark = { date: string; value: number; title: string; detail: string };
+
+/** Approved SVG geometry, with public observations supplied by the route. */
+/** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
+const legendNames: Record<string, string> = { selic_meta: "Meta Selic" };
+
+export function Chart({
+  lines,
+  title,
+  bars = false,
+  band = false,
+  marks = [],
+  compact = false,
+}: {
+  lines: ChartLine[];
+  title: string;
+  bars?: boolean;
+  band?: boolean;
+  marks?: CycleMark[];
+  compact?: boolean;
+}) {
+  const plot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!plot.current) return;
+    const host = plot.current;
+    function draw() {
+      if (bars) {
+        drawBars(host, lines[0].key, lines[0].points);
+        return;
+      }
+      const shortNames: Record<string, string> = {
+        selic_meta: "Meta Selic",
+        ipca_12m: "IPCA 12 meses",
+        usd_brl: "Dólar",
+        juro_real: "Juro real",
+        ibge: "Desemprego",
+        focus_selic_fim_ano: "Selic esperada",
+      };
+      const rendered: RenderLine[] = lines.map((item, index) => ({
+        key: item.key,
+        name: shortNames[item.key] ?? item.name,
+        rows: item.points,
+        stepped: item.stepped,
+        color: index === 0 ? "var(--d-c1)" : "var(--d-neutral)",
+        format: (value) => formatValue(item.unit, value),
+      }));
+      let height = compact ? 150 : 230;
+      if (title.startsWith("Histórico")) height = window.innerWidth < 600 ? 300 : 380;
+      drawLine(host, rendered, {
+        height,
+        left: compact && lines[0]?.unit === "brl" ? 60 : 44,
+        small: compact,
+        zero: lines[0]?.key === "selic_meta",
+        band,
+        marks,
+        axis: (value, digits) => {
+          if (compact && lines[0]?.unit === "brl") return "R$ " + number(value, 2);
+          return number(value, digits) + (lines[0]?.unit.startsWith("percent") ? "%" : "");
+        },
+      });
+    }
+    const observer = new ResizeObserver(draw);
+    observer.observe(host);
+    draw();
+    return () => observer.disconnect();
+  }, [lines, title, bars, band, marks, compact]);
+  return (
+    <>
+      {bars && (
+        <div className="legend">
+          <span>
+            <i className="sq" style={{ background: "var(--d-bar-up)" }} />▲ Alta
+          </span>
+          <span>
+            <i className="sq" style={{ background: "var(--d-bar-down)" }} />▼ Corte
+          </span>
+        </div>
+      )}
+      {lines.length > 1 && (
+        <div className="legend">
+          {lines.map((item, index) => (
+            <span key={item.key}>
+              <i style={{ background: index === 0 ? "var(--d-c1)" : "var(--d-neutral)" }} />
+              {(band && legendNames[item.key]) || item.name}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="plot" ref={plot} data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"} data-key={lines[0]?.key} />
+    </>
+  );
+}
+
+/** Approved catalog sparkline at the measured width of its plot. */
+export function Sparkline({ points, label, change = null, large = false, seriesKey = "" }: { points: Point[]; label: string; change?: number | null; large?: boolean; seriesKey?: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(150);
+  const gradientId = useId();
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(host.current?.clientWidth ?? entry.contentRect.width) || 150));
+    if (host.current) observer.observe(host.current);
+    return () => observer.disconnect();
+  }, []);
+  if (!points.length) return null;
+  const cutoff = shiftMonths(points.at(-1)![0], large ? -24 : -12);
+  const drawnPoints = points.filter(([date]) => date > cutoff);
+  const height = 30;
+  const values = drawnPoints.map((point) => point[1]);
+  const minimum = Math.min(...values);
+  const span = Math.max(...values) - minimum || 1;
+  const path = drawnPoints
+    .map((point, index) => {
+      const pointX = (index / Math.max(1, drawnPoints.length - 1)) * (width - 4) + 2;
+      const pointY = height - 3 - ((point[1] - minimum) / span) * (height - 6);
+      return (index === 0 ? "M" : "L") + pointX.toFixed(1) + " " + pointY.toFixed(1);
+    })
+    .join("");
+  let colour = "var(--d-neutral)";
+  if (change !== null && change !== 0) colour = change < 0 ? "var(--d-bar-down)" : "var(--d-bar-up)";
+  if (large) colour = "var(--d-c1)";
+  const ink = `var(--spark, ${colour})`;
+  return (
+    <div className={large ? "plot drawer-spark" : undefined} data-spark={seriesKey} ref={host}>
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Tendência de ${label}`}>
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style={{ stopColor: ink, stopOpacity: 0.42 }} />
+            <stop offset="100%" style={{ stopColor: ink, stopOpacity: 0 }} />
+          </linearGradient>
+        </defs>
+        <path className="sa" d={path + "L" + (width - 2) + " " + height + "L2 " + height + "Z"} fill={`url(#${gradientId})`} />
+        <path d={path} fill="none" style={{ stroke: ink }} strokeWidth="1.75" strokeLinejoin="round" />
+      </svg>
+    </div>
+  );
+}

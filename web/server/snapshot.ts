@@ -3,6 +3,7 @@
 import { parquetReadObjects } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { cacheLife } from "next/cache";
+import { connection } from "next/server";
 
 export type Tier = "open" | "derived" | "private";
 
@@ -63,13 +64,13 @@ function baseUrl(): string {
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${baseUrl()}/${path}`, { signal });
+  const res = await fetch(`${baseUrl()}/${path}`, { signal: signal ?? AbortSignal.timeout(30_000), redirect: "error" });
   if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
   return res.json() as Promise<T>;
 }
 
 async function getRows(path: string, columns: string[]): Promise<Record<string, unknown>[]> {
-  const res = await fetch(`${baseUrl()}/${path}`);
+  const res = await fetch(`${baseUrl()}/${path}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
   if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
   return parquetReadObjects({ file: await res.arrayBuffer(), columns, compressors });
 }
@@ -82,20 +83,6 @@ function toLine(rows: Record<string, unknown>[], dateColumn: string, valueColumn
     line.v.push(value == null ? null : Number(value));
   }
   return line;
-}
-
-const SNAPSHOT_AGE_TIMEOUT_MS = 5_000;
-
-/** When the newest snapshot was generated, read from its manifest alone (no marts are downloaded). */
-export async function getSnapshotGeneratedAt(): Promise<string> {
-  "use cache";
-  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
-
-  // One deadline for both reads, so a server that stalls halfway turns into an error the page can show.
-  const deadline = AbortSignal.timeout(SNAPSHOT_AGE_TIMEOUT_MS);
-  const latest = await getJson<{ manifest: string }>("latest.json", deadline);
-  const manifest = await getJson<Manifest>(latest.manifest, deadline);
-  return manifest.generated_at;
 }
 
 export async function getDashboard(): Promise<Dashboard> {
@@ -150,4 +137,67 @@ export function status(series: Series, asOf: string): Status {
   if (!series.last_date) return "no data";
   const ageDays = (Date.parse(asOf) - Date.parse(series.last_date)) / 86_400_000;
   return ageDays <= (MAX_AGE_DAYS[series.frequency] ?? 75) ? "fresh" : "late";
+}
+
+/** Source attribution and reuse conditions carried by the public catalog. */
+export type Attribution = {
+  name: string;
+  url: string;
+  license: string | null;
+  license_url: string | null;
+  condition: string;
+};
+/** Catalog series with its verified public terms. */
+export type PublicSeries = Series & { attribution?: Attribution };
+/** Public observations grouped by series; retained exclusively on the server. */
+export type PublicSnapshot = {
+  manifest: Manifest;
+  catalog: PublicSeries[];
+  observations: Record<string, { date: string; value: number | null }[]>;
+  tables: Record<string, Record<string, unknown>[]>;
+};
+
+/**
+ * The public release the Cruzeiro pages draw from, read when a page is asked for and never while the image is built.
+ * The address is only known at run time, and a page rendered at build time would keep old data.
+ */
+export async function getPublicSnapshot(): Promise<PublicSnapshot> {
+  await connection();
+  return readPublicSnapshot();
+}
+
+/** Read one pinned release with an optional real-interest table. */
+async function readPublicSnapshot(): Promise<PublicSnapshot> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+
+  const deadline = AbortSignal.timeout(30_000);
+  const latest = await getJson<{ manifest: string }>("latest.json", deadline);
+  const manifest = await getJson<Manifest>(latest.manifest, deadline);
+  const catalog = await getJson<{ series: PublicSeries[] }>(manifest.catalog, deadline);
+  if (!manifest.observations) throw new Error("The snapshot has no public observations.");
+  const realInterest = manifest.marts.find((mart) => mart.name === "mart_real_interest" && mart.redistribution === "open" && mart.download);
+  const [rows, realRows] = await Promise.all([
+    getRows(manifest.observations.path, ["series_id", "date", "value"]),
+    realInterest
+      ? getRows(
+          realInterest.path,
+          realInterest.columns.map((column) => column.name),
+        ).catch(() => undefined)
+      : undefined,
+  ]);
+  const observations: PublicSnapshot["observations"] = {};
+  for (const row of rows) {
+    const key = String(row.series_id);
+    const value = row.value == null ? null : Number(row.value);
+    const date = (row.date as Date).toISOString().slice(0, 10);
+    (observations[key] ??= []).push({ date, value: value !== null && Number.isFinite(value) ? value : null });
+  }
+  for (const values of Object.values(observations)) values.sort((first, second) => first.date.localeCompare(second.date));
+  return {
+    manifest,
+    catalog: catalog.series,
+    observations,
+    tables: realRows ? { mart_real_interest: realRows } : {},
+  };
 }

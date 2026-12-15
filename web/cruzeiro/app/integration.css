@@ -1,0 +1,222 @@
+.skip-link {
+  position: absolute;
+  top: -100px;
+}
+.skip-link:focus {
+  top: 8px;
+  z-index: 100;
+}
+@media (pointer: coarse) {
+  .ofl :is(.btn, .plain, .theme, .chip, .ck, .x, [data-period], [data-tab], [data-mode], summary) {
+    position: relative;
+  }
+  .ofl :is(.btn, .plain, .theme, .chip, .ck, .x, [data-period], [data-tab], [data-mode], summary)::after {
+    content: "";
+    position: absolute;
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    height: 100%;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+}
+:root[data-theme="dark"] .theme-moon,
+:root:not([data-theme="dark"]) .theme-sun {
+  display: none;
+}
+.monthly-phone {
+  display: none;
+}
+.phone .monthly-desktop {
+  display: none;
+}
+.phone .monthly-phone {
+  display: block;
+}
+
+a.plain {
+  color: inherit;
+}
+
+.ofl[data-look="v5"] .btn:disabled {
+  cursor: not-allowed;
+  opacity: 1;
+  color: var(--d-muted);
+  background: var(--d-elev);
+  border: 1px dashed var(--d-strong);
+  box-shadow: none;
+  transform: none;
+}
+
+/* The approved drop-downs had three defects, corrected here on purpose: the arrow sat below the text, they were
+   shorter than the search field beside them, and only the text opened the list. */
+button.select {
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.filters button.select {
+  min-height: 43px;
+}
+.select-text small {
+  margin-left: 4px;
+}
+.select-arrow {
+  display: inline-flex;
+  margin-left: 4px;
+  color: var(--d-muted);
+}
+button.select:focus-visible {
+  outline: 2px solid var(--d-accent);
+  outline-offset: 2px;
+}
+button.select[data-popup-open] {
+  border-color: var(--d-accent);
+}
+.choice-position {
+  z-index: 60;
+}
+.choice-list {
+  min-width: var(--anchor-width);
+  max-width: min(400px, var(--available-width));
+  max-height: min(320px, var(--available-height));
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--d-strong);
+  border-radius: 8px;
+  background: var(--d-surface);
+  color: var(--d-text);
+  box-shadow: var(--d-card-shadow);
+  font-size: 13px;
+  font-weight: 600;
+}
+.choice {
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  outline: none;
+}
+.choice[data-highlighted] {
+  background: var(--d-elev);
+}
+.choice[data-selected] {
+  color: var(--d-accent);
+}
+@media (pointer: coarse) {
+  .choice {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+}
+
+/* Dialogs take the approved look of the mock's own dialog and phone drawer. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(5, 7, 12, 0.65);
+}
+.modal {
+  position: fixed;
+  z-index: 71;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid var(--d-strong);
+  background: var(--d-surface);
+  color: var(--d-text);
+}
+.modal.dialog {
+  top: 50%;
+  left: 50%;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  border-radius: 12px;
+  transform: translate(-50%, -50%);
+}
+.modal.drawer {
+  inset: auto 0 0;
+  max-height: 85vh;
+  margin: 0;
+  border-radius: 18px 18px 0 0;
+}
+.modal h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.modal .icon-button {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 1px solid var(--d-border);
+  border-radius: 8px;
+  background: var(--d-surface);
+  color: var(--d-text);
+  font: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}
+.column-picker {
+  display: grid;
+  gap: 4px;
+}
+.column-picker label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.column-picker input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--d-accent);
+}
+.menu-links {
+  display: grid;
+}
+.menu-links a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  border-top: 1px solid var(--d-border);
+  color: var(--d-text);
+  text-decoration: none;
+}
+
+/* An inline icon otherwise keeps the text baseline instead of its visual centre. */
+button.select {
+  flex-wrap: nowrap;
+}
+.select-text,
+.select-arrow {
+  display: inline-flex;
+  align-items: center;
+}
+.select-arrow {
+  flex: none;
+}
+.select-arrow svg {
+  display: block;
+}
+.drawer .x {
+  min-width: 44px;
+  min-height: 44px;
+}
+.modal input.search {
+  width: 100%;
+  color: var(--d-text);
+}
+.phone .mobile-drawer.modal {
+  position: fixed;
+  z-index: 71;
+}
+
+/* A portal host must not create a second grid row and shorten the rail. */
+.overlay-host {
+  display: contents;
+}
