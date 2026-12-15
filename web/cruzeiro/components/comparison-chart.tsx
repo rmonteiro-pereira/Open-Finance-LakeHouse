@@ -110,6 +110,43 @@ function lineCrosses(box: Box, fromX: number, fromY: number, toX: number, toY: n
   return false;
 }
 
+type Placement = { x: number; y: number; anchor: "start" | "end" };
+
+/**
+ * Places to try for a name, nearest first: beside the dot, then further up and down, on the preferred side
+ * (away from the right edge) and then on the other side. Names stay inside the plot.
+ */
+function labelPlacements(pointX: number, pointY: number, frame: { left: number; right: number; bottom: number }): Placement[] {
+  const preferEnd = pointX > frame.left + (frame.right - frame.left) * 0.7;
+  const sides: Placement["anchor"][] = preferEnd ? ["end", "start"] : ["start", "end"];
+  const placements: Placement[] = [];
+  for (let distance = 0; distance <= 160; distance += 20) {
+    const offsets = distance === 0 ? [0] : [distance, -distance];
+    for (const offset of offsets) {
+      for (const anchor of sides) {
+        const y = pointY + 4 + offset;
+        if (y < 24 || y > frame.bottom) continue;
+        placements.push({ x: pointX + (anchor === "end" ? -12 : 12), y, anchor });
+      }
+    }
+  }
+  return placements;
+}
+
+function moveLabel(mark: SVGTextElement, placement: Placement) {
+  mark.setAttribute("x", String(placement.x));
+  mark.setAttribute("y", String(placement.y));
+  mark.setAttribute("text-anchor", placement.anchor);
+}
+
+function placementBlocked(bounds: Box, placement: Placement, pointX: number, pointY: number, others: Box[]): boolean {
+  const besideDot = placement.y === pointY + 4;
+  // A dot sitting on this one cannot be avoided by the leader line, so only the name has to clear it.
+  const underPoint = (box: Box) => pointX >= box.x && pointX <= box.x + box.width && pointY >= box.y && pointY <= box.y + box.height;
+  const leaderCrosses = (box: Box) => !besideDot && !underPoint(box) && lineCrosses(box, pointX, pointY, placement.x, placement.y - 4);
+  return others.some((box) => boxesTouch(bounds, box) || leaderCrosses(box));
+}
+
 function riskMarks(
   svg: SVGSVGElement,
   items: (ComparedSeries & { total: number; volatility: number })[],
@@ -120,25 +157,18 @@ function riskMarks(
   items.forEach((item, index) => {
     const pointX = frame.x(item.volatility);
     const pointY = frame.y(item.total);
-    const flip = pointX > frame.left + (frame.right - frame.left) * 0.7;
-    const step = pointY > frame.bottom - 48 ? -20 : 20;
-    let labelY = pointY + 4;
-    const labelX = pointX + (flip ? -12 : 12);
-    const mark = label(labelX, labelY, item.name, { anchor: flip ? "end" : "start", sans: true, strong: true, size: 12.5 });
-    svg.append(mark);
     const others = occupied.filter((_, position) => position !== index);
-    // A dot sitting on this one cannot be avoided by the leader line, so only the name has to clear it.
-    const underPoint = (box: Box) => pointX >= box.x && pointX <= box.x + box.width && pointY >= box.y && pointY <= box.y + box.height;
-    const leaderCrosses = (box: Box) => labelY !== pointY + 4 && !underPoint(box) && lineCrosses(box, pointX, pointY, labelX, labelY - 4);
-    const blocked = (bounds: Box) => others.some((box) => boxesTouch(bounds, box) || leaderCrosses(box));
-    let bounds: Box = mark.getBBox();
-    let tries = 0;
-    while (blocked(bounds) && tries < 8) {
-      labelY += step;
-      mark.setAttribute("y", String(labelY));
-      bounds = mark.getBBox();
-      tries += 1;
-    }
+    const mark = label(pointX, pointY, item.name, { sans: true, strong: true, size: 12.5 });
+    svg.append(mark);
+    const placement = labelPlacements(pointX, pointY, frame).find((candidate) => {
+      moveLabel(mark, candidate);
+      return !placementBlocked(mark.getBBox(), candidate, pointX, pointY, others);
+    });
+    const chosen = placement ?? labelPlacements(pointX, pointY, frame)[0];
+    moveLabel(mark, chosen);
+    const bounds: Box = mark.getBBox();
+    const labelY = chosen.y;
+    const labelX = chosen.x;
     occupied.push(bounds);
     if (labelY !== pointY + 4) svg.append(node("line", { x1: pointX, y1: pointY, x2: labelX, y2: labelY - 4, stroke: item.color, "stroke-width": 1 }));
     svg.append(node("circle", { cx: pointX, cy: pointY, r: 8, fill: "var(--d-surface)" }));
