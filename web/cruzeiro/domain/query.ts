@@ -35,7 +35,7 @@ const enumValues = {
   period: ["Tudo", "2A", "1A", "6M"],
   mode: ["Base 100", "Variação %"],
   window: ["1", "3", "6", "12", "24"],
-  size: ["5", "10", "25", "41", "50"],
+  size: ["5", "10", "25", "todas"],
   set: ["Macro Brasil", "Juros", "Inflação", "Câmbio", "Contas públicas"],
   state: ["loading", "error", "empty", "partial"],
 } as const;
@@ -91,6 +91,7 @@ export function parseQuery(raw: Query, keys: string[], screen: "catalog" | "seri
 }
 
 /** Convert the validated catalog size to its numeric slice length. */
-export function catalogSize(query: ParsedQuery): number {
-  return Number(query.size ?? "25");
+export function catalogSize(query: ParsedQuery, count: number): number {
+  const size = query.size ?? "25";
+  return size === "todas" ? Math.max(1, count) : Number(size);
 }

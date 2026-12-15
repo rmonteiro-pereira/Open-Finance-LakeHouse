@@ -12,7 +12,10 @@ function subscribe(callback: () => void) {
   return () => viewport.removeEventListener("change", callback);
 }
 
-/** Keep the desktop aside and give the phone drawer modal dismissal and scroll locking. */
+/**
+ * The desktop keeps the aside. On the phone the approved screen shows the default series docked under the list,
+ * and a series the reader taps opens as a modal drawer with dismissal and scroll locking.
+ */
 export function CatalogDetail({ children, title, query }: { children: ReactNode; title: string; query: Query }) {
   const phone = useSyncExternalStore(
     subscribe,
@@ -26,14 +29,15 @@ export function CatalogDetail({ children, title, query }: { children: ReactNode;
     if (!open) router.push(queryHref("/series", query, { selected: "none" }), { scroll: false });
   }
   const label = `Detalhe de ${title}`;
-  if (!phone)
+  const tapped = selected !== "" && selected !== "none";
+  if (!phone || !tapped)
     return (
       <aside className="drawer" aria-label={label}>
         {children}
       </aside>
     );
   return (
-    <Dialog.Root open={selected !== "" && selected !== "none"} onOpenChange={close}>
+    <Dialog.Root open onOpenChange={close}>
       <Dialog.Portal container={host ?? undefined}>
         <Dialog.Backdrop className="backdrop" />
         <Dialog.Popup className="drawer mobile-drawer modal" aria-label={label}>

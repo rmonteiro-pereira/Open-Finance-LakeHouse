@@ -87,25 +87,54 @@ function riskPlot(plot: HTMLElement, candidates: ComparedSeries[]) {
   });
 }
 
+type Box = { x: number; y: number; width: number; height: number };
+
+const labelGap = 6;
+
+function boxesTouch(first: Box, second: Box): boolean {
+  const apartHorizontally = first.x > second.x + second.width + labelGap || first.x + first.width < second.x - labelGap;
+  const apartVertically = first.y > second.y + second.height + labelGap || first.y + first.height < second.y - labelGap;
+  return !apartHorizontally && !apartVertically;
+}
+
+/** A leader line is checked at small steps, which is enough for lines a few dozen pixels long. */
+function lineCrosses(box: Box, fromX: number, fromY: number, toX: number, toY: number): boolean {
+  const steps = 12;
+  for (let step = 0; step <= steps; step += 1) {
+    const share = step / steps;
+    const pointX = fromX + (toX - fromX) * share;
+    const pointY = fromY + (toY - fromY) * share;
+    const inside = pointX >= box.x - 2 && pointX <= box.x + box.width + 2 && pointY >= box.y - 2 && pointY <= box.y + box.height + 2;
+    if (inside) return true;
+  }
+  return false;
+}
+
 function riskMarks(
   svg: SVGSVGElement,
   items: (ComparedSeries & { total: number; volatility: number })[],
   frame: { x: (value: number) => number; y: (value: number) => number; left: number; right: number; bottom: number },
 ) {
-  const occupied: DOMRect[] = [];
-  items.forEach((item) => {
+  // Points are reserved first so that no name or leader line lands on another series' dot.
+  const occupied: Box[] = items.map((item) => ({ x: frame.x(item.volatility) - 8, y: frame.y(item.total) - 8, width: 16, height: 16 }));
+  items.forEach((item, index) => {
     const pointX = frame.x(item.volatility);
     const pointY = frame.y(item.total);
     const flip = pointX > frame.left + (frame.right - frame.left) * 0.7;
+    const step = pointY > frame.bottom - 48 ? -20 : 20;
     let labelY = pointY + 4;
     const labelX = pointX + (flip ? -12 : 12);
     const mark = label(labelX, labelY, item.name, { anchor: flip ? "end" : "start", sans: true, strong: true, size: 12.5 });
     svg.append(mark);
-    let bounds = mark.getBBox();
-    while (occupied.some((box) => bounds.x < box.x + box.width + 4 && bounds.x + bounds.width > box.x - 4 && bounds.y < box.y + box.height + 4 && bounds.y + bounds.height > box.y - 4)) {
-      labelY += pointY > frame.bottom - 48 ? -20 : 20;
+    const others = occupied.filter((_, position) => position !== index);
+    const blocked = (bounds: Box) => others.some((box) => boxesTouch(bounds, box) || (labelY !== pointY + 4 && lineCrosses(box, pointX, pointY, labelX, labelY - 4)));
+    let bounds: Box = mark.getBBox();
+    let tries = 0;
+    while (blocked(bounds) && tries < 8) {
+      labelY += step;
       mark.setAttribute("y", String(labelY));
       bounds = mark.getBBox();
+      tries += 1;
     }
     occupied.push(bounds);
     if (labelY !== pointY + 4) svg.append(node("line", { x1: pointX, y1: pointY, x2: labelX, y2: labelY - 4, stroke: item.color, "stroke-width": 1 }));

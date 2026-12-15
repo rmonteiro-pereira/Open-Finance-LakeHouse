@@ -30,7 +30,7 @@ try {
   check("column arrays survive row selection", new URL(page.url()).searchParams.getAll("columns").join(",") === "source,value");
   await open("/series?size=5&page=999");
   check("last page disables next", await page.locator('[data-action="next"]').isDisabled());
-  await open("/series?size=41&selected=none");
+  await open("/series?size=todas&selected=none");
   const indexValue = await page
     .locator("tr")
     .filter({ has: page.locator('[data-pick="ibc_br"]') })

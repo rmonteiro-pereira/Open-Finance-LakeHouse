@@ -135,6 +135,12 @@ function ColumnPicker({ columns, query }: { columns: string[]; query: Query }) {
   );
 }
 
+/** The last choice shows every series at once, so it is labelled with the current count. */
+function sizeOptions(count: number): [string, string][] {
+  const smaller = (["5", "10", "25"] as const).filter((size) => Number(size) < count);
+  return [...smaller.map((size): [string, string] => [size, size]), ["todas", String(count)]];
+}
+
 function Pagination({ query, page, size, count }: { query: Query; page: number; size: number; count: number }) {
   return (
     <div className="foot">
@@ -151,13 +157,8 @@ function Pagination({ query, page, size, count }: { query: Query; page: number; 
         <UrlChoice
           label="Linhas por página"
           field="size"
-          value={String(size)}
-          options={[
-            ["5", "5"],
-            ["10", "10"],
-            ["25", "25"],
-            ["41", "41"],
-          ]}
+          value={size >= count ? "todas" : String(size)}
+          options={sizeOptions(count)}
         />
       </div>
     </div>
@@ -190,7 +191,7 @@ function EmptyCatalog({ query }: { query: Query }) {
 /** Filtered and paginated public catalog with the approved table, cards and drawer. */
 export function Catalog({ series, query, publication }: { series: DisplaySeries[]; query: ParsedQuery; publication: string }) {
   const filtered = selectRows(series, query);
-  const size = catalogSize(query);
+  const size = catalogSize(query, filtered.length);
   const page = catalogPage(field(query, "page"), filtered.length, size);
   query = { ...query, page: String(page) };
   const rows = filtered.slice(page * size, (page + 1) * size).map(catalogRow);
