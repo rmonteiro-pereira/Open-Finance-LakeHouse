@@ -3,19 +3,31 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Select } from "@base-ui/react/select";
 import { Tabs } from "@base-ui/react/tabs";
-import { usePathname } from "next/navigation";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 
-/** Element inside the themed shell that receives lists and dialogs. Outside it they would lose colours and type. */
+/** Portal target preserves the shell theme and typography. */
 export const OverlayHost = createContext<HTMLElement | null>(null);
 
-/** One-value filter. The library keeps a single list open and closes it on Esc, on a choice and on a click outside. */
+/** Coordinate filters so a new list dismisses the previous one. */
+export const OpenChoice = createContext<{ label: string | null; change: (label: string | null) => void }>({ label: null, change: () => {} });
+
+/** One-value filter with shared open state and keyboard navigation. */
 export function Choice({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
   const host = useContext(OverlayHost);
+  const open = useContext(OpenChoice);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [canOpenBelow, setCanOpenBelow] = useState(true);
+  function changeOpen(next: boolean) {
+    const bottom = trigger.current?.getBoundingClientRect().bottom ?? 0;
+    // Leave room for readable options when the trigger is near the viewport edge.
+    if (next && window.innerHeight - bottom < 336) trigger.current?.scrollIntoView({ block: "center" });
+    if (next) setCanOpenBelow(window.innerHeight - (trigger.current?.getBoundingClientRect().bottom ?? 0) >= 160);
+    if (next || open.label === label) open.change(next ? label : null);
+  }
   const current = options.find(([key]) => key === value)?.[1] ?? "Todas";
   return (
-    <Select.Root value={value} onValueChange={(next) => onChange(String(next ?? ""))} modal={false}>
-      <Select.Trigger className="select" data-filter={label}>
+    <Select.Root open={open.label === label} onOpenChange={changeOpen} value={value} onValueChange={(next) => onChange(String(next ?? ""))} modal={false}>
+      <Select.Trigger ref={trigger} className="select" data-filter={label}>
         <span className="select-text">
           {label} <small>{current}</small>
         </span>
@@ -26,7 +38,14 @@ export function Choice({ label, value, options, onChange }: { label: string; val
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal container={host ?? undefined}>
-        <Select.Positioner className="choice-position" sideOffset={4} align="start" collisionPadding={16} alignItemWithTrigger={false}>
+        <Select.Positioner
+          className="choice-position"
+          sideOffset={4}
+          align="start"
+          collisionPadding={16}
+          alignItemWithTrigger={false}
+          collisionAvoidance={{ side: canOpenBelow ? "none" : "flip", align: "shift" }}
+        >
           <Select.Popup className="choice-list">
             {options.map(([key, text]) => (
               <Select.Item className="choice" data-choice={label} data-value={key} value={key} key={key}>
@@ -57,16 +76,18 @@ export function Surface({
   active?: boolean;
 }) {
   const host = useContext(OverlayHost);
-  // A new page gets a new dialog, so following a link in the menu also closes it.
-  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  function followLink(event: React.MouseEvent) {
+    if ((event.target as Element).closest("a[href]")) setOpen(false);
+  }
   return (
-    <Dialog.Root key={pathname}>
+    <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger data-on={active ? "" : undefined} className={navigationTrigger ? undefined : "btn"} nativeButton={!navigationTrigger} render={navigationTrigger ? <a /> : undefined}>
         {trigger}
       </Dialog.Trigger>
       <Dialog.Portal container={host ?? undefined}>
         <Dialog.Backdrop className="backdrop" />
-        <Dialog.Popup className={`modal ${kind}`}>
+        <Dialog.Popup className={`modal ${kind}`} onClickCapture={followLink}>
           <div className="drawer-head">
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Close className="icon-button" aria-label="Fechar">

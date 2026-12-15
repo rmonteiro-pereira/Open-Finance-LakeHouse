@@ -1,7 +1,8 @@
-/* Usage: bun review-browser.mjs ORIGIN OUTPUT_DIRECTORY. Requires Playwright and Chromium. */
+/* Usage: bun review-browser.mjs ORIGIN OUTPUT_DIRECTORY [--resume]. Requires Playwright and Chromium. */
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import { reviewOverlays } from "./review-overlays.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright-core");
 const [origin, output] = process.argv.slice(2);
@@ -69,6 +70,8 @@ try {
     await open(`/conectar?tab=${tab}`);
     check(`${tab} highlights Menu on phone`, (await page.locator(".tabbar [data-on]").innerText()).includes("Menu"));
   }
+  await page.close();
+  check("open controls matrix", await reviewOverlays(browser, origin, output, process.argv.includes("--resume")));
 } finally {
   fs.mkdirSync(output, { recursive: true });
   fs.writeFileSync(path.join(output, "review-browser.json"), JSON.stringify(results, null, 2));

@@ -12,6 +12,8 @@ const routes = [
   ["comparar-eur-brl", "/comparar?selected=eur_brl,usd_brl"],
   ["api", "/conectar"],
   ["mcp", "/conectar?tab=mcp"],
+  ["series", "/series?selected=none"],
+  ["selic", "/series/selic_meta"],
 ];
 
 async function textOverflow(page) {
@@ -88,7 +90,7 @@ async function run() {
   const checks = [];
   const overflow = [];
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BINARY, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--disable-background-networking"] });
-  for (const width of [1440, 768, 390]) {
+  for (const width of [1440, 1355, 768, 390]) {
     for (const theme of ["dark", "light"]) {
       const context = await browser.newContext({ viewport: { width, height: 1000 }, colorScheme: theme });
       await context.addInitScript((value) => localStorage.setItem("cruzeiro-theme", value), theme);

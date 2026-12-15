@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Search } from "./global-search";
 import { ThemeToggle } from "../app/theme-toggle";
 import { Icon, Mark } from "./icons";
-import { OverlayHost, Surface } from "./primitives";
+import { OpenChoice, OverlayHost, Surface } from "./primitives";
 
 const navigation = [
   ["home", "Início", "/"],
@@ -19,42 +20,10 @@ const navigation = [
 /** Searchable public catalog identity, without observation data. */
 export type SearchItem = { key: string; label: string; code: string; sourceLabel: string };
 
-function Search({ items }: { items: SearchItem[] }) {
-  const [query, setQuery] = useState("");
-  const host = useRef<HTMLLabelElement>(null);
-  useEffect(() => {
-    function shortcut(event: KeyboardEvent) {
-      if (event.key === "/" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
-        event.preventDefault();
-        host.current?.querySelector("input")?.focus();
-      }
-    }
-    document.addEventListener("keydown", shortcut);
-    return () => document.removeEventListener("keydown", shortcut);
-  }, []);
-  const found = items.filter((item) => [item.label, item.code, item.sourceLabel, item.key].join(" ").toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR")));
-  return (
-    <>
-      <label className="search" ref={host}>
-        <input aria-label="Buscar série, fonte ou código" placeholder="Buscar série, fonte ou código" data-search="global" value={query} onChange={(event) => setQuery(event.target.value)} />
-        <kbd>/</kbd>
-      </label>
-      {query && (
-        <div id="search-results" className="card">
-          {found.map((item) => (
-            <Link className="btn" key={item.key} href={`/series/${item.key}`}>
-              {item.label} · {item.code}
-            </Link>
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
-
 /** Responsive rail, top bar, global search and mobile navigation. */
 export function Shell({ children, items = [], latest }: { children: ReactNode; items?: SearchItem[]; latest?: string }) {
   const pathname = usePathname();
+  const [openChoice, setOpenChoice] = useState<string | null>(null);
   const [phone, setPhone] = useState(false);
   const [theme, setTheme] = useState("light");
   const [overlayHost, setOverlayHost] = useState<HTMLElement | null>(null);
@@ -108,43 +77,45 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
   );
   return (
     <OverlayHost.Provider value={overlayHost}>
-      <div className={`ofl ${phone ? "phone" : "desk"}`} data-t={theme} data-look="v5">
-        {!phone && (
-          <aside className="rail">
-            <Link href="/" aria-label="Cruzeiro, início">
-              <Mark />
-            </Link>
-            {navigation.map(([image, name, target]) => (
-              <Link key={target} href={target} title={name} aria-label={name} data-on={current(target) ? "" : undefined}>
-                <Icon name={image} />
-                <span className="rail-label">{name}</span>
+      <OpenChoice.Provider value={{ label: openChoice, change: setOpenChoice }}>
+        <div className={`ofl ${phone ? "phone" : "desk"}`} data-t={theme} data-look="v5">
+          {!phone && (
+            <aside className="rail">
+              <Link href="/" aria-label="Cruzeiro, início">
+                <Mark />
               </Link>
-            ))}
-          </aside>
-        )}
-        <div className="main">
-          <header className="topbar">
-            {phone && <Mark size={24} />}
-            <Link href="/" className="brand">
-              <b>Cruzeiro</b>
-              <small>open lakehouse financeiro</small>
-            </Link>
-            <Search items={items} />
-            <div className="right">
-              {latest && <span>Dados até {latest.replace(/\/(\d{2})(\d{2})$/, "/$2")}</span>}
-              <Link href="/app/acesso" className="plain" data-action="gate">
-                Baixar os dados
+              {navigation.map(([image, name, target]) => (
+                <Link key={target} href={target} title={name} aria-label={name} data-on={current(target) ? "" : undefined}>
+                  <Icon name={image} />
+                  <span className="rail-label">{name}</span>
+                </Link>
+              ))}
+            </aside>
+          )}
+          <div className="main">
+            <header className="topbar">
+              {phone && <Mark size={24} />}
+              <Link href="/" className="brand">
+                <b>Cruzeiro</b>
+                <small>open lakehouse financeiro</small>
               </Link>
-              <ThemeToggle />
-            </div>
-          </header>
-          <main className="content" id="conteudo">
-            {children}
-          </main>
-          {phone && mobileNavigation}
+              <Search items={items} />
+              <div className="right">
+                {latest && <span>Dados até {latest.replace(/\/(\d{2})(\d{2})$/, "/$2")}</span>}
+                <Link href="/app/acesso" className="plain" data-action="gate">
+                  Baixar os dados
+                </Link>
+                <ThemeToggle />
+              </div>
+            </header>
+            <main className="content" id="conteudo">
+              {children}
+            </main>
+            {phone && mobileNavigation}
+          </div>
+          <div className="overlay-host" ref={setOverlayHost} />
         </div>
-        <div ref={setOverlayHost} />
-      </div>
+      </OpenChoice.Provider>
     </OverlayHost.Provider>
   );
 }

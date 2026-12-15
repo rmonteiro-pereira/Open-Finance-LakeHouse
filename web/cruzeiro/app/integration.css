@@ -187,3 +187,36 @@ button.select[data-popup-open] {
   color: var(--d-text);
   text-decoration: none;
 }
+
+/* An inline icon otherwise keeps the text baseline instead of its visual centre. */
+button.select {
+  flex-wrap: nowrap;
+}
+.select-text,
+.select-arrow {
+  display: inline-flex;
+  align-items: center;
+}
+.select-arrow {
+  flex: none;
+}
+.select-arrow svg {
+  display: block;
+}
+.drawer .x {
+  min-width: 44px;
+  min-height: 44px;
+}
+.modal input.search {
+  width: 100%;
+  color: var(--d-text);
+}
+.phone .mobile-drawer.modal {
+  position: fixed;
+  z-index: 71;
+}
+
+/* A portal host must not create a second grid row and shorten the rail. */
+.overlay-host {
+  display: contents;
+}
