@@ -9,6 +9,9 @@ export const DESKTOP_BAR_SPACING = 5;
 /** Widest viewport that counts as a phone for the stock chart. */
 export const PHONE_MAX_WIDTH = 600;
 
+/** Widest viewport that uses the stacked layout: phone rows in the list and a narrower chart margin. */
+export const STACKED_LAYOUT_MAX_WIDTH = 900;
+
 /** The days inside the period, counted back from the latest day and including the boundary day. */
 export function periodWindow(rows: readonly DailyPrice[], period: StockPeriod): DailyPrice[] {
   const months = PERIOD_MONTHS[period];

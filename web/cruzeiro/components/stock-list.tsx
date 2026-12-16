@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
+import { STACKED_LAYOUT_MAX_WIDTH } from "../domain/stock-candles";
 import { dateLabel, number } from "../domain/numbers";
 import { dayChange, filterStocks, formatFinancialVolume, stockSectors, type StockSortField } from "../domain/stock-figures";
 import { stockPath } from "../domain/stock-path";
@@ -11,7 +12,7 @@ import { StockChange } from "./stock-change";
 import { StockMiniChart } from "./stock-mini-chart";
 import { StockSourceNote } from "./stock-source-note";
 
-const PHONE_QUERY = "(max-width: 900px)";
+const PHONE_QUERY = `(max-width: ${STACKED_LAYOUT_MAX_WIDTH}px)`;
 
 function watchPhoneWidth(notify: () => void): () => void {
   const viewport = window.matchMedia(PHONE_QUERY);

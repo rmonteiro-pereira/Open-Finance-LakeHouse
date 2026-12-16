@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import fixture from "./equity-daily-fixture.json";
 import { groupEquityRows } from "./equity-rows";
-import { companyForCode, DEFAULT_STOCK_CODE } from "./stock-companies";
+import { companyForCode, DEFAULT_STOCK_CODE, isWatchlistCode } from "./stock-companies";
 
 // The fixture only has the shape of the published table; its numbers are made up for tests.
 describe("published daily prices", () => {
   test("rows are grouped per code in date order, whatever order they arrive in", () => {
     const histories = groupEquityRows([...fixture].reverse());
+    // The fixture also carries an index row, which is not on the watchlist.
     expect([...histories.keys()].sort()).toEqual(["PETR4", "VALE3"]);
     const petrobras = histories.get("PETR4");
     expect(petrobras).toHaveLength(30);
@@ -26,9 +27,11 @@ describe("published daily prices", () => {
     expect(histories.get(first.symbol)[0].close).toBe(99);
   });
 
-  test("known codes get a plain name and unknown codes show the code alone", () => {
-    expect(companyForCode("VALE3").name).toBe("Vale ON");
-    expect(companyForCode("ZZZZ9")).toEqual({ code: "ZZZZ9", name: "ZZZZ9", sector: "Outros" });
+  test("only watchlist codes have a company; others are refused", () => {
+    expect(companyForCode("VALE3")).toEqual({ code: "VALE3", name: "Vale ON", sector: "Mineração" });
+    expect(isWatchlistCode("^BVSP")).toBe(false);
+    expect(isWatchlistCode("toString")).toBe(false);
+    expect(() => companyForCode("ZZZZ9")).toThrow();
     expect(DEFAULT_STOCK_CODE).toBe("PETR4");
   });
 });

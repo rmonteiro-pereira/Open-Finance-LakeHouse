@@ -1,0 +1,47 @@
+import { mock } from "bun:test";
+import assert from "node:assert/strict";
+mock.module("next/cache", () => ({ cacheLife() {} }));
+let columnsAsked = [];
+mock.module("hyparquet", () => ({
+  parquetReadObjects: async ({ columns }) => {
+    columnsAsked = columns;
+    return [{ symbol: "PETR4", date: new Date("2026-12-11"), open: 1, high: 2, low: 0.5, close: 1.5, volume: 100, extra: "never read" }];
+  },
+}));
+const { readEquityDaily } = await import("../../server/snapshot");
+const slice = { name: "mart_equity_daily", path: "equity.parquet", redistribution: "derived", download: false, inputs: ["b3_cotahist"], columns: [] };
+async function readWith(martOverrides) {
+  const paths = [];
+  const original = globalThis.fetch;
+  process.env.SNAPSHOT_URL = "http://localhost:8766";
+  globalThis.fetch = async (url) => {
+    const path = new URL(url).pathname;
+    paths.push(path);
+    if (path === "/latest.json") return Response.json({ manifest: "manifest.json" });
+    if (path === "/manifest.json") return Response.json({ marts: martOverrides === null ? [] : [{ ...slice, ...martOverrides }] });
+    return new Response(new ArrayBuffer(1));
+  };
+  try {
+    return { rows: await readEquityDaily(), paths };
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+const accepted = await readWith({});
+assert.deepEqual(columnsAsked, ["symbol", "date", "open", "high", "low", "close", "volume"]);
+assert.deepEqual(accepted.rows, [{ symbol: "PETR4", date: "2026-12-11", open: 1, high: 2, low: 0.5, close: 1.5, volume: 100 }]);
+const refused = [
+  null,
+  { redistribution: "private" },
+  { redistribution: "open", download: true },
+  { download: true },
+  { inputs: ["b3_cotahist", "yahoo"] },
+  { inputs: ["yahoo"] },
+  { inputs: [] },
+  { name: "mart_other" },
+];
+for (const override of refused) {
+  const result = await readWith(override);
+  assert.equal(result.rows, null, JSON.stringify(override));
+  assert.equal(result.paths.includes("/equity.parquet"), false, JSON.stringify(override));
+}

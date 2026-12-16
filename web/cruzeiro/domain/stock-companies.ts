@@ -1,6 +1,6 @@
 import type { StockCompany } from "./stock-types";
 
-/** The COTAHIST watchlist: plain names and sectors for the codes the site is known to carry. This is our own conventional grouping, in the style of B3 sector names. It does not come from the data. */
+/** The COTAHIST watchlist (fifteen codes): plain names and sectors for the codes the site is known to carry. This is our own conventional grouping, in the style of B3 sector names. It does not come from the data. */
 const knownCompanies: Record<string, { name: string; sector: string }> = {
   PETR4: { name: "Petrobras PN", sector: "Petróleo e gás" },
   PETR3: { name: "Petrobras ON", sector: "Petróleo e gás" },
@@ -19,12 +19,15 @@ const knownCompanies: Record<string, { name: string; sector: string }> = {
   WEGE3: { name: "WEG ON", sector: "Bens industriais" },
 };
 
-const UNKNOWN_SECTOR = "Outros";
+/** Whether the code is on the watchlist. Only these codes are ever shown. */
+export function isWatchlistCode(code: string): boolean {
+  return Object.hasOwn(knownCompanies, code);
+}
 
-/** A company for a code. A code missing from the map shows its code alone. */
+/** The company for a watchlist code. Callers check `isWatchlistCode` first. */
 export function companyForCode(code: string): StockCompany {
-  const known = knownCompanies[code];
-  return { code, name: known?.name ?? code, sector: known?.sector ?? UNKNOWN_SECTOR };
+  if (!isWatchlistCode(code)) throw new Error(`${code} is not on the stock watchlist`);
+  return { code, ...knownCompanies[code] };
 }
 
 /** The stock the site opens on when no other is asked for. */

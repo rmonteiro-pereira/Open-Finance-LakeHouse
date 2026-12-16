@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { dateLabel, number } from "../domain/numbers";
 import { dayChange, formatFinancialVolume } from "../domain/stock-figures";
 import type { Candle } from "../domain/stock-types";
@@ -19,14 +20,16 @@ function cells(candle: Candle): string[] {
 }
 
 /** The same candles as the chart, as a table with paging. This is the accessible alternative to the drawing. */
-export function StockTable({ candles, page, onPage }: { candles: Candle[]; page: number; onPage: (page: number) => void }) {
+export function StockTable({ candles, page, onPage, captionRef }: { candles: Candle[]; page: number; onPage: (page: number) => void; captionRef: RefObject<HTMLTableCaptionElement | null> }) {
   const pageCount = Math.ceil(candles.length / TABLE_PAGE_SIZE);
   const current = Math.min(page, pageCount - 1);
   const rows = candles.slice(current * TABLE_PAGE_SIZE, (current + 1) * TABLE_PAGE_SIZE);
   return (
     <>
       <table className="stock-table">
-        <caption>Preços e volume do mesmo agrupamento do gráfico</caption>
+        <caption ref={captionRef} tabIndex={-1}>
+          Preços e volume do mesmo agrupamento do gráfico
+        </caption>
         <thead>
           <tr>
             {HEADINGS.map((heading) => (

@@ -92,10 +92,10 @@ Diferenças em relação à página aprovada das velas (`#acoes`, `#acao:<códig
 
 | Lugar | Página aprovada | Agora |
 | --- | --- | --- |
-| Dados | Oito empresas inventadas (EXMA3 a EXMH3), preços de exemplo | Preços reais diários da B3 (arquivos COTAHIST), lidos da tabela `mart_equity_daily` da publicação; a lista mostra os códigos que a tabela traz |
+| Dados | Oito empresas inventadas (EXMA3 a EXMH3), preços de exemplo | Preços reais diários da B3 (arquivos COTAHIST), lidos da tabela `mart_equity_daily` da publicação; a lista mostra os códigos da lista de acompanhamento que a tabela traz |
 | Aviso de dados | "Preços de exemplo, inventados" | "Fonte: B3, arquivos COTAHIST; uso não comercial" e a data do último fechamento, na lista e na página da ação; a mesma frase nos créditos, com o link https://www.b3.com.br/ |
 | Ação de abertura | EXMA3 | PETR4 |
-| Nomes | Nomes inventados | Nome simples por código (por exemplo, "Petrobras PN"); código fora do mapa aparece só com o código |
+| Nomes | Nomes inventados | Nome simples por código (por exemplo, "Petrobras PN"), de um mapa estático; só códigos da lista de acompanhamento aparecem |
 | Tabela sem a publicação | Não existia | Enquanto a publicação não traz a tabela, a lista e a página mostram o estado "Nenhum dado disponível" |
 | Endereços | `#acoes`, `#acao:CÓDIGO`, `#creditos` | `/acoes`, `/acoes/<código em minúsculas>`, `/creditos` |
 | Faixa de aprovação e quadro de comparação | Só na entrega para aprovação | Não fazem parte do produto e não foram construídos |

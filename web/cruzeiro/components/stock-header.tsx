@@ -34,7 +34,7 @@ function HelpButton() {
   );
 }
 
-/** Company picker, latest price and day change, with the note that every price is invented. */
+/** Company picker, latest price and day change, with the B3 COTAHIST source note. */
 export function StockHeader({ company, companies, last }: { company: StockCompany; companies: StockCompany[]; last: DailyPrice }) {
   const router = useRouter();
   const options = companies.map((item): [string, string] => [item.code, `${item.name} · ${item.code}`]);

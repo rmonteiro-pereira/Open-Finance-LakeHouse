@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { dateLabel, number } from "../domain/numbers";
-import { autoGrouping, periodWindow } from "../domain/stock-candles";
+import { autoGrouping, periodWindow, STACKED_LAYOUT_MAX_WIDTH } from "../domain/stock-candles";
 import { yearExtremes } from "../domain/stock-figures";
 import type { DailyPrice, Grouping, StockCompany, StockPeriod } from "../domain/stock-types";
 import type { PriceStyle } from "./stock-chart";
@@ -12,7 +12,6 @@ import { StockHeader } from "./stock-header";
 
 /** Width assumed on the server. The real width replaces it as soon as the page is in the browser. */
 const SERVER_VIEWPORT_WIDTH = 1366;
-const WIDE_LAYOUT_WIDTH = 900;
 const SIDE_SPACE_WIDE = 160;
 const SIDE_SPACE_NARROW = 64;
 const PRICE_AXIS_WIDTH = 72;
@@ -43,7 +42,7 @@ export function StockPage({ company, companies, history }: { company: StockCompa
   const [style, setStyle] = useState<PriceStyle>("Velas");
   const [chosenGrouping, setChosenGrouping] = useState<Grouping | null>(null);
   const [showAverage, setShowAverage] = useState(false);
-  const plotWidth = (viewportWidth > WIDE_LAYOUT_WIDTH ? viewportWidth - SIDE_SPACE_WIDE : viewportWidth - SIDE_SPACE_NARROW) - PRICE_AXIS_WIDTH;
+  const plotWidth = (viewportWidth > STACKED_LAYOUT_MAX_WIDTH ? viewportWidth - SIDE_SPACE_WIDE : viewportWidth - SIDE_SPACE_NARROW) - PRICE_AXIS_WIDTH;
   const grouping = chosenGrouping ?? autoGrouping(periodWindow(history, period), plotWidth, viewportWidth);
   const extremes = yearExtremes(history);
   function change(changes: Partial<{ period: StockPeriod; style: PriceStyle; grouping: Grouping; showAverage: boolean }>) {

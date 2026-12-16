@@ -3,14 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IChartApi, ISeriesApi, SeriesType } from "lightweight-charts";
 import { dateLabel, number } from "../domain/numbers";
-import { twentyDayAverage } from "../domain/stock-candles";
+import { PHONE_MAX_WIDTH, twentyDayAverage } from "../domain/stock-candles";
 import type { Candle, DailyPrice, Grouping } from "../domain/stock-types";
 import { StockLegend } from "./stock-legend";
 import { calendarDaysPerBar, candleOptions, mainChartOptions, readPalette, volumeData, watchTheme, type ChartLibrary, type ChartPalette } from "./stock-chart-options";
 
 /** Narrowest room a phone candle may get before the chart scrolls instead of squeezing. */
 const PHONE_BAR_SPACING = 6.5;
-const PHONE_MAX_WIDTH = 600;
 
 export type PriceStyle = "Velas" | "Linha";
 
