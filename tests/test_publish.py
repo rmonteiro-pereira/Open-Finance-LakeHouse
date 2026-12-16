@@ -8,6 +8,7 @@ import pytest
 from pyarrow import parquet
 
 from ofl.attribution import attribution
+from ofl.cruzeiro.snapshot_contract import Manifest
 from ofl.publish import MART_INPUTS, LocalTarget, PublishError, mart_tier, publish
 from ofl.registry import load_registry
 from ofl.transform.gold.runner import MODELS
@@ -238,3 +239,24 @@ def test_equity_slice_releases_only_b3_daily_prices(con, tmp_path, registry):
     assert table.column_names == ["symbol", "date", "open", "high", "low", "close", "volume"]
     assert table.column("symbol").to_pylist() == ["PETR4"]
     assert hashlib.sha256((tmp_path / equity["path"]).read_bytes()).hexdigest() == equity["sha256"]
+
+
+def test_equity_mart_without_source_is_skipped_and_never_written(con, tmp_path, registry):
+    con.execute("DROP TABLE mart_equity_daily")
+    con.execute("CREATE TABLE mart_equity_daily AS SELECT 'PETR4' AS symbol, DATE '2024-02-01' AS date, 38.1 AS close")
+
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+
+    reasons = {s["name"]: s["reason"] for s in manifest["skipped"]}
+    assert reasons["mart_equity_daily"] == "missing"
+    assert not (tmp_path / "snapshots/r1/marts/mart_equity_daily.parquet").exists()
+
+
+def test_manifest_with_the_slice_is_accepted_by_the_api_contract(con, tmp_path, registry):
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+
+    parsed = Manifest.model_validate_json((tmp_path / "snapshots/r1/manifest.json").read_text())
+    equity = next(table for table in parsed.marts if table.name == "mart_equity_daily")
+    assert equity.redistribution == "derived"
+    assert equity.download is False
+    assert manifest["run_id"] == "r1"

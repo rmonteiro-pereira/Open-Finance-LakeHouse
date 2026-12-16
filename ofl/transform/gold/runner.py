@@ -196,8 +196,13 @@ def execute_models(
         if write:
             from deltalake import write_deltalake
 
+            # Gold marts are full recomputes, so a new column replaces the stored schema with the run.
             write_deltalake(
-                gold_uri(name), arrow, mode="overwrite", storage_options=delta_storage_options()
+                gold_uri(name),
+                arrow,
+                mode="overwrite",
+                schema_mode="overwrite",
+                storage_options=delta_storage_options(),
             )
         log.info("gold_model", model=name, rows=arrow.num_rows, written=write)
     return results

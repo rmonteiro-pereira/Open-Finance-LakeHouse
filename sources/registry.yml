@@ -43,7 +43,8 @@ defaults:
   # What `ofl publish` may put in the public snapshot, per source (a series may
   # override with its own `redistribution`). A source with no entry is `private`.
   #   open    : open government data; published and offered for download
-  #   derived : listed in the public catalog with its terms; neither its values nor a mart using it is published
+  #   derived : listed in the public catalog with its terms; neither its values nor a mart using it is published,
+  #             except a site slice declared in SITE_SLICES (ofl/publish.py), uploaded for the site and not offered by the API
   #   private : never leaves the lakehouse
   bacen_focus: { redistribution: open }
   ibge: { redistribution: open }
@@ -51,6 +52,8 @@ defaults:
   tesouro_direto: { redistribution: open }
   # B3's terms forbid publishing its market data without permission, derived tables included.
   b3_arquivos: { redistribution: private }
+  # Private as a source. By the owner's decision of 16 Dec 2026 the site shows the daily COTAHIST prices
+  # (symbol, date, open, high, low, close, volume) as non-commercial use, through SITE_SLICES in ofl/publish.py.
   b3_cotahist: { redistribution: private }
   # Yahoo's terms forbid redistribution; `b3` is the Ibovespa level fetched from Yahoo.
   yahoo: { redistribution: private }

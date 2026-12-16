@@ -20,13 +20,14 @@ Parquet rather than Delta: a browser can query Parquet over HTTP range requests
 
 **Licence tiers.** Every series carries ``redistribution`` in the registry (``open``,
 ``derived`` or ``private``). A mart takes the most restrictive tier among the series
-that feed it (``MART_INPUTS``): ``private`` marts are never written, ``derived`` marts
-are listed but not uploaded and flagged ``download: false``, ``open`` marts are offered for
-download. Raw observations are exported for ``open`` series only.
+that feed it (``MART_INPUTS``): ``private`` marts are never written (except a site slice, below),
+``derived`` marts are listed but not uploaded and flagged ``download: false``, ``open`` marts are
+offered for download. Raw observations are exported for ``open`` series only.
 
 **Site slices.** A private mart may release one source's rows and a fixed set of columns for the
 site to show (``SITE_SLICES``). The slice is uploaded so the site can read it, but the manifest
-lists it as ``derived`` with ``download: false``, so the API does not offer it as a download.
+lists it as ``derived`` with ``download: false``, so the API does not offer it as a download. The
+file itself can still be read by anyone who knows its path in the public bucket.
 Today this covers the daily B3 COTAHIST prices, which the owner publishes as non-commercial use.
 
 The target is a bucket (``OFL_PUBLISH_BUCKET``, optional ``OFL_PUBLISH_PREFIX``). By default
@@ -282,9 +283,16 @@ def _publish_site_slice(
     name: str,
     work: Path,
     base: str,
-) -> dict | None:
-    """Write the site slice of a private mart; listed as not downloadable, uploaded for the site."""
+) -> tuple[dict | None, str | None]:
+    """Write the site slice of a private mart; listed as not downloadable, uploaded for the site.
+
+    Returns the manifest entry, or ``None`` and the reason it was skipped. A slice never aborts the
+    publish: a missing source, a mart without the ``source`` column or no rows only skip it.
+    """
     site_slice = SITE_SLICES[name]
+    if site_slice.source not in registry.series:
+        log.warning("publish_site_slice_unknown_source", mart=name, source=site_slice.source)
+        return None, "missing"
     columns = ", ".join(site_slice.columns)
     select = f"SELECT {columns} FROM {relation('gold', name)} WHERE source = '{site_slice.source}'"
     credits = _credits(registry, (site_slice.source,))
@@ -292,11 +300,11 @@ def _publish_site_slice(
         info = _write_parquet(con, select, work / f"{name}.parquet", credits)
     except Exception as exc:  # noqa: BLE001 - a mart that is not there is reported, not fatal
         log.warning("publish_mart_unavailable", mart=name, error=str(exc))
-        return None
+        return None, "missing"
     if not info["rows"]:
-        return None
-    log.info("publish_site_slice", mart=name, rows=info["rows"], source=site_slice.source)
-    return (
+        return None, "empty"
+    log.info("publish_site_slice", mart=name, rows=info["rows"], bytes=info["bytes"], source=site_slice.source)
+    entry = (
         {
             "name": name,
             "path": f"{base}/marts/{name}.parquet",
@@ -306,6 +314,7 @@ def _publish_site_slice(
         | info
         | {"inputs": [site_slice.source], "attribution": credits}
     )
+    return entry, None
 
 
 def _catalog(registry: Registry, stats: dict[str, tuple[int, str, str]]) -> dict:
@@ -368,12 +377,13 @@ def publish(
         work = Path(tmp)
         for name in MODELS:
             tier = mart_tier(name, registry)
+            # Site slices: see `_publish_site_slice`.
             if tier == "private" and name in SITE_SLICES:
-                entry = _publish_site_slice(
+                entry, reason = _publish_site_slice(
                     con, relation=relation, registry=registry, name=name, work=work, base=base
                 )
                 if entry is None:
-                    skipped.append({"name": name, "reason": "missing"})
+                    skipped.append({"name": name, "reason": reason})
                     continue
                 marts.append(entry)
                 uploads.append((entry["path"], work / f"{name}.parquet"))
@@ -398,7 +408,8 @@ def publish(
                 | info
                 | {"inputs": list(MART_INPUTS[name]), "attribution": credits}
             )
-            # The target is public, so a listed file that may not be downloaded must not be there at all.
+            # The target is public, so a listed file that may not be downloaded must not be there at all
+            # (site slices are the one exception, handled above).
             if tier == "open":
                 uploads.append((key, path))
             log.info("publish_mart", mart=name, rows=info["rows"], tier=tier)
