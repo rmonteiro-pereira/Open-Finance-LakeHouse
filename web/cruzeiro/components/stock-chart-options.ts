@@ -119,7 +119,7 @@ export function mainChartOptions(library: ChartLibrary, palette: ChartPalette, c
       attributionLogo: false,
     },
     grid: { horzLines: lines, vertLines: lines },
-    rightPriceScale: { borderColor: palette.border, scaleMargins: { top: compact ? 0.16 : 0.12, bottom: 0.25 } },
+    rightPriceScale: { borderColor: palette.border, scaleMargins: { top: compact ? 0.3 : 0.12, bottom: 0.25 } },
     timeScale: { borderColor: palette.border, rightOffset: 3, minBarSpacing: 0.5, timeVisible: false, tickMarkFormatter: tickMarkFormatter(library, visibleCalendarDays) },
     crosshair: {
       mode: library.CrosshairMode.Normal,

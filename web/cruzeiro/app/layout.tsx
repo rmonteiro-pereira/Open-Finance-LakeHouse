@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { getPublicSnapshot } from "../../server/snapshot";
 import { prepareSeries } from "../domain/series";
 import { dateLabel } from "../domain/numbers";
+import { readStockPrices } from "../../server/stock-prices";
+import { stockPath } from "../domain/stock-path";
 import { Shell } from "../components/shell";
 import Loading from "./loading";
 import type { Metadata } from "next";
@@ -40,13 +42,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 
 async function SiteShell({ children }: { children: React.ReactNode }) {
-  const snapshot = await getPublicSnapshot().catch(() => null);
-  if (!snapshot) return <Shell>{children}</Shell>;
+  const [snapshot, prices] = await Promise.all([getPublicSnapshot().catch(() => null), readStockPrices().catch(() => null)]);
+  const stockItems = (prices?.companies ?? []).map(({ code, name }) => ({ key: `acao_${code}`, label: name, code, sourceLabel: "Ação", href: stockPath(code) }));
+  if (!snapshot) return <Shell items={stockItems}>{children}</Shell>;
   const series = prepareSeries(snapshot);
   const items = series.map(({ key, label, code, sourceLabel }) => ({ key, label, code, sourceLabel }));
   const latest = series.find((item) => item.key === "selic_meta")?.last_date;
   return (
-    <Shell items={items} latest={dateLabel(latest)}>
+    <Shell items={[...items, ...stockItems]} latest={dateLabel(latest)}>
       {children}
     </Shell>
   );

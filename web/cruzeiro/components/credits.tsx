@@ -3,11 +3,12 @@ import Link from "next/link";
 /** The chart library's notice, exactly as shipped with the library (including its own punctuation). */
 const CHART_LIBRARY_NOTICE = "TradingView Lightweight Charts™\nCopyright (с) 2025 TradingView, Inc. https://www.tradingview.com/";
 
-type Credit = { name: string; use: string; licence: string; site: string; licenceFile?: string; noticeFile?: string; notice?: string };
+type Credit = { termsLabel?: string; name: string; use: string; licence: string; site: string; licenceFile?: string; noticeFile?: string; notice?: string };
 
 const credits: Credit[] = [
   {
     name: "B3, arquivos COTAHIST",
+    termsLabel: "Condição",
     use: "Preços diários das ações.",
     licence: "Fonte: B3, arquivos COTAHIST; uso não comercial",
     site: "https://www.b3.com.br/",
@@ -30,7 +31,7 @@ function CreditEntry({ credit }: { credit: Credit }) {
     <div className="card">
       <h6>{credit.name}</h6>
       <p>
-        {credit.use} {credit.licenceFile ? "Licença" : "Condição"}: {credit.licence}.
+        {credit.use} {credit.termsLabel ?? "Licença"}: {credit.licence}.
       </p>
       {credit.notice && <p className="credits-notice">{credit.notice}</p>}
       <p>

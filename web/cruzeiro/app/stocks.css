@@ -181,12 +181,17 @@
   stroke: currentColor;
   stroke-width: 1.5;
 }
+.stock-help-position {
+  z-index: 60;
+}
 .stock-help {
+  border: 1px solid var(--d-strong);
+  box-shadow: var(--d-card-shadow);
   width: 296px;
   max-width: calc(100vw - 16px);
   max-height: calc(100vh - 160px);
   overflow-y: auto;
-  padding: 16px;
+  padding: 16px 16px 24px;
   background: var(--d-surface);
   color: var(--d-text);
 }
@@ -407,6 +412,17 @@
     font-size: 12px;
   }
   .stock-toolbar > .periods {
+    width: 100%;
+  }
+  /* The chart or table comes first on narrow screens, then the caption row, then the controls. */
+  .stock-chart-caption {
+    order: 2;
+  }
+  .stock-toolbar {
+    order: 3;
+  }
+  .stock-table caption {
+    display: block;
     width: 100%;
   }
   .stock-table,

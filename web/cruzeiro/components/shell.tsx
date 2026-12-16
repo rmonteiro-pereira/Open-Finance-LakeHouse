@@ -19,7 +19,7 @@ const navigation = [
 ];
 
 /** Searchable public catalog identity, without observation data. */
-export type SearchItem = { key: string; label: string; code: string; sourceLabel: string };
+export type SearchItem = { key: string; label: string; code: string; sourceLabel: string; href?: string };
 
 /** Responsive rail, top bar, global search and mobile navigation. */
 export function Shell({ children, items = [], latest }: { children: ReactNode; items?: SearchItem[]; latest?: string }) {

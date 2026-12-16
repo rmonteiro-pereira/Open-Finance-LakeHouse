@@ -22,7 +22,7 @@ function HelpButton() {
         </svg>
       </Popover.Trigger>
       <Popover.Portal container={host ?? undefined}>
-        <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={8}>
+        <Popover.Positioner className="stock-help-position" side="bottom" align="end" sideOffset={8} collisionPadding={8}>
           <Popover.Popup className="card stock-help">
             <Popover.Title render={<h6 />}>Como ler as velas</Popover.Title>
             <p>O corpo mostra a distância entre abertura e fechamento: a cor de alta quando o preço sobe e a cor de queda quando cai.</p>
