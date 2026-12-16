@@ -28,6 +28,11 @@ conditions come from optional catalog attribution, preserving each calculated in
 The overview, comparison, connection, public catalog and four series sections share the shell (which also hosts open lists and dialogs, so that they take its theme), URL controls, Base UI primitives,
 and chart frame. The shell coordinates the open filter; `components/global-search.tsx` owns searchable catalog results in the same modal host as menus and the phone detail drawer.
 The presentation CSS retains the approved selectors, declarations and cascade in files grouped by subject; the SVG renderer retains the same geometry in typed chart modules.
+The stock screens (`/acoes`, `/acoes/<code>`) read daily B3 prices through `web/server/stock-prices.ts`, the only module they ask for prices;
+it reads the optional `mart_equity_daily` table (seven columns) from the same snapshot and returns null while the release lacks it, which the routes show as the unavailable state.
+`domain/stock-candles.ts` and `stock-figures.ts` hold the pure rules (grouping, period windows, 20-day average, day change, twelve-month extremes, list filtering);
+`equity-rows.ts` turns table rows into histories and `stock-companies.ts` holds the static names. The only chart library is TradingView Lightweight Charts 5.3.0, loaded in the browser by `components/stock-chart.tsx` and `stock-mini-chart.tsx`;
+`stock-chart-options.ts` holds its colours and options. Credits and licence texts are served from `web/cruzeiro/public/licencas`.
 Local-only comparison tools in `web/cruzeiro/test-support` create a snapshot fixture without changing the production reader. `domain/comparison.ts` aligns published monthly closes
 before calculating normalized levels, calendar windows, volatility, drawdown and correlation. The overview composes the existing chart renderer and source publication table;
 connection examples use the configured public site origin and public snapshot values. The account address `/app/acesso` is reserved for

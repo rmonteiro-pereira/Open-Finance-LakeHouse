@@ -56,3 +56,12 @@ Colours, spacing, typography and geometry come from the approved CSS in `cruzeir
 Comparar uses `selected=selic_meta,eur_brl,usd_brl,ipca`, `period=Tudo|2A|1A|6M`, `mode=Base 100|Variação %` and the phone return-table `window=1|3|6|12|24`. Defaults are the four listed series, 2A, Base 100 and 24 months. `selected=none` clears the selection. Painel uses `set=Macro Brasil|Juros|Inflação|Câmbio|Contas públicas` and defaults to 1A. Conectar uses `tab=api|mcp`. All observations, baseline preparation and comparison statistics originate on the server; the client renders only the selected chart data. The entry source count groups catalog providers by their public source label.
 
 See [presentation differences](../docs/cruzeiro-telas-diferencas.md) for series removal and connection wording. Local verification commands and scripts are in `cruzeiro/test-support/README.md`.
+
+### Ações (`/acoes`, `/acoes/<code>`)
+
+The list and the stock pages show daily prices of the B3 COTAHIST watchlist, for non-commercial use, with the line "Fonte: B3, arquivos COTAHIST; uso não comercial" and the date of the last close. The page opens on the chart (six months, by day; the grouping steps up to week or month when candles would be crowded). Codes are lower case in addresses (`/acoes/petr4`) and any case is accepted; unknown codes use the not-found page. `/creditos` ("Créditos e licenças", linked from the footer of every screen) lists Lightweight Charts 5.3.0 with its LICENSE and NOTICE (served from `cruzeiro/public/licencas/`), the fonts and the B3 data credit.
+
+Prices come only from `server/stock-prices.ts`: `readStockPrices()` returns the codes and, for a code, the trading days, or null. It reads the table `mart_equity_daily` of the public snapshot (same `SNAPSHOT_URL`), and only the columns `symbol, date, open, high, low, close, volume`. While the release does not carry the table, both routes show the unavailable state. No other price source (Yahoo, other marts) may be read. `domain/stock-companies.ts` maps codes to plain names and sectors; a code missing from the map shows the code alone. The unit tests use `domain/equity-daily-fixture.json`, a few dozen made-up rows with the table's shape.
+
+The chart is TradingView Lightweight Charts, pinned to 5.3.0 in `package.json` and imported only in the browser. The attribution logo is off; the notice and link live on the credits page. Period, chart type, grouping, average and table view are kept in the page's state, not in the URL.
+
