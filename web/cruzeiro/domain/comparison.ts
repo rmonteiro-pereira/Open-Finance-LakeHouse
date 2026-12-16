@@ -1,5 +1,6 @@
 import { periodStart, monthlyRows, type Period, type Point } from "./numbers";
 import type { DisplaySeries } from "./series";
+import { stockCodeFromKey } from "./stock-series";
 
 /** Normalized monthly history and measured comparison statistics. */
 export type ComparedSeries = {
@@ -80,10 +81,22 @@ export function compareSeries(items: DisplaySeries[], period: Period): ComparedS
   const base = duration ? common.findLast((month) => monthIndex(month) <= end - duration) : common[0];
   const months = common.filter((month) => month >= (base ?? common[0]));
   if (maps.some((map) => !(map.get(months[0])! > 0))) return [];
-  return items.map((item, index) => comparisonResult(item, index, histories[index], maps[index], common, months));
+  return items.map((item, index) => comparisonResult(item, index, histories[index], maps[index], common, months, stockColor(item.key, items)));
 }
 
-function comparisonResult(item: DisplaySeries, index: number, history: Point[], values: Map<string, number>, common: string[], months: string[]): ComparedSeries {
+const FIXED_COLORS: Record<string, string> = { selic_meta: "var(--d-neutral)", inpc: "var(--d-c4)", eur_brl: "var(--d-c2)", usd_brl: "var(--d-c1)", ipca: "var(--d-c3)" };
+const STOCK_COLORS = ["var(--d-c5)", "var(--d-c2)", "var(--d-c4)", "var(--d-c3)", "var(--d-c1)"];
+
+/** A stock takes the first colour no fixed series in the comparison already uses, then the next ones for more stocks. */
+function stockColor(key: string, items: DisplaySeries[]): string | null {
+  if (stockCodeFromKey(key) === null) return null;
+  const occupied = items.map((item) => FIXED_COLORS[item.key]);
+  const free = STOCK_COLORS.filter((color) => !occupied.includes(color));
+  const position = items.filter((item) => stockCodeFromKey(item.key) !== null).findIndex((item) => item.key === key);
+  return free[position % free.length] ?? STOCK_COLORS[0];
+}
+
+function comparisonResult(item: DisplaySeries, index: number, history: Point[], values: Map<string, number>, common: string[], months: string[], stockPaint: string | null): ComparedSeries {
   const levels = months.map((month) => (values.get(month)! / values.get(months[0])!) * 100);
   const returns = levels.slice(1).map((level, position) => {
     if (monthIndex(months[position + 1]) - monthIndex(months[position]) !== 1 || levels[position] <= 0) return null;
@@ -96,12 +109,11 @@ function comparisonResult(item: DisplaySeries, index: number, history: Point[], 
     const start = duration ? history.findLast(([date]) => monthIndex(date) <= end - duration)?.[1] : values.get(common[0]);
     return start !== undefined && start > 0 && (duration > 0 || common.length > 1) ? (closing / start - 1) * 100 : null;
   });
-  const colors: Record<string, string> = { selic_meta: "var(--d-neutral)", inpc: "var(--d-c4)", eur_brl: "var(--d-c2)", usd_brl: "var(--d-c1)", ipca: "var(--d-c3)" };
   return {
     key: item.key,
     name: item.label,
     code: item.code,
-    color: colors[item.key] ?? `var(--d-c${(index % 5) + 1})`,
+    color: stockPaint ?? FIXED_COLORS[item.key] ?? `var(--d-c${(index % 5) + 1})`,
     points: months.map((month, position) => [month + "-01", levels[position]]),
     returns,
     total: levels.length > 1 ? (levels.at(-1)! / levels[0] - 1) * 100 : null,

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { dateLabel, number } from "../domain/numbers";
 import { autoGrouping, periodWindow, STACKED_LAYOUT_MAX_WIDTH } from "../domain/stock-candles";
+import { stockKey } from "../domain/stock-series";
 import { yearExtremes } from "../domain/stock-figures";
 import type { DailyPrice, Grouping, StockCompany, StockPeriod } from "../domain/stock-types";
 import type { PriceStyle } from "./stock-chart";
@@ -65,6 +66,9 @@ export function StockPage({ company, companies, history }: { company: StockCompa
       <div className="acts stock-actions">
         <Link className="btn" href="/app/acesso">
           Seguir a ação
+        </Link>
+        <Link className="btn" href={`/comparar?selected=${stockKey(company.code)},usd_brl,ipca`}>
+          Comparar
         </Link>
         <Link href="/acoes">Todas as ações</Link>
       </div>

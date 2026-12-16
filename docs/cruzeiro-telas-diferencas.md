@@ -99,7 +99,7 @@ Diferenças em relação à página aprovada das velas (`#acoes`, `#acao:<códig
 | Tabela sem a publicação | Não existia | Enquanto a publicação não traz a tabela, a lista e a página mostram o estado "Nenhum dado disponível" |
 | Endereços | `#acoes`, `#acao:CÓDIGO`, `#creditos` | `/acoes`, `/acoes/<código em minúsculas>`, `/creditos` |
 | Faixa de aprovação e quadro de comparação | Só na entrega para aprovação | Não fazem parte do produto e não foram construídos |
-| Botão Comparar da página da ação | Abre a comparação com a ação | Não existe: as ações não entram na comparação. "Seguir a ação" leva a `/app/acesso`, como "Seguir a série" |
+| Botão Comparar da página da ação | Abre a comparação com a ação, o Dólar e o IPCA | Igual: abre `/comparar` com `acao_<código>`, Dólar e IPCA selecionados; "Seguir a ação" leva a `/app/acesso`, como "Seguir a série" |
 | Volume | "ações" depois do número na lista e na tabela | "Volume financeiro" em reais com escala curta (R$ 1,24 bi, R$ 356,2 mi), na legenda, na tabela e na lista; a coluna `volume` da tabela é o volume financeiro (VOLTOT) |
 | Seletores | Menu nativo (details) | Mesmo seletor Base UI do restante do site; a ajuda "Como ler as velas" usa o Popover do Base UI |
 | Linhas da lista | Linha inteira com papel de link | A linha inteira abre a ação ao clicar, e o nome é o link para teclado e leitores de tela |
@@ -107,3 +107,4 @@ Diferenças em relação à página aprovada das velas (`#acoes`, `#acao:<códig
 | Início do período | Data de corte incluída | Igual, mas o corte usa o mesmo cálculo de meses do site (dia limitado ao fim do mês), sem estourar para o mês seguinte |
 | Primeiro dia de cada código | Dia anterior inventado | Sem dia anterior, usa a própria abertura como fechamento anterior |
 | Setores | Setores inventados | Agrupamento nosso, em estilo B3 (Petróleo e gás, Bancos, Varejo...), em um mapa estático; não vem dos dados |
+| Comparar com ações | A ação entra na comparação com o fechamento diário inventado | A ação entra com o último fechamento de cada mês (chave `acao_<código>` na URL, só códigos da lista de acompanhamento); o rodapé do gráfico cita "B3, arquivos COTAHIST; uso não comercial" |
