@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 mock.module("next/cache", () => ({ cacheLife() {} }));
 let columnsAsked = [];
 mock.module("hyparquet", () => ({
-  parquetReadObjects: async ({ columns }) => {
+  parquetReadObjects: async () => [],
+  parquetRead: async ({ columns, onChunk }) => {
     columnsAsked = columns;
-    return [{ symbol: "PETR4", date: new Date("2026-12-11"), open: 1, high: 2, low: 0.5, close: 1.5, volume: 100, extra: "never read" }];
+    const values = { symbol: ["PETR4"], date: [new Date("2026-12-11")], open: [1], high: [2], low: [0.5], close: [1.5], volume: [100] };
+    for (const name of columns) onChunk({ columnName: name, columnData: values[name], rowStart: 0, rowEnd: 1 });
   },
 }));
 const { readEquityDaily } = await import("../../server/snapshot");
@@ -29,7 +31,7 @@ async function readWith(martOverrides) {
 }
 const accepted = await readWith({});
 assert.deepEqual(columnsAsked, ["symbol", "date", "open", "high", "low", "close", "volume"]);
-assert.deepEqual(accepted.rows, [{ symbol: "PETR4", date: "2026-12-11", open: 1, high: 2, low: 0.5, close: 1.5, volume: 100 }]);
+assert.deepEqual(accepted.rows, { symbol: ["PETR4"], date: ["2026-12-11"], open: [1], high: [2], low: [0.5], close: [1.5], volume: [100] });
 const refused = [
   null,
   { redistribution: "private" },

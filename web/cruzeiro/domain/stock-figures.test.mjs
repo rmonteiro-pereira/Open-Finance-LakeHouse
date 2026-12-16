@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dayChange, filterStocks, formatShareVolume, stockSectors, summarizeStock, yearExtremes } from "./stock-figures";
+import { dayChange, filterStocks, formatShareVolume, stockSectors, summarizeStock, summarizeStockColumns, yearExtremes } from "./stock-figures";
 
 function day(date, close, previous, high = close, low = close, volume = 100) {
   return { date, open: close, high, low, close, volume, previous };
@@ -44,6 +44,28 @@ describe("stock figures", () => {
 
   test("sectors keep first-seen order after Todos", () => {
     expect(stockSectors(companies)).toEqual(["Todos", "Energia", "Saúde"]);
+  });
+});
+
+describe("summary from columns", () => {
+  test("matches the summary built from every row", () => {
+    const dates = ["2025-01-02", "2025-12-15", "2026-06-01", "2026-12-11"];
+    const columns = { date: dates, open: [9, 10, 20, 30], high: [50, 11, 25, 31], low: [1, 9, 18, 29], close: [10, 10.5, 22, 30.5], volume: [1, 2, 3, 4] };
+    const company = { code: "PETR4", name: "Petrobras PN", sector: "Petróleo e gás" };
+    const rows = dates.map((date, index) => ({
+      date,
+      open: columns.open[index],
+      high: columns.high[index],
+      low: columns.low[index],
+      close: columns.close[index],
+      volume: columns.volume[index],
+      previous: index ? columns.close[index - 1] : columns.open[0],
+    }));
+    const fromRows = summarizeStock(company, rows);
+    const fromColumns = summarizeStockColumns(company, columns);
+    expect(fromColumns.last).toEqual(fromRows.last);
+    expect(fromColumns.yearHigh).toBe(31);
+    expect(fromColumns.yearLow).toBe(9);
   });
 });
 

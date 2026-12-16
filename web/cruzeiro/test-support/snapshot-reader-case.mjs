@@ -7,7 +7,13 @@ mock.module("next/server", () => ({
     requestArrived = true;
   },
 }));
-mock.module("hyparquet", () => ({ parquetReadObjects: async () => [{ series_id: "ipca", date: new Date("2026-01-01"), value: 1 }] }));
+mock.module("hyparquet", () => ({
+  parquetRead: async ({ columns, onChunk }) => {
+    const values = { series_id: ["ipca"], date: [new Date("2026-01-01")], value: [1] };
+    for (const name of columns) onChunk({ columnName: name, columnData: values[name], rowStart: 0, rowEnd: 1 });
+  },
+  parquetReadObjects: async () => [],
+}));
 const { getPublicSnapshot } = await import("../../server/snapshot");
 async function verifySnapshotReader() {
   const original = globalThis.fetch;

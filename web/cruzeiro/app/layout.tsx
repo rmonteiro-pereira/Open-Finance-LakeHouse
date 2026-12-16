@@ -1,8 +1,8 @@
 import { Suspense } from "react";
-import { getPublicSnapshot } from "../../server/snapshot";
-import { prepareSeries } from "../domain/series";
+import { getCatalogIndex } from "../../server/snapshot";
+import { indexSeries, latestSelicDate } from "../domain/series";
 import { dateLabel } from "../domain/numbers";
-import { readStockCodes } from "../../server/stock-prices";
+import { watchlistCompanies } from "../domain/stock-companies";
 import { stockPath } from "../domain/stock-path";
 import { Shell } from "../components/shell";
 import Loading from "./loading";
@@ -42,12 +42,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 
 async function SiteShell({ children }: { children: React.ReactNode }) {
-  const [snapshot, companies] = await Promise.all([getPublicSnapshot().catch(() => null), readStockCodes().catch(() => null)]);
-  const stockItems = (companies ?? []).map(({ code, name }) => ({ key: `acao_${code}`, label: name, code, sourceLabel: "Ação", href: stockPath(code) }));
-  if (!snapshot) return <Shell items={stockItems}>{children}</Shell>;
-  const series = prepareSeries(snapshot);
-  const items = series.map(({ key, label, code, sourceLabel }) => ({ key, label, code, sourceLabel }));
-  const latest = series.find((item) => item.key === "selic_meta")?.last_date;
+  const index = await getCatalogIndex().catch(() => null);
+  // The search lists the fixed watchlist, so the layout never reads price data.
+  const stockItems = watchlistCompanies().map(({ code, name }) => ({ key: `acao_${code}`, label: name, code, sourceLabel: "Ação", href: stockPath(code) }));
+  if (!index) return <Shell items={stockItems}>{children}</Shell>;
+  // Only the catalog is read here: observations are downloaded by the pages that draw them.
+  const entries = indexSeries(index);
+  const items = entries.map(({ key, label, code, sourceLabel }) => ({ key, label, code, sourceLabel }));
+  const latest = latestSelicDate(index);
   return (
     <Shell items={[...items, ...stockItems]} latest={dateLabel(latest)}>
       {children}

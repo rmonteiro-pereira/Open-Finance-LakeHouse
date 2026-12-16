@@ -1,10 +1,10 @@
 // The site's only data source: the snapshot `ofl publish` pushes after each gold run.
 // Nothing here talks to the cluster.
-import { parquetReadObjects } from "hyparquet";
+import { parquetRead, parquetReadObjects } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
-import type { EquityDailyRow } from "../cruzeiro/domain/equity-rows";
+import { waitForOtherWork, type EquityColumns } from "../cruzeiro/domain/equity-rows";
 
 export type Tier = "open" | "derived" | "private";
 
@@ -167,6 +167,29 @@ export async function getPublicSnapshot(): Promise<PublicSnapshot> {
   return readPublicSnapshot();
 }
 
+/** The catalog of the current release and whether it carries the real-interest table. Small: it never downloads observations. */
+export type CatalogIndex = { catalog: PublicSeries[]; generatedAt: string; hasRealInterest: boolean };
+
+/** What the root layout shows is read from the catalog alone, cached apart from the observations. */
+export async function getCatalogIndex(): Promise<CatalogIndex> {
+  await connection();
+  return readCatalogIndex();
+}
+
+async function readCatalogIndex(): Promise<CatalogIndex> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+
+  const deadline = AbortSignal.timeout(30_000);
+  const latest = await getJson<{ manifest: string }>("latest.json", deadline);
+  const manifest = await getJson<Manifest>(latest.manifest, deadline);
+  const catalog = await getJson<{ series: PublicSeries[] }>(manifest.catalog, deadline);
+  const hasRealInterest = manifest.marts.some((mart) => mart.name === "mart_real_interest" && mart.redistribution === "open" && mart.download);
+  return { catalog: catalog.series, generatedAt: manifest.generated_at, hasRealInterest };
+}
+
+const OBSERVATIONS_PER_TURN = 5000;
+
 /** Read one pinned release with an optional real-interest table. */
 async function readPublicSnapshot(): Promise<PublicSnapshot> {
   "use cache";
@@ -179,7 +202,7 @@ async function readPublicSnapshot(): Promise<PublicSnapshot> {
   if (!manifest.observations) throw new Error("The snapshot has no public observations.");
   const realInterest = manifest.marts.find((mart) => mart.name === "mart_real_interest" && mart.redistribution === "open" && mart.download);
   const [rows, realRows] = await Promise.all([
-    getRows(manifest.observations.path, ["series_id", "date", "value"]),
+    getColumnArrays(manifest.observations.path, ["series_id", "date", "value"]),
     realInterest
       ? getRows(
           realInterest.path,
@@ -188,10 +211,12 @@ async function readPublicSnapshot(): Promise<PublicSnapshot> {
       : undefined,
   ]);
   const observations: PublicSnapshot["observations"] = {};
-  for (const row of rows) {
-    const key = String(row.series_id);
-    const value = row.value == null ? null : Number(row.value);
-    const date = (row.date as Date).toISOString().slice(0, 10);
+  // Building the observations is a long synchronous loop, so it yields now and then to keep health checks answering.
+  for (let index = 0; index < rows.series_id.length; index++) {
+    if (index % OBSERVATIONS_PER_TURN === 0) await waitForOtherWork();
+    const key = String(rows.series_id[index]);
+    const value = rows.value[index] == null ? null : Number(rows.value[index]);
+    const date = (rows.date[index] as Date).toISOString().slice(0, 10);
     (observations[key] ??= []).push({ date, value: value !== null && Number.isFinite(value) ? value : null });
   }
   for (const values of Object.values(observations)) values.sort((first, second) => first.date.localeCompare(second.date));
@@ -219,7 +244,7 @@ export function isEquitySlice(mart: Mart): boolean {
  * Only the seven columns above are read; nothing else in the table ever reaches a page.
  * The caller waits for the request (`connection()`) before using this, as the other readers do.
  */
-export async function readEquityDaily(): Promise<EquityDailyRow[] | null> {
+export async function readEquityDaily(): Promise<EquityColumns | null> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
 
@@ -228,14 +253,36 @@ export async function readEquityDaily(): Promise<EquityDailyRow[] | null> {
   const manifest = await getJson<Manifest>(latest.manifest, deadline);
   const mart = manifest.marts.find(isEquitySlice);
   if (!mart) return null;
-  const rows = await getRows(mart.path, EQUITY_COLUMNS);
-  return rows.map((row) => ({
-    symbol: String(row.symbol),
-    date: (row.date as Date).toISOString().slice(0, 10),
-    open: Number(row.open),
-    high: Number(row.high),
-    low: Number(row.low),
-    close: Number(row.close),
-    volume: Number(row.volume),
-  }));
+  return getColumns(mart.path);
+}
+
+/** Read the named columns of a Parquet file as parallel arrays, never building one object per row. */
+async function getColumnArrays(path: string, columns: string[]): Promise<Record<string, unknown[]>> {
+  const res = await fetch(`${baseUrl()}/${path}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
+  if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
+  const chunks: Record<string, { rowStart: number; values: ArrayLike<unknown> }[]> = {};
+  await parquetRead({
+    file: await res.arrayBuffer(),
+    columns,
+    compressors,
+    onChunk: ({ columnName, columnData, rowStart }) => {
+      (chunks[columnName] ??= []).push({ rowStart, values: columnData });
+    },
+  });
+  return Object.fromEntries(columns.map((name) => [name, (chunks[name] ?? []).sort((first, second) => first.rowStart - second.rowStart).flatMap((chunk) => Array.from(chunk.values))]));
+}
+
+/** Read the seven price columns. */
+async function getColumns(path: string): Promise<EquityColumns> {
+  const whole = await getColumnArrays(path, EQUITY_COLUMNS);
+  const numbers = (name: string) => whole[name].map(Number);
+  return {
+    symbol: whole.symbol.map(String),
+    date: whole.date.map((value) => (value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10))),
+    open: numbers("open"),
+    high: numbers("high"),
+    low: numbers("low"),
+    close: numbers("close"),
+    volume: numbers("volume"),
+  };
 }
