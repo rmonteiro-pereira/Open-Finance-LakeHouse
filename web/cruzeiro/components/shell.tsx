@@ -12,6 +12,7 @@ const navigation = [
   ["home", "Início", "/"],
   ["panel", "Painel", "/painel"],
   ["list", "Séries", "/series"],
+  ["stocks", "Ações", "/acoes"],
   ["compare", "Comparar", "/comparar"],
   ["plug", "Conectar", "/conectar"],
   ["person", "Entrar", "/app/acesso"],
@@ -111,6 +112,9 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
             <main className="content" id="conteudo">
               {children}
             </main>
+            <footer className="site-footer">
+              <Link href="/creditos">Créditos e licenças</Link>
+            </footer>
             {phone && mobileNavigation}
           </div>
           <div className="overlay-host" ref={setOverlayHost} />

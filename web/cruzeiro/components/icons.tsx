@@ -6,6 +6,7 @@ export function Icon({ name }: { name: string }) {
     home: "M4 11l8-7 8 7v9H4zM10 20v-6h4v6",
     panel: "M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z",
     list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+    stocks: "M5 3v18M3 7h4M3 16h4M12 3v18M10 10h4M10 18h4M19 3v18M17 5h4M17 13h4",
     compare: "M4 7h12M4 7l3-3M4 7l3 3M20 17H8M20 17l-3-3M20 17l-3 3",
     plug: "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4",
     person: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 22v-3a8 8 0 0 1 16 0v3",
