@@ -304,7 +304,7 @@ def _publish_site_slice(
             "download": False,
         }
         | info
-        | {"inputs": [site_slice.source], "attribution": credits, "site_slice": site_slice.source}
+        | {"inputs": [site_slice.source], "attribution": credits}
     )
 
 
