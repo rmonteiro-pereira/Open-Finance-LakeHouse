@@ -12,13 +12,14 @@ const navigation = [
   ["home", "Início", "/"],
   ["panel", "Painel", "/painel"],
   ["list", "Séries", "/series"],
+  ["stocks", "Ações", "/acoes"],
   ["compare", "Comparar", "/comparar"],
   ["plug", "Conectar", "/conectar"],
   ["person", "Entrar", "/app/acesso"],
 ];
 
 /** Searchable public catalog identity, without observation data. */
-export type SearchItem = { key: string; label: string; code: string; sourceLabel: string };
+export type SearchItem = { key: string; label: string; code: string; sourceLabel: string; href?: string };
 
 /** Responsive rail, top bar, global search and mobile navigation. */
 export function Shell({ children, items = [], latest }: { children: ReactNode; items?: SearchItem[]; latest?: string }) {
@@ -111,6 +112,9 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
             <main className="content" id="conteudo">
               {children}
             </main>
+            <footer className="site-footer">
+              <Link href="/creditos">Créditos e licenças</Link>
+            </footer>
             {phone && mobileNavigation}
           </div>
           <div className="overlay-host" ref={setOverlayHost} />

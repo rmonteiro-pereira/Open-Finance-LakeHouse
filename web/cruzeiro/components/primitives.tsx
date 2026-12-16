@@ -12,7 +12,20 @@ export const OverlayHost = createContext<HTMLElement | null>(null);
 export const OpenChoice = createContext<{ label: string | null; change: (label: string | null) => void }>({ label: null, change: () => {} });
 
 /** One-value filter with shared open state and keyboard navigation. */
-export function Choice({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
+export function Choice({
+  label,
+  value,
+  options,
+  onChange,
+  triggerText,
+}: {
+  label: string;
+  value: string;
+  options: [string, string][];
+  onChange: (value: string) => void;
+  /** Shows only this text on the trigger instead of the label followed by the current option. */
+  triggerText?: string;
+}) {
   const host = useContext(OverlayHost);
   const open = useContext(OpenChoice);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -27,9 +40,13 @@ export function Choice({ label, value, options, onChange }: { label: string; val
   const current = options.find(([key]) => key === value)?.[1] ?? "Todas";
   return (
     <Select.Root open={open.label === label} onOpenChange={changeOpen} value={value} onValueChange={(next) => onChange(String(next ?? ""))} modal={false}>
-      <Select.Trigger ref={trigger} className="select" data-filter={label}>
+      <Select.Trigger ref={trigger} className="select" data-filter={label} aria-label={triggerText ? `${label}: ${triggerText}` : undefined}>
         <span className="select-text">
-          {label} <small>{current}</small>
+          {triggerText ?? (
+            <>
+              {label} <small>{current}</small>
+            </>
+          )}
         </span>
         <Select.Icon className="select-arrow">
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">

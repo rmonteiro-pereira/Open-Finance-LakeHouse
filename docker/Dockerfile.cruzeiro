@@ -10,6 +10,7 @@ FROM docker.io/library/node:24-slim
 WORKDIR /app
 COPY --from=build /app/cruzeiro/.next/standalone ./
 COPY --from=build /app/cruzeiro/.next/static ./cruzeiro/.next/static
+COPY --from=build /app/cruzeiro/public ./cruzeiro/public
 USER node
 # SNAPSHOT_URL (the public snapshot bucket) is given at run time.
 ENV HOSTNAME=0.0.0.0 PORT=3000

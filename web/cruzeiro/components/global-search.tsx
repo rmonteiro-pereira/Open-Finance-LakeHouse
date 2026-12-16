@@ -40,8 +40,8 @@ export function Search({ items }: { items: SearchItem[] }) {
       <label className="search">
         <input
           ref={input}
-          aria-label="Buscar série, fonte ou código"
-          placeholder="Buscar série, fonte ou código"
+          aria-label="Buscar série, ação ou código"
+          placeholder="Buscar série, ação ou código"
           data-search="global"
           value={query}
           onChange={(event) => typeInHeader(event.target.value)}
@@ -53,15 +53,15 @@ export function Search({ items }: { items: SearchItem[] }) {
           <Dialog.Backdrop className="backdrop" />
           <Dialog.Popup className="modal dialog" id="search-results" initialFocus={dialogInput} finalFocus={input}>
             <div className="drawer-head">
-              <Dialog.Title>Buscar séries</Dialog.Title>
+              <Dialog.Title>Buscar séries e ações</Dialog.Title>
               <Dialog.Close className="icon-button" aria-label="Fechar">
                 ×
               </Dialog.Close>
             </div>
             <input ref={dialogInput} aria-label="Pesquisar no catálogo" className="search" value={query} onChange={(event) => setQuery(event.target.value)} />
-            {found.length === 0 && <p>Nenhuma série encontrada.</p>}
+            {found.length === 0 && <p>Nenhuma série ou ação encontrada.</p>}
             {found.map((item) => (
-              <Link className="btn" key={item.key} href={`/series/${item.key}`} onClick={dismiss}>
+              <Link className="btn" key={item.key} href={item.href ?? `/series/${item.key}`} onClick={dismiss}>
                 {item.label} · {item.code}
               </Link>
             ))}

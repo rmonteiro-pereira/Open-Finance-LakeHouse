@@ -4,6 +4,7 @@ import { parquetReadObjects } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
+import type { EquityDailyRow } from "../cruzeiro/domain/equity-rows";
 
 export type Tier = "open" | "derived" | "private";
 
@@ -200,4 +201,41 @@ async function readPublicSnapshot(): Promise<PublicSnapshot> {
     observations,
     tables: realRows ? { mart_real_interest: realRows } : {},
   };
+}
+
+const EQUITY_COLUMNS = ["symbol", "date", "open", "high", "low", "close", "volume"];
+
+/**
+ * Whether a manifest entry is the non-commercial site slice of the B3 daily prices: derived, no download, built only from b3_cotahist.
+ * This is the opposite of mart_real_interest, which the site reads only when it is open and downloadable.
+ * Any other shape of this table is not meant for the public pages, so it is ignored.
+ */
+export function isEquitySlice(mart: Mart): boolean {
+  return mart.name === "mart_equity_daily" && mart.redistribution === "derived" && mart.download === false && mart.inputs?.length === 1 && mart.inputs[0] === "b3_cotahist";
+}
+
+/**
+ * Daily B3 prices from the public release, or null while the release does not carry the site slice.
+ * Only the seven columns above are read; nothing else in the table ever reaches a page.
+ * The caller waits for the request (`connection()`) before using this, as the other readers do.
+ */
+export async function readEquityDaily(): Promise<EquityDailyRow[] | null> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+
+  const deadline = AbortSignal.timeout(30_000);
+  const latest = await getJson<{ manifest: string }>("latest.json", deadline);
+  const manifest = await getJson<Manifest>(latest.manifest, deadline);
+  const mart = manifest.marts.find(isEquitySlice);
+  if (!mart) return null;
+  const rows = await getRows(mart.path, EQUITY_COLUMNS);
+  return rows.map((row) => ({
+    symbol: String(row.symbol),
+    date: (row.date as Date).toISOString().slice(0, 10),
+    open: Number(row.open),
+    high: Number(row.high),
+    low: Number(row.low),
+    close: Number(row.close),
+    volume: Number(row.volume),
+  }));
 }

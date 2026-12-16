@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { comparisonUnavailable, compareSeries } from "../domain/comparison";
 import type { DisplaySeries } from "../domain/series";
 import { field, type ParsedQuery } from "../domain/query";
+import { STOCK_SOURCE_LINE, stockCodeFromKey } from "../domain/stock-series";
 import { monthText } from "./chart-rendering";
 import { ComparisonChart, ComparisonRisk } from "./comparison-chart";
 import { ComparisonMatrix, ComparisonSummary, ComparisonWindows } from "./comparison-tables";
@@ -27,7 +28,8 @@ export function Comparison({ series, query }: { series: DisplaySeries[]; query: 
     name: shortNames[item.key] ?? item.name,
   }));
   const window = query.window ?? "24";
-  const returnsOnly = items.every((item) => ["selic", "ipca", "inpc", "usd_brl", "usd_brl_compra", "eur_brl"].includes(item.key));
+  const returnsOnly = items.every((item) => ["selic", "ipca", "inpc", "usd_brl", "usd_brl_compra", "eur_brl"].includes(item.key) || stockCodeFromKey(item.key) !== null);
+  const hasStock = items.some((item) => stockCodeFromKey(item.key) !== null);
   const noun = returnsOnly ? "Retorno" : "Variação";
   return (
     <>
@@ -99,11 +101,13 @@ export function Comparison({ series, query }: { series: DisplaySeries[]; query: 
                   <details className="formula-inline">
                     <summary>Como a base 100 é calculada</summary>
                     <p>
-                      Selic: meta publicada em cada mês. IPCA: produto de (1 + taxa mensal/100). Câmbio: preço dividido pelo preço inicial. Todos são divididos pelo valor inicial do período comum e
-                      multiplicados por 100. A variação % subtrai 100 dessa base. {selected.includes("selic_meta") ? "Selic é a referência" : "Adicione a Selic para usá-la como referência"}.
+                      Selic: meta publicada em cada mês. IPCA: produto de (1 + taxa mensal/100). Câmbio: preço dividido pelo preço inicial. Ações: último fechamento de cada mês. Todos são divididos
+                      pelo valor inicial do período comum e multiplicados por 100. A variação % subtrai 100 dessa base.{" "}
+                      {selected.includes("selic_meta") ? "Selic é a referência" : "Adicione a Selic para usá-la como referência"}.
                     </p>
                   </details>
                   <span>{selected.includes("selic_meta") ? "Selic é a referência" : "Adicione a Selic para usá-la como referência"}</span>
+                  {hasStock && <span className="meta">Fonte das ações: {STOCK_SOURCE_LINE}</span>}
                 </div>
               </div>
             </div>
