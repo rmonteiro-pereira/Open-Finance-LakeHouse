@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { dateLabel, number } from "../domain/numbers";
-import { dayChange, filterStocks, stockSectors, type StockSortField } from "../domain/stock-figures";
+import { dayChange, filterStocks, formatFinancialVolume, stockSectors, type StockSortField } from "../domain/stock-figures";
 import { stockPath } from "../domain/stock-path";
 import type { StockSummary } from "../domain/stock-types";
 import { StockChange } from "./stock-change";
@@ -27,7 +27,7 @@ const COLUMNS: [StockSortField, string][] = [
   ["name", "Ação"],
   ["price", "Último preço"],
   ["change", "No dia"],
-  ["volume", "Volume"],
+  ["volume", "Volume financeiro"],
   ["range", "Faixa em 12 meses"],
 ];
 
@@ -75,7 +75,7 @@ function DesktopRow({ item }: { item: StockSummary }) {
       <td>
         <StockMiniChart name={company.name} rows={item.recent} />
       </td>
-      <td>{number(last.volume, 0)}</td>
+      <td>{formatFinancialVolume(last.volume)}</td>
       <td>
         R$ {number(item.yearLow)} a R$ {number(item.yearHigh)}
       </td>
@@ -94,6 +94,7 @@ function PhoneRow({ item }: { item: StockSummary }) {
       <div className="stock-phone-price">
         <b>R$ {number(last.close)}</b>
         <StockChange change={dayChange(last)} />
+        <small>Volume financeiro {formatFinancialVolume(last.volume)}</small>
       </div>
       <StockMiniChart name={company.name} rows={item.recent} />
     </Link>

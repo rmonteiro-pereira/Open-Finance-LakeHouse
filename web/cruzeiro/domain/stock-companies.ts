@@ -1,22 +1,22 @@
 import type { StockCompany } from "./stock-types";
 
-/** The COTAHIST watchlist: plain names and sectors for the codes the site is known to carry. Sectors are the usual market groupings. */
+/** The COTAHIST watchlist: plain names and sectors for the codes the site is known to carry. This is our own conventional grouping, in the style of B3 sector names. It does not come from the data. */
 const knownCompanies: Record<string, { name: string; sector: string }> = {
   PETR4: { name: "Petrobras PN", sector: "Petróleo e gás" },
   PETR3: { name: "Petrobras ON", sector: "Petróleo e gás" },
   PRIO3: { name: "PRIO ON", sector: "Petróleo e gás" },
-  VALE3: { name: "Vale ON", sector: "Mineração e siderurgia" },
-  GGBR4: { name: "Gerdau PN", sector: "Mineração e siderurgia" },
+  VALE3: { name: "Vale ON", sector: "Mineração" },
+  GGBR4: { name: "Gerdau PN", sector: "Siderurgia" },
   SUZB3: { name: "Suzano ON", sector: "Papel e celulose" },
-  ITUB4: { name: "Itaú Unibanco PN", sector: "Bancos e finanças" },
-  BBDC4: { name: "Bradesco PN", sector: "Bancos e finanças" },
-  BBAS3: { name: "Banco do Brasil ON", sector: "Bancos e finanças" },
-  ITSA4: { name: "Itaúsa PN", sector: "Bancos e finanças" },
-  B3SA3: { name: "B3 ON", sector: "Bancos e finanças" },
-  ABEV3: { name: "Ambev ON", sector: "Consumo" },
-  MGLU3: { name: "Magazine Luiza ON", sector: "Consumo" },
-  RENT3: { name: "Localiza ON", sector: "Consumo" },
-  WEGE3: { name: "WEG ON", sector: "Indústria" },
+  ITUB4: { name: "Itaú Unibanco PN", sector: "Bancos" },
+  BBDC4: { name: "Bradesco PN", sector: "Bancos" },
+  BBAS3: { name: "Banco do Brasil ON", sector: "Bancos" },
+  ITSA4: { name: "Itaúsa PN", sector: "Holding financeira" },
+  B3SA3: { name: "B3 ON", sector: "Bolsa e serviços financeiros" },
+  ABEV3: { name: "Ambev ON", sector: "Bebidas" },
+  MGLU3: { name: "Magazine Luiza ON", sector: "Varejo" },
+  RENT3: { name: "Localiza ON", sector: "Locação de veículos" },
+  WEGE3: { name: "WEG ON", sector: "Bens industriais" },
 };
 
 const UNKNOWN_SECTOR = "Outros";

@@ -1,5 +1,5 @@
 import { dateLabel, number } from "../domain/numbers";
-import { dayChange } from "../domain/stock-figures";
+import { dayChange, formatFinancialVolume } from "../domain/stock-figures";
 import type { Candle } from "../domain/stock-types";
 import { StockChange } from "./stock-change";
 
@@ -22,7 +22,7 @@ export function StockLegend({ candle }: { candle: Candle }) {
       ))}
       <StockChange change={dayChange(candle)} />
       <span>
-        <small>Volume</small> {number(candle.volume, 0)}
+        <small>Volume financeiro</small> {formatFinancialVolume(candle.volume)}
       </span>
     </div>
   );

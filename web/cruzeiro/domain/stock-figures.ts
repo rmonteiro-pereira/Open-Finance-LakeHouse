@@ -1,4 +1,4 @@
-import { shiftMonths } from "./numbers";
+import { number, shiftMonths } from "./numbers";
 import type { DailyPrice, StockCompany, StockSummary } from "./stock-types";
 
 /** Percentage change of the close against the previous close. */
@@ -44,4 +44,12 @@ function compareStocks(first: StockSummary, second: StockSummary, sort: StockSor
 /** Sectors in the order they first appear, after "Todos". */
 export function stockSectors(companies: readonly StockCompany[]): string[] {
   return ["Todos", ...new Set(companies.map((company) => company.sector))];
+}
+
+/** Financial volume in reais with a short scale: "R$ 1,24 bi", "R$ 356,2 mi", "R$ 12,3 mil". */
+export function formatFinancialVolume(reais: number): string {
+  if (reais >= 1e9) return `R$ ${number(reais / 1e9, 2)} bi`;
+  if (reais >= 1e6) return `R$ ${number(reais / 1e6, 1)} mi`;
+  if (reais >= 1e3) return `R$ ${number(reais / 1e3, 1)} mil`;
+  return `R$ ${number(reais, 2)}`;
 }
