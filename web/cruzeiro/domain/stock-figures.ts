@@ -46,10 +46,9 @@ export function stockSectors(companies: readonly StockCompany[]): string[] {
   return ["Todos", ...new Set(companies.map((company) => company.sector))];
 }
 
-/** Financial volume in reais with a short scale: "R$ 1,24 bi", "R$ 356,2 mi", "R$ 12,3 mil". */
-export function formatFinancialVolume(reais: number): string {
-  if (reais >= 1e9) return `R$ ${number(reais / 1e9, 2)} bi`;
-  if (reais >= 1e6) return `R$ ${number(reais / 1e6, 1)} mi`;
-  if (reais >= 1e3) return `R$ ${number(reais / 1e3, 1)} mil`;
-  return `R$ ${number(reais, 2)}`;
+/** Shares traded with a short scale and the unit: "1,2 bi ações", "63,7 mi ações", and the full number below one million. */
+export function formatShareVolume(shares: number): string {
+  if (shares >= 1e9) return `${number(shares / 1e9, 1)} bi ações`;
+  if (shares >= 1e6) return `${number(shares / 1e6, 1)} mi ações`;
+  return `${number(shares, 0)} ações`;
 }

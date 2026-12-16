@@ -100,7 +100,6 @@ Diferenças em relação à página aprovada das velas (`#acoes`, `#acao:<códig
 | Endereços | `#acoes`, `#acao:CÓDIGO`, `#creditos` | `/acoes`, `/acoes/<código em minúsculas>`, `/creditos` |
 | Faixa de aprovação e quadro de comparação | Só na entrega para aprovação | Não fazem parte do produto e não foram construídos |
 | Botão Comparar da página da ação | Abre a comparação com a ação, o Dólar e o IPCA | Igual: abre `/comparar` com `acao_<código>`, Dólar e IPCA selecionados; "Seguir a ação" leva a `/app/acesso`, como "Seguir a série" |
-| Volume | "ações" depois do número na lista e na tabela | "Volume financeiro" em reais com escala curta (R$ 1,24 bi, R$ 356,2 mi), na legenda, na tabela e na lista; a coluna `volume` da tabela é o volume financeiro (VOLTOT) |
 | Seletores | Menu nativo (details) | Mesmo seletor Base UI do restante do site; a ajuda "Como ler as velas" usa o Popover do Base UI |
 | Linhas da lista | Linha inteira com papel de link | A linha inteira abre a ação ao clicar, e o nome é o link para teclado e leitores de tela |
 | Estado da tela | Em memória | Em memória na página; período, tipo, agrupamento e média não ficam na URL |

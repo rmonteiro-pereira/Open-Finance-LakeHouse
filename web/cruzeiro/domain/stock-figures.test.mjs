@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dayChange, filterStocks, formatFinancialVolume, stockSectors, summarizeStock, yearExtremes } from "./stock-figures";
+import { dayChange, filterStocks, formatShareVolume, stockSectors, summarizeStock, yearExtremes } from "./stock-figures";
 
 function day(date, close, previous, high = close, low = close, volume = 100) {
   return { date, open: close, high, low, close, volume, previous };
@@ -47,12 +47,12 @@ describe("stock figures", () => {
   });
 });
 
-describe("financial volume", () => {
-  test("uses a short scale with pt-BR numbers", () => {
-    expect(formatFinancialVolume(1_240_000_000)).toBe("R$ 1,24 bi");
-    expect(formatFinancialVolume(356_200_000)).toBe("R$ 356,2 mi");
-    expect(formatFinancialVolume(12_340)).toBe("R$ 12,3 mil");
-    expect(formatFinancialVolume(987.5)).toBe("R$ 987,50");
-    expect(formatFinancialVolume(1_000_000)).toBe("R$ 1,0 mi");
+describe("share volume", () => {
+  test("uses a short scale with pt-BR numbers and the unit", () => {
+    expect(formatShareVolume(63_693_800)).toBe("63,7 mi ações");
+    expect(formatShareVolume(1_240_000_000)).toBe("1,2 bi ações");
+    expect(formatShareVolume(1_000_000)).toBe("1,0 mi ações");
+    expect(formatShareVolume(999_900)).toBe("999.900 ações");
+    expect(formatShareVolume(2_500)).toBe("2.500 ações");
   });
 });

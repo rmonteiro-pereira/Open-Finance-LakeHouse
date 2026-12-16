@@ -1,10 +1,10 @@
 import type { RefObject } from "react";
 import { dateLabel, number } from "../domain/numbers";
-import { dayChange, formatFinancialVolume } from "../domain/stock-figures";
+import { dayChange, formatShareVolume } from "../domain/stock-figures";
 import type { Candle } from "../domain/stock-types";
 
 export const TABLE_PAGE_SIZE = 12;
-const HEADINGS = ["Período", "Abertura", "Máxima", "Mínima", "Fechamento", "Variação no período", "Volume financeiro"];
+const HEADINGS = ["Período", "Abertura", "Máxima", "Mínima", "Fechamento", "Variação no período", "Volume"];
 
 function cells(candle: Candle): string[] {
   const change = dayChange(candle);
@@ -15,7 +15,7 @@ function cells(candle: Candle): string[] {
     `R$ ${number(candle.low)}`,
     `R$ ${number(candle.close)}`,
     `${change >= 0 ? "+" : ""}${number(change)}%`,
-    formatFinancialVolume(candle.volume),
+    formatShareVolume(candle.volume),
   ];
 }
 
