@@ -24,6 +24,11 @@ that feed it (``MART_INPUTS``): ``private`` marts are never written, ``derived``
 are listed but not uploaded and flagged ``download: false``, ``open`` marts are offered for
 download. Raw observations are exported for ``open`` series only.
 
+**Site slices.** A private mart may release one source's rows and a fixed set of columns for the
+site to show (``SITE_SLICES``). The slice is uploaded so the site can read it, but the manifest
+lists it as ``derived`` with ``download: false``, so the API does not offer it as a download.
+Today this covers the daily B3 COTAHIST prices, which the owner publishes as non-commercial use.
+
 The target is a bucket (``OFL_PUBLISH_BUCKET``, optional ``OFL_PUBLISH_PREFIX``). By default
 it lives on the lakehouse's own object store, served read-only by the deployment; set
 ``OFL_PUBLISH_ENDPOINT``, ``OFL_PUBLISH_ACCESS_KEY`` and ``OFL_PUBLISH_SECRET_KEY`` to push
@@ -40,7 +45,7 @@ import tempfile
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from ofl.attribution import attribution
 from ofl.platform.io import gold_uri, silver_uri
@@ -77,6 +82,23 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
     "mart_open_interest": ("b3_oi",),
     "mart_di_curve_points": ("b3_deriv_quotes", "b3_oi", "b3_instruments"),
     "mart_di_curve_slope": ("b3_deriv_quotes", "b3_oi", "b3_instruments"),
+}
+
+
+class SiteSlice(NamedTuple):
+    """The rows of one source and the columns the site may show from an otherwise private mart."""
+
+    source: str
+    columns: tuple[str, ...]
+
+
+# Owner's decision of 16 Dec 2026: the Cruzeiro site shows B3's official daily prices as
+# non-commercial distribution. Yahoo rows and the computed columns of the mart stay private.
+SITE_SLICES: dict[str, SiteSlice] = {
+    "mart_equity_daily": SiteSlice(
+        source="b3_cotahist",
+        columns=("symbol", "date", "open", "high", "low", "close", "volume"),
+    ),
 }
 
 # The column that says how recent a mart is, in order of preference.
@@ -252,6 +274,40 @@ def _write_parquet(con: duckdb.DuckDBPyConnection, select: str, path: Path, cred
     return info
 
 
+def _publish_site_slice(
+    con: duckdb.DuckDBPyConnection,
+    *,
+    relation: Callable[[str, str], str],
+    registry: Registry,
+    name: str,
+    work: Path,
+    base: str,
+) -> dict | None:
+    """Write the site slice of a private mart; listed as not downloadable, uploaded for the site."""
+    site_slice = SITE_SLICES[name]
+    columns = ", ".join(site_slice.columns)
+    select = f"SELECT {columns} FROM {relation('gold', name)} WHERE source = '{site_slice.source}'"
+    credits = _credits(registry, (site_slice.source,))
+    try:
+        info = _write_parquet(con, select, work / f"{name}.parquet", credits)
+    except Exception as exc:  # noqa: BLE001 - a mart that is not there is reported, not fatal
+        log.warning("publish_mart_unavailable", mart=name, error=str(exc))
+        return None
+    if not info["rows"]:
+        return None
+    log.info("publish_site_slice", mart=name, rows=info["rows"], source=site_slice.source)
+    return (
+        {
+            "name": name,
+            "path": f"{base}/marts/{name}.parquet",
+            "redistribution": "derived",
+            "download": False,
+        }
+        | info
+        | {"inputs": [site_slice.source], "attribution": credits, "site_slice": site_slice.source}
+    )
+
+
 def _catalog(registry: Registry, stats: dict[str, tuple[int, str, str]]) -> dict:
     series = []
     for s in registry.active():
@@ -312,6 +368,16 @@ def publish(
         work = Path(tmp)
         for name in MODELS:
             tier = mart_tier(name, registry)
+            if tier == "private" and name in SITE_SLICES:
+                entry = _publish_site_slice(
+                    con, relation=relation, registry=registry, name=name, work=work, base=base
+                )
+                if entry is None:
+                    skipped.append({"name": name, "reason": "missing"})
+                    continue
+                marts.append(entry)
+                uploads.append((entry["path"], work / f"{name}.parquet"))
+                continue
             if tier == "private":
                 skipped.append({"name": name, "reason": "private"})
                 continue

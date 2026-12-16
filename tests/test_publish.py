@@ -30,8 +30,12 @@ def con():
         "CREATE TABLE mart_inflation_panel AS SELECT * FROM (VALUES "
         "(DATE '2024-02-01', 0.83, -0.52)) t(month, ipca_mom, igpm_mom)"
     )
+    # One B3 COTAHIST row and one Yahoo row: only the first may reach the site slice.
     con.execute(
-        "CREATE TABLE mart_equity_daily AS SELECT 'PETR4' AS symbol, DATE '2024-02-01' AS date, 38.1 AS close"
+        "CREATE TABLE mart_equity_daily AS SELECT * FROM (VALUES "
+        "('PETR4', DATE '2024-02-01', 'b3_cotahist', 37.9, 38.4, 37.5, 38.1, 1000.0, 0.5), "
+        "('^GSPC', DATE '2024-02-01', 'yahoo_global', 4900.0, 4950.0, 4890.0, 4940.0, 0.0, 0.8)) "
+        "t(symbol, date, source, open, high, low, close, volume, daily_return_pct)"
     )
     con.execute("CREATE TABLE mart_fx (series_id VARCHAR, date DATE, rate DOUBLE)")
     con.execute(
@@ -80,7 +84,7 @@ def test_snapshot_holds_only_what_may_be_shown(con, tmp_path, registry):
     manifest = _publish(con, tmp_path, registry, run_id="r1")
 
     published = {m["name"]: m for m in manifest["marts"]}
-    assert set(published) == {"mart_macro_dashboard", "mart_inflation_panel"}
+    assert set(published) == {"mart_macro_dashboard", "mart_inflation_panel", "mart_equity_daily"}
     assert published["mart_macro_dashboard"]["download"] is True
     assert published["mart_inflation_panel"]["download"] is False
     assert not (tmp_path / published["mart_inflation_panel"]["path"]).exists()
@@ -91,10 +95,8 @@ def test_snapshot_holds_only_what_may_be_shown(con, tmp_path, registry):
     )
 
     reasons = {s["name"]: s["reason"] for s in manifest["skipped"]}
-    assert reasons["mart_equity_daily"] == "private"
     assert reasons["mart_fx"] == "empty"
     assert reasons["mart_real_interest"] == "missing"
-    assert not (tmp_path / "snapshots/r1/marts/mart_equity_daily.parquet").exists()
 
     for mart in (item for item in manifest["marts"] if item["download"]):
         body = (tmp_path / mart["path"]).read_bytes()
@@ -137,7 +139,9 @@ def test_old_snapshots_are_pruned(con, tmp_path, registry):
 
 def test_nothing_publishable_leaves_the_previous_snapshot_latest(con, tmp_path, registry):
     _publish(con, tmp_path, registry, run_id="r1")
-    con.execute("DROP TABLE mart_macro_dashboard; DROP TABLE mart_inflation_panel")
+    con.execute(
+        "DROP TABLE mart_macro_dashboard; DROP TABLE mart_inflation_panel; DROP TABLE mart_equity_daily"
+    )
 
     with pytest.raises(PublishError):
         _publish(con, tmp_path, registry, run_id="r2")
@@ -215,3 +219,22 @@ def test_a_withdrawn_run_cannot_be_published_again(con, tmp_path, registry, monk
     with pytest.raises(PublishError, match="older than OFL_PUBLISH_FIRST_RUN"):
         _publish(con, tmp_path, registry, run_id="r1")
     assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before
+
+
+def test_equity_slice_releases_only_b3_daily_prices(con, tmp_path, registry):
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+
+    equity = next(m for m in manifest["marts"] if m["name"] == "mart_equity_daily")
+    # Shown on the site but not offered by the API as a download.
+    assert equity["redistribution"] == "derived"
+    assert equity["download"] is False
+    assert equity["inputs"] == ["b3_cotahist"]
+    assert equity["attribution"] == {
+        "b3_cotahist": attribution("b3_cotahist", "b3_cotahist").model_dump()
+    }
+    assert "não comercial" in equity["attribution"]["b3_cotahist"]["condition"]
+
+    table = parquet.read_table(tmp_path / equity["path"])
+    assert table.column_names == ["symbol", "date", "open", "high", "low", "close", "volume"]
+    assert table.column("symbol").to_pylist() == ["PETR4"]
+    assert hashlib.sha256((tmp_path / equity["path"]).read_bytes()).hexdigest() == equity["sha256"]

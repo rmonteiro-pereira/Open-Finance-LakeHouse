@@ -1,8 +1,9 @@
 -- mart_equity_daily — per-security daily analytics over the conformed
 -- security_price fact (Yahoo families, b3 index, B3 COTAHIST).
 -- Grain: symbol x date. Daily return, 21d SMA + realized vol, 52-week range.
+-- `source` stays on every row so the publisher can release the B3 COTAHIST rows alone.
 WITH base AS (
-    SELECT symbol, date, open, high, low, close, volume
+    SELECT symbol, date, source, open, high, low, close, volume
     FROM fact_security_price
     WHERE close IS NOT NULL
 ),
@@ -16,6 +17,7 @@ ret AS (
 SELECT
     symbol,
     date,
+    source,
     open,
     high,
     low,
