@@ -1,4 +1,4 @@
-import type { Attribution, PublicSnapshot, PublicSeries } from "../../server/snapshot";
+import type { Attribution, CatalogIndex, PublicSnapshot, PublicSeries } from "../../server/snapshot";
 import { familyNames, frequencyNames, seriesMetadata, sourceNames, unitNames } from "./metadata";
 import { change12, formatValue, monthlyRows, type Point, shiftMonths, periodPoints } from "./numbers";
 
@@ -119,13 +119,52 @@ export function prepareSeries(snapshot: PublicSnapshot): DisplaySeries[] {
     .map((item) => decorate(item, snapshot.observations[item.key], snapshot.manifest.generated_at))
     .filter((item) => item.points.length);
   const all = [...catalog, ...calculatedSeries(snapshot, catalog)];
+  return orderSeries(all);
+}
+
+/** Series in the order the catalog shows them: the priority keys first, then the metadata order, then the rest as published. */
+function orderSeries<T extends { key: string }>(items: T[]): T[] {
   const priority = ["selic_meta", "over", "juro_real", "ipca_12m", "selic", ...Object.keys(seriesMetadata)];
-  return all.sort((first, second) => {
+  return [...items].sort((first, second) => {
     const firstRank = priority.indexOf(first.key);
     const secondRank = priority.indexOf(second.key);
     return (firstRank < 0 ? priority.length : firstRank) - (secondRank < 0 ? priority.length : secondRank);
   });
 }
+
+/** The header search entry of one series. */
+export type SearchEntry = { key: string; label: string; code: string; sourceLabel: string };
+
+// A twelve-month change needs twelve monthly observations before the first value exists.
+const MONTHS_FOR_TWELVE_MONTH_CHANGE = 12;
+
+/**
+ * The series the header search lists, read from the catalog alone so the layout never parses observations.
+ * It follows the same rules as `prepareSeries`: withheld and non-open series are left out, and so are series without observations (the catalog row count),
+ * and the calculated series appear when their inputs exist. The result is in the same order.
+ */
+export function indexSeries({ catalog, generatedAt, hasRealInterest }: CatalogIndex): SearchEntry[] {
+  const published = catalog.filter((item) => !withheldKeys.has(item.key) && item.redistribution === "open" && (item.rows ?? 0) > 0);
+  const entries = published.map((item) => ({ item, label: undefined as string | undefined }));
+  const ipca = published.find((item) => item.key === "ipca");
+  if (ipca) {
+    const inpc = published.find((item) => item.key === "inpc");
+    if ((ipca.rows ?? 0) >= MONTHS_FOR_TWELVE_MONTH_CHANGE) entries.push({ item: { ...ipca, key: "ipca_12m", name: "IPCA em 12 meses", source: "calculated" }, label: "IPCA em 12 meses" });
+    if (hasRealInterest) entries.push({ item: { ...ipca, key: "juro_real", name: "Juro real", source: "calculated" }, label: "Juro real" });
+    if (inpc && (inpc.rows ?? 0) >= MONTHS_FOR_TWELVE_MONTH_CHANGE) entries.push({ item: { ...inpc, key: "inpc_12m", name: "INPC em 12 meses", source: "calculated" }, label: "INPC em 12 meses" });
+  }
+  const decorated = entries.map(({ item, label }) => {
+    const series = decorate(item, [], generatedAt);
+    return { key: series.key, label: label ?? series.label, code: series.code, sourceLabel: series.sourceLabel };
+  });
+  return orderSeries(decorated);
+}
+/** The date of the newest Selic target observation, for the "Dados até" note. It is the catalog's last date, as `prepareSeries` carries it. */
+export function latestSelicDate({ catalog }: CatalogIndex): string | null {
+  const selic = catalog.find((item) => item.key === "selic_meta" && item.redistribution === "open" && (item.rows ?? 0) > 0);
+  return selic?.last_date ?? null;
+}
+
 /** Unit-aware value label for a series. */
 export function show(item: Pick<DisplaySeries, "key" | "unit">, value: number | null | undefined): string {
   return formatValue(item.unit, value, item.key === "selic" ? 4 : 2);

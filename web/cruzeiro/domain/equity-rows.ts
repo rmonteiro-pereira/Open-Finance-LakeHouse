@@ -7,7 +7,8 @@ export type EquityColumns = { symbol: string[]; date: string[]; open: number[]; 
 /** One stock's days as parallel columns in date order. Much smaller than one object per day. */
 export type StockColumns = { date: string[]; open: number[]; high: number[]; low: number[]; close: number[]; volume: number[] };
 
-function waitForOtherWork(): Promise<void> {
+/** Let other requests run before the caller continues. */
+export function waitForOtherWork(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
