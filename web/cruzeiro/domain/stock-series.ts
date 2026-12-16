@@ -1,3 +1,4 @@
+import type { StockColumns } from "./equity-rows";
 import { monthlyRows, type Point } from "./numbers";
 import type { DisplaySeries } from "./series";
 import type { DailyPrice, StockCompany } from "./stock-types";
@@ -22,9 +23,13 @@ export function monthEndCloses(rows: readonly DailyPrice[]): Point[] {
   return monthlyRows(rows.map((row): Point => [row.date, row.close]));
 }
 
+/** The same month-end closes, straight from a stock's columns. */
+export function monthEndClosesFromColumns(columns: StockColumns): Point[] {
+  return monthlyRows(columns.date.map((date, index): Point => [date, columns.close[index]]));
+}
+
 /** A stock as a comparable series, so the comparison screen aligns, normalizes and measures it like any other. */
-export function stockAsSeries(company: StockCompany, history: readonly DailyPrice[]): DisplaySeries {
-  const points = monthEndCloses(history);
+export function stockAsSeries(company: StockCompany, points: Point[]): DisplaySeries {
   return {
     key: stockKey(company.code),
     name: company.name,

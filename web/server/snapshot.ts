@@ -1,10 +1,10 @@
 // The site's only data source: the snapshot `ofl publish` pushes after each gold run.
 // Nothing here talks to the cluster.
-import { parquetReadObjects } from "hyparquet";
+import { parquetRead, parquetReadObjects } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
-import type { EquityDailyRow } from "../cruzeiro/domain/equity-rows";
+import type { EquityColumns } from "../cruzeiro/domain/equity-rows";
 
 export type Tier = "open" | "derived" | "private";
 
@@ -219,7 +219,7 @@ export function isEquitySlice(mart: Mart): boolean {
  * Only the seven columns above are read; nothing else in the table ever reaches a page.
  * The caller waits for the request (`connection()`) before using this, as the other readers do.
  */
-export async function readEquityDaily(): Promise<EquityDailyRow[] | null> {
+export async function readEquityDaily(): Promise<EquityColumns | null> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
 
@@ -228,14 +228,31 @@ export async function readEquityDaily(): Promise<EquityDailyRow[] | null> {
   const manifest = await getJson<Manifest>(latest.manifest, deadline);
   const mart = manifest.marts.find(isEquitySlice);
   if (!mart) return null;
-  const rows = await getRows(mart.path, EQUITY_COLUMNS);
-  return rows.map((row) => ({
-    symbol: String(row.symbol),
-    date: (row.date as Date).toISOString().slice(0, 10),
-    open: Number(row.open),
-    high: Number(row.high),
-    low: Number(row.low),
-    close: Number(row.close),
-    volume: Number(row.volume),
-  }));
+  return getColumns(mart.path);
+}
+
+/** Read the seven columns as parallel arrays, never building one object per row. */
+async function getColumns(path: string): Promise<EquityColumns> {
+  const res = await fetch(`${baseUrl()}/${path}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
+  if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
+  const chunks: Record<string, { rowStart: number; values: ArrayLike<unknown> }[]> = {};
+  await parquetRead({
+    file: await res.arrayBuffer(),
+    columns: EQUITY_COLUMNS,
+    compressors,
+    onChunk: ({ columnName, columnData, rowStart }) => {
+      (chunks[columnName] ??= []).push({ rowStart, values: columnData });
+    },
+  });
+  const whole = (name: string): unknown[] => (chunks[name] ?? []).sort((first, second) => first.rowStart - second.rowStart).flatMap((chunk) => Array.from(chunk.values));
+  const numbers = (name: string) => whole(name).map(Number);
+  return {
+    symbol: whole("symbol").map(String),
+    date: whole("date").map((value) => (value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10))),
+    open: numbers("open"),
+    high: numbers("high"),
+    low: numbers("low"),
+    close: numbers("close"),
+    volume: numbers("volume"),
+  };
 }

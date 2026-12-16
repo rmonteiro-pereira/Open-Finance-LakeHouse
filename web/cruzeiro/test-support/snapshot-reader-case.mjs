@@ -7,7 +7,7 @@ mock.module("next/server", () => ({
     requestArrived = true;
   },
 }));
-mock.module("hyparquet", () => ({ parquetReadObjects: async () => [{ series_id: "ipca", date: new Date("2026-01-01"), value: 1 }] }));
+mock.module("hyparquet", () => ({ parquetRead: async () => {}, parquetReadObjects: async () => [{ series_id: "ipca", date: new Date("2026-01-01"), value: 1 }] }));
 const { getPublicSnapshot } = await import("../../server/snapshot");
 async function verifySnapshotReader() {
   const original = globalThis.fetch;

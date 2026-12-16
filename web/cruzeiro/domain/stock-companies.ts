@@ -30,5 +30,10 @@ export function companyForCode(code: string): StockCompany {
   return { code, ...knownCompanies[code] };
 }
 
+/** Every watchlist company in code order. The search uses this list, so it needs no price data. */
+export function watchlistCompanies(): StockCompany[] {
+  return Object.keys(knownCompanies).sort().map(companyForCode);
+}
+
 /** The stock the site opens on when no other is asked for. */
 export const DEFAULT_STOCK_CODE = "PETR4";

@@ -7,15 +7,15 @@ import { Panel } from "../../components/panel";
 import { ScreenState, StateNotice } from "../../components/screen-state";
 import { field, parseQuery, type Query } from "../../domain/query";
 import { notFound } from "next/navigation";
-import { readStockCodes, readStockHistory } from "../../../server/stock-prices";
+import { readStockMonthEnds } from "../../../server/stock-prices";
+import { companyForCode } from "../../domain/stock-companies";
 import { stockAsSeries } from "../../domain/stock-series";
 import type { DisplaySeries } from "../../domain/series";
 
 /** The watchlist stocks as comparable series. Empty while the release has no prices. */
 async function readStockSeries(): Promise<DisplaySeries[]> {
-  const companies = (await readStockCodes().catch(() => null)) ?? [];
-  const histories = await Promise.all(companies.map((company) => readStockHistory(company.code)));
-  return companies.flatMap((company, index) => (histories[index] ? [stockAsSeries(company, histories[index])] : []));
+  const monthEnds = await readStockMonthEnds().catch(() => null);
+  return Object.entries(monthEnds ?? {}).map(([code, points]) => stockAsSeries(companyForCode(code), points));
 }
 /** Public overview, comparison and connection routes share one snapshot reader. */
 export default async function PublicSectionPage({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<Query> }) {

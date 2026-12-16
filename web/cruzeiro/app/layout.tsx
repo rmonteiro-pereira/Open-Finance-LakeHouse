@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { getPublicSnapshot } from "../../server/snapshot";
 import { prepareSeries } from "../domain/series";
 import { dateLabel } from "../domain/numbers";
-import { readStockCodes } from "../../server/stock-prices";
+import { watchlistCompanies } from "../domain/stock-companies";
 import { stockPath } from "../domain/stock-path";
 import { Shell } from "../components/shell";
 import Loading from "./loading";
@@ -42,8 +42,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 
 async function SiteShell({ children }: { children: React.ReactNode }) {
-  const [snapshot, companies] = await Promise.all([getPublicSnapshot().catch(() => null), readStockCodes().catch(() => null)]);
-  const stockItems = (companies ?? []).map(({ code, name }) => ({ key: `acao_${code}`, label: name, code, sourceLabel: "Ação", href: stockPath(code) }));
+  const snapshot = await getPublicSnapshot().catch(() => null);
+  // The search lists the fixed watchlist, so the layout never reads price data.
+  const stockItems = watchlistCompanies().map(({ code, name }) => ({ key: `acao_${code}`, label: name, code, sourceLabel: "Ação", href: stockPath(code) }));
   if (!snapshot) return <Shell items={stockItems}>{children}</Shell>;
   const series = prepareSeries(snapshot);
   const items = series.map(({ key, label, code, sourceLabel }) => ({ key, label, code, sourceLabel }));

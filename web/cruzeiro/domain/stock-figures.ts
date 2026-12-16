@@ -1,4 +1,5 @@
 import { number, shiftMonths } from "./numbers";
+import { stockRows, type StockColumns } from "./equity-rows";
 import type { DailyPrice, StockCompany, StockSummary } from "./stock-types";
 
 /** Percentage change of the close against the previous close. */
@@ -21,6 +22,13 @@ const RECENT_DAYS = 20;
 export function summarizeStock(company: StockCompany, rows: readonly DailyPrice[]): StockSummary {
   const extremes = yearExtremes(rows);
   return { company, last: rows[rows.length - 1], yearLow: extremes.low.value, yearHigh: extremes.high.value, recent: rows.slice(-RECENT_DAYS) as DailyPrice[] };
+}
+
+/** The same summary, built from the columns: only the last twelve months become row objects. */
+export function summarizeStockColumns(company: StockCompany, columns: StockColumns): StockSummary {
+  const cutoff = shiftMonths(columns.date[columns.date.length - 1], -12);
+  const firstIndex = Math.max(0, columns.date.findIndex((date) => date >= cutoff) - 1);
+  return summarizeStock(company, stockRows(columns, firstIndex));
 }
 
 export type StockSortField = "name" | "price" | "change" | "volume" | "range";

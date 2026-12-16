@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseQuery } from "./query";
-import { monthEndCloses, stockAsSeries, stockCodeFromKey, stockKey } from "./stock-series";
+import { monthEndCloses, monthEndClosesFromColumns, stockAsSeries, stockCodeFromKey, stockKey } from "./stock-series";
 
 function day(date, close) {
   return { date, open: close, high: close, low: close, close, volume: 1, previous: close };
@@ -23,8 +23,14 @@ describe("stock month-end closes", () => {
     ]);
   });
 
+  test("month-end closes from columns match the ones from rows", () => {
+    const rows = [day("2026-01-29", 11), day("2026-01-30", 12), day("2026-02-27", 14)];
+    const columns = { date: rows.map((row) => row.date), open: [], high: [], low: [], close: rows.map((row) => row.close), volume: [] };
+    expect(monthEndClosesFromColumns(columns)).toEqual(monthEndCloses(rows));
+  });
+
   test("a stock becomes a comparable series named after the company", () => {
-    const series = stockAsSeries({ code: "PETR4", name: "Petrobras PN", sector: "Petróleo e gás" }, [day("2026-01-30", 12)]);
+    const series = stockAsSeries({ code: "PETR4", name: "Petrobras PN", sector: "Petróleo e gás" }, monthEndCloses([day("2026-01-30", 12)]));
     expect(series.key).toBe("acao_PETR4");
     expect(series.label).toBe("Petrobras PN");
     expect(series.points).toEqual([["2026-01-30", 12]]);
