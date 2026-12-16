@@ -45,6 +45,7 @@ def con():
             "low": [9.9, 10.4, 10.8, 49.0, 53.0, 53.0],
             "close": [10.0, 10.5, 10.0, 50.0, 55.0, 55.0],
             "volume": [1000.0, 1200.0, 900.0, 2000.0, 2100.0, 1800.0],
+            "source": ["b3_cotahist"] * 6,
         }
     )
 
@@ -400,3 +401,20 @@ def test_ipca_check_catches_value_drift(con):
     viol = con.execute(_check_sql("assert_real_interest_ipca_recomputes")).pl()
     assert viol.height == mart.height > 0
     assert set(viol["failure_reason"]) == {"value_mismatch"}
+
+
+def test_a_new_mart_column_replaces_the_stored_schema(con, tmp_path, monkeypatch):
+    """The stored equity mart predates `source`; the next run must overwrite it, not fail."""
+    from deltalake import DeltaTable, write_deltalake
+
+    from ofl.transform.gold import runner
+
+    monkeypatch.setattr(runner, "gold_uri", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(runner, "delta_storage_options", dict)
+    old = pl.DataFrame({"symbol": ["PETR4"], "date": [date(2024, 1, 2)], "close": [10.0]})
+    write_deltalake(str(tmp_path / "mart_equity_daily"), old.to_arrow(), mode="overwrite")
+
+    execute_models(con, write=True, models=["mart_equity_daily"])
+
+    stored = DeltaTable(str(tmp_path / "mart_equity_daily")).schema()
+    assert "source" in [field.name for field in stored.fields]

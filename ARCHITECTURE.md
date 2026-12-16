@@ -88,7 +88,11 @@ scope/licence enforcement, pinned snapshot reads and cursor-bound paging for bot
 API and MCP. `ofl/attribution.py` owns the source and reuse terms of each series, shared by these
 queries and by `ofl/publish.py` for the public catalog, manifest entries and embedded Parquet credit.
 The pinned snapshot retains its public catalog URL so download credits remain accessible without API scopes.
-Publication filters runs before retention when `OFL_PUBLISH_FIRST_RUN` is set, preserving hidden objects. `mcp.py` adapts those queries to five read-only tools using the official
+Publication filters runs before retention when `OFL_PUBLISH_FIRST_RUN` is set, preserving hidden objects.
+`SITE_SLICES` in `ofl/publish.py` lets a private mart release one source's rows and fixed columns for the site: today the
+daily B3 COTAHIST prices of `mart_equity_daily` (symbol, date, open, high, low, close, volume), published as non-commercial use by
+the owner's decision of 16 Dec 2026. The slice is uploaded for the site but listed as `derived` with `download: false`, so the API
+and MCP do not offer it; Yahoo rows and the computed columns stay private. `mcp.py` adapts those queries to five read-only tools using the official
 stateless Streamable HTTP transport with JSON replies. It validates typed tool arguments
 and executes synchronous queries in the thread pool, returning exact representation text
 rather than parsing numbers again. `request_checks.py` owns common bounded JSON-body

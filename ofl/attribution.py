@@ -65,7 +65,12 @@ _SOURCES = {
     "ipea": Attribution(name="Ipeadata", url="https://www.ipeadata.gov.br/"),
     "ibge": Attribution(name="IBGE", url="https://www.ibge.gov.br/"),
     "b3_arquivos": Attribution(name="B3", url="https://www.b3.com.br/"),
-    "b3_cotahist": Attribution(name="B3", url="https://www.b3.com.br/"),
+    # The owner publishes these daily prices as non-commercial distribution (decision of 16 Dec 2026).
+    "b3_cotahist": Attribution(
+        name="B3, arquivos COTAHIST",
+        url="https://www.b3.com.br/",
+        condition="Uso não comercial. Fonte: B3, arquivos COTAHIST.",
+    ),
 }
 
 
