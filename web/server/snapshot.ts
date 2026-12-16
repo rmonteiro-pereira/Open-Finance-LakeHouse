@@ -201,3 +201,38 @@ async function readPublicSnapshot(): Promise<PublicSnapshot> {
     tables: realRows ? { mart_real_interest: realRows } : {},
   };
 }
+
+/** One day of one B3 stock, exactly the columns the published daily-prices table carries. */
+export type EquityDailyRow = { symbol: string; date: string; open: number; high: number; low: number; close: number; volume: number };
+
+const EQUITY_COLUMNS = ["symbol", "date", "open", "high", "low", "close", "volume"];
+
+/**
+ * Daily B3 prices from the public release, or null while the release does not carry the table.
+ * Only the seven columns above are read; nothing else in the table ever reaches a page.
+ */
+export async function getEquityDaily(): Promise<EquityDailyRow[] | null> {
+  await connection();
+  return readEquityDaily();
+}
+
+async function readEquityDaily(): Promise<EquityDailyRow[] | null> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+
+  const deadline = AbortSignal.timeout(30_000);
+  const latest = await getJson<{ manifest: string }>("latest.json", deadline);
+  const manifest = await getJson<Manifest>(latest.manifest, deadline);
+  const mart = manifest.marts.find((candidate) => candidate.name === "mart_equity_daily" && candidate.redistribution !== "private");
+  if (!mart) return null;
+  const rows = await getRows(mart.path, EQUITY_COLUMNS);
+  return rows.map((row) => ({
+    symbol: String(row.symbol),
+    date: (row.date as Date).toISOString().slice(0, 10),
+    open: Number(row.open),
+    high: Number(row.high),
+    low: Number(row.low),
+    close: Number(row.close),
+    volume: Number(row.volume),
+  }));
+}
