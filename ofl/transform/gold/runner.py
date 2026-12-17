@@ -60,7 +60,6 @@ CHECKS: dict[str, list[str]] = {
 class GoldCheckError(RuntimeError):
     """A post-build data check returned violating rows; the gold task must fail."""
 
-
 # Silver tables each mart depends on — used to skip marts whose inputs aren't ready.
 # `mart_bond_secondary_daily` reads `fact_bond_trade` and `mart_treasury_flow_daily` reads
 # `fact_treasury_flow`; `mart_equity_daily` reads `fact_security_price`; the derivatives marts read
@@ -108,7 +107,8 @@ def run_checks(con: "duckdb.DuckDBPyConnection", model: str) -> None:
                 sample=violations.slice(0, 5).to_pylist(),
             )
             raise GoldCheckError(
-                f"gold check '{check}' failed for {model}: {violations.num_rows} violating row(s)"
+                f"gold check '{check}' failed for {model}: "
+                f"{violations.num_rows} violating row(s)"
             )
         log.info("gold_check_passed", model=model, check=check)
 

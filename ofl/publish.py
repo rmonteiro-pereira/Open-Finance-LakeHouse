@@ -306,13 +306,7 @@ def _publish_site_slice(
         return None, "missing"
     if not info["rows"]:
         return None, "empty"
-    log.info(
-        "publish_site_slice",
-        mart=name,
-        rows=info["rows"],
-        bytes=info["bytes"],
-        source=site_slice.source,
-    )
+    log.info("publish_site_slice", mart=name, rows=info["rows"], bytes=info["bytes"], source=site_slice.source)
     entry = (
         {
             "name": name,

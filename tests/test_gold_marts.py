@@ -9,13 +9,7 @@ import pytest
 
 from ofl.ingestion.bacen_demab import parse_negotiations
 from ofl.ingestion.tesouro_flows import BUYBACK, SALE, parse_flow
-from ofl.transform.gold.runner import (
-    GoldCheckError,
-    _check_sql,
-    _model_sql,
-    execute_models,
-    register_bond_families,
-)
+from ofl.transform.gold.runner import GoldCheckError, _check_sql, _model_sql, execute_models, register_bond_families
 
 FIXED_INCOME_FIXTURES = Path(__file__).parent / "fixtures" / "fixed_income"
 MONTHS = [(2024, m) for m in range(1, 13)] + [(2025, 1)]  # 13 monthly points
@@ -25,14 +19,7 @@ IPCA_12M = (1.01**12 - 1) * 100  # 12 months at 1% MoM
 @pytest.fixture
 def con():
     rows = []
-    for sid, v in {
-        "ipca": 1.0,
-        "ipca_15": 0.9,
-        "inpc": 0.8,
-        "igp_m": 1.2,
-        "igp_di": 1.1,
-        "igp_10": 1.3,
-    }.items():
+    for sid, v in {"ipca": 1.0, "ipca_15": 0.9, "inpc": 0.8, "igp_m": 1.2, "igp_di": 1.1, "igp_10": 1.3}.items():
         rows += [(sid, date(y, m, 1), v) for y, m in MONTHS]
     for y, m in MONTHS:
         rows.append(("selic_meta", date(y, m, 1), 13.0))
@@ -203,19 +190,13 @@ def test_inflation_panel_accumulation(con):
 
 
 def test_fx_daily_return(con):
-    fx = (
-        con.execute(_model_sql("mart_fx"))
-        .pl()
-        .filter(pl.col("series_id") == "usd_brl")
-        .sort("date")
-    )
+    fx = con.execute(_model_sql("mart_fx")).pl().filter(pl.col("series_id") == "usd_brl").sort("date")
     assert fx.row(1, named=True)["daily_return_pct"] == pytest.approx(1.0, abs=1e-9)
 
 
 def test_futures_curve_joins_quote_oi_and_maturity(con):
     fc = (
-        con.execute(_model_sql("mart_futures_curve"))
-        .pl()
+        con.execute(_model_sql("mart_futures_curve")).pl()
         .filter((pl.col("symbol") == "DI1F27") & (pl.col("date") == date(2026, 6, 19)))
         .row(0, named=True)
     )
@@ -229,8 +210,7 @@ def test_futures_curve_joins_quote_oi_and_maturity(con):
 
 def test_open_interest_aggregates_by_asset(con):
     oi = (
-        con.execute(_model_sql("mart_open_interest"))
-        .pl()
+        con.execute(_model_sql("mart_open_interest")).pl()
         .filter((pl.col("asset") == "DI1") & (pl.col("date") == date(2026, 6, 19)))
         .row(0, named=True)
     )
@@ -241,10 +221,7 @@ def test_open_interest_aggregates_by_asset(con):
 
 def test_equity_daily_return_and_range(con):
     eq = (
-        con.execute(_model_sql("mart_equity_daily"))
-        .pl()
-        .filter(pl.col("symbol") == "PETR4")
-        .sort("date")
+        con.execute(_model_sql("mart_equity_daily")).pl().filter(pl.col("symbol") == "PETR4").sort("date")
     )
     # day 2: close 10.5 vs 10.0 -> +5%
     assert eq.row(1, named=True)["daily_return_pct"] == pytest.approx(5.0, abs=1e-9)
@@ -263,10 +240,10 @@ D2 = D1 + timedelta(days=1)
 D3 = D1 + timedelta(days=2)
 # symbol -> days to expiration counted from D1
 DI_DAYS = {
-    "DI1U26": 146,  # ~0.40y
-    "DI1F27": 256,  # ~0.70y
-    "DI1N27": 402,  # ~1.10y
-    "DI1N28": 767,  # ~2.10y
+    "DI1U26": 146,   # ~0.40y
+    "DI1F27": 256,   # ~0.70y
+    "DI1N27": 402,   # ~1.10y
+    "DI1N28": 767,   # ~2.10y
     "DI1N29": 1132,  # ~3.10y
     "DI1N31": 1827,  # ~5.00y
     "DI1F38": 4261,  # ~11.67y
@@ -274,25 +251,16 @@ DI_DAYS = {
 # (date, symbol, settlement_rate): D1 full upward-then-humped strip; D2 a short
 # 2-contract strip; D3 an inverted strip with no listings under ~1.1y.
 DI_QUOTES = [
-    (D1, "DI1U26", 14.9),
-    (D1, "DI1F27", 14.5),
-    (D1, "DI1N27", 14.0),
-    (D1, "DI1N28", 13.2),
-    (D1, "DI1N29", 12.9),
-    (D1, "DI1N31", 12.6),
+    (D1, "DI1U26", 14.9), (D1, "DI1F27", 14.5), (D1, "DI1N27", 14.0),
+    (D1, "DI1N28", 13.2), (D1, "DI1N29", 12.9), (D1, "DI1N31", 12.6),
     (D1, "DI1F38", 13.8),
-    (D2, "DI1U26", 14.9),
-    (D2, "DI1N27", 14.0),
-    (D3, "DI1N27", 15.0),
-    (D3, "DI1N28", 14.4),
-    (D3, "DI1N31", 13.5),
+    (D2, "DI1U26", 14.9), (D2, "DI1N27", 14.0),
+    (D3, "DI1N27", 15.0), (D3, "DI1N28", 14.4), (D3, "DI1N31", 13.5),
     (D3, "DI1F38", 13.2),
 ]
 
 
-def _interp(
-    lower_days: int, lower_rate: float, upper_days: int, upper_rate: float, target_years: float
-) -> float:
+def _interp(lower_days: int, lower_rate: float, upper_days: int, upper_rate: float, target_years: float) -> float:
     """The linear interpolation the mart implements, re-expressed in days."""
     w = (target_years * 365.25 - lower_days) / (upper_days - lower_days)
     return lower_rate + (upper_rate - lower_rate) * w
@@ -333,8 +301,7 @@ def di_con():
         {
             "symbol": [*DI_DAYS.keys(), "DOLF27"],
             "asset": ["DI1"] * len(DI_DAYS) + ["DOL"],
-            "expiration_date": [D1 + timedelta(days=n) for n in DI_DAYS.values()]
-            + [D1 + timedelta(days=200)],
+            "expiration_date": [D1 + timedelta(days=n) for n in DI_DAYS.values()] + [D1 + timedelta(days=200)],
             "contract_multiplier": [1.0] * (len(DI_DAYS) + 1),
             "trading_ccy": ["BRL"] * (len(DI_DAYS) + 1),
         }
@@ -383,9 +350,7 @@ def test_di_curve_points_never_extrapolate(di_con):
 
 def test_di_curve_points_open_interest_flag(di_con):
     execute_models(di_con, write=False, models=["mart_di_curve_points"])
-    d1 = (
-        di_con.execute("SELECT * FROM mart_di_curve_points").pl().filter(pl.col("trade_date") == D1)
-    )
+    d1 = di_con.execute("SELECT * FROM mart_di_curve_points").pl().filter(pl.col("trade_date") == D1)
     flags = {r["tenor_label"]: r["both_legs_have_open_interest"] for r in d1.iter_rows(named=True)}
     # DI1F27 (leg of 6m and 1y on D1) has no OI row -> coalesce(_, 0) > 0 is False.
     assert flags["6m"] is False
