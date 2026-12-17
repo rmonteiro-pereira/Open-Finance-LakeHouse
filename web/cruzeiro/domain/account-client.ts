@@ -1,4 +1,5 @@
-import { connectionFailure, failureFor, personSchema, problemSchema, type Failure, type Person } from "./account";
+import { z } from "zod";
+import { connectionFailure, failureFor, personSchema, problemSchema, type Failure, type FailureTexts, type Person } from "./account";
 
 /**
  * Browser client for the account API. The API reads a realm access token from the Authorization header,
@@ -24,10 +25,10 @@ async function send(fetcher: AccountFetch, path: string, init: RequestInit): Pro
   }
 }
 
-async function failureOf(response: Response): Promise<Failure> {
+async function failureOf(response: Response, texts: FailureTexts = {}): Promise<Failure> {
   const body = await response.json().catch(() => null);
   const problem = problemSchema.safeParse(body);
-  return failureFor(problem.success ? problem.data.code : `http_${response.status}`);
+  return failureFor(problem.success ? problem.data.code : `http_${response.status}`, texts);
 }
 
 function withoutSession(response: Response): boolean {
@@ -45,13 +46,50 @@ export async function readSession(fetcher: AccountFetch): Promise<Session> {
   return { kind: "person", person: parsed.data };
 }
 
-async function submit(fetcher: AccountFetch, path: string, method: "POST" | "DELETE", body?: unknown): Promise<Outcome> {
+/** A change that returns data: the answer, or why not. */
+export type Answer<T> = { ok: true; data: T } | { ok: false; failure: Failure };
+
+/** Send a change and read its answer with the given schema. `texts` words the failures for what the screen was doing. */
+export async function submitForAnswer<T>(fetcher: AccountFetch, path: string, method: "POST" | "DELETE", body: unknown, schema: z.ZodType<T>, texts: FailureTexts = {}): Promise<Answer<T>> {
   const headers: Record<string, string> = body === undefined ? {} : { "Content-Type": "application/json" };
   const response = await send(fetcher, path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!response) return { ok: false, failure: connectionFailure };
   if (withoutSession(response)) return { ok: false, failure: failureFor("session_ended") };
-  if (!response.ok) return { ok: false, failure: await failureOf(response) };
-  return { ok: true };
+  if (!response.ok) return { ok: false, failure: await failureOf(response, texts) };
+  const parsed = schema.safeParse(await response.json().catch(() => (response.status === 204 ? null : undefined)));
+  if (!parsed.success) return { ok: false, failure: failureFor("unexpected_answer") };
+  return { ok: true, data: parsed.data };
+}
+
+/** Send a change whose answer body is not needed. */
+export async function submit(fetcher: AccountFetch, path: string, method: "POST" | "DELETE", body?: unknown, texts: FailureTexts = {}): Promise<Outcome> {
+  const answer = await submitForAnswer(fetcher, path, method, body, z.unknown(), texts);
+  return answer.ok ? { ok: true } : answer;
+}
+
+/** What a list read gives: nobody signed in, the items, or why not. */
+export type ListRead<T> = { kind: "visitor" } | { kind: "items"; items: T[] } | { kind: "failed"; failure: Failure };
+
+const MAX_PAGES = 20;
+
+/** Read every page of an account list, following the API's `next_cursor`. */
+export async function readList<T>(fetcher: AccountFetch, path: string, item: z.ZodType<T>, texts: FailureTexts = {}): Promise<ListRead<T>> {
+  const page = z.object({ items: z.array(item), next_cursor: z.string().nullable() });
+  const items: T[] = [];
+  let cursor: string | null = null;
+  for (let count = 0; count < MAX_PAGES; count += 1) {
+    const query: string = cursor ? `?limit=1000&cursor=${encodeURIComponent(cursor)}` : "?limit=1000";
+    const response = await send(fetcher, `${path}${query}`, { method: "GET" });
+    if (!response) return { kind: "failed", failure: connectionFailure };
+    if (withoutSession(response)) return { kind: "visitor" };
+    if (!response.ok) return { kind: "failed", failure: await failureOf(response, texts) };
+    const parsed = page.safeParse(await response.json().catch(() => null));
+    if (!parsed.success) return { kind: "failed", failure: failureFor("unexpected_answer") };
+    items.push(...parsed.data.items);
+    cursor = parsed.data.next_cursor;
+    if (!cursor) return { kind: "items", items };
+  }
+  return { kind: "failed", failure: failureFor("unexpected_answer") };
 }
 
 /** Send the reason for wanting access. The API trims it and accepts 1 to 1000 characters. */

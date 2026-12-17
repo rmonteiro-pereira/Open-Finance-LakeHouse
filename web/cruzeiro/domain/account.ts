@@ -107,9 +107,12 @@ const failureTexts: Record<string, string> = {
   identity_keys_unavailable: "O serviço de conta está indisponível. Tente de novo em instantes.",
 };
 
+/** Messages a screen supplies for the codes whose meaning depends on what it was doing. */
+export type FailureTexts = Partial<Record<string, string>>;
+
 /** Turn an API problem code into a message in the site's language. Unknown codes get the generic text. */
-export function failureFor(code: string): Failure {
-  return { code, message: failureTexts[code] ?? "Não foi possível concluir agora. Tente de novo e, se continuar, fale com o dono." };
+export function failureFor(code: string, texts: FailureTexts = {}): Failure {
+  return { code, message: texts[code] ?? failureTexts[code] ?? "Não foi possível concluir agora. Tente de novo e, se continuar, fale com o dono." };
 }
 
 /** The request never got an answer. */
