@@ -2,12 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { accessStage, inviteCredential, mayAskAgain, signInAddress, type Failure, type Person } from "../domain/account";
+import { accessStage, inviteCredential, mayAskAgain, signInAddress, type Failure } from "../domain/account";
 import { acceptInvite, deleteAccount, requestAccess } from "../domain/account-client";
 import { AccountScreen, DeleteScreen, ErrorScreen, InviteScreen, LastOwnerScreen, LoadingScreen, PendingScreen, RefusedScreen, RequestScreen, SuspendedScreen, VisitorScreen } from "./account-screens";
+import { browserFetch, useAdmittedMember } from "./use-account-data";
 import { useSession } from "./use-session";
-
-const browserFetch = (input: string, init?: RequestInit) => fetch(input, init);
 
 /** Access page: a visitor signs in, a new person asks for access, and an admitted member goes to the account. */
 export function AccessFlow() {
@@ -46,32 +45,17 @@ export function AccessFlow() {
 
 /** Minha conta: the member's data. Anyone not yet admitted goes to the access page. */
 export function AccountPage({ signOutHref }: { signOutHref: string | null }) {
-  const router = useRouter();
-  const { session, reload } = useSession();
-  const member = memberOf(session);
-  useEffect(() => {
-    if (session && session.kind !== "failed" && !member) router.replace("/app/acesso");
-  }, [session, member, router]);
-  if (!session || (session.kind !== "failed" && !member)) return <LoadingScreen />;
-  if (session.kind === "failed") return <ErrorScreen onRetry={reload} />;
-  return <AccountScreen person={member as Person} signOutHref={signOutHref} />;
-}
-
-function memberOf(session: ReturnType<typeof useSession>["session"]): Person | null {
-  if (session?.kind !== "person") return null;
-  return accessStage(session.person) === "member" ? session.person : null;
+  const member = useAdmittedMember();
+  if (member.status === "failed") return <ErrorScreen onRetry={member.reload} />;
+  if (member.status === "loading") return <LoadingScreen />;
+  return <AccountScreen person={member.person} signOutHref={signOutHref} />;
 }
 
 /** Excluir conta: confirms, erases and leaves the account area. The last owner is stopped by the API. */
 export function DeleteAccountFlow({ signOutHref }: { signOutHref: string | null }) {
-  const router = useRouter();
-  const { session, reload } = useSession();
+  const member = useAdmittedMember();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const member = memberOf(session);
-  useEffect(() => {
-    if (session && session.kind !== "failed" && !member) router.replace("/app/acesso");
-  }, [session, member, router]);
   async function confirm() {
     setBusy(true);
     setFailure(null);
@@ -84,9 +68,9 @@ export function DeleteAccountFlow({ signOutHref }: { signOutHref: string | null 
     setBusy(false);
     setFailure(outcome.failure);
   }
-  if (!session || (session.kind !== "failed" && !member)) return <LoadingScreen />;
-  if (session.kind === "failed") return <ErrorScreen onRetry={reload} />;
-  if (failure?.code === "last_owner") return <LastOwnerScreen person={member as Person} />;
+  if (member.status === "failed") return <ErrorScreen onRetry={member.reload} />;
+  if (member.status === "loading") return <LoadingScreen />;
+  if (failure?.code === "last_owner") return <LastOwnerScreen person={member.person} />;
   return <DeleteScreen busy={busy} failure={failure} onConfirm={confirm} />;
 }
 
