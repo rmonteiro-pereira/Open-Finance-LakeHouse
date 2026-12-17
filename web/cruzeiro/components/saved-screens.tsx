@@ -23,6 +23,11 @@ function SavedFrame({ tab, title, subtitle, children }: { tab: AccountTab; title
   );
 }
 
+/** The heading line while the count is unknown (loading or failed): only the limit, which is always true. */
+function limitText(tab: "series" | "comparacoes"): string {
+  return tab === "series" ? `Limite de ${MAX_FOLLOWED_SERIES} séries` : `Limite de ${MAX_SAVED_COMPARISONS} comparações`;
+}
+
 function countText(count: number, one: string, many: string, limit: number): string {
   return `${count} ${count === 1 ? one : many} · limite de ${limit}`;
 }
@@ -52,7 +57,7 @@ export function SavedNotice({ text, failure, onUndo }: { text: string; failure: 
 export function SavedLoading({ tab }: { tab: "series" | "comparacoes" }) {
   const series = tab === "series";
   return (
-    <SavedFrame tab={tab} title={series ? "Minhas séries" : "Minhas comparações"} subtitle="Aguarde um instante.">
+    <SavedFrame tab={tab} title={series ? "Minhas séries" : "Minhas comparações"} subtitle={limitText(tab)}>
       <div className="card" role="status">
         <h6>{series ? "Carregando suas séries" : "Carregando suas comparações"}</h6>
         <p>Aguarde a leitura da lista.</p>
@@ -65,7 +70,7 @@ export function SavedLoading({ tab }: { tab: "series" | "comparacoes" }) {
 /** The list cannot be read. */
 export function SavedError({ tab, onRetry }: { tab: "series" | "comparacoes"; onRetry: () => void }) {
   return (
-    <SavedFrame tab={tab} title={tab === "series" ? "Minhas séries" : "Minhas comparações"} subtitle="A lista está indisponível no momento.">
+    <SavedFrame tab={tab} title={tab === "series" ? "Minhas séries" : "Minhas comparações"} subtitle={limitText(tab)}>
       <div className="notice" role="alert">
         <h6>A lista não pôde ser carregada</h6>
         <p>Tente novamente para ver seus itens.</p>

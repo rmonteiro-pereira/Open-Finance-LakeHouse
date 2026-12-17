@@ -184,3 +184,16 @@ test("the session provider wraps the whole site and a component without one sees
   expect(renderToStaticMarkup(createElement(Probe))).toBe("<span>unknown</span>");
   expect(renderToStaticMarkup(createElement(SessionProvider, null, createElement(Probe)))).toBe("<span>unknown</span>");
 });
+
+test("while loading or after an error the saved lists keep the limit line without a made-up count", () => {
+  expect(render(SavedLoading, { tab: "series" })).toContain("Limite de 200 séries");
+  expect(render(SavedLoading, { tab: "comparacoes" })).toContain("Limite de 50 comparações");
+  expect(render(SavedError, { tab: "series", onRetry: noop })).toContain("Limite de 200 séries");
+  expect(render(SavedError, { tab: "comparacoes", onRetry: noop })).toContain("Limite de 50 comparações");
+  for (const html of [render(SavedLoading, { tab: "series" }), render(SavedError, { tab: "comparacoes", onRetry: noop })]) {
+    expect(html).not.toMatch(/\d+ (série|séries|comparação|comparações) ·/);
+    expect(html).not.toContain("Aguarde um instante.");
+  }
+  expect(render(SavedLoading, { tab: "series" })).toContain("Carregando suas séries");
+  expect(render(SavedError, { tab: "series", onRetry: noop })).toContain("A lista não pôde ser carregada");
+});
