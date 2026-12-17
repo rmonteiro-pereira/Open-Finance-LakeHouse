@@ -62,6 +62,18 @@ export function dateText(iso: string | null | undefined): string {
   return Number.isNaN(moment.getTime()) ? "" : longDate.format(moment);
 }
 
+const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Sao_Paulo" });
+
+/** "12 de dezembro de 2026, às 10h30" from an ISO instant; empty when the value is not a date. */
+export function dateTimeText(iso: string | null | undefined): string {
+  const day = dateText(iso);
+  if (!day || !iso) return "";
+  const parts = clock.formatToParts(new Date(iso));
+  const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
+  return `${day}, às ${hour}h${minute}`;
+}
+
 const shortDay = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
 
 /** "12/12/2026" from an ISO instant; empty when the value is missing or not a date. */

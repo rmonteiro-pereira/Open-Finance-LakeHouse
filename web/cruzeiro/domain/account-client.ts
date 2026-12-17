@@ -50,7 +50,7 @@ export async function readSession(fetcher: AccountFetch): Promise<Session> {
 export type Answer<T> = { ok: true; data: T } | { ok: false; failure: Failure };
 
 /** Send a change and read its answer with the given schema. `texts` words the failures for what the screen was doing. */
-export async function submitForAnswer<T>(fetcher: AccountFetch, path: string, method: "POST" | "DELETE", body: unknown, schema: z.ZodType<T>, texts: FailureTexts = {}): Promise<Answer<T>> {
+export async function submitForAnswer<T>(fetcher: AccountFetch, path: string, method: "POST" | "PATCH" | "DELETE", body: unknown, schema: z.ZodType<T>, texts: FailureTexts = {}): Promise<Answer<T>> {
   const headers: Record<string, string> = body === undefined ? {} : { "Content-Type": "application/json" };
   const response = await send(fetcher, path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!response) return { ok: false, failure: connectionFailure };
@@ -62,9 +62,25 @@ export async function submitForAnswer<T>(fetcher: AccountFetch, path: string, me
 }
 
 /** Send a change whose answer body is not needed. */
-export async function submit(fetcher: AccountFetch, path: string, method: "POST" | "DELETE", body?: unknown, texts: FailureTexts = {}): Promise<Outcome> {
+export async function submit(fetcher: AccountFetch, path: string, method: "POST" | "PATCH" | "DELETE", body?: unknown, texts: FailureTexts = {}): Promise<Outcome> {
   const answer = await submitForAnswer(fetcher, path, method, body, z.unknown(), texts);
   return answer.ok ? { ok: true } : answer;
+}
+
+/** One page of an account list, with the cursor of the next one when there is more. */
+export type PageRead<T> = { kind: "visitor" } | { kind: "page"; items: T[]; nextCursor: string | null } | { kind: "failed"; failure: Failure };
+
+/** Read one page of an account list. The history uses it to load more on request. */
+export async function readPage<T>(fetcher: AccountFetch, path: string, item: z.ZodType<T>, limit: number, cursor: string | null): Promise<PageRead<T>> {
+  const page = z.object({ items: z.array(item), next_cursor: z.string().nullable() });
+  const query = cursor ? `?limit=${limit}&cursor=${encodeURIComponent(cursor)}` : `?limit=${limit}`;
+  const response = await send(fetcher, `${path}${query}`, { method: "GET" });
+  if (!response) return { kind: "failed", failure: connectionFailure };
+  if (withoutSession(response)) return { kind: "visitor" };
+  if (!response.ok) return { kind: "failed", failure: await failureOf(response) };
+  const parsed = page.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) return { kind: "failed", failure: failureFor("unexpected_answer") };
+  return { kind: "page", items: parsed.data.items, nextCursor: parsed.data.next_cursor };
 }
 
 /** What a list read gives: nobody signed in, the items, or why not. */

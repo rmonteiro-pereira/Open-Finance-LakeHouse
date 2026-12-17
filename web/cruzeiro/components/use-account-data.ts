@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { accessStage, type Failure, type Person } from "../domain/account";
+import { isAdmin } from "../domain/admin";
 import { type ListRead } from "../domain/account-client";
 import { useSession } from "./use-session";
 
@@ -23,6 +24,19 @@ export function useAdmittedMember(): MemberState {
   if (session?.kind === "failed") return { status: "failed", reload };
   if (!session || leaves || !person) return { status: "loading" };
   return { status: "ready", person };
+}
+
+/** Administration is for active owners: a visitor goes to the access page and any other member to their account. */
+export function useAdmin(): MemberState {
+  const router = useRouter();
+  const member = useAdmittedMember();
+  const allowed = member.status === "ready" && isAdmin(member.person);
+  const turnedAway = member.status === "ready" && !allowed;
+  useEffect(() => {
+    if (turnedAway) router.replace("/app/conta");
+  }, [turnedAway, router]);
+  if (member.status !== "ready") return member;
+  return allowed ? member : { status: "loading" };
 }
 
 /** A list read from the account API, with a way to read it again and to replace it after a change. */

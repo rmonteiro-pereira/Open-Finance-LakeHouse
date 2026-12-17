@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { dateText } from "./account";
+import { dateText, dateTimeText } from "./account";
 
 /** One API key as `GET /account-api/keys` lists it. Only the id and the prefix are ever shown, never the secret. */
 export const keySchema = z.object({
@@ -70,17 +70,9 @@ export function limitLines(key: ApiKey): string[] {
 /** The default limits sentence of the create screen. */
 export const defaultLimitsText = "Limites da chave: 60 consultas por minuto, 10.000 por dia e 30 arquivos por hora.";
 
-const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Sao_Paulo" });
-
-/** "12 de dezembro de 2026, às 10h30", or "Ainda não usada" when the key was never used. */
+/** The last use as a date and time, or "Ainda não usada" when the key was never used. */
 export function lastUseText(iso: string | null): string {
-  if (!iso) return "Ainda não usada";
-  const moment = new Date(iso);
-  if (Number.isNaN(moment.getTime())) return "Ainda não usada";
-  const parts = clock.formatToParts(moment);
-  const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
-  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
-  return `${dateText(iso)}, às ${hour}h${minute}`;
+  return dateTimeText(iso) || "Ainda não usada";
 }
 
 /** The length of a key's validity in days, taken from its dates, for the renewal text. */
