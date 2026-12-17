@@ -64,6 +64,7 @@ class GoldCheckError(RuntimeError):
 # `mart_bond_secondary_daily` reads `fact_bond_trade` and `mart_treasury_flow_daily` reads
 # `fact_treasury_flow`; `mart_equity_daily` reads `fact_security_price`; the derivatives marts read
 # `fact_derivatives_quote` / `fact_open_interest` joined to `dim_instrument`.
+# `dim_bond_family` is not a silver table: it comes from ofl/bond_identity.py (see register_bond_families).
 _SILVER_TABLES = [
     "fact_observation",
     "dim_series",
@@ -171,7 +172,6 @@ def register_silver(con: "duckdb.DuckDBPyConnection") -> None:
             )
         except Exception as exc:  # noqa: BLE001
             log.warning("silver_table_unavailable", table=table, error=str(exc))
-    register_bond_families(con)
 
 
 def execute_models(
@@ -226,4 +226,5 @@ def run_gold(write: bool = True) -> dict[str, int]:
     con = duckdb.connect()
     configure_minio(con)
     register_silver(con)
+    register_bond_families(con)
     return execute_models(con, write=write, skip_on_error=True)
