@@ -12,6 +12,7 @@ from ofl.ingestion.b3 import ingest_b3
 from ofl.ingestion.b3_arquivos import ingest_b3_arquivos
 from ofl.ingestion.b3_cotahist import ingest_b3_cotahist
 from ofl.ingestion.bacen import ingest_bacen_sgs
+from ofl.ingestion.bacen_demab import ingest_bacen_demab
 from ofl.ingestion.bacen_focus import ingest_bacen_focus
 from ofl.ingestion.ibge import ingest_ibge
 from ofl.ingestion.ipea import ingest_ipea
@@ -26,6 +27,7 @@ log = get_logger(__name__)
 _HANDLERS = {
     "bacen_sgs": ingest_bacen_sgs,
     "bacen_focus": ingest_bacen_focus,  # market-expectations survey (Olinda OData)
+    "bacen_demab": ingest_bacen_demab,  # secondary-market trades of federal bonds (monthly ZIPs)
     "yahoo": ingest_yahoo,
     "tesouro_direto": ingest_tesouro,
     "tesouro_flows": ingest_tesouro_flows,  # Tesouro Direto buybacks and sales, aggregated by bond and day

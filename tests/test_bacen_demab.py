@@ -1,0 +1,125 @@
+"""BCB Demab secondary-market trades: encoding, decimals, blank rates, derived value and month selection."""
+
+from datetime import date
+from pathlib import Path
+
+import polars as pl
+import pytest
+
+from ofl.attribution import attribution
+from ofl.ingestion.bacen_demab import (
+    SOURCE_COLUMNS,
+    TRADE_COLUMNS,
+    DemabFormatError,
+    months_to_fetch,
+    parse_negotiations,
+)
+
+SAMPLE = Path(__file__).parent / "fixtures" / "fixed_income" / "demab_negt_sample.csv"
+SAMPLE_ROWS = 4
+LFT_QUANTITY = 988474
+MONTHS_FROM_2003_01_TO_2004_02 = 14
+
+
+def _trades() -> pl.DataFrame:
+    return parse_negotiations(SAMPLE.read_bytes())
+
+
+def _row(isin: str) -> dict:
+    return _trades().filter(pl.col("isin") == isin).row(0, named=True)
+
+
+def test_every_column_becomes_a_typed_row():
+    trades = _trades()
+    assert trades.columns == TRADE_COLUMNS
+    assert trades.height == SAMPLE_ROWS
+    assert trades.schema["date"] == pl.Date
+    assert trades.schema["quantity"] == pl.Int64
+    assert trades.schema["price_avg"] == pl.Float64
+
+
+def test_comma_decimals_and_dates_are_read_the_brazilian_way():
+    lft = _row("BRSTNCLF1RG5")
+    assert lft["date"] == date(2026, 11, 3)
+    assert lft["maturity"] == date(2027, 3, 1)
+    assert lft["issue_date"] == date(2020, 7, 3)
+    assert lft["price_avg"] == pytest.approx(20212.06092)
+    assert lft["rate_min"] == pytest.approx(-0.4842)
+    assert lft["quantity"] == LFT_QUANTITY
+
+
+def test_blank_rates_and_par_value_stay_null():
+    ntn_f = _row("BRSTNCNTF1Z7")
+    assert ntn_f["rate_min"] is None
+    assert ntn_f["rate_avg"] is None
+    assert ntn_f["rate_max"] is None
+    assert ntn_f["price_avg"] == pytest.approx(741.161972)
+
+
+def test_an_empty_traded_value_is_derived_from_quantity_and_average_price():
+    lft = _row("BRSTNCLF1RG5")
+    assert lft["value_is_derived"] is True
+    assert lft["value"] == pytest.approx(LFT_QUANTITY * 20212.06092)
+
+
+def test_a_reported_traded_value_is_kept_and_not_marked_derived():
+    text = SAMPLE.read_text(encoding="utf-8").splitlines()
+    fields = text[1].split(";")
+    fields[SOURCE_COLUMNS.index("VALOR NEGOCIADO")] = "1.000,50"
+    reported = parse_negotiations("\n".join([text[0], ";".join(fields)]).encode("latin-1"))
+    row = reported.row(0, named=True)
+    assert row["value"] == pytest.approx(1000.50)
+    assert row["value_is_derived"] is False
+
+
+def test_latin1_text_is_decoded_not_damaged():
+    text = SAMPLE.read_text(encoding="utf-8").splitlines()
+    fields = text[1].split(";")
+    fields[SOURCE_COLUMNS.index("SIGLA")] = "LFT-Ação"
+    row = parse_negotiations("\n".join([text[0], ";".join(fields)]).encode("latin-1")).row(
+        0, named=True
+    )
+    assert row["bond_family"] == "LFT-Ação"
+
+
+def test_bond_key_is_the_acronym_and_the_maturity():
+    assert _row("BRSTNCLTN8I0")["bond_key"] == "LTN:2027-04-01"
+    assert _row("BRSTNCNTB682")["bond_key"] == "NTN-B:2027-05-15"
+
+
+def test_another_layout_is_refused():
+    with pytest.raises(DemabFormatError, match="unexpected Demab columns"):
+        parse_negotiations(b"DATA MOV;SIGLA\n03/11/2026;LFT\n")
+
+
+def test_a_daily_run_reads_this_month_and_the_one_before():
+    assert months_to_fetch({"months_back": 1}, date(2026, 12, 17)) == ["202611", "202612"]
+    assert months_to_fetch({"months_back": 1}, date(2026, 1, 5)) == ["202512", "202601"]
+
+
+def test_a_rebuild_reads_every_month_from_the_first_file():
+    months = months_to_fetch({"from_month": "2003-01"}, date(2004, 2, 10))
+    assert months[0] == "200301"
+    assert months[-1] == "200402"
+    assert len(months) == MONTHS_FROM_2003_01_TO_2004_02
+
+
+def test_a_month_before_the_first_file_is_refused():
+    with pytest.raises(ValueError, match="first Demab file"):
+        months_to_fetch({"from_month": "2002-12"}, date(2026, 12, 17))
+
+
+def test_the_licence_is_not_claimed_while_it_is_pending():
+    credit = attribution("bacen_demab", "bacen_demab_trades")
+    assert credit.license is None
+    assert "pending" in credit.condition
+
+
+def test_files_before_the_brokerage_columns_were_added_parse_with_nulls():
+    old_header = ";".join(SOURCE_COLUMNS[:-2])
+    old_row = "02/01/2003;LFT;211617;BRSTNCLFTER4;05/08/1998;08/01/2003;2;2;4631,96;2315,98130424;2315,98130424;2315,98130424;2316,70050919;2316,72256650;2,04;2,04;2,04"
+    row = parse_negotiations(f"{old_header}\n{old_row}\n".encode("latin-1")).row(0, named=True)
+    assert row["brokered_trades"] is None
+    assert row["brokered_quantity"] is None
+    assert row["value"] == pytest.approx(4631.96)
+    assert row["value_is_derived"] is False
