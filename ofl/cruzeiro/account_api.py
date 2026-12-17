@@ -19,7 +19,7 @@ from . import (
 from .account_auth import AccountSession, account_session
 from .pagination import AccountCursor, decode_account_cursor, encode_account_cursor
 from .problems import Problem
-from .queries import acquire_version, require_series
+from .queries import acquire_version, require_followable_series
 from .snapshot_contract import Identifier
 
 router = APIRouter(prefix="/account-api", include_in_schema=False)
@@ -350,8 +350,8 @@ def list_followed_series(request: Request, session: Session, page: Page):
 
 @router.post("/followed-series", status_code=201)
 def follow_series(body: followed_series.FollowRequest, request: Request, session: Session):
-    """Follow a visible catalog series without sending notifications."""
-    require_series(acquire_version(request), body.series)
+    """Follow a visible catalog series or a watchlist stock without sending notifications."""
+    require_followable_series(acquire_version(request), body.series)
     return followed_series.add(session.connection, session.person.id, body)
 
 
@@ -370,10 +370,10 @@ def list_saved_comparisons(request: Request, session: Session, page: Page):
 
 @router.post("/saved-comparisons", status_code=201)
 def save_comparison(body: saved_comparisons.ComparisonRequest, request: Request, session: Session):
-    """Save a comparison only when every series is in the loaded public catalog."""
+    """Save a comparison only when every series is in the loaded public catalog or is a watchlist stock."""
     version = acquire_version(request)
     for series in body.series:
-        require_series(version, series)
+        require_followable_series(version, series)
     return saved_comparisons.add(session.connection, session.person.id, body)
 
 

@@ -1,11 +1,13 @@
 """Shared authorized snapshot queries and exact public representations."""
 
+import re
 from datetime import UTC, date, datetime
 from typing import Literal
 
 from fastapi import Request
 
 from ofl.attribution import attribution
+from ofl.registry import load_registry
 
 from .pagination import Cursor, decode_cursor, encode_cursor
 from .problems import Problem
@@ -33,6 +35,34 @@ def require_series(version, key):
     if not visible_series(metadata):
         raise Problem(404, "not_found", "Series not found")
     return metadata
+
+
+STOCK_KEY_PATTERN = re.compile(r"acao_([A-Z]{4}[0-9]{1,2})")
+STOCK_HANDLER = "b3_cotahist"
+
+
+def stock_watchlist() -> frozenset[str]:
+    """Read the stock codes the registry ingests from B3 COTAHIST."""
+    codes: set[str] = set()
+    for series in load_registry().by_handler(STOCK_HANDLER):
+        codes.update(series.extra.get("tickers", []))
+    return frozenset(codes)
+
+
+def is_watchlist_stock_key(key: str, watchlist: frozenset[str]) -> bool:
+    """Accept only the site's upper-case `acao_<CODE>` key for a watchlist code."""
+    match = STOCK_KEY_PATTERN.fullmatch(key)
+    return match is not None and match.group(1) in watchlist
+
+
+def require_followable_series(version, key):
+    """Allow personal lists to hold a visible catalog series or a watchlist stock.
+
+    Stocks have no catalog entry or public data route, so only the account lists accept them.
+    """
+    if is_watchlist_stock_key(key, stock_watchlist()):
+        return
+    require_series(version, key)
 
 
 def _series_metadata(version, metadata):

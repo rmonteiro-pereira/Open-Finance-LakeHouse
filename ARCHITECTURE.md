@@ -44,7 +44,8 @@ transactional creation, rotation, revocation and safe per-holder key listings.
 `followed_series.py` and `saved_comparisons.py` own personal list storage and bounded
 creation-order reads through `pagination.owner_rows`. Account mutation locks serialize their
 per-person totals; `queries.py` supplies the single public series visibility rule against an
-already loaded immutable catalog. These stores neither fetch snapshots nor write audit events.
+already loaded immutable catalog, plus the `acao_<CODE>` rule that lets these two lists hold the
+registry's B3 watchlist stocks, which have no catalog entry. These stores neither fetch snapshots nor write audit events.
 Migration 005 adds their tables, indexes and comparison constraints; a database trigger owns
 their erasure when a user becomes deleted, including updates from older application images.
 The serving role receives only SELECT, INSERT and DELETE on these tables.
