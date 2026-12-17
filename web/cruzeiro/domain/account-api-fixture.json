@@ -1,0 +1,73 @@
+{
+  "me": {
+    "first_sign_in": { "id": "6f1d1c52-4c1a-4d2b-9d5e-0b1c8f6c9a01", "name": "Pessoa Exemplo", "email": "pessoa@example.org", "role": "member", "status": "pending" },
+    "request_sent": {
+      "id": "6f1d1c52-4c1a-4d2b-9d5e-0b1c8f6c9a01",
+      "name": "Pessoa Exemplo",
+      "email": "pessoa@example.org",
+      "role": "member",
+      "status": "pending",
+      "access_request": { "state": "pending", "can_request_at": null }
+    },
+    "refused": {
+      "id": "6f1d1c52-4c1a-4d2b-9d5e-0b1c8f6c9a01",
+      "name": "Pessoa Exemplo",
+      "email": "pessoa@example.org",
+      "role": "member",
+      "status": "refused",
+      "access_request": { "state": "refused", "can_request_at": "2027-01-11T15:00:00.000000Z" }
+    },
+    "suspended": {
+      "id": "6f1d1c52-4c1a-4d2b-9d5e-0b1c8f6c9a01",
+      "name": "Pessoa Exemplo",
+      "email": "pessoa@example.org",
+      "role": "member",
+      "status": "suspended",
+      "access_request": { "state": "approved", "can_request_at": null }
+    },
+    "member": {
+      "id": "6f1d1c52-4c1a-4d2b-9d5e-0b1c8f6c9a01",
+      "name": "Pessoa Exemplo",
+      "email": "pessoa@example.org",
+      "role": "member",
+      "status": "active",
+      "access_request": { "state": "approved", "can_request_at": null }
+    },
+    "owner": { "id": "0a7e2d9c-1b3f-4c55-8a10-5e2f7d3b9c02", "name": "Dona Exemplo", "email": "dona@example.org", "role": "owner", "status": "active" }
+  },
+  "problems": {
+    "last_owner": {
+      "type": "about:blank",
+      "title": "last_owner",
+      "status": 409,
+      "code": "last_owner",
+      "detail": "Last active owner must remain",
+      "request_id": "5b6c1e0e-7d1a-4e2f-93b4-1c2d3e4f5a6b"
+    },
+    "not_admitted": {
+      "type": "about:blank",
+      "title": "not_admitted",
+      "status": 403,
+      "code": "not_admitted",
+      "detail": "Account is not permitted to perform this operation",
+      "request_id": "5b6c1e0e-7d1a-4e2f-93b4-1c2d3e4f5a6b"
+    },
+    "conflict": {
+      "type": "about:blank",
+      "title": "conflict",
+      "status": 409,
+      "code": "conflict",
+      "detail": "Operation conflicts with current state",
+      "request_id": "5b6c1e0e-7d1a-4e2f-93b4-1c2d3e4f5a6b"
+    },
+    "invite_unavailable": { "type": "about:blank", "title": "not_found", "status": 404, "code": "not_found", "detail": "Object unavailable", "request_id": "5b6c1e0e-7d1a-4e2f-93b4-1c2d3e4f5a6b" },
+    "unavailable": {
+      "type": "about:blank",
+      "title": "database_unavailable",
+      "status": 503,
+      "code": "database_unavailable",
+      "detail": "Service temporarily unavailable",
+      "request_id": "5b6c1e0e-7d1a-4e2f-93b4-1c2d3e4f5a6b"
+    }
+  }
+}
