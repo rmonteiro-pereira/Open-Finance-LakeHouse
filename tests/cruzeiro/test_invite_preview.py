@@ -14,6 +14,33 @@ def _preview(client, headers, subject, credential):
     )
 
 
+def _suspended_creator_invite(client, headers):
+    """An invitation issued by a second owner who was suspended afterwards."""
+    first = _invite(client, headers)
+    accepted = client.post(
+        "/account-api/invites/accept",
+        headers=headers("second-owner"),
+        json={"credential": first["credential"]},
+    )
+    assert accepted.status_code == 204, accepted.text
+    second_owner = client.get("/account-api/me", headers=headers("second-owner")).json()["id"]
+    promoted = client.patch(
+        f"/account-api/admin/users/{second_owner}",
+        headers=headers(),
+        json={"role": "owner", "status": "active"},
+    )
+    assert promoted.status_code == 200, promoted.text
+    issued = client.post("/account-api/admin/invites", headers=headers("second-owner"), json={})
+    assert issued.status_code == 201, issued.text
+    suspended = client.patch(
+        f"/account-api/admin/users/{second_owner}",
+        headers=headers(),
+        json={"role": "owner", "status": "suspended"},
+    )
+    assert suspended.status_code == 200, suspended.text
+    return issued.json()
+
+
 def test_a_valid_invitation_previews_its_inviter_role_and_expiry_without_being_used(
     account_service,
 ):
@@ -73,11 +100,13 @@ def test_revoked_expired_unknown_and_other_address_invitations_answer_the_same_4
         )
         connection.execute("ALTER TABLE invites ENABLE TRIGGER invite_single_use")
     bound = _invite(client, headers, email="someone-else@example.test")
+    orphaned = _suspended_creator_invite(client, headers)
     attempts = [
         revoked["credential"],
         expired["credential"],
         "a-secret-that-was-never-issued",
         bound["credential"],
+        orphaned["credential"],
     ]
     answers = [_preview(client, headers, "invitee", credential) for credential in attempts]
     assert {answer.status_code for answer in answers} == {404}
