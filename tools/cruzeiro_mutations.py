@@ -1749,14 +1749,14 @@ MUTATIONS.extend(
         (
             "saved items follow visibility",
             "ofl/cruzeiro/account_api.py",
-            "require_series(acquire_version(request), body.series)",
+            "require_followable_series(acquire_version(request), body.series)",
             "acquire_version(request)",
             "tests/cruzeiro/test_saved_items.py::test_saved_visibility_and_missing_snapshot",
         ),
         (
             "saved items comparison visibility",
             "ofl/cruzeiro/account_api.py",
-            "require_series(version, series)",
+            "require_followable_series(version, series)",
             "pass",
             "tests/cruzeiro/test_saved_items.py::test_saved_visibility_and_missing_snapshot",
         ),
