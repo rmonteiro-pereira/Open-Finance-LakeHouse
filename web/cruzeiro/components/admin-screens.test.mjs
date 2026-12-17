@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fixture from "../domain/account-api-fixture.json";
-import { adminUserSchema, heldKeySchema, inviteSchema, pendingRequestSchema } from "../domain/admin";
+import { adminUserSchema, auditDirectory, auditEventSchema, heldKeySchema, inviteSchema, pendingRequestSchema } from "../domain/admin";
 import { AdminError, AdminLoading, AdminMissing, ConfirmScreen } from "./admin-parts";
+import { HistoryScreen } from "./admin-history";
 import { AllKeysEmpty, AllKeysList, LimitsScreen } from "./admin-keys";
 import { PeopleList, PersonChangeScreen, changeBody, changeText } from "./admin-people";
 import { CreateInviteForm, InvitesEmpty, InvitesList } from "./admin-invites";
@@ -146,4 +147,27 @@ test("the limits form shows the current limits and the ceilings", () => {
   expect(html).toContain("Alterar limites da chave Estudos");
   expect(html).toContain('value="10.000"');
   expect(html).toContain("até 600 consultas por minuto, 100.000 por dia e 300 arquivos por hora");
+});
+
+test("the history lists sentences newest first, hides identity refreshes and offers more", () => {
+  const events = adminData.audit.items.map((item) => auditEventSchema.parse(item));
+  const directory = auditDirectory(
+    users,
+    adminData.invites.items.map((item) => inviteSchema.parse(item)),
+    heldKeys,
+  );
+  const html = render(HistoryScreen, { events, directory, canLoadMore: true, loadingMore: false, onLoadMore: noop });
+  expect(html).toContain("Ana aprovou um pedido de acesso.");
+  expect(html).toContain("Ana revogou o convite de daniel@example.org.");
+  expect(html).toContain("Pessoa criou uma chave.");
+  expect(html).toContain("12 de dezembro de 2026, às 10h15");
+  expect(html).not.toContain("account.refresh");
+  expect(html).toContain("Ver mais");
+  expect(render(HistoryScreen, { events: [], directory, canLoadMore: false, loadingMore: false, onLoadMore: noop })).toContain("Nenhuma atividade registrada ainda.");
+});
+
+test("the shell shows Administração only after the session says the person is an admin", async () => {
+  const source = await Bun.file(new URL("./shell.tsx", import.meta.url)).text();
+  expect(source).toContain("isAdmin(session.person)");
+  expect(source).toContain('useSession(pathname.startsWith("/app/"))');
 });

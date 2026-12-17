@@ -6,7 +6,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Search } from "./global-search";
 import { ThemeToggle } from "../app/theme-toggle";
 import { Icon, Mark } from "./icons";
+import { isAdmin } from "../domain/admin";
 import { OpenChoice, OverlayHost, Surface } from "./primitives";
+import { useSession } from "./use-session";
+
+const adminEntry = ["menu", "Administração", "/app/admin/pedidos"];
 
 const navigation = [
   ["home", "Início", "/"],
@@ -24,6 +28,9 @@ export type SearchItem = { key: string; label: string; code: string; sourceLabel
 /** Responsive rail, top bar, global search and mobile navigation. */
 export function Shell({ children, items = [], latest }: { children: ReactNode; items?: SearchItem[]; latest?: string }) {
   const pathname = usePathname();
+  // The session is read only inside the account area, so public pages make no account request.
+  const { session } = useSession(pathname.startsWith("/app/"));
+  const links = session?.kind === "person" && isAdmin(session.person) ? [...navigation, adminEntry] : navigation;
   const [openChoice, setOpenChoice] = useState<string | null>(null);
   const [phone, setPhone] = useState(false);
   const [theme, setTheme] = useState("light");
@@ -44,12 +51,13 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
     };
   }, []);
   function current(href: string) {
-    if (href === "/app/acesso") return pathname.startsWith("/app/");
+    if (href === "/app/acesso") return pathname.startsWith("/app/") && !pathname.startsWith("/app/admin");
+    if (href === adminEntry[2]) return pathname.startsWith("/app/admin");
     return href === "/" ? pathname === "/" : pathname.startsWith(href);
   }
   const mobileNavigation = (
     <nav className="tabbar" aria-label="Navegação principal">
-      {navigation.slice(0, 4).map(([image, name, target]) => (
+      {links.slice(0, 4).map(([image, name, target]) => (
         <Link key={target} href={target} data-on={current(target) ? "" : undefined}>
           <Icon name={image} />
           {name}
@@ -57,7 +65,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
       ))}
       <Surface
         navigationTrigger
-        active={current("/conectar") || current("/app/acesso")}
+        active={current("/conectar") || pathname.startsWith("/app/")}
         title="Menu"
         trigger={
           <>
@@ -68,7 +76,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
         kind="drawer"
       >
         <nav className="menu-links">
-          {navigation.map(([, label, href]) => (
+          {links.map(([, label, href]) => (
             <Link key={href} href={href}>
               {label}
             </Link>
@@ -86,7 +94,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
               <Link href="/" aria-label="Cruzeiro, início">
                 <Mark />
               </Link>
-              {navigation.map(([image, name, target]) => (
+              {links.map(([image, name, target]) => (
                 <Link key={target} href={target} title={name} aria-label={name} data-on={current(target) ? "" : undefined}>
                   <Icon name={image} />
                   <span className="rail-label">{name}</span>
