@@ -17,7 +17,7 @@ and the bronze-to-silver-to-gold pipeline; shared infrastructure belongs to `ofl
 | `ofl/cli.py`    | Command registration and invocation                            | Lazy loading of optional service dependencies                           |
 
 The public Next.js application in `web/cruzeiro` reads only published snapshots through
-`web/server/snapshot.ts`. Its cached public reader pins catalog and observations to one manifest and loads only
+`web/server/snapshot.ts`. Its raw readers pin catalog and observations to one manifest (`web/server/series-release.ts` caches the prepared series per release) and load only
 the optional real-interest mart; its failure affects only the sections that depend on it; the other web applications reuse the same module.
 `cruzeiro/domain/metadata.ts` supplies Portuguese presentation metadata, `numbers.ts` holds
 pure calendar and numeric rules, and `series.ts` prepares visibility, derived inflation and

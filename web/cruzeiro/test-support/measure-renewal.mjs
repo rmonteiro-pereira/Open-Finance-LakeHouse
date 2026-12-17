@@ -1,12 +1,14 @@
 // Measures what a cache renewal and a release change cost the pages, at the dev pod limits (300m CPU, 256 MiB, no swap).
-// Usage: bun cruzeiro/test-support/measure-renewal.mjs [SNAPSHOT_URL]   (run from web/, after `bun run cruzeiro:build`)
+// Usage: bun cruzeiro/test-support/measure-renewal.mjs [SNAPSHOT_URL] [--fail-real-interest]   (run from web/, after `bun run cruzeiro:build`)
 // The site reads the snapshot through a local stub that forwards to SNAPSHOT_URL and can switch `latest.json` to a second release
 // name that points at the same files. The server runs under a systemd scope and renews its cache every REVALIDATE_SECONDS.
 import { spawn, spawnSync } from "node:child_process";
 
 const REAL_SNAPSHOT_URL = (process.argv[2] ?? "https://ofl.vanir.dev.br").replace(/\/+$/, "");
-const PORT = 3917;
-const STUB_PORT = 3918;
+// Pass `--fail-real-interest` to make the stub answer 503 for the optional real-interest table.
+const FAIL_REAL_INTEREST = process.argv.includes("--fail-real-interest");
+const PORT = 3937;
+const STUB_PORT = 3938;
 const SCOPE_NAME = "cruzeiro-renewal-measure";
 const REVALIDATE_SECONDS = 40;
 const ROUNDS = 24;
@@ -33,6 +35,7 @@ function startSnapshotStub() {
         const manifest = await (await fetch(`${REAL_SNAPSHOT_URL}/${real.manifest}`)).json();
         return Response.json({ ...manifest, run_id: path.split("/")[1] });
       }
+      if (FAIL_REAL_INTEREST && path.includes("mart_real_interest")) return new Response(null, { status: 503 });
       const forwarded = await fetch(REAL_SNAPSHOT_URL + path);
       return new Response(await forwarded.arrayBuffer(), { status: forwarded.status, headers: { "content-type": forwarded.headers.get("content-type") ?? "" } });
     },
