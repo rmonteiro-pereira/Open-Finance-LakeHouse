@@ -10,6 +10,7 @@ import type { DailyPrice, Grouping, StockCompany, StockPeriod } from "../domain/
 import type { PriceStyle } from "./stock-chart";
 import { StockChartCard } from "./stock-chart-card";
 import { StockHeader } from "./stock-header";
+import { FollowButton } from "./member-actions";
 
 /** Width assumed on the server. The real width replaces it as soon as the page is in the browser. */
 const SERVER_VIEWPORT_WIDTH = 1366;
@@ -64,9 +65,7 @@ export function StockPage({ company, companies, history }: { company: StockCompa
         <Extreme label="Mínima em 12 meses" value={extremes.low.value} date={extremes.low.date} />
       </dl>
       <div className="acts stock-actions">
-        <Link className="btn" href="/app/acesso">
-          Seguir a ação
-        </Link>
+        <FollowButton seriesKey={stockKey(company.code)} noun="ação" />
         <Link className="btn" href={`/comparar?selected=${stockKey(company.code)},usd_brl,ipca`}>
           Comparar
         </Link>

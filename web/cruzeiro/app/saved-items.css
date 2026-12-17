@@ -1,0 +1,225 @@
+/* Minhas séries e Minhas comparações, from the approved saved-items screens. */
+.saved-tabs {
+  flex-wrap: wrap;
+}
+.saved-tabs a {
+  min-height: 44px;
+  white-space: normal;
+}
+.account.focused-screen:is([data-account="minhas-series"], [data-account="minhas-comparacoes"]) {
+  max-width: none;
+}
+.saved-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+.saved-skeleton {
+  min-height: 144px;
+}
+.saved-list {
+  padding: 0 16px;
+}
+.saved-series-row,
+.saved-column-headings {
+  display: grid;
+  grid-template-columns: minmax(160px, 2fr) minmax(120px, 1fr) minmax(120px, 1fr) 152px 144px;
+  gap: 16px;
+  align-items: center;
+}
+.saved-column-headings {
+  align-items: end;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--d-border);
+  font-size: 11px;
+}
+.saved-series-row {
+  min-height: 76px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--d-border);
+}
+.saved-series-row:last-child,
+.saved-comparison-row:last-child {
+  border-bottom: 0;
+}
+.saved-series-identity,
+.saved-name {
+  overflow-wrap: anywhere;
+}
+.saved-name {
+  font-weight: 700;
+}
+.saved-series-change > .meta {
+  display: none;
+}
+.saved-spark {
+  width: 152px;
+  height: 44px;
+  display: block;
+}
+.saved-unfollow svg {
+  display: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.saved-comparison-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  align-items: center;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--d-border);
+}
+.saved-comparison-row > div {
+  min-width: 0;
+}
+.saved-comparison-row h6 {
+  overflow-wrap: anywhere;
+  margin-bottom: 16px;
+}
+.saved-comparison-row .acts {
+  flex-shrink: 0;
+}
+.saved-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.saved-chips .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.saved-chips i {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+}
+.saved-comparison-row .saved-chips + .meta {
+  margin-top: 8px;
+}
+.saved-screen .notice,
+.account .notice {
+  margin-bottom: 16px;
+}
+.saved-dialog {
+  width: min(480px, calc(100vw - 32px));
+}
+.saved-dialog textarea {
+  width: 100%;
+  min-height: 112px;
+  padding: 8px;
+  background: var(--d-surface);
+  color: var(--d-text);
+  border: 1px solid var(--d-strong);
+  border-radius: 8px;
+  font: inherit;
+  resize: vertical;
+  margin-top: 8px;
+}
+.saved-dialog .acts {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.account .btn,
+.saved-dialog .btn {
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+}
+.account td,
+.account .chip {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1100px) and (min-width: 601px) {
+  .saved-series-row,
+  .saved-column-headings {
+    grid-template-columns: minmax(120px, 2fr) minmax(80px, 1fr) minmax(90px, 1fr) 96px 144px;
+    gap: 8px;
+  }
+  .saved-spark {
+    max-width: 100%;
+  }
+}
+@media (max-width: 600px) {
+  .saved-tabs {
+    gap: 16px;
+  }
+  .saved-list {
+    padding: 0 8px;
+  }
+  .saved-column-headings {
+    display: none;
+  }
+  .saved-series-row {
+    grid-template-columns: minmax(0, 1fr) 96px 44px;
+    gap: 4px 8px;
+    min-height: 0;
+    padding: 8px 0;
+  }
+  .saved-series-identity {
+    grid-column: 1 / 3;
+  }
+  .saved-series-value {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .saved-series-value .meta {
+    display: inline;
+    margin-left: 8px;
+    font-size: 11px;
+  }
+  .saved-series-change {
+    grid-column: 1;
+    grid-row: 3;
+    font-size: 12px;
+  }
+  .saved-series-change > .meta {
+    display: inline;
+    margin-left: 4px;
+    font-size: 11px;
+  }
+  .saved-series-trend {
+    grid-column: 2;
+    grid-row: 2 / 4;
+  }
+  .saved-series-trend .saved-spark {
+    width: 96px;
+    height: 40px;
+  }
+  .saved-unfollow {
+    grid-column: 3;
+    grid-row: 1 / 4;
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .saved-unfollow svg {
+    display: block;
+  }
+  .saved-unfollow span {
+    display: none;
+  }
+  .saved-comparison-row {
+    display: block;
+    padding: 16px 0;
+  }
+  .saved-comparison-row .acts {
+    margin-top: 16px;
+  }
+}

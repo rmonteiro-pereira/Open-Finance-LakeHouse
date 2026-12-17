@@ -1,6 +1,7 @@
 import { alignHistory, comparisonUnavailable } from "../domain/comparison";
 import Link from "next/link";
 import { ChangeLabel } from "./change-label";
+import { FollowButton } from "./member-actions";
 import { SeriesLayout, DesktopActions } from "./series-layout";
 import type { DisplaySeries } from "../domain/series";
 import { show } from "../domain/series";
@@ -327,9 +328,7 @@ export function SeriesView({ item, series, period, query, generatedAt }: { item:
       <Link className="btn" href="/app/acesso">
         Baixar os dados
       </Link>
-      <Link className="btn" href="/app/acesso">
-        Seguir a série
-      </Link>
+      <FollowButton seriesKey={item.key} noun="série" />
     </div>
   );
   return (
