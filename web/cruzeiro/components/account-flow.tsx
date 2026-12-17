@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { accessStage, inviteCredential, mayAskAgain, signInAddress, type Failure } from "../domain/account";
-import { acceptInvite, deleteAccount, requestAccess } from "../domain/account-client";
+import { acceptStoredInvite, deleteAccount, requestAccess } from "../domain/account-client";
 import { AccountScreen, DeleteScreen, ErrorScreen, InviteScreen, LastOwnerScreen, LoadingScreen, PendingScreen, RefusedScreen, RequestScreen, SuspendedScreen, VisitorScreen } from "./account-screens";
 import { browserFetch, useAdmittedMember } from "./use-account-data";
 import { useSession } from "./use-session";
@@ -100,14 +100,12 @@ export function InviteFlow() {
   useEffect(() => {
     if (!signedIn || !credential || started.current) return;
     started.current = true;
-    acceptInvite(browserFetch, credential).then((outcome) => {
+    acceptStoredInvite(browserFetch, sessionStorage, INVITE_STORAGE_KEY, credential).then((outcome) => {
       if (outcome.ok) {
-        sessionStorage.removeItem(INVITE_STORAGE_KEY);
         // The person's status changed, so the shared session must be read again before the account page trusts it.
         reload();
         router.replace("/app/conta");
       } else {
-        sessionStorage.removeItem(INVITE_STORAGE_KEY);
         setFailure(outcome.failure);
       }
     });

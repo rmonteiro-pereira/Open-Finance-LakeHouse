@@ -127,6 +127,13 @@ export function acceptInvite(fetcher: AccountFetch, credential: string): Promise
   return submit(fetcher, "/invites/accept", "POST", { credential });
 }
 
+/** Use an invitation and forget the stored secret whatever the outcome: a secret that failed once is not tried again. */
+export async function acceptStoredInvite(fetcher: AccountFetch, storage: Pick<Storage, "removeItem">, storageKey: string, credential: string): Promise<Outcome> {
+  const outcome = await acceptInvite(fetcher, credential);
+  storage.removeItem(storageKey);
+  return outcome;
+}
+
 /** Erase the signed-in account. The API answers 409 `last_owner` when no other owner would remain. */
 export function deleteAccount(fetcher: AccountFetch): Promise<Outcome> {
   return submit(fetcher, "/me", "DELETE");
