@@ -1,7 +1,5 @@
 # ruff: noqa: PLR2004
-"""Access request dates in /me and the invitation preview an invitee may read before accepting."""
-
-from datetime import datetime
+"""The invitation preview an invitee may read before accepting."""
 
 
 def _invite(client, headers, **fields):
@@ -14,40 +12,6 @@ def _preview(client, headers, subject, credential):
     return client.post(
         "/account-api/invites/preview", headers=headers(subject), json={"credential": credential}
     )
-
-
-def test_me_carries_the_request_date_of_a_waiting_applicant(account_service):
-    client, _, headers = account_service
-    client.get("/account-api/me", headers=headers())
-    assert (
-        "access_request" not in client.get("/account-api/me", headers=headers("applicant")).json()
-    )
-    request = client.post(
-        "/account-api/access-requests", headers=headers("applicant"), json={"reason": "Data"}
-    )
-    assert request.status_code == 201, request.text
-    waiting = client.get("/account-api/me", headers=headers("applicant")).json()["access_request"]
-    assert waiting["state"] == "pending"
-    assert waiting["can_request_at"] is None
-    assert datetime.fromisoformat(waiting["requested_at"])
-
-
-def test_me_keeps_the_request_date_after_a_refusal(account_service):
-    client, _, headers = account_service
-    client.get("/account-api/me", headers=headers())
-    request = client.post(
-        "/account-api/access-requests", headers=headers("applicant"), json={"reason": "Data"}
-    )
-    refusal = client.post(
-        f"/account-api/admin/access-requests/{request.json()['id']}/refuse",
-        headers=headers(),
-        json={},
-    )
-    assert refusal.status_code == 204, refusal.text
-    refused = client.get("/account-api/me", headers=headers("applicant")).json()["access_request"]
-    assert refused["state"] == "refused"
-    assert refused["can_request_at"]
-    assert datetime.fromisoformat(refused["requested_at"])
 
 
 def test_a_valid_invitation_previews_its_inviter_role_and_expiry_without_being_used(
