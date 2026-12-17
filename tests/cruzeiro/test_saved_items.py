@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 
+from ofl.cruzeiro.queries import is_watchlist_stock_key, stock_watchlist
 from tests.cruzeiro.test_account_journey import _invite
 
 FOLLOW = "/account-api/followed-series"
@@ -195,6 +196,35 @@ def test_saved_visibility_and_missing_snapshot(saved_service):
         assert len(items) == 1
         identifier = items[0]["series"] if path == FOLLOW else items[0]["id"]
         assert client.delete(f"{path}/{identifier}", headers=headers()).status_code == 204
+
+
+def test_watchlist_stocks_can_be_followed_and_compared(saved_service):
+    client, _, headers = saved_service
+    _member(client, headers, "first")
+    assert _post(client, headers, FOLLOW, {"series": "acao_PETR4"})["series"] == "acao_PETR4"
+    comparison = COMPARISON | {"series": ["acao_PETR4", "selic", "acao_B3SA3"]}
+    assert _post(client, headers, COMPARE, comparison)["series"] == comparison["series"]
+    assert client.delete(f"{FOLLOW}/acao_PETR4", headers=headers("first")).status_code == 204
+
+
+@pytest.mark.parametrize(
+    "key", ["acao_XXXX9", "acao_petr4", "acao_ABCD1", "acao_PETR4 ", "PETR4", "acao_PETR444"]
+)
+def test_stock_keys_outside_the_rule_are_refused(saved_service, key):
+    client, _, headers = saved_service
+    _member(client, headers, "first")
+    assert client.post(FOLLOW, headers=headers("first"), json={"series": key}).status_code == 404
+    comparison = COMPARISON | {"series": ["selic", key]}
+    assert client.post(COMPARE, headers=headers("first"), json=comparison).status_code == 404
+
+
+def test_stock_key_rule_against_the_registry_watchlist():
+    watchlist = stock_watchlist()
+    assert len(watchlist) == 15
+    assert is_watchlist_stock_key("acao_PETR4", watchlist)
+    assert is_watchlist_stock_key("acao_MGLU3", watchlist)
+    for key in ["acao_petr4", "acao_XXXX9", "acao_ABCD1", "acao_PETR4\n", "PETR4", "acao_PETR444"]:
+        assert not is_watchlist_stock_key(key, watchlist)
 
 
 @pytest.mark.parametrize("path,total", [(FOLLOW, 200), (COMPARE, 50)])

@@ -472,7 +472,7 @@ no CORS headers. Its server-generated request ID is also used for any audit even
 | `GET, POST /account-api/keys` | Active member or owner; GET lists own metadata; POST takes `name`, `scopes`, optional `validity_days` (90, 180 or 365, default 365) and returns 201 with `key` and one-time `credential` |
 | `POST /account-api/keys/{id}/rotate` | Own key only; optional JSON `overlap_hours`, integer 0–168, default 24; 201 with replacement `key` and one-time `credential` |
 | `DELETE /account-api/keys/{id}` | Own key only; 204 |
-| `GET, POST /account-api/followed-series` | Active member or owner; GET own items; POST `{series}` returns 201 with `{series, created_at}`; maximum 200 |
+| `GET, POST /account-api/followed-series` | Active member or owner; GET own items; POST `{series}` (a visible catalog key or a watchlist stock `acao_<CODE>`) returns 201 with `{series, created_at}`; maximum 200 |
 | `DELETE /account-api/followed-series/{series}` | Active member or owner; own item only; 204, or 404 when absent |
 | `GET, POST /account-api/saved-comparisons` | Active member or owner; GET own definitions; POST `{name, series, period, mode}` returns 201 with the saved definition; maximum 50 |
 | `DELETE /account-api/saved-comparisons/{id}` | Active member or owner; own definition only; 204, with the same 404 for absent or foreign items |
@@ -498,9 +498,13 @@ GET requests only perform sign-in's identity refresh and otherwise do not mutate
 
 Saved comparison replies contain `id`, `name`, `series`, `period`, `mode` and `created_at`,
 without a person identifier. Following preserves the first creation date on repeats and
-only keeps a personal list; it sends no notice when new data arrives. Comparisons
+only keeps a personal list; it sends no notice when new data arrives.
+A watchlist stock key is `acao_` plus an upper-case B3 code (four letters and one or two digits)
+listed under `tickers` of the `b3_cotahist` series in `sources/registry.yml`; any other `acao_` key
+answers 404. Stocks are accepted only by these two lists: the public data routes, MCP and downloads
+still do not serve them. Removal accepts any stored key. Comparisons
 store definitions, never observations: `name` has 1–120 characters and cannot be blank after
-trimming, `series` contains 1–10 unique keys in order, `period` is `all`, `2y`, `1y` or `6m`,
+trimming, `series` contains 1–10 unique keys in order (catalog keys or watchlist stocks), `period` is `all`, `2y`, `1y` or `6m`,
 and `mode` is `base_100` or `percent_change`. Periods remain relative to current data.
 Invalid bodies and extra fields return 400 `invalid_request`, as on the other routes. Adding requires
 every series to exist in the loaded public catalog; derived series are allowed, private
