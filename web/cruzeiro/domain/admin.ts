@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { availabilitySchema, dateText, dateTimeText, roleLabel, roleSchema, type Person } from "./account";
-import { keySchema, type ApiKey } from "./keys";
+import { accountStatusSchema, availabilitySchema, dateText, roleLabel, roleSchema, type Person } from "./account";
+import { keySchema, lastUseText, type ApiKey } from "./keys";
 
 /** A person waiting for an answer, as `GET /account-api/admin/access-requests` lists them. */
 export const pendingRequestSchema = z.object({
@@ -19,7 +19,7 @@ export const adminUserSchema = z.object({
   name: z.string(),
   email: z.string(),
   role: roleSchema,
-  status: z.enum(["pending", "active", "suspended", "refused", "deleted"]),
+  status: accountStatusSchema,
 });
 export type AdminUser = z.infer<typeof adminUserSchema>;
 
@@ -160,11 +160,6 @@ export function inviteLink(origin: string, credential: string): string {
   return `${origin}/app/acesso/convite#${credential}`;
 }
 
-/** Keys that can still make requests, newest holder first by name. */
-export function activeHeldKeys(keys: HeldKey[], now: Date): HeldKey[] {
-  return keys.filter((key) => key.revoked_at === null && new Date(key.expires_at).getTime() > now.getTime());
-}
-
 export type KeyLimits = { requests_per_minute: number; requests_per_day: number; files_per_hour: number };
 
 /** The most the API accepts for each limit. */
@@ -193,7 +188,7 @@ export function readLimits(typed: Record<keyof KeyLimits, string>): { ok: true; 
 
 /** The key's holder and last use, for the Validade e uso column. */
 export function keyValidityAndUse(key: ApiKey): string[] {
-  const used = key.last_used_at ? `Usada em ${dateTimeText(key.last_used_at)}` : "Ainda não usada";
+  const used = key.last_used_at ? `Usada em ${lastUseText(key.last_used_at)}` : lastUseText(null);
   return [`Até ${dateText(key.expires_at)}`, used];
 }
 

@@ -47,7 +47,7 @@ export const overlapChoices: { hours: number; label: string }[] = [
 export const DEFAULT_OVERLAP_HOURS = 24;
 
 /** Keys that can still make requests: not canceled and not expired. */
-export function activeKeys(keys: ApiKey[], now: Date): ApiKey[] {
+export function activeKeys<T extends Pick<ApiKey, "revoked_at" | "expires_at">>(keys: T[], now: Date): T[] {
   return keys.filter((key) => key.revoked_at === null && new Date(key.expires_at).getTime() > now.getTime());
 }
 

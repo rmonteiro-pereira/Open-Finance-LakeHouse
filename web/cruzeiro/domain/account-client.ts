@@ -85,13 +85,13 @@ export async function submit(fetcher: AccountFetch, path: string, method: "POST"
 export type PageRead<T> = { kind: "visitor" } | { kind: "page"; items: T[]; nextCursor: string | null } | { kind: "failed"; failure: Failure };
 
 /** Read one page of an account list. The history uses it to load more on request. */
-export async function readPage<T>(fetcher: AccountFetch, path: string, item: z.ZodType<T>, limit: number, cursor: string | null): Promise<PageRead<T>> {
+export async function readPage<T>(fetcher: AccountFetch, path: string, item: z.ZodType<T>, limit: number, cursor: string | null, texts: FailureTexts = {}): Promise<PageRead<T>> {
   const page = z.object({ items: z.array(item), next_cursor: z.string().nullable() });
   const query = cursor ? `?limit=${limit}&cursor=${encodeURIComponent(cursor)}` : `?limit=${limit}`;
   const response = await send(fetcher, `${path}${query}`, { method: "GET" });
   if (!response) return { kind: "failed", failure: connectionFailure };
   if (withoutSession(response)) return { kind: "visitor" };
-  if (!response.ok) return { kind: "failed", failure: await failureOf(response) };
+  if (!response.ok) return { kind: "failed", failure: await failureOf(response, texts) };
   const parsed = page.safeParse(await response.json().catch(() => null));
   if (!parsed.success) return { kind: "failed", failure: failureFor("unexpected_answer") };
   return { kind: "page", items: parsed.data.items, nextCursor: parsed.data.next_cursor };
@@ -101,22 +101,17 @@ export async function readPage<T>(fetcher: AccountFetch, path: string, item: z.Z
 export type ListRead<T> = { kind: "visitor" } | { kind: "items"; items: T[] } | { kind: "failed"; failure: Failure };
 
 const MAX_PAGES = 20;
+const LIST_PAGE_SIZE = 1000;
 
 /** Read every page of an account list, following the API's `next_cursor`. */
 export async function readList<T>(fetcher: AccountFetch, path: string, item: z.ZodType<T>, texts: FailureTexts = {}): Promise<ListRead<T>> {
-  const page = z.object({ items: z.array(item), next_cursor: z.string().nullable() });
   const items: T[] = [];
   let cursor: string | null = null;
   for (let count = 0; count < MAX_PAGES; count += 1) {
-    const query: string = cursor ? `?limit=1000&cursor=${encodeURIComponent(cursor)}` : "?limit=1000";
-    const response = await send(fetcher, `${path}${query}`, { method: "GET" });
-    if (!response) return { kind: "failed", failure: connectionFailure };
-    if (withoutSession(response)) return { kind: "visitor" };
-    if (!response.ok) return { kind: "failed", failure: await failureOf(response, texts) };
-    const parsed = page.safeParse(await response.json().catch(() => null));
-    if (!parsed.success) return { kind: "failed", failure: failureFor("unexpected_answer") };
-    items.push(...parsed.data.items);
-    cursor = parsed.data.next_cursor;
+    const page: PageRead<T> = await readPage(fetcher, path, item, LIST_PAGE_SIZE, cursor, texts);
+    if (page.kind !== "page") return page;
+    items.push(...page.items);
+    cursor = page.nextCursor;
     if (!cursor) return { kind: "items", items };
   }
   return { kind: "failed", failure: failureFor("unexpected_answer") };

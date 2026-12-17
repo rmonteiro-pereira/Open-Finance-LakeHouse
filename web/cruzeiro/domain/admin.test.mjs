@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import fixture from "./account-api-fixture.json";
+import { activeKeys } from "./keys";
 import {
   changeApplies,
   changeBody,
-  activeHeldKeys,
   adminUserSchema,
   ageText,
   auditDirectory,
@@ -90,8 +90,8 @@ test("limits are typed with thousands dots and must be within the API's ceilings
 });
 
 test("only unexpired, uncanceled keys are listed for administration", () => {
-  expect(activeHeldKeys(keys, now).length).toBe(1);
-  expect(activeHeldKeys([{ ...keys[0], revoked_at: "2026-12-01T00:00:00Z" }], now)).toEqual([]);
+  expect(activeKeys(keys, now).length).toBe(1);
+  expect(activeKeys([{ ...keys[0], revoked_at: "2026-12-01T00:00:00Z" }], now)).toEqual([]);
 });
 
 test("the history names people, invitations and keys where the API lets us", () => {

@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { Failure } from "../domain/account";
-import { firstName, keyValidityAndUse, limitCeilings, readLimits, activeHeldKeys, type HeldKey, type KeyLimits } from "../domain/admin";
+import { firstName, keyValidityAndUse, limitCeilings, readLimits, type HeldKey, type KeyLimits } from "../domain/admin";
 import { cancelAnyKey, changeKeyLimits, listAllKeys } from "../domain/admin-client";
-import { keyPrefix, limitLines, scopeChips } from "../domain/keys";
+import { activeKeys, keyPrefix, limitLines, scopeChips } from "../domain/keys";
 import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen, PersonCell } from "./admin-parts";
 import { browserFetch, useAdminList } from "./use-account-data";
@@ -130,7 +130,7 @@ export function AllKeysFlow() {
   if (admin.status === "failed") return <AdminError tab="chaves" title={TITLE} onRetry={admin.reload} />;
   if (admin.status === "loading" || list.status === "loading") return <AdminLoading tab="chaves" title={TITLE} />;
   if (list.status === "failed") return <AdminError tab="chaves" title={TITLE} onRetry={list.reload} />;
-  const keys = activeHeldKeys(list.items, new Date());
+  const keys = activeKeys(list.items, new Date());
   return keys.length === 0 ? <AllKeysEmpty /> : <AllKeysList keys={keys} />;
 }
 
@@ -198,7 +198,7 @@ export function LimitsScreen({ item, busy, failure, onSave }: { item: HeldKey; b
 
 function useHeldKey(id: string) {
   const { admin, list } = useAdminList(() => listAllKeys(browserFetch));
-  const item = list.status === "ready" ? activeHeldKeys(list.items, new Date()).find((entry) => entry.id === id) : undefined;
+  const item = list.status === "ready" ? activeKeys(list.items, new Date()).find((entry) => entry.id === id) : undefined;
   return { admin, list, item };
 }
 

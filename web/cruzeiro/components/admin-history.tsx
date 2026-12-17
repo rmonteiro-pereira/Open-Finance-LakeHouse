@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { dateTimeText, type Failure } from "../domain/account";
+import { dateTimeText, failureFor, type Failure } from "../domain/account";
 import { auditDirectory, auditSentence, worthListing, type AuditDirectory, type AuditEvent } from "../domain/admin";
 import { listAdminUsers, listAllKeys, listInvites, readAuditPage } from "../domain/admin-client";
 import { AccountTitle } from "./account-screens";
@@ -23,7 +23,7 @@ function useAuditPages(enabled: boolean): { pages: Pages; loadMore: () => void; 
     readAuditPage(browserFetch, PAGE_SIZE, null).then((read) => {
       if (!current) return;
       if (read.kind === "page") setPages({ status: "ready", events: read.items, nextCursor: read.nextCursor, loadingMore: false });
-      else setPages({ status: "failed", failure: read.kind === "failed" ? read.failure : { code: "session_ended", message: "Sua sessão terminou. Entre de novo para continuar." } });
+      else setPages({ status: "failed", failure: read.kind === "failed" ? read.failure : failureFor("session_ended") });
     });
     return () => {
       current = false;

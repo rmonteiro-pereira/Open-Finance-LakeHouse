@@ -14,13 +14,16 @@ export type Role = z.infer<typeof roleSchema>;
 /** The two states an owner can put an admitted account in. */
 export const availabilitySchema = z.enum(["active", "suspended"]);
 
+/** Every state an account can be in. */
+export const accountStatusSchema = z.enum(["pending", "active", "suspended", "refused", "deleted"]);
+
 /** The caller's account as `GET /account-api/me` returns it. Unknown fields are ignored. */
 export const personSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
   email: z.string(),
   role: roleSchema,
-  status: z.enum(["pending", "active", "suspended", "refused", "deleted"]),
+  status: accountStatusSchema,
   access_request: accessRequestSchema.optional(),
 });
 export type Person = z.infer<typeof personSchema>;

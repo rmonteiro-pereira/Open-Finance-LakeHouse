@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { accessStage, type Failure, type Person } from "../domain/account";
+import { accessStage, failureFor, type Failure, type Person } from "../domain/account";
 import { isAdmin } from "../domain/admin";
 import { type ListRead } from "../domain/account-client";
 import { useSession } from "./use-session";
@@ -62,7 +62,7 @@ export function useAccountList<T>(load: () => Promise<ListRead<T>>, enabled: boo
   const reload = useCallback(() => setRound((value) => value + 1), []);
   if (!result) return { status: "loading", reload };
   if (result.kind === "failed") return { status: "failed", failure: result.failure, reload };
-  if (result.kind === "visitor") return { status: "failed", failure: { code: "session_ended", message: "Sua sessão terminou. Entre de novo para continuar." }, reload };
+  if (result.kind === "visitor") return { status: "failed", failure: failureFor("session_ended"), reload };
   return { status: "ready", items: result.items, reload };
 }
 
