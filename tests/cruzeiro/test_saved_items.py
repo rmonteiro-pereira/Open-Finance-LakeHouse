@@ -200,10 +200,11 @@ def test_saved_visibility_and_missing_snapshot(saved_service):
 
 def test_watchlist_stocks_can_be_followed_and_compared(saved_service):
     client, _, headers = saved_service
+    _member(client, headers, "first")
     assert _post(client, headers, FOLLOW, {"series": "acao_PETR4"})["series"] == "acao_PETR4"
     comparison = COMPARISON | {"series": ["acao_PETR4", "selic", "acao_B3SA3"]}
     assert _post(client, headers, COMPARE, comparison)["series"] == comparison["series"]
-    assert client.delete(f"{FOLLOW}/acao_PETR4", headers=headers()).status_code == 204
+    assert client.delete(f"{FOLLOW}/acao_PETR4", headers=headers("first")).status_code == 204
 
 
 @pytest.mark.parametrize(
@@ -211,9 +212,10 @@ def test_watchlist_stocks_can_be_followed_and_compared(saved_service):
 )
 def test_stock_keys_outside_the_rule_are_refused(saved_service, key):
     client, _, headers = saved_service
-    assert client.post(FOLLOW, headers=headers(), json={"series": key}).status_code == 404
+    _member(client, headers, "first")
+    assert client.post(FOLLOW, headers=headers("first"), json={"series": key}).status_code == 404
     comparison = COMPARISON | {"series": ["selic", key]}
-    assert client.post(COMPARE, headers=headers(), json=comparison).status_code == 404
+    assert client.post(COMPARE, headers=headers("first"), json=comparison).status_code == 404
 
 
 def test_stock_key_rule_against_the_registry_watchlist():
