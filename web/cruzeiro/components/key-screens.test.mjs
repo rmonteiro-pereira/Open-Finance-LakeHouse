@@ -135,3 +135,11 @@ test("followed stocks list under the same columns with a day note", () => {
   expect(html).toContain('href="/acoes/petr4"');
   expect(html).toContain("No dia");
 });
+
+test("the followed list keeps the approved column wording and a neutral change rule", async () => {
+  const html = render(SavedSeriesList, { items: [{ series: "ipca", created_at: "2026-12-12T13:30:00Z" }], cards: { ipca: card }, busy: false, notice: null, onUnfollow: noop });
+  expect(html).toContain("Variação em 12 meses");
+  expect(html).toContain('data-account="minhas-series"');
+  const css = await Bun.file(new URL("../app/saved-items.css", import.meta.url)).text();
+  expect(css).toContain('.account[data-account="minhas-series"] .dir');
+});

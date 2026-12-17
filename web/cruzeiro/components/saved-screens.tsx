@@ -171,7 +171,7 @@ export function SavedSeriesList({
           <div className="saved-column-headings meta">
             <span>Série ou ação</span>
             <span>Último valor</span>
-            <span>Variação</span>
+            <span>Variação em 12 meses</span>
             <span>Últimos 12 meses</span>
             <span />
           </div>

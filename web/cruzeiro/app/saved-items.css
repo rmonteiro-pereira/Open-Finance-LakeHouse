@@ -154,7 +154,7 @@
   border-radius: 12px;
   background: var(--d-elev);
 }
-.account [data-account="minhas-series"] .dir {
+.account[data-account="minhas-series"] .dir {
   color: var(--d-text) !important;
 }
 @media (max-width: 1100px) and (min-width: 601px) {
@@ -236,4 +236,9 @@
   .saved-comparison-row .acts {
     margin-top: 16px;
   }
+}
+
+/* The follow button shows its ring for keyboard focus only, not after a click. */
+.ofl button.btn[aria-pressed]:focus:not(:focus-visible) {
+  outline: none;
 }
