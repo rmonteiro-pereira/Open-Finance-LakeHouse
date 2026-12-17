@@ -194,8 +194,8 @@ bracketed linear interpolation, never extrapolated) and reads the curve's shape 
 (2s10s/1s5s/6m2y slopes, normal/flat/inverted label) — so curves are comparable across
 trade dates even as listed expirations roll.
 
-Federal bond marts share one `bond_key`, the Selic acronym and the maturity (`NTN-B:2035-05-15`). Tesouro Direto
-products are mapped to their acronym in [`ofl/bond_identity.py`](ofl/bond_identity.py), so `mart_yield_curve`
+Federal bond marts share one `bond_key`, the bond family and the maturity (`NTN-B:2035-05-15`). The family is the bond's product, not
+the raw acronym. Tesouro Direto products are mapped to their family in [`ofl/bond_identity.py`](ofl/bond_identity.py), so `mart_yield_curve`
 (quotes), `mart_treasury_flow_daily` (Tesouro buybacks and sales, open) and `mart_bond_secondary_daily` (BCB
 Demab trades, private) join on it. In the trades mart, `value` is the reported traded value when the file has one
 and quantity times the average price otherwise (`value_is_derived`). In the Demab file one acronym covers several products, so the family comes from the Selic code: 760199 is the NTN-B,
