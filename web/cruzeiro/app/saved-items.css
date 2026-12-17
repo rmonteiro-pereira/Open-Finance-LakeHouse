@@ -113,16 +113,29 @@
   margin-bottom: 16px;
 }
 .saved-dialog {
+  position: fixed;
+  z-index: 71;
+  top: 50%;
+  left: 50%;
   width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  transform: translate(-50%, -50%);
+  color: var(--d-text);
+}
+.saved-dialog :focus-visible {
+  outline: 2px solid var(--d-text);
+  outline-offset: 4px;
 }
 .saved-dialog textarea {
   width: 100%;
-  min-height: 112px;
+  display: block;
+  min-height: 144px;
   padding: 8px;
   background: var(--d-surface);
   color: var(--d-text);
   border: 1px solid var(--d-strong);
-  border-radius: 8px;
+  border-radius: 12px;
   font: inherit;
   resize: vertical;
   margin-top: 8px;

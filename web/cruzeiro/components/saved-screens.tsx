@@ -267,22 +267,19 @@ export function DeleteComparisonDialog({
     <Dialog.Root open={item !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
       <Dialog.Portal container={host ?? undefined}>
         <Dialog.Backdrop className="backdrop" />
-        <Dialog.Popup className="modal dialog saved-dialog">
-          <div className="drawer-head">
-            <Dialog.Title>Excluir comparação?</Dialog.Title>
-            <Dialog.Close className="icon-button" aria-label="Fechar">
-              ×
-            </Dialog.Close>
-          </div>
-          <p>Excluir “{item?.name}” da sua lista?</p>
-          {failure ? <p role="alert">{failure.message}</p> : null}
-          <div className="acts">
-            <button type="button" className="btn" onClick={onClose}>
-              Cancelar
-            </button>
-            <button type="button" className="btn primary" disabled={busy} onClick={onConfirm}>
-              {busy ? "Excluindo" : "Excluir"}
-            </button>
+        <Dialog.Popup className="card saved-dialog">
+          <div>
+            <Dialog.Title render={<h6 />}>Excluir comparação?</Dialog.Title>
+            <p>Excluir “{item?.name}” da sua lista?</p>
+            {failure ? <p role="alert">{failure.message}</p> : null}
+            <div className="acts">
+              <button type="button" className="btn" onClick={onClose}>
+                Cancelar
+              </button>
+              <button type="button" className="btn primary" disabled={busy} onClick={onConfirm}>
+                {busy ? "Excluindo" : "Excluir"}
+              </button>
+            </div>
           </div>
         </Dialog.Popup>
       </Dialog.Portal>

@@ -462,3 +462,12 @@
     padding: 12px 0;
   }
 }
+
+/* A phone reports a coarse pointer, which makes every button relative; the help button must stay at the top right of the selector row. */
+@media (max-width: 900px) {
+  .ofl .stock-header .stock-help-button {
+    position: absolute;
+    right: 0;
+    top: 0;
+  }
+}

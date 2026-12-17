@@ -2,7 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import Link from "next/link";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { accessStage, type Failure } from "../domain/account";
 import { MAX_COMPARISON_NAME, comparisonNameProblem, listFollowedSeriesKeys, storedDefinition } from "../domain/saved";
 import { followSeries, listFollowedSeries, saveComparison, unfollowSeries } from "../domain/saved-client";
@@ -70,6 +70,7 @@ export function FollowButton({ seriesKey, noun }: { seriesKey: string; noun: "s�
 export function SaveComparisonButton({ keys, period, mode }: { keys: string[]; period: string; mode: string }) {
   const member = useIsMember();
   const host = useContext(OverlayHost);
+  const nameField = useRef<HTMLTextAreaElement>(null);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -102,40 +103,38 @@ export function SaveComparisonButton({ keys, period, mode }: { keys: string[]; p
   return (
     <>
       <Dialog.Root open={open} onOpenChange={setOpen}>
-        <Dialog.Trigger className="btn primary" disabled={keys.length === 0} onClick={() => setSaved(false)}>
+        <Dialog.Trigger className="btn" disabled={keys.length === 0} onClick={() => setSaved(false)}>
           Salvar comparação
         </Dialog.Trigger>
         <Dialog.Portal container={host ?? undefined}>
           <Dialog.Backdrop className="backdrop" />
-          <Dialog.Popup className="modal dialog saved-dialog">
-            <div className="drawer-head">
-              <Dialog.Title>Salvar comparação</Dialog.Title>
-              <Dialog.Close className="icon-button" aria-label="Fechar">
-                ×
-              </Dialog.Close>
-            </div>
-            <label htmlFor="comparison-name">Nome da comparação</label>
-            <textarea
-              id="comparison-name"
-              rows={4}
-              maxLength={MAX_COMPARISON_NAME}
-              value={name}
-              aria-invalid={problem !== null}
-              aria-describedby="comparison-name-hint"
-              onChange={(event) => setName(event.target.value)}
-            />
-            <p className="meta" id="comparison-name-hint">
-              De 1 a {MAX_COMPARISON_NAME} caracteres.
-            </p>
-            {problem ? <p role="alert">{problem}</p> : null}
-            {failure ? <p role="alert">{failure.message}</p> : null}
-            <div className="acts">
-              <button type="button" className="btn" onClick={() => setOpen(false)}>
-                Cancelar
-              </button>
-              <button type="button" className="btn primary" disabled={busy} onClick={submit}>
-                {busy ? "Salvando a comparação" : "Salvar comparação"}
-              </button>
+          <Dialog.Popup className="card saved-dialog" initialFocus={nameField}>
+            <div>
+              <Dialog.Title render={<h6 />}>Salvar comparação</Dialog.Title>
+              <label htmlFor="comparison-name">Nome da comparação</label>
+              <textarea
+                ref={nameField}
+                id="comparison-name"
+                rows={5}
+                maxLength={MAX_COMPARISON_NAME}
+                value={name}
+                aria-invalid={problem !== null}
+                aria-describedby="comparison-name-hint"
+                onChange={(event) => setName(event.target.value)}
+              />
+              <p className="meta" id="comparison-name-hint">
+                De 1 a {MAX_COMPARISON_NAME} caracteres.
+              </p>
+              {problem ? <p role="alert">{problem}</p> : null}
+              {failure ? <p role="alert">{failure.message}</p> : null}
+              <div className="acts">
+                <button type="button" className="btn" onClick={() => setOpen(false)}>
+                  Cancelar
+                </button>
+                <button type="button" className="btn primary" disabled={busy} onClick={submit}>
+                  {busy ? "Salvando a comparação" : "Salvar comparação"}
+                </button>
+              </div>
             </div>
           </Dialog.Popup>
         </Dialog.Portal>

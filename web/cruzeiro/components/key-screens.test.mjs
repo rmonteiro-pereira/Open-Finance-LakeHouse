@@ -143,3 +143,20 @@ test("the followed list keeps the approved column wording and a neutral change r
   const css = await Bun.file(new URL("../app/saved-items.css", import.meta.url)).text();
   expect(css).toContain('.account[data-account="minhas-series"] .dir');
 });
+
+test("the save and delete dialogs follow the approved dialog: no close button, title as a heading, first focus in the name field", async () => {
+  const sources = await Promise.all(["member-actions.tsx", "saved-screens.tsx"].map((name) => Bun.file(new URL(`./${name}`, import.meta.url)).text()));
+  for (const source of sources) {
+    expect(source).not.toContain("Dialog.Close");
+    expect(source).toContain('className="card saved-dialog"');
+  }
+  expect(sources[0]).toContain("initialFocus={nameField}");
+  expect(sources[0]).toContain('<Dialog.Trigger className="btn"');
+});
+
+test("the price axis shows whole labels only and the help button stays at the top right on phones", async () => {
+  const options = await Bun.file(new URL("./stock-chart-options.ts", import.meta.url)).text();
+  expect(options).toContain("entireTextOnly: true");
+  const css = await Bun.file(new URL("../app/stocks.css", import.meta.url)).text();
+  expect(css).toContain(".ofl .stock-header .stock-help-button");
+});
