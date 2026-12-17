@@ -44,6 +44,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
     };
   }, []);
   function current(href: string) {
+    if (href === "/app/acesso") return pathname.startsWith("/app/");
     return href === "/" ? pathname === "/" : pathname.startsWith(href);
   }
   const mobileNavigation = (

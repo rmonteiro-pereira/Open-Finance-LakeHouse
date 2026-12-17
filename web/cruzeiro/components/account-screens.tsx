@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { FormEvent, ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { dateText, roleLabel, type Failure, type Person } from "../domain/account";
 import { reasonLimit } from "../domain/account-client";
 
@@ -42,7 +42,7 @@ function FailureText({ failure }: { failure: Failure | null }) {
 /** Shown while the account is being read. */
 export function LoadingScreen() {
   return (
-    <AccountFrame screen="carregando">
+    <AccountFrame screen="carregando" tabs={<AccountTabs />}>
       <AccountTitle title="Minha conta" subtitle="Aguarde um instante." />
       <article className="card">
         <h6>Carregando sua conta</h6>
@@ -53,9 +53,9 @@ export function LoadingScreen() {
 }
 
 /** Shown when the account cannot be read. Says what happened and what to do. */
-export function ErrorScreen({ failure, onRetry }: { failure: Failure; onRetry: () => void }) {
+export function ErrorScreen({ onRetry }: { onRetry: () => void }) {
   return (
-    <AccountFrame screen="erro">
+    <AccountFrame screen="erro" tabs={<AccountTabs />}>
       <AccountTitle
         title="Minha conta"
         subtitle="Sua conta está indisponível no momento."
@@ -67,7 +67,7 @@ export function ErrorScreen({ failure, onRetry }: { failure: Failure; onRetry: (
       />
       <article className="card">
         <h6>Não foi possível mostrar sua conta</h6>
-        <p role="alert">{failure.message}</p>
+        <p role="alert">Não foi possível carregar agora. Tente de novo.</p>
         <p className="meta">Se continuar, fale com o dono.</p>
       </article>
     </AccountFrame>
@@ -111,9 +111,12 @@ export function RequestScreen({
   onReason: (value: string) => void;
   onSubmit: () => void;
 }) {
+  const [missingReason, setMissingReason] = useState(false);
   function submit(event: FormEvent) {
     event.preventDefault();
-    onSubmit();
+    const empty = reason.trim().length === 0;
+    setMissingReason(empty);
+    if (!empty) onSubmit();
   }
   return (
     <AccountFrame screen="pedir">
@@ -125,18 +128,21 @@ export function RequestScreen({
           </>
         }
       />
-      <form className="card" onSubmit={submit}>
-        <h6>Conte como pretende usar os dados</h6>
-        <label>
-          Motivo do pedido
-          <textarea rows={4} required maxLength={reasonLimit} value={reason} onChange={(event) => onReason(event.target.value)} />
-        </label>
-        <p>O dono verá seu nome, e-mail, motivo e a data do pedido.</p>
-        <FailureText failure={failure} />
-        <button type="submit" className="btn primary" disabled={busy || reason.trim().length === 0}>
-          {busy ? "Enviando o pedido" : "Enviar pedido"}
-        </button>
-      </form>
+      <article className="card">
+        <form className="request-form" noValidate onSubmit={submit}>
+          <h6>Conte como pretende usar os dados</h6>
+          <label>
+            Motivo do pedido
+            <textarea rows={4} maxLength={reasonLimit} value={reason} aria-invalid={missingReason} onChange={(event) => onReason(event.target.value)} />
+          </label>
+          <p>O dono verá seu nome, e-mail, motivo e a data do pedido.</p>
+          {missingReason ? <p role="alert">Conte como pretende usar os dados antes de enviar o pedido.</p> : null}
+          <FailureText failure={failure} />
+          <button type="submit" className="btn primary" disabled={busy}>
+            {busy ? "Enviando o pedido" : "Enviar pedido"}
+          </button>
+        </form>
+      </article>
     </AccountFrame>
   );
 }
@@ -286,7 +292,7 @@ export function AccountScreen({ person, signOutHref }: { person: Person; signOut
 /** The confirmation before the account is erased. */
 export function DeleteScreen({ busy, failure, onConfirm }: { busy: boolean; failure: Failure | null; onConfirm: () => void }) {
   return (
-    <AccountFrame screen="excluir-conta">
+    <AccountFrame screen="excluir-conta" tabs={<AccountTabs />}>
       <AccountTitle title="Excluir sua conta?" subtitle="Esta ação não pode ser desfeita." />
       <article className="card">
         <h6>O que é apagado e o que fica</h6>

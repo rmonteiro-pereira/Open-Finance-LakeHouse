@@ -21,7 +21,16 @@ test("the request form shows who is asking and what the owner will see", () => {
   expect(html).toContain("Pessoa Exemplo");
   expect(html).toContain("pessoa@example.org");
   expect(html).toContain("O dono verá seu nome, e-mail, motivo e a data do pedido.");
-  expect(html).toContain("disabled");
+  expect(html).not.toContain("disabled");
+  expect(html).not.toContain('role="alert"');
+});
+
+test("the error screen keeps the approved body text and the tab row", () => {
+  const html = render(ErrorScreen, { onRetry: noop });
+  expect(html).toContain("Não foi possível carregar agora. Tente de novo.");
+  expect(html).toContain("Minhas chaves");
+  expect(render(LoadingScreen)).toContain("Minhas chaves");
+  expect(render(DeleteScreen, { busy: false, failure: null, onConfirm: noop })).toContain("Minhas chaves");
 });
 
 test("a failed request shows its message as an alert", () => {
@@ -46,9 +55,9 @@ test("a refused request shows the date and blocks the button until then", () => 
 });
 
 test("the error screen names the problem and offers another try", () => {
-  const html = render(ErrorScreen, { failure: { code: "connection", message: "Não foi possível falar com o serviço de conta." }, onRetry: noop });
+  const html = render(ErrorScreen, { onRetry: noop });
   expect(html).toContain("Tentar de novo");
-  expect(html).toContain("Não foi possível falar com o serviço de conta.");
+  expect(html).toContain("Não foi possível carregar agora. Tente de novo.");
 });
 
 test("an invitation waits for sign-in, accepts, fails and reports an incomplete link", () => {

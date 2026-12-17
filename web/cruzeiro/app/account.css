@@ -13,8 +13,6 @@
 .account .heading {
   overflow-wrap: anywhere;
 }
-.account form.card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.account .request-form {
+  display: contents;
 }

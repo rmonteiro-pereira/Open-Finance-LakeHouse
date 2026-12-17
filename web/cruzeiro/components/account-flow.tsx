@@ -32,12 +32,12 @@ export function AccessFlow() {
     } else setFailure(outcome.failure);
   }
   if (!session || admitted) return <LoadingScreen />;
-  if (session.kind === "failed") return <ErrorScreen failure={session.failure} onRetry={reload} />;
+  if (session.kind === "failed") return <ErrorScreen onRetry={reload} />;
   if (session.kind === "visitor") return <VisitorScreen signInHref={signInAddress("/app/acesso")} onBack={() => router.back()} />;
   const stage = accessStage(session.person);
   if (stage === "pending") return <PendingScreen />;
   if (stage === "suspended") return <SuspendedScreen />;
-  if (stage === "unavailable") return <ErrorScreen failure={{ code: "unavailable", message: "Esta conta foi excluída e não pode mais entrar. Entre com outra conta do Google." }} onRetry={reload} />;
+  if (stage === "unavailable") return <ErrorScreen onRetry={reload} />;
   if (stage === "refused" && !asking) {
     return <RefusedScreen retryAt={session.person.access_request?.can_request_at} canAskAgain={mayAskAgain(session.person, new Date())} onAskAgain={() => setAsking(true)} />;
   }
@@ -53,7 +53,7 @@ export function AccountPage({ signOutHref }: { signOutHref: string | null }) {
     if (session && session.kind !== "failed" && !member) router.replace("/app/acesso");
   }, [session, member, router]);
   if (!session || (session.kind !== "failed" && !member)) return <LoadingScreen />;
-  if (session.kind === "failed") return <ErrorScreen failure={session.failure} onRetry={reload} />;
+  if (session.kind === "failed") return <ErrorScreen onRetry={reload} />;
   return <AccountScreen person={member as Person} signOutHref={signOutHref} />;
 }
 
@@ -85,7 +85,7 @@ export function DeleteAccountFlow({ signOutHref }: { signOutHref: string | null 
     setFailure(outcome.failure);
   }
   if (!session || (session.kind !== "failed" && !member)) return <LoadingScreen />;
-  if (session.kind === "failed") return <ErrorScreen failure={session.failure} onRetry={reload} />;
+  if (session.kind === "failed") return <ErrorScreen onRetry={reload} />;
   if (failure?.code === "last_owner") return <LastOwnerScreen person={member as Person} />;
   return <DeleteScreen busy={busy} failure={failure} onConfirm={confirm} />;
 }
@@ -127,7 +127,7 @@ export function InviteFlow() {
     });
   }, [signedIn, credential, router]);
   if (credential === undefined || !session) return <LoadingScreen />;
-  if (session.kind === "failed") return <ErrorScreen failure={session.failure} onRetry={() => window.location.reload()} />;
+  if (session.kind === "failed") return <ErrorScreen onRetry={() => window.location.reload()} />;
   if (!credential && !failure) return <InviteScreen signInHref={null} progress="incomplete" failure={null} />;
   if (failure) return <InviteScreen signInHref={null} progress="failed" failure={failure} />;
   if (session.kind === "visitor") return <InviteScreen signInHref={signInAddress("/app/acesso/convite")} progress="waiting" failure={null} />;
