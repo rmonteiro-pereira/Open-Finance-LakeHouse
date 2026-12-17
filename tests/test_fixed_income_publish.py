@@ -6,7 +6,7 @@ import duckdb
 import pytest
 
 from ofl.attribution import ODBL
-from ofl.publish import MART_INPUTS, LocalTarget, mart_tier, publish
+from ofl.publish import MART_INPUTS, SITE_SLICES, LocalTarget, mart_tier, publish
 from ofl.registry import load_registry
 
 FLOW_MART = "mart_treasury_flow_daily"
@@ -78,3 +78,18 @@ def test_the_bcb_series_is_credited_without_a_licence_in_the_catalogue(con, tmp_
     assert entry["redistribution"] == "private"
     assert entry["attribution"]["license"] is None
     assert "pending" in entry["attribution"]["condition"]
+
+
+def test_no_published_mart_or_site_slice_reads_the_bcb_trades(registry):
+    pending = (
+        "the BCB Demab licence is still to be checked: decide it before publishing these trades"
+    )
+    for mart in MART_INPUTS:
+        if mart_tier(mart, registry) == "private":
+            continue
+        for key in MART_INPUTS[mart]:
+            assert registry.series[key].handler != "bacen_demab", f"{mart} reads {key}; {pending}"
+    for mart, site_slice in SITE_SLICES.items():
+        assert registry.series[site_slice.source].handler != "bacen_demab", (
+            f"{mart} slice: {pending}"
+        )
