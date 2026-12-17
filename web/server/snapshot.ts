@@ -164,7 +164,7 @@ export type PublicSnapshot = {
  */
 export async function getPublicSnapshot(): Promise<PublicSnapshot> {
   await connection();
-  return readPublicSnapshot();
+  return readPublicRelease(await readLatestManifestPath());
 }
 
 /** The catalog of the current release and whether it carries the real-interest table. Small: it never downloads observations. */
@@ -178,7 +178,7 @@ export async function getCatalogIndex(): Promise<CatalogIndex> {
 
 async function readCatalogIndex(): Promise<CatalogIndex> {
   "use cache";
-  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+  cacheLife("snapshot");
 
   const deadline = AbortSignal.timeout(30_000);
   const latest = await getJson<{ manifest: string }>("latest.json", deadline);
@@ -190,26 +190,48 @@ async function readCatalogIndex(): Promise<CatalogIndex> {
 
 const OBSERVATIONS_PER_TURN = 5000;
 
-/** Read one pinned release with an optional real-interest table. */
-async function readPublicSnapshot(): Promise<PublicSnapshot> {
+/** Where the current release lives. Reading it also reads that release, so a new release is loaded in the background while the old path keeps being served. */
+async function readLatestManifestPath(): Promise<string> {
   "use cache";
-  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+  cacheLife("snapshot");
+
+  const latest = await getJson<{ manifest: string }>("latest.json", AbortSignal.timeout(30_000));
+  await readPublicRelease(latest.manifest);
+  return latest.manifest;
+}
+
+const isOpenRealInterest = (mart: Mart) => mart.name === "mart_real_interest" && mart.redistribution === "open" && mart.download;
+
+/** One release with its optional real-interest table. The table is cached on its own so a failed download is retried instead of kept for the release. */
+async function readPublicRelease(manifestPath: string): Promise<PublicSnapshot> {
+  const release = await readReleaseObservations(manifestPath);
+  const realInterest = release.manifest.marts.find(isOpenRealInterest);
+  const realRows = realInterest
+    ? await readRealInterest(
+        realInterest.path,
+        realInterest.columns.map((column) => column.name),
+      ).catch(() => undefined)
+    : undefined;
+  return { ...release, tables: realRows ? { mart_real_interest: realRows } : {} };
+}
+
+async function readRealInterest(path: string, columns: string[]): Promise<Record<string, unknown>[]> {
+  "use cache";
+  cacheLife("max");
+
+  return getRows(path, columns);
+}
+
+/** A release never changes once published, so its parsed observations are kept until they expire and are keyed by the manifest path. */
+async function readReleaseObservations(manifestPath: string): Promise<Omit<PublicSnapshot, "tables">> {
+  "use cache";
+  cacheLife("max");
 
   const deadline = AbortSignal.timeout(30_000);
-  const latest = await getJson<{ manifest: string }>("latest.json", deadline);
-  const manifest = await getJson<Manifest>(latest.manifest, deadline);
+  const manifest = await getJson<Manifest>(manifestPath, deadline);
   const catalog = await getJson<{ series: PublicSeries[] }>(manifest.catalog, deadline);
   if (!manifest.observations) throw new Error("The snapshot has no public observations.");
-  const realInterest = manifest.marts.find((mart) => mart.name === "mart_real_interest" && mart.redistribution === "open" && mart.download);
-  const [rows, realRows] = await Promise.all([
-    getColumnArrays(manifest.observations.path, ["series_id", "date", "value"]),
-    realInterest
-      ? getRows(
-          realInterest.path,
-          realInterest.columns.map((column) => column.name),
-        ).catch(() => undefined)
-      : undefined,
-  ]);
+  const rows = await getColumnArrays(manifest.observations.path, ["series_id", "date", "value"]);
   const observations: PublicSnapshot["observations"] = {};
   // Building the observations is a long synchronous loop, so it yields now and then to keep health checks answering.
   for (let index = 0; index < rows.series_id.length; index++) {
@@ -224,7 +246,6 @@ async function readPublicSnapshot(): Promise<PublicSnapshot> {
     manifest,
     catalog: catalog.series,
     observations,
-    tables: realRows ? { mart_real_interest: realRows } : {},
   };
 }
 
@@ -245,15 +266,18 @@ export function isEquitySlice(mart: Mart): boolean {
  * The caller waits for the request (`connection()`) before using this, as the other readers do.
  */
 export async function readEquityDaily(): Promise<EquityColumns | null> {
-  "use cache";
-  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+  const latest = await getJson<{ manifest: string }>("latest.json", AbortSignal.timeout(30_000));
+  return readEquityRelease(latest.manifest);
+}
 
-  const deadline = AbortSignal.timeout(30_000);
-  const latest = await getJson<{ manifest: string }>("latest.json", deadline);
-  const manifest = await getJson<Manifest>(latest.manifest, deadline);
+/** The price columns of one release, kept until they expire and keyed by the manifest path. */
+async function readEquityRelease(manifestPath: string): Promise<EquityColumns | null> {
+  "use cache";
+  cacheLife("max");
+
+  const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
   const mart = manifest.marts.find(isEquitySlice);
-  if (!mart) return null;
-  return getColumns(mart.path);
+  return mart ? getColumns(mart.path) : null;
 }
 
 /** Read the named columns of a Parquet file as parallel arrays, never building one object per row. */

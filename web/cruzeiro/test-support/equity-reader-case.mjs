@@ -12,15 +12,16 @@ mock.module("hyparquet", () => ({
 }));
 const { readEquityDaily } = await import("../../server/snapshot");
 const slice = { name: "mart_equity_daily", path: "equity.parquet", redistribution: "derived", download: false, inputs: ["b3_cotahist"], columns: [] };
-async function readWith(martOverrides) {
+let releaseNumber = 0;
+async function readWith(martOverrides, release = `manifest-${releaseNumber++}.json`) {
   const paths = [];
   const original = globalThis.fetch;
   process.env.SNAPSHOT_URL = "http://localhost:8766";
   globalThis.fetch = async (url) => {
     const path = new URL(url).pathname;
     paths.push(path);
-    if (path === "/latest.json") return Response.json({ manifest: "manifest.json" });
-    if (path === "/manifest.json") return Response.json({ marts: martOverrides === null ? [] : [{ ...slice, ...martOverrides }] });
+    if (path === "/latest.json") return Response.json({ manifest: release });
+    if (path === `/${release}`) return Response.json({ marts: martOverrides === null ? [] : [{ ...slice, ...martOverrides }] });
     return new Response(new ArrayBuffer(1));
   };
   try {
