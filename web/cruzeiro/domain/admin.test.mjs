@@ -118,6 +118,25 @@ test("an account change says suspended, reactivated or the new role when the log
   ]);
 });
 
+test("when the people list is not available the history keeps the general sentences", () => {
+  const withoutPeople = auditDirectory([], invites, keys);
+  expect(auditSentence(events[0], withoutPeople)).toBe("Pessoa aprovou um pedido de acesso.");
+  const change = events.find((event) => event.action === "account.change" && event.detail?.status_to === "suspended");
+  expect(auditSentence(change, withoutPeople)).toBe("Pessoa alterou a conta de Pessoa.");
+  const unknownApplicant = { ...events[0], detail: { applicant_id: "00000000-0000-4000-8000-000000009999", role: "member" } };
+  expect(auditSentence(unknownApplicant, directory)).toBe("Ana aprovou um pedido de acesso.");
+});
+
+test("the audit detail is a strict typed object", () => {
+  const base = events[0];
+  expect(auditEventSchema.safeParse({ ...base, detail: { applicant_id: "not-a-uuid" } }).success).toBe(false);
+  expect(auditEventSchema.safeParse({ ...base, detail: { role: "reader" } }).success).toBe(false);
+  expect(auditEventSchema.safeParse({ ...base, detail: { status_to: "deleted" } }).success).toBe(false);
+  expect(auditEventSchema.safeParse({ ...base, detail: { unexpected: "x" } }).success).toBe(false);
+  expect(auditEventSchema.safeParse({ ...base, detail: null }).success).toBe(true);
+  expect(auditEventSchema.safeParse({ ...base, detail: undefined }).success).toBe(true);
+});
+
 test("older entries without detail keep the general sentences", () => {
   expect(auditSentence({ ...events[0], detail: null }, directory)).toBe("Ana aprovou um pedido de acesso.");
   expect(auditSentence({ ...events[0], detail: undefined, action: "request.refused" }, directory)).toBe("Ana recusou um pedido de acesso.");

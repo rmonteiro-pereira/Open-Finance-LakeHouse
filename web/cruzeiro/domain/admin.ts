@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { dateText, dateTimeText, roleLabel, type Person } from "./account";
+import { availabilitySchema, dateText, dateTimeText, roleLabel, roleSchema, type Person } from "./account";
 import { keySchema, type ApiKey } from "./keys";
 
 /** A person waiting for an answer, as `GET /account-api/admin/access-requests` lists them. */
@@ -18,7 +18,7 @@ export const adminUserSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
   email: z.string(),
-  role: z.enum(["member", "owner"]),
+  role: roleSchema,
   status: z.enum(["pending", "active", "suspended", "refused", "deleted"]),
 });
 export type AdminUser = z.infer<typeof adminUserSchema>;
@@ -44,6 +44,17 @@ export type IssuedInvite = z.infer<typeof issuedInviteSchema>;
 export const heldKeySchema = keySchema.extend({ holder_name: z.string(), holder_email: z.string() });
 export type HeldKey = z.infer<typeof heldKeySchema>;
 
+/** What the log says an event changed: ids and role or status names only. A key the API does not know is refused. */
+export const auditDetailSchema = z.strictObject({
+  applicant_id: z.uuid().optional(),
+  role: roleSchema.optional(),
+  role_from: roleSchema.optional(),
+  role_to: roleSchema.optional(),
+  status_from: availabilitySchema.optional(),
+  status_to: availabilitySchema.optional(),
+});
+export type AuditDetail = z.infer<typeof auditDetailSchema>;
+
 /** One recorded action, as `GET /account-api/admin/audit` lists it, newest first. */
 export const auditEventSchema = z.object({
   id: z.string().min(1),
@@ -54,7 +65,7 @@ export const auditEventSchema = z.object({
   result: z.enum(["success", "denied", "failure"]),
   occurred_at: z.string(),
   // Only entries written after the account service started recording detail carry it.
-  detail: z.record(z.string(), z.string()).nullable().optional(),
+  detail: auditDetailSchema.nullable().optional(),
 });
 export type AuditEvent = z.infer<typeof auditEventSchema>;
 
@@ -172,27 +183,29 @@ function inviteSubject(invite: Invite | undefined): string {
   return invite?.email ?? "link aberto";
 }
 
-function roleChanged(detail: Record<string, string>): boolean {
+function roleChanged(detail: AuditDetail): boolean {
   return detail.role_from !== undefined && detail.role_to !== undefined && detail.role_from !== detail.role_to;
 }
 
-/** The sentence for an account change when the log says what changed, or null for an older entry. */
-function accountChangeSentence(actor: string, person: string, detail: Record<string, string> | null | undefined): string | null {
-  if (!detail) return null;
-  if (roleChanged(detail)) return `${actor} tornou ${person} ${roleLabel(detail.role_to as "member" | "owner")}.`;
-  if (detail.status_from === "active" && detail.status_to === "suspended") return `${actor} suspendeu o acesso de ${person}.`;
-  if (detail.status_from === "suspended" && detail.status_to === "active") return `${actor} reativou o acesso de ${person}.`;
+/** The sentence for an account change when the log says what changed and we know the person, or null. */
+function accountChangeSentence(actor: string, person: AdminUser | undefined, detail: AuditDetail | null | undefined): string | null {
+  if (!detail || !person) return null;
+  const name = firstName(displayName(person.name));
+  if (detail.role_to !== undefined && roleChanged(detail)) return `${actor} tornou ${name} ${roleLabel(detail.role_to)}.`;
+  if (detail.status_from === "active" && detail.status_to === "suspended") return `${actor} suspendeu o acesso de ${name}.`;
+  if (detail.status_from === "suspended" && detail.status_to === "active") return `${actor} reativou o acesso de ${name}.`;
   return null;
 }
 
-/** The sentence for a request decision when the log names the applicant, or null for an older entry. */
+/** The sentence for a request decision when the log names an applicant we know, or null. */
 function requestSentence(actor: string, event: AuditEvent, directory: AuditDirectory): string | null {
   const applicantId = event.detail?.applicant_id;
-  if (!applicantId) return null;
-  const applicant = firstName(displayName(directory.people.get(applicantId)?.name));
-  if (event.action === "request.refused") return `${actor} recusou o pedido de ${applicant}.`;
-  const role = event.detail?.role ? ` como ${roleLabel(event.detail.role as "member" | "owner")}` : "";
-  return `${actor} aprovou o pedido de ${applicant}${role}.`;
+  const applicant = applicantId ? directory.people.get(applicantId) : undefined;
+  if (!applicant) return null;
+  const name = firstName(displayName(applicant.name));
+  if (event.action === "request.refused") return `${actor} recusou o pedido de ${name}.`;
+  const role = event.detail?.role ? ` como ${roleLabel(event.detail.role)}` : "";
+  return `${actor} aprovou o pedido de ${name}${role}.`;
 }
 
 /** One sentence for a recorded action. Identifiers are replaced by names where the account service lets us know them. */
@@ -206,7 +219,7 @@ export function auditSentence(event: AuditEvent, directory: AuditDirectory): str
     "account.create": `${actor} entrou pela primeira vez.`,
     "account.owner_granted": `${actor} recebeu o papel de Dono.`,
     "account.delete": `${actor} excluiu a própria conta.`,
-    "account.change": accountChangeSentence(actor, firstName(displayName(target?.name)), event.detail) ?? `${actor} alterou a conta de ${firstName(displayName(target?.name))}.`,
+    "account.change": accountChangeSentence(actor, target, event.detail) ?? `${actor} alterou a conta de ${firstName(displayName(target?.name))}.`,
     "request.create": `${actor} pediu acesso.`,
     "request.approved": requestSentence(actor, event, directory) ?? `${actor} aprovou um pedido de acesso.`,
     "request.refused": requestSentence(actor, event, directory) ?? `${actor} recusou um pedido de acesso.`,

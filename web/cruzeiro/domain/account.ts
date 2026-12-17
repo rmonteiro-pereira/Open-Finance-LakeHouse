@@ -7,12 +7,19 @@ const accessRequestSchema = z.object({
   can_request_at: z.string().nullable(),
 });
 
+/** The two roles, shared by the account and the audit detail. */
+export const roleSchema = z.enum(["member", "owner"]);
+export type Role = z.infer<typeof roleSchema>;
+
+/** The two states an owner can put an admitted account in. */
+export const availabilitySchema = z.enum(["active", "suspended"]);
+
 /** The caller's account as `GET /account-api/me` returns it. Unknown fields are ignored. */
 export const personSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
   email: z.string(),
-  role: z.enum(["member", "owner"]),
+  role: roleSchema,
   status: z.enum(["pending", "active", "suspended", "refused", "deleted"]),
   access_request: accessRequestSchema.optional(),
 });
@@ -49,7 +56,7 @@ export function mayAskAgain(person: Person, now: Date): boolean {
 }
 
 /** Role names as the approved screens write them. */
-export function roleLabel(role: Person["role"]): string {
+export function roleLabel(role: Role): string {
   return role === "owner" ? "Dono" : "Membro";
 }
 
