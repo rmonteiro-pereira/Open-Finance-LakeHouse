@@ -456,7 +456,7 @@ no CORS headers. Its server-generated request ID is also used for any audit even
 
 | Account route | Request and result |
 |---|---|
-| `GET /account-api/me` | Any logged-in status; returns `id`, `name`, `email`, `role`, `status` and, when present, `access_request` with `state`, `requested_at` (when the request was made) and `can_request_at` (refusal date plus 30 days, including an unexpired wait surviving account deletion; otherwise null) |
+| `GET /account-api/me` | Any logged-in status; returns `id`, `name`, `email`, `role`, `status` and, when present, `access_request` with `state`, `requested_at` (when the request was made; null when only a refusal wait carried over from a deleted account remains) and `can_request_at` (refusal date plus 30 days, including an unexpired wait surviving account deletion; otherwise null) |
 | `DELETE /account-api/me` | Erases the caller and revokes keys; 204, subject to the last-owner rule |
 | `POST /account-api/access-requests` | `{ "reason": "Data analysis" }`; verified email required; 201 with `id` |
 | `POST /account-api/invites/preview` | `{ "credential": "<invitation-secret>" }`; for the signed-in person the invitation would admit, answers `{ "inviter_name", "role", "expires_at" }` without consuming it, writing audit or changing anything; unavailable invitations answer the same 404 as accept |
