@@ -53,6 +53,8 @@ export const auditEventSchema = z.object({
   request_id: z.string(),
   result: z.enum(["success", "denied", "failure"]),
   occurred_at: z.string(),
+  // Only entries written after the account service started recording detail carry it.
+  detail: z.record(z.string(), z.string()).nullable().optional(),
 });
 export type AuditEvent = z.infer<typeof auditEventSchema>;
 
@@ -170,6 +172,29 @@ function inviteSubject(invite: Invite | undefined): string {
   return invite?.email ?? "link aberto";
 }
 
+function roleChanged(detail: Record<string, string>): boolean {
+  return detail.role_from !== undefined && detail.role_to !== undefined && detail.role_from !== detail.role_to;
+}
+
+/** The sentence for an account change when the log says what changed, or null for an older entry. */
+function accountChangeSentence(actor: string, person: string, detail: Record<string, string> | null | undefined): string | null {
+  if (!detail) return null;
+  if (roleChanged(detail)) return `${actor} tornou ${person} ${roleLabel(detail.role_to as "member" | "owner")}.`;
+  if (detail.status_from === "active" && detail.status_to === "suspended") return `${actor} suspendeu o acesso de ${person}.`;
+  if (detail.status_from === "suspended" && detail.status_to === "active") return `${actor} reativou o acesso de ${person}.`;
+  return null;
+}
+
+/** The sentence for a request decision when the log names the applicant, or null for an older entry. */
+function requestSentence(actor: string, event: AuditEvent, directory: AuditDirectory): string | null {
+  const applicantId = event.detail?.applicant_id;
+  if (!applicantId) return null;
+  const applicant = firstName(displayName(directory.people.get(applicantId)?.name));
+  if (event.action === "request.refused") return `${actor} recusou o pedido de ${applicant}.`;
+  const role = event.detail?.role ? ` como ${roleLabel(event.detail.role as "member" | "owner")}` : "";
+  return `${actor} aprovou o pedido de ${applicant}${role}.`;
+}
+
 /** One sentence for a recorded action. Identifiers are replaced by names where the account service lets us know them. */
 export function auditSentence(event: AuditEvent, directory: AuditDirectory): string {
   const actor = firstName(displayName(directory.people.get(event.actor_id)?.name));
@@ -181,10 +206,10 @@ export function auditSentence(event: AuditEvent, directory: AuditDirectory): str
     "account.create": `${actor} entrou pela primeira vez.`,
     "account.owner_granted": `${actor} recebeu o papel de Dono.`,
     "account.delete": `${actor} excluiu a própria conta.`,
-    "account.change": `${actor} alterou a conta de ${firstName(displayName(target?.name))}.`,
+    "account.change": accountChangeSentence(actor, firstName(displayName(target?.name)), event.detail) ?? `${actor} alterou a conta de ${firstName(displayName(target?.name))}.`,
     "request.create": `${actor} pediu acesso.`,
-    "request.approved": `${actor} aprovou um pedido de acesso.`,
-    "request.refused": `${actor} recusou um pedido de acesso.`,
+    "request.approved": requestSentence(actor, event, directory) ?? `${actor} aprovou um pedido de acesso.`,
+    "request.refused": requestSentence(actor, event, directory) ?? `${actor} recusou um pedido de acesso.`,
     "request.cleanup": `O pedido recusado de ${actor} foi apagado após 90 dias.`,
     "invite.create": `${actor} criou um convite para ${inviteSubject(invite)}.`,
     "invite.revoke": `${actor} revogou o convite de ${inviteSubject(invite)}.`,

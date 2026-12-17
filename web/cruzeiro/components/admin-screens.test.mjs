@@ -157,7 +157,7 @@ test("the history lists sentences newest first, hides identity refreshes and off
     heldKeys,
   );
   const html = render(HistoryScreen, { events, directory, canLoadMore: true, loadingMore: false, onLoadMore: noop });
-  expect(html).toContain("Ana aprovou um pedido de acesso.");
+  expect(html).toContain("Ana aprovou o pedido de Bruno como Membro.");
   expect(html).toContain("Ana revogou o convite de daniel@example.org.");
   expect(html).toContain("Pessoa criou uma chave.");
   expect(html).toContain("12 de dezembro de 2026, às 10h15");

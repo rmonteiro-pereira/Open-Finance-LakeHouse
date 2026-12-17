@@ -93,18 +93,39 @@ test("only unexpired, uncanceled keys are listed for administration", () => {
 
 test("the history names people, invitations and keys where the API lets us", () => {
   expect(auditSentence(events[1], directory)).toBe("Ana revogou o convite de daniel@example.org.");
-  expect(auditSentence(events[2], directory)).toBe("Ana alterou a conta de Maria.");
-  expect(auditSentence(events[3], directory)).toBe("Pessoa criou uma chave.");
+  expect(
+    auditSentence(
+      events.find((event) => event.actor_id.endsWith("013")),
+      directory,
+    ),
+  ).toBe("Pessoa criou uma chave.");
   expect(displayName("")).toBe("Pessoa excluída");
 });
 
-test("a request decision cannot name the applicant because the audit keeps only the request id", () => {
-  expect(auditSentence(events[0], directory)).toBe("Ana aprovou um pedido de acesso.");
+test("a request decision names the applicant and the role granted when the log has the detail", () => {
+  expect(auditSentence(events[0], directory)).toBe("Ana aprovou o pedido de Bruno como Membro.");
+  const refused = events.find((event) => event.action === "request.refused");
+  expect(auditSentence(refused, directory)).toBe("Ana recusou o pedido de Maria.");
+});
+
+test("an account change says suspended, reactivated or the new role when the log has the detail", () => {
+  const changes = events.filter((event) => event.action === "account.change");
+  expect(changes.map((event) => auditSentence(event, directory))).toEqual([
+    "Ana suspendeu o acesso de Maria.",
+    "Ana tornou Bruno Dono.",
+    "Ana reativou o acesso de Maria.",
+    "Ana alterou a conta de Maria.",
+  ]);
+});
+
+test("older entries without detail keep the general sentences", () => {
+  expect(auditSentence({ ...events[0], detail: null }, directory)).toBe("Ana aprovou um pedido de acesso.");
+  expect(auditSentence({ ...events[0], detail: undefined, action: "request.refused" }, directory)).toBe("Ana recusou um pedido de acesso.");
 });
 
 test("a failed action says it did not finish, and identity refreshes are not listed", () => {
   expect(auditSentence({ ...events[1], result: "denied" }, directory)).toContain("A ação não foi concluída.");
-  expect(events.filter(worthListing).length).toBe(4);
+  expect(events.filter(worthListing).length).toBe(events.length - 1);
   expect(auditSentence({ ...events[1], action: "something.new" }, directory)).toContain("(something.new)");
 });
 
