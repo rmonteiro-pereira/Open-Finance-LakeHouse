@@ -13,7 +13,7 @@ const SessionContext = createContext<SessionState>({ session: null, request: () 
 /** A store with nothing to subscribe to, for values read once from the browser. */
 export const noSubscription = () => () => {};
 
-/** True when this browser last saw a signed-in person, so public pages can show the admin entry. Visitors never have it, so they make no account request on public pages. */
+/** True when this browser last saw a signed-in person, so public pages show Conta, and Administração for owners. Visitors never have it, so they make no account request on public pages. */
 export function useSignedInHint(): boolean {
   return useSyncExternalStore(
     noSubscription,
