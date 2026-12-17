@@ -37,7 +37,8 @@ def require_series(version, key):
     return metadata
 
 
-STOCK_KEY_PATTERN = re.compile(r"acao_([A-Z]{4}[0-9]{1,2})")
+# Four letters or digits and one or two digits: B3SA3 has a digit among its first four characters.
+STOCK_KEY_PATTERN = re.compile(r"acao_([A-Z0-9]{4}[0-9]{1,2})")
 STOCK_HANDLER = "b3_cotahist"
 
 
