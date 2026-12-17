@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import fixture from "../domain/account-api-fixture.json";
 import { adminUserSchema, auditDirectory, auditEventSchema, heldKeySchema, inviteSchema, pendingRequestSchema } from "../domain/admin";
 import { AdminError, AdminLoading, AdminMissing, ConfirmScreen } from "./admin-parts";
+import { EmailText } from "./email-text";
 import { HistoryScreen } from "./admin-history";
 import { AllKeysEmpty, AllKeysList, LimitsScreen } from "./admin-keys";
 import { PeopleList, PersonChangeScreen, changeBody, changeText } from "./admin-people";
@@ -11,7 +12,8 @@ import { CreateInviteForm, InvitesEmpty, InvitesList } from "./admin-invites";
 import { RequestDecision, RequestsEmpty, RequestsList } from "./admin-requests";
 
 const noop = () => {};
-const render = (component, props = {}) => renderToStaticMarkup(createElement(component, props));
+// Break marks inside e-mails are not part of the text a person reads.
+const render = (component, props = {}) => renderToStaticMarkup(createElement(component, props)).replaceAll("<wbr/>", "");
 const requests = fixture.admin.requests.items.map((item) => pendingRequestSchema.parse(item));
 const invites = fixture.admin.invites.items.map((item) => inviteSchema.parse(item));
 
@@ -104,7 +106,8 @@ test("the people list shows roles, the last-owner rule and the right action for 
   const html = render(PeopleList, { users });
   expect(html).toContain("Dono · ativa");
   expect(html).toContain("Membro · suspensa");
-  expect(html).toContain("Ana é a última pessoa com papel de Dono.");
+  expect(html).toContain("Ana é a última dona. Outro dono precisa ser definido antes de alterar seu papel ou suspender sua conta.");
+  expect(html).toContain("Membro · ativo");
   expect(html).toMatch(/<button[^>]*disabled[^>]*aria-describedby="last-owner-/);
   expect(html).toContain("/papel");
   expect(html).toContain("/suspender");
@@ -145,7 +148,9 @@ test("all keys show holder, prefix, limits, validity and use, with the two actio
 test("the limits form shows the current limits and the ceilings", () => {
   const html = render(LimitsScreen, { item: heldKeys[0], busy: false, failure: null, onSave: noop });
   expect(html).toContain("Alterar limites da chave Estudos");
-  expect(html).toContain('value="10.000"');
+  expect(html).toContain('value="10000"');
+  expect(html).not.toContain('value="10.000"');
+  expect(html).toMatch(/<span class="quantity"><input[^>]*\/><span>por minuto<\/span><\/span>/);
   expect(html).toContain("até 600 consultas por minuto, 100.000 por dia e 300 arquivos por hora");
 });
 
@@ -159,7 +164,8 @@ test("the history lists sentences newest first, hides identity refreshes and off
   const html = render(HistoryScreen, { events, directory, canLoadMore: true, loadingMore: false, onLoadMore: noop });
   expect(html).toContain("Ana aprovou o pedido de Bruno como Membro.");
   expect(html).toContain("Ana revogou o convite de daniel@example.org.");
-  expect(html).toContain("Pessoa criou uma chave.");
+  expect(html).toContain("Pessoa excluída criou uma chave.");
+  expect(html).toContain("▸");
   expect(html).toContain("12 de dezembro de 2026, às 10h15");
   expect(html).not.toContain("account.refresh");
   expect(html).toContain("Ver mais");
@@ -170,4 +176,15 @@ test("the shell shows Administração only after the session says the person is 
   const source = await Bun.file(new URL("./shell.tsx", import.meta.url)).text();
   expect(source).toContain("isAdmin(session.person)");
   expect(source).toContain('useSession(pathname.startsWith("/app/"))');
+});
+
+test("e-mails break only after @ and punctuation, with the break marks in the markup", () => {
+  const html = renderToStaticMarkup(createElement(EmailText, { address: "maria.eduarda@exemplo.com.br" }));
+  expect(html).toBe('<span class="email">maria.<wbr/>eduarda@<wbr/>exemplo.<wbr/>com.<wbr/>br</span>');
+});
+
+test("the administration key list keeps the limits in regular weight while the person's own list is bold", async () => {
+  const css = await Bun.file(new URL("../app/saved-items.css", import.meta.url)).text();
+  expect(css).toMatch(/\.account\[data-account="chaves"\] td\.mono \{\s*font-weight: 600;/);
+  expect(css).not.toMatch(/\.account td\.mono \{[^}]*font-weight/);
 });

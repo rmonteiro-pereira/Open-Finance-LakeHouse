@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Failure } from "../domain/account";
 import { AccountFrame, AccountTitle } from "./account-screens";
+import { EmailText } from "./email-text";
 
 export type AdminTab = "pedidos" | "convites" | "pessoas" | "chaves" | "historico";
 
@@ -138,7 +139,7 @@ export function PersonCell({ name, email }: { name: string; email: string }) {
       <span className="cell-label">Pessoa</span>
       {name}
       <br />
-      <span className="email">{email}</span>
+      <EmailText address={email} />
     </>
   );
 }

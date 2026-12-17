@@ -92,7 +92,7 @@ export function HistoryScreen({
       )}
       {canLoadMore ? (
         <button type="button" className="btn" disabled={loadingMore} onClick={onLoadMore}>
-          {loadingMore ? "Carregando mais" : "Ver mais"}
+          <span aria-hidden="true">▸</span> {loadingMore ? "Carregando mais" : "Ver mais"}
         </button>
       ) : null}
     </AdminFrame>
@@ -112,6 +112,6 @@ export function HistoryFlow() {
   if (admin.status === "loading" || pages.status === "loading" || users.status === "loading" || invites.status === "loading" || keys.status === "loading")
     return <AdminLoading tab="historico" title={TITLE} />;
   // Names are a convenience: when one of the lists cannot be read the sentences fall back to "Pessoa excluída" and generic wording.
-  const directory = auditDirectory(users.status === "ready" ? users.items : [], invites.status === "ready" ? invites.items : [], keys.status === "ready" ? keys.items : []);
+  const directory = auditDirectory(users.status === "ready" ? users.items : null, invites.status === "ready" ? invites.items : [], keys.status === "ready" ? keys.items : []);
   return <HistoryScreen events={pages.events} directory={directory} canLoadMore={pages.nextCursor !== null} loadingMore={pages.loadingMore} onLoadMore={loadMore} />;
 }

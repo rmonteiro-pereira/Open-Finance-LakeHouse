@@ -10,6 +10,7 @@ import { keyPrefix, limitLines, scopeChips } from "../domain/keys";
 import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen, PersonCell } from "./admin-parts";
 import { browserFetch, useAdminList } from "./use-account-data";
+import { EmailText } from "./email-text";
 
 const TITLE = "Chaves de todas as pessoas";
 
@@ -142,9 +143,9 @@ const limitFields: { field: keyof KeyLimits; label: string; unit: string }[] = [
 /** The three limits of a key. Validation runs on submit and names the field that is wrong. */
 export function LimitsScreen({ item, busy, failure, onSave }: { item: HeldKey; busy: boolean; failure: Failure | null; onSave: (limits: KeyLimits) => void }) {
   const [typed, setTyped] = useState<Record<keyof KeyLimits, string>>({
-    requests_per_minute: item.requests_per_minute.toLocaleString("pt-BR"),
-    requests_per_day: item.requests_per_day.toLocaleString("pt-BR"),
-    files_per_hour: item.files_per_hour.toLocaleString("pt-BR"),
+    requests_per_minute: String(item.requests_per_minute),
+    requests_per_day: String(item.requests_per_day),
+    files_per_hour: String(item.files_per_hour),
   });
   const [problem, setProblem] = useState<string | null>(null);
   function submit(event: FormEvent) {
@@ -159,7 +160,7 @@ export function LimitsScreen({ item, busy, failure, onSave }: { item: HeldKey; b
         title={`Alterar limites da chave ${item.name}`}
         subtitle={
           <>
-            {item.holder_name} · <span className="email">{item.holder_email}</span>
+            {item.holder_name} · <EmailText address={item.holder_email} />
           </>
         }
       />

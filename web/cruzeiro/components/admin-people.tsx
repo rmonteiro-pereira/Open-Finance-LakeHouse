@@ -9,6 +9,7 @@ import { changeUser, listAdminUsers } from "../domain/admin-client";
 import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen, PersonCell } from "./admin-parts";
 import { browserFetch, useAdminList } from "./use-account-data";
+import { EmailText } from "./email-text";
 
 const TITLE = "Pessoas";
 
@@ -31,7 +32,7 @@ function PersonActions({ user, users }: { user: AdminUser; users: AdminUser[] })
           Suspender
         </button>
         <p className="meta" id={`last-owner-${user.id}`}>
-          {firstName(user.name)} é a última pessoa com papel de Dono. Outro Dono precisa ser definido antes de alterar o papel ou suspender a conta.
+          {firstName(user.name)} é a última dona. Outro dono precisa ser definido antes de alterar seu papel ou suspender sua conta.
         </p>
       </>
     );
@@ -168,7 +169,7 @@ export function PersonChangeScreen({ change, user, busy, failure, onConfirm }: {
       screen={text.screen}
       tab="pessoas"
       title={text.title}
-      subtitle={change === "reactivate" ? <span className="email">{user.email}</span> : text.subtitle}
+      subtitle={change === "reactivate" ? <EmailText address={user.email} /> : text.subtitle}
       confirmLabel={text.confirm}
       busyLabel={text.busy}
       danger={text.danger}

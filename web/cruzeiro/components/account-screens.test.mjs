@@ -5,7 +5,8 @@ import fixture from "../domain/account-api-fixture.json";
 import { AccountScreen, DeleteScreen, ErrorScreen, InviteScreen, LastOwnerScreen, LoadingScreen, PendingScreen, RefusedScreen, RequestScreen, SuspendedScreen, VisitorScreen } from "./account-screens";
 
 const noop = () => {};
-const render = (component, props = {}) => renderToStaticMarkup(createElement(component, props));
+// Break marks inside e-mails are not part of the text a person reads.
+const render = (component, props = {}) => renderToStaticMarkup(createElement(component, props)).replaceAll("<wbr/>", "");
 const member = fixture.me.member;
 const owner = fixture.me.owner;
 

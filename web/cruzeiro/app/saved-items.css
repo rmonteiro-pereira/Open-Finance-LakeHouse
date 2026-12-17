@@ -159,8 +159,11 @@
 }
 .account td.mono {
   font-family: var(--font-mono);
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+/* Only the person's own key list writes the limits in bold; the administration list keeps the regular weight. */
+.account[data-account="chaves"] td.mono {
+  font-weight: 600;
 }
 .account .notice {
   border: 1px solid var(--d-strong);

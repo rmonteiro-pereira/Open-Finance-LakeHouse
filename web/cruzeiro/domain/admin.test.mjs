@@ -52,6 +52,7 @@ test("the people list keeps active and suspended people and finds the last owner
   expect(isLastOwner(users[1], users)).toBe(false);
   expect(isLastOwner(users[0], [...users, { ...users[1], id: "x", role: "owner" }])).toBe(false);
   expect(roleAndStatus(users[0])).toBe("Dono · ativa");
+  expect(roleAndStatus(users[1])).toBe("Membro · ativo");
   expect(roleAndStatus(users[2])).toBe("Membro · suspensa");
 });
 
@@ -98,7 +99,7 @@ test("the history names people, invitations and keys where the API lets us", () 
       events.find((event) => event.actor_id.endsWith("013")),
       directory,
     ),
-  ).toBe("Pessoa criou uma chave.");
+  ).toBe("Pessoa excluída criou uma chave.");
   expect(displayName("")).toBe("Pessoa excluída");
 });
 
@@ -119,10 +120,10 @@ test("an account change says suspended, reactivated or the new role when the log
 });
 
 test("when the people list is not available the history keeps the general sentences", () => {
-  const withoutPeople = auditDirectory([], invites, keys);
-  expect(auditSentence(events[0], withoutPeople)).toBe("Pessoa aprovou um pedido de acesso.");
+  const withoutPeople = auditDirectory(null, invites, keys);
+  expect(auditSentence(events[0], withoutPeople)).toBe("Alguém aprovou um pedido de acesso.");
   const change = events.find((event) => event.action === "account.change" && event.detail?.status_to === "suspended");
-  expect(auditSentence(change, withoutPeople)).toBe("Pessoa alterou a conta de Pessoa.");
+  expect(auditSentence(change, withoutPeople)).toBe("Alguém alterou a conta de outra pessoa.");
   const unknownApplicant = { ...events[0], detail: { applicant_id: "00000000-0000-4000-8000-000000009999", role: "member" } };
   expect(auditSentence(unknownApplicant, directory)).toBe("Ana aprovou um pedido de acesso.");
 });
@@ -188,4 +189,11 @@ test("an owner-only route answers 403 and the message says so", async () => {
   const denied = { type: "about:blank", title: "owner_required", status: 403, code: "owner_required", detail: "Active owner required", request_id: "x" };
   const read = await listPendingRequests(async () => new Response(JSON.stringify(denied), { status: 403 }));
   expect(read.kind === "failed" && read.failure.message).toContain("Só donos");
+});
+
+test("an invitation is named by the person with that address, or by the address when nobody has it", () => {
+  const forCarla = { ...events[1], target_id: invites[1].id };
+  expect(auditSentence({ ...forCarla, action: "invite.create" }, directory)).toBe("Ana criou um convite para Carla.");
+  expect(auditSentence({ ...forCarla, action: "invite.revoke" }, directory)).toBe("Ana revogou o convite de Carla.");
+  expect(auditSentence(events[1], directory)).toBe("Ana revogou o convite de daniel@example.org.");
 });

@@ -84,6 +84,11 @@ export function displayName(name: string | undefined): string {
   return name && name.trim().length > 0 ? name : "Pessoa excluída";
 }
 
+/** How a person is named inside a sentence: the first name, or "Pessoa excluída" in full for an erased account. */
+export function sentenceName(name: string | undefined): string {
+  return name && name.trim().length > 0 ? firstName(name) : "Pessoa excluída";
+}
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
@@ -115,9 +120,15 @@ export function isLastOwner(person: AdminUser, users: AdminUser[]): boolean {
   return person.role === "owner" && person.status === "active" && activeOwners.length === 1;
 }
 
+/** The status word as the approved list writes it: it agrees with the person in the telas (Dono ativa, Membro ativo, suspensa). */
+function statusWord(user: AdminUser): string {
+  if (user.status === "suspended") return "suspensa";
+  return user.role === "owner" ? "ativa" : "ativo";
+}
+
 /** "Dono · ativa" style text of the Papel e situação column. */
 export function roleAndStatus(user: AdminUser): string {
-  return `${roleLabel(user.role)} · ${user.status === "suspended" ? "suspensa" : "ativa"}`;
+  return `${roleLabel(user.role)} · ${statusWord(user)}`;
 }
 
 export type InviteState = { kind: "open" | "used" | "expired" | "revoked"; text: string };
@@ -173,14 +184,23 @@ export function keyValidityAndUse(key: ApiKey): string[] {
 }
 
 /** Names the history needs to turn identifiers into people, invitations and keys. */
-export type AuditDirectory = { people: Map<string, AdminUser>; invites: Map<string, Invite>; keys: Map<string, HeldKey> };
+export type AuditDirectory = { people: Map<string, AdminUser>; peopleKnown: boolean; invites: Map<string, Invite>; keys: Map<string, HeldKey> };
 
-export function auditDirectory(users: AdminUser[], invites: Invite[], keys: HeldKey[]): AuditDirectory {
-  return { people: new Map(users.map((user) => [user.id, user])), invites: new Map(invites.map((invite) => [invite.id, invite])), keys: new Map(keys.map((key) => [key.id, key])) };
+/** `users` is null when the people list could not be read: sentences then do not claim anyone was erased. */
+export function auditDirectory(users: AdminUser[] | null, invites: Invite[], keys: HeldKey[]): AuditDirectory {
+  return {
+    people: new Map((users ?? []).map((user) => [user.id, user])),
+    peopleKnown: users !== null,
+    invites: new Map(invites.map((invite) => [invite.id, invite])),
+    keys: new Map(keys.map((key) => [key.id, key])),
+  };
 }
 
-function inviteSubject(invite: Invite | undefined): string {
-  return invite?.email ?? "link aberto";
+/** An invitation carries only an e-mail, so it is named by the person who has that address, or by the address itself. */
+function inviteSubject(invite: Invite | undefined, directory: AuditDirectory): string {
+  if (!invite?.email) return "link aberto";
+  const holder = [...directory.people.values()].find((person) => person.email.toLowerCase() === invite.email?.toLowerCase());
+  return holder ? sentenceName(holder.name) : invite.email;
 }
 
 function roleChanged(detail: AuditDetail): boolean {
@@ -190,7 +210,7 @@ function roleChanged(detail: AuditDetail): boolean {
 /** The sentence for an account change when the log says what changed and we know the person, or null. */
 function accountChangeSentence(actor: string, person: AdminUser | undefined, detail: AuditDetail | null | undefined): string | null {
   if (!detail || !person) return null;
-  const name = firstName(displayName(person.name));
+  const name = sentenceName(person.name);
   if (detail.role_to !== undefined && roleChanged(detail)) return `${actor} tornou ${name} ${roleLabel(detail.role_to)}.`;
   if (detail.status_from === "active" && detail.status_to === "suspended") return `${actor} suspendeu o acesso de ${name}.`;
   if (detail.status_from === "suspended" && detail.status_to === "active") return `${actor} reativou o acesso de ${name}.`;
@@ -202,7 +222,7 @@ function requestSentence(actor: string, event: AuditEvent, directory: AuditDirec
   const applicantId = event.detail?.applicant_id;
   const applicant = applicantId ? directory.people.get(applicantId) : undefined;
   if (!applicant) return null;
-  const name = firstName(displayName(applicant.name));
+  const name = sentenceName(applicant.name);
   if (event.action === "request.refused") return `${actor} recusou o pedido de ${name}.`;
   const role = event.detail?.role ? ` como ${roleLabel(event.detail.role)}` : "";
   return `${actor} aprovou o pedido de ${name}${role}.`;
@@ -210,7 +230,7 @@ function requestSentence(actor: string, event: AuditEvent, directory: AuditDirec
 
 /** One sentence for a recorded action. Identifiers are replaced by names where the account service lets us know them. */
 export function auditSentence(event: AuditEvent, directory: AuditDirectory): string {
-  const actor = firstName(displayName(directory.people.get(event.actor_id)?.name));
+  const actor = directory.peopleKnown ? sentenceName(directory.people.get(event.actor_id)?.name) : "Alguém";
   const target = directory.people.get(event.target_id);
   const key = directory.keys.get(event.target_id);
   const invite = directory.invites.get(event.target_id);
@@ -219,13 +239,13 @@ export function auditSentence(event: AuditEvent, directory: AuditDirectory): str
     "account.create": `${actor} entrou pela primeira vez.`,
     "account.owner_granted": `${actor} recebeu o papel de Dono.`,
     "account.delete": `${actor} excluiu a própria conta.`,
-    "account.change": accountChangeSentence(actor, target, event.detail) ?? `${actor} alterou a conta de ${firstName(displayName(target?.name))}.`,
+    "account.change": accountChangeSentence(actor, target, event.detail) ?? `${actor} alterou a conta de ${directory.peopleKnown ? sentenceName(target?.name) : "outra pessoa"}.`,
     "request.create": `${actor} pediu acesso.`,
     "request.approved": requestSentence(actor, event, directory) ?? `${actor} aprovou um pedido de acesso.`,
     "request.refused": requestSentence(actor, event, directory) ?? `${actor} recusou um pedido de acesso.`,
     "request.cleanup": `O pedido recusado de ${actor} foi apagado após 90 dias.`,
-    "invite.create": `${actor} criou um convite para ${inviteSubject(invite)}.`,
-    "invite.revoke": `${actor} revogou o convite de ${inviteSubject(invite)}.`,
+    "invite.create": `${actor} criou um convite para ${inviteSubject(invite, directory)}.`,
+    "invite.revoke": `${actor} revogou o convite de ${inviteSubject(invite, directory)}.`,
     "invite.accept": `${actor} aceitou um convite.`,
     "key.create": `${actor} criou uma chave.`,
     "key.rotate": `${actor} renovou ${keyName}.`,

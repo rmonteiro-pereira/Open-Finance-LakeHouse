@@ -10,6 +10,7 @@ import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen } from "./admin-parts";
 import { CopyButton } from "./copy-button";
 import { browserFetch, useAdmin, useAdminList } from "./use-account-data";
+import { EmailText } from "./email-text";
 
 const TITLE = "Convites";
 const chipClass: Record<InviteState["kind"], string> = { open: "positive", used: "positive", expired: "neutral", revoked: "danger" };
@@ -20,7 +21,7 @@ function InviteRow({ item, now }: { item: Invite; now: Date }) {
     <tr>
       <td>
         <span className="cell-label">Pessoa</span>
-        {item.email ? <span className="email">{item.email}</span> : "Link aberto (sem e-mail)"}
+        {item.email ? <EmailText address={item.email} /> : "Link aberto (sem e-mail)"}
       </td>
       <td>
         <span className="cell-label">Papel</span>Membro

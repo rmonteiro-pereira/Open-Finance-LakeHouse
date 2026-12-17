@@ -9,6 +9,7 @@ import { approveRequest, listPendingRequests, refuseRequest } from "../domain/ad
 import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen, PersonCell } from "./admin-parts";
 import { browserFetch, useAdminList } from "./use-account-data";
+import { EmailText } from "./email-text";
 
 const TITLE = "Pedidos de acesso";
 
@@ -95,7 +96,7 @@ type Decision = "approve" | "refuse";
 
 export function RequestDecision({ item, decision, busy, failure, onConfirm }: { item: PendingRequest; decision: Decision; busy: boolean; failure: Failure | null; onConfirm: () => void }) {
   const name = firstName(item.name);
-  const email = <span className="email">{item.email}</span>;
+  const email = <EmailText address={item.email} />;
   if (decision === "approve") {
     return (
       <ConfirmScreen

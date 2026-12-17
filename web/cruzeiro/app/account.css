@@ -19,11 +19,9 @@
 
 .account .quantity {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 8px;
 }
 .account .quantity input {
-  flex: 1 1 120px;
-  min-width: 0;
+  width: 100%;
 }

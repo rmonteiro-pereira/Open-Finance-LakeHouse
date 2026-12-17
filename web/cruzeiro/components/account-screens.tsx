@@ -5,6 +5,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { dateText, roleLabel, type Failure, type Person } from "../domain/account";
 import { reasonLimit } from "../domain/account-client";
 import { AccountTabs, PEOPLE_PATH } from "./account-tabs";
+import { EmailText } from "./email-text";
 
 /** The approved heading: accent bar, title, one line below it and an optional action on the right. */
 export function AccountTitle({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
@@ -121,7 +122,7 @@ export function RequestScreen({
         title="Pedir acesso"
         subtitle={
           <>
-            Você entrou como {person.name} · <span className="email">{person.email}</span>
+            Você entrou como {person.name} · <EmailText address={person.email} />
           </>
         }
       />
@@ -242,7 +243,7 @@ export function AccountScreen({ person, signOutHref }: { person: Person; signOut
           <dd>{person.name}</dd>
           <dt>E-mail</dt>
           <dd>
-            <span className="email">{person.email}</span>
+            <EmailText address={person.email} />
           </dd>
           <dt>Papel</dt>
           <dd>{roleLabel(person.role)}</dd>
@@ -315,7 +316,7 @@ export function LastOwnerScreen({ person }: { person: Person }) {
           <dd>{person.name}</dd>
           <dt>E-mail</dt>
           <dd>
-            <span className="email">{person.email}</span>
+            <EmailText address={person.email} />
           </dd>
           <dt>Papel</dt>
           <dd>{roleLabel(person.role)}</dd>
