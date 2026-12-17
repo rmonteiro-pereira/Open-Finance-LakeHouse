@@ -64,8 +64,9 @@ export const auditEventSchema = z.object({
   request_id: z.string(),
   result: z.enum(["success", "denied", "failure"]),
   occurred_at: z.string(),
-  // Only entries written after the account service started recording detail carry it.
-  detail: auditDetailSchema.nullable().optional(),
+  // Only entries written after the account service started recording detail carry it. A detail this site does not understand
+  // degrades only its own entry to the general sentence instead of failing the whole page.
+  detail: auditDetailSchema.nullable().optional().catch(null),
 });
 export type AuditEvent = z.infer<typeof auditEventSchema>;
 

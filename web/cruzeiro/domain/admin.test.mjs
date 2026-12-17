@@ -7,6 +7,7 @@ import {
   adminUserSchema,
   ageText,
   auditDirectory,
+  auditDetailSchema,
   auditEventSchema,
   auditSentence,
   displayName,
@@ -131,11 +132,21 @@ test("when the people list is not available the history keeps the general senten
 });
 
 test("the audit detail is a strict typed object", () => {
+  expect(auditDetailSchema.safeParse({ applicant_id: "not-a-uuid" }).success).toBe(false);
+  expect(auditDetailSchema.safeParse({ role: "reader" }).success).toBe(false);
+  expect(auditDetailSchema.safeParse({ status_to: "deleted" }).success).toBe(false);
+  expect(auditDetailSchema.safeParse({ unexpected: "x" }).success).toBe(false);
+  expect(auditDetailSchema.safeParse({ role: "member" }).success).toBe(true);
+});
+
+test("a detail this site does not understand degrades only its own entry", () => {
   const base = events[0];
-  expect(auditEventSchema.safeParse({ ...base, detail: { applicant_id: "not-a-uuid" } }).success).toBe(false);
-  expect(auditEventSchema.safeParse({ ...base, detail: { role: "reader" } }).success).toBe(false);
-  expect(auditEventSchema.safeParse({ ...base, detail: { status_to: "deleted" } }).success).toBe(false);
-  expect(auditEventSchema.safeParse({ ...base, detail: { unexpected: "x" } }).success).toBe(false);
+  for (const detail of [{ applicant_id: "not-a-uuid" }, { unexpected: "x" }, { role: "reader" }]) {
+    const parsed = auditEventSchema.safeParse({ ...base, detail });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data.detail).toBeNull();
+    expect(auditSentence(parsed.data, directory)).toBe("Ana aprovou um pedido de acesso.");
+  }
   expect(auditEventSchema.safeParse({ ...base, detail: null }).success).toBe(true);
   expect(auditEventSchema.safeParse({ ...base, detail: undefined }).success).toBe(true);
 });
