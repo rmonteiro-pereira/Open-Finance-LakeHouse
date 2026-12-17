@@ -1,5 +1,5 @@
 -- Yield curve: Tesouro Direto sell yields by bond and tenor over time.
--- `bond_key` (acronym:maturity) joins the secondary-market and flow marts.
+-- `bond_key` (bond_family:maturity, see ofl/bond_identity.py) joins the secondary-market and flow marts.
 SELECT
     quote.date,
     quote.bond,

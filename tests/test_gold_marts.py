@@ -136,7 +136,7 @@ def test_yield_curve_tenor(con):
     assert ipca["years_to_maturity"] == pytest.approx(5.62, abs=0.05)
 
 
-def test_bond_key_joins_secondary_trades_flows_and_quotes(con):
+def test_bond_key_is_the_family_and_the_maturity(con):
     trades = con.execute(_model_sql("mart_bond_secondary_daily")).pl()
     flows = con.execute(_model_sql("mart_treasury_flow_daily")).pl()
     quotes = con.execute(_model_sql("mart_yield_curve")).pl()

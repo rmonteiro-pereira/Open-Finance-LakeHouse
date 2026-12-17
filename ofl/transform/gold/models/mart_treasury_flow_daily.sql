@@ -1,6 +1,6 @@
 -- Tesouro Direto sales to investors and buybacks from them, one row per bond and day.
 -- Quantity and value come from the source files; the sale unit price is the average weighted by quantity.
--- A day with only one kind of flow has nulls for the other. `bond_key` (acronym:maturity) joins
+-- A day with only one kind of flow has nulls for the other. `bond_key` (bond_family:maturity, see ofl/bond_identity.py) joins
 -- mart_bond_secondary_daily and mart_yield_curve.
 SELECT
     date,
