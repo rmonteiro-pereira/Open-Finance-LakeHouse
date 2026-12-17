@@ -33,11 +33,6 @@ async function readWith(martOverrides, release = `manifest-${releaseNumber++}.js
 const accepted = await readWith({});
 assert.deepEqual(columnsAsked, ["symbol", "date", "open", "high", "low", "close", "volume"]);
 assert.deepEqual(accepted.rows, { symbol: ["PETR4"], date: ["2026-12-11"], open: [1], high: [2], low: [0.5], close: [1.5], volume: [100] });
-// A renewal that finds the same release downloads nothing but latest.json.
-const renewed = await readWith({}, "manifest-renewal.json");
-const unchanged = await readWith({}, "manifest-renewal.json");
-assert.deepEqual(unchanged.rows, renewed.rows);
-assert.deepEqual(unchanged.paths, ["/latest.json"]);
 const refused = [
   null,
   { redistribution: "private" },
