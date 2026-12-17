@@ -8,7 +8,7 @@ import { ThemeToggle } from "../app/theme-toggle";
 import { Icon, Mark } from "./icons";
 import { isAdmin } from "../domain/admin";
 import { OpenChoice, OverlayHost, Surface } from "./primitives";
-import { useSession } from "./use-session";
+import { useSession, useSignedInHint } from "./use-session";
 
 const adminEntry = ["menu", "Administração", "/app/admin/pedidos"];
 
@@ -28,8 +28,9 @@ export type SearchItem = { key: string; label: string; code: string; sourceLabel
 /** Responsive rail, top bar, global search and mobile navigation. */
 export function Shell({ children, items = [], latest }: { children: ReactNode; items?: SearchItem[]; latest?: string }) {
   const pathname = usePathname();
-  // The shell asks for the session only inside the account area; the provider reads it once and shares it.
-  const { session } = useSession(pathname.startsWith("/app/"));
+  // The shell asks for the session inside the account area and, elsewhere, only in a browser that had a signed-in person, so visitors make no account request.
+  const signedInBefore = useSignedInHint();
+  const { session } = useSession(pathname.startsWith("/app/") || signedInBefore);
   const links = session?.kind === "person" && isAdmin(session.person) ? [...navigation, adminEntry] : navigation;
   const [openChoice, setOpenChoice] = useState<string | null>(null);
   const [phone, setPhone] = useState(false);
