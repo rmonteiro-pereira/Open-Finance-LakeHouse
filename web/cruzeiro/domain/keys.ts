@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { dateText, dateTimeText } from "./account";
+import { dateTimeText } from "./account";
 
 /** One API key as `GET /account-api/keys` lists it. Only the id and the prefix are ever shown, never the secret. */
 export const keySchema = z.object({

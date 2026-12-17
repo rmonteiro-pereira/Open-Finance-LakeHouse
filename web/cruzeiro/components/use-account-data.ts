@@ -65,3 +65,10 @@ export function useAccountList<T>(load: () => Promise<ListRead<T>>, enabled: boo
   if (result.kind === "visitor") return { status: "failed", failure: { code: "session_ended", message: "Sua sessão terminou. Entre de novo para continuar." }, reload };
   return { status: "ready", items: result.items, reload };
 }
+
+/** An administration list: waits for an admin, then reads the list. */
+export function useAdminList<T>(load: () => Promise<ListRead<T>>): { admin: MemberState; list: LoadedList<T> } {
+  const admin = useAdmin();
+  const list = useAccountList(load, admin.status === "ready");
+  return { admin, list };
+}
