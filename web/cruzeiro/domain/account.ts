@@ -4,6 +4,7 @@ import { z } from "zod";
 
 const accessRequestSchema = z.object({
   state: z.enum(["pending", "approved", "refused"]),
+  requested_at: z.string().nullable().optional(),
   can_request_at: z.string().nullable(),
 });
 
@@ -150,3 +151,24 @@ export const connectionFailure: Failure = {
   code: "connection",
   message: "Não foi possível falar com o serviço de conta. Confira sua conexão e tente de novo.",
 };
+
+/** What the API says about an invitation before it is used. Only the signed-in person it would admit can ask. */
+export const invitePreviewSchema = z.object({ inviter_name: z.string().min(1), role: roleSchema, expires_at: z.string() });
+export type InvitePreview = z.infer<typeof invitePreviewSchema>;
+
+/** The invitation's subtitle: names the inviter when the preview is known, otherwise says it in general words. */
+export function inviteSubtitle(preview: InvitePreview | null): string {
+  return preview ? `${preview.inviter_name} convidou você para participar como Membro.` : "Um titular convidou você para participar como Membro.";
+}
+
+/** The invitation's validity line, with its last day when the preview is known and readable. */
+export function inviteValidity(preview: InvitePreview | null): string {
+  const lastDay = preview ? dateText(preview.expires_at) : "";
+  return lastDay ? `Convite de uso único, válido por 7 dias, até ${lastDay}.` : "Convite de uso único, válido por 7 dias.";
+}
+
+/** The pending screen's subtitle: when the request was sent, if the API said so. */
+export function requestSentText(requestedAt: string | null | undefined): string {
+  const day = dateText(requestedAt);
+  return day ? `Seu pedido foi enviado em ${day}.` : "Seu pedido foi enviado.";
+}

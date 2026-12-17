@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import fixture from "./account-api-fixture.json";
 import { accessStage, dateText, failureFor, inviteCredential, mayAskAgain, personSchema, roleLabel, signInAddress, signInDestination, signOutAddress } from "./account";
-import { acceptInvite, deleteAccount, readSession, requestAccess } from "./account-client";
+import { acceptInvite, deleteAccount, previewInvite, readSession, requestAccess } from "./account-client";
 
 const people = fixture.me;
 
@@ -175,4 +175,23 @@ test("every call carries a timeout signal, and a timeout reads as a connection f
   expect(read.kind === "failed" && read.failure.code).toBe("connection");
   const sent = await requestAccess(timedOut, "Estudar");
   expect(!sent.ok && sent.failure.code).toBe("connection");
+});
+
+test("the request date is read from the account and stays optional", () => {
+  expect(personSchema.parse(people.request_sent).access_request.requested_at).toBe("2026-12-12T13:20:00.000000Z");
+  expect(personSchema.parse({ ...people.request_sent, access_request: { state: "pending", can_request_at: null } }).access_request.requested_at).toBeUndefined();
+});
+
+test("the invitation preview posts the secret in the body and never in the address", async () => {
+  const { fetcher, calls } = recordingFetch(answer(200, fixture.invite_preview));
+  expect(await previewInvite(fetcher, "example-secret")).toEqual(fixture.invite_preview);
+  expect(calls[0].input).toBe("/account-api/invites/preview");
+  expect(calls[0].init.method).toBe("POST");
+  expect(JSON.parse(calls[0].init.body)).toEqual({ credential: "example-secret" });
+});
+
+test("a preview that cannot be read gives nothing so the screen uses general words", async () => {
+  expect(await previewInvite(recordingFetch(answer(404, { code: "not_found", status: 404 })).fetcher, "example-secret")).toBeNull();
+  expect(await previewInvite(recordingFetch(new Error("offline")).fetcher, "example-secret")).toBeNull();
+  expect(await previewInvite(recordingFetch(answer(200, { inviter_name: "" })).fetcher, "example-secret")).toBeNull();
 });

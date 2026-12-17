@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { accessStage, inviteCredential, mayAskAgain, signInAddress, type Failure } from "../domain/account";
-import { acceptStoredInvite, deleteAccount, requestAccess } from "../domain/account-client";
+import { accessStage, inviteCredential, mayAskAgain, signInAddress, type Failure, type InvitePreview } from "../domain/account";
+import { acceptStoredInvite, deleteAccount, previewInvite, requestAccess } from "../domain/account-client";
 import {
   AccountScreen,
   DeleteScreen,
@@ -54,7 +54,8 @@ export function AccessFlow({ view = "entrada" }: { view?: "entrada" | "pedido" }
   if (session.kind === "failed") return <ErrorScreen onRetry={reload} />;
   if (session.kind === "visitor") return <VisitorScreen signInHref={signInAddress("/app/acesso")} onBack={goBackToChart} />;
   const stage = accessStage(session.person);
-  if (stage === "pending") return view === "pedido" ? <PendingScreen /> : <PendingEntryScreen onBack={goBackToChart} />;
+  const requestedAt = session.person.access_request?.requested_at;
+  if (stage === "pending") return view === "pedido" ? <PendingScreen requestedAt={requestedAt} /> : <PendingEntryScreen onBack={goBackToChart} />;
   if (stage === "suspended") return <SuspendedScreen />;
   if (stage === "unavailable") return <ErrorScreen onRetry={reload} />;
   if (stage === "refused" && !asking) {
@@ -115,25 +116,32 @@ export function InviteFlow() {
   const { session, reload } = useSession();
   const credential = useSyncExternalStore(noSubscription, storedInviteCredential, () => undefined);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [preview, setPreview] = useState<InvitePreview | null>(null);
   const started = useRef(false);
   const signedIn = session?.kind === "person";
   useEffect(() => {
     if (!signedIn || !credential || started.current) return;
     started.current = true;
-    acceptStoredInvite(browserFetch, sessionStorage, INVITE_STORAGE_KEY, credential).then((outcome) => {
-      if (outcome.ok) {
-        // The person's status changed, so the shared session must be read again before the account page trusts it.
-        reload();
-        router.replace("/app/conta");
-      } else {
-        setFailure(outcome.failure);
-      }
-    });
+    // The preview only words the screen; accepting goes ahead whether or not it was read.
+    previewInvite(browserFetch, credential)
+      .then((found) => {
+        setPreview(found);
+        return acceptStoredInvite(browserFetch, sessionStorage, INVITE_STORAGE_KEY, credential);
+      })
+      .then((outcome) => {
+        if (outcome.ok) {
+          // The person's status changed, so the shared session must be read again before the account page trusts it.
+          reload();
+          router.replace("/app/conta");
+        } else {
+          setFailure(outcome.failure);
+        }
+      });
   }, [signedIn, credential, router, reload]);
   if (credential === undefined || !session) return <LoadingScreen />;
   if (session.kind === "failed") return <ErrorScreen onRetry={() => window.location.reload()} />;
   if (!credential && !failure) return <InviteScreen signInHref={null} progress="incomplete" failure={null} />;
-  if (failure) return <InviteScreen signInHref={null} progress="failed" failure={failure} />;
+  if (failure) return <InviteScreen signInHref={null} progress="failed" failure={failure} preview={preview} />;
   if (session.kind === "visitor") return <InviteScreen signInHref={signInAddress("/app/acesso/convite")} progress="waiting" failure={null} />;
-  return <InviteScreen signInHref={null} progress="accepting" failure={null} />;
+  return <InviteScreen signInHref={null} progress="accepting" failure={null} preview={preview} />;
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { connectionFailure, failureFor, personSchema, problemSchema, type Failure, type FailureTexts, type Person } from "./account";
+import { connectionFailure, failureFor, invitePreviewSchema, personSchema, problemSchema, type Failure, type FailureTexts, type InvitePreview, type Person } from "./account";
 
 /**
  * Browser client for the account API. The API reads a realm access token from the Authorization header,
@@ -120,6 +120,12 @@ export async function readList<T>(fetcher: AccountFetch, path: string, item: z.Z
 /** Send the reason for wanting access. The API trims it and accepts 1 to 1000 characters. */
 export function requestAccess(fetcher: AccountFetch, reason: string): Promise<Outcome> {
   return submit(fetcher, "/access-requests", "POST", { reason: reason.trim() });
+}
+
+/** Read who invited the person and until when, without using the invitation. Any failure gives null: the screen then says it in general words. */
+export async function previewInvite(fetcher: AccountFetch, credential: string): Promise<InvitePreview | null> {
+  const answer = await submitForAnswer(fetcher, "/invites/preview", "POST", { credential }, invitePreviewSchema);
+  return answer.ok ? answer.data : null;
 }
 
 /** Use an invitation once for the signed-in person. */

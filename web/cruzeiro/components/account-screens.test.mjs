@@ -137,11 +137,22 @@ test("the sent request screen has no extra line about open charts", () => {
   expect(html).not.toContain("gráficos abertos");
 });
 
-test("the invitation says what the service lets us know and no date it does not give", () => {
+test("the sent request screen says the day the request was made", () => {
+  const html = render(PendingScreen, { requestedAt: fixture.me.request_sent.access_request.requested_at });
+  expect(html).toContain("Seu pedido foi enviado em 12 de dezembro de 2026.");
+});
+
+test("the invitation falls back to general words when there is no preview", () => {
   const html = render(InviteScreen, { signInHref: "/oauth2/start?rd=x", progress: "waiting", failure: null });
   expect(html).toContain("Um titular convidou você para participar como Membro.");
   expect(html).toContain("Convite de uso único, válido por 7 dias.");
   expect(html).not.toMatch(/até \d/);
+});
+
+test("the invitation names the inviter and the last day from the preview", () => {
+  const html = render(InviteScreen, { signInHref: null, progress: "accepting", failure: null, preview: fixture.invite_preview });
+  expect(html).toContain("Titular Exemplo convidou você para participar como Membro.");
+  expect(html).toContain("Convite de uso único, válido por 7 dias, até 24 de dezembro de 2026.");
 });
 
 test("sign-out sits in the account heading, not in an extra card", () => {

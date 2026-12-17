@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, type FormEvent, type ReactNode } from "react";
-import { dateText, roleLabel, type Failure, type Person } from "../domain/account";
+import { dateText, inviteSubtitle, inviteValidity, requestSentText, roleLabel, type Failure, type InvitePreview, type Person } from "../domain/account";
 import { reasonLimit } from "../domain/account-client";
 import { AccountTabs, PEOPLE_PATH } from "./account-tabs";
 import { EmailText } from "./email-text";
@@ -170,10 +170,10 @@ export function PendingEntryScreen({ onBack }: { onBack: () => void }) {
 }
 
 /** The request waits for the owner. The service does not say when it was sent, so the subtitle has no date. */
-export function PendingScreen() {
+export function PendingScreen({ requestedAt }: { requestedAt?: string | null }) {
   return (
     <AccountFrame screen="pendente">
-      <AccountTitle title="Pedido enviado" subtitle="Seu pedido foi enviado." />
+      <AccountTitle title="Pedido enviado" subtitle={requestSentText(requestedAt)} />
       <article className="card">
         <h6>Pedido em análise</h6>
         <span className="chip">Pendente</span>
@@ -221,12 +221,22 @@ export function SuspendedScreen() {
   );
 }
 
-/** What an invitation says before it is used. The API shows nothing about it until it is accepted. */
-export function InviteScreen({ signInHref, progress, failure }: { signInHref: string | null; progress: "waiting" | "accepting" | "failed" | "incomplete"; failure: Failure | null }) {
+/** What an invitation says before it is used: the inviter and the last day when the preview is known. */
+export function InviteScreen({
+  signInHref,
+  progress,
+  failure,
+  preview = null,
+}: {
+  signInHref: string | null;
+  progress: "waiting" | "accepting" | "failed" | "incomplete";
+  failure: Failure | null;
+  preview?: InvitePreview | null;
+}) {
   const incomplete = progress === "incomplete";
   return (
     <AccountFrame screen="receber-convite">
-      <AccountTitle title="Você recebeu um convite" subtitle="Um titular convidou você para participar como Membro." />
+      <AccountTitle title="Você recebeu um convite" subtitle={inviteSubtitle(preview)} />
       <article className="card">
         <h6>Aceitar convite</h6>
         {incomplete ? (
@@ -234,7 +244,7 @@ export function InviteScreen({ signInHref, progress, failure }: { signInHref: st
         ) : (
           <>
             <p>Entre com sua conta do Google para aceitar. O titular verá seu nome e e-mail.</p>
-            <p>Convite de uso único, válido por 7 dias.</p>
+            <p>{inviteValidity(preview)}</p>
           </>
         )}
         {progress === "accepting" ? <p role="status">Aceitando o convite.</p> : null}

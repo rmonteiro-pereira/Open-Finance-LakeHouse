@@ -15,7 +15,8 @@
       "status": "pending",
       "access_request": {
         "state": "pending",
-        "can_request_at": null
+        "can_request_at": null,
+        "requested_at": "2026-12-12T13:20:00.000000Z"
       }
     },
     "refused": {
@@ -26,7 +27,8 @@
       "status": "refused",
       "access_request": {
         "state": "refused",
-        "can_request_at": "2027-01-11T15:00:00.000000Z"
+        "can_request_at": "2027-01-11T15:00:00.000000Z",
+        "requested_at": "2026-12-10T13:20:00.000000Z"
       }
     },
     "suspended": {
@@ -471,5 +473,10 @@
       ],
       "next_cursor": "cursor-older"
     }
+  },
+  "invite_preview": {
+    "inviter_name": "Titular Exemplo",
+    "role": "member",
+    "expires_at": "2026-12-24T15:00:00.000000Z"
   }
 }
