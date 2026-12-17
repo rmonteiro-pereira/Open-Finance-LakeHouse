@@ -95,12 +95,15 @@ function dateParts(time: Time): { year: number; month: number; day: number } {
 }
 
 /** Month starts name the month (the year on January). Day numbers appear only when the visible range is short. */
+// One formatter for every axis tick; building it per tick is slow.
+const monthTickFormat = new Intl.DateTimeFormat("pt-BR", { month: "short", timeZone: "UTC" });
+
 function tickMarkFormatter(library: ChartLibrary, visibleCalendarDays: () => number) {
   const { TickMarkType: Kind } = library;
   return (time: Time, kind: TickMarkType): string => {
     const { year, month, day } = dateParts(time);
     if (kind === Kind.Year || (kind === Kind.Month && month === 1)) return String(year);
-    if (kind === Kind.Month) return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("pt-BR", { month: "short", timeZone: "UTC" });
+    if (kind === Kind.Month) return monthTickFormat.format(new Date(Date.UTC(year, month - 1, 1)));
     if (kind === Kind.DayOfMonth && visibleCalendarDays() < SHORT_RANGE_DAYS) return String(day);
     return "";
   };

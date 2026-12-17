@@ -10,6 +10,7 @@ import { readStockMonthEnds } from "../../../server/stock-prices";
 import { companyForCode } from "../../domain/stock-companies";
 import { stockAsSeries } from "../../domain/stock-series";
 import type { DisplaySeries } from "../../domain/series";
+import { publicationLabel } from "../../domain/numbers";
 
 /** The watchlist stocks as comparable series. Empty while the release has no prices. */
 async function readStockSeries(): Promise<DisplaySeries[]> {
@@ -31,7 +32,7 @@ export default async function PublicSectionPage({ params, searchParams }: { para
     comparable.map((item) => item.key),
     section === "comparar" ? "comparison" : "public",
   );
-  const publication = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(generatedAt));
+  const publication = publicationLabel(generatedAt);
   let content = <Panel series={series} query={query} publication={publication} />;
   if (section === "comparar") content = <Comparison series={comparable} query={query} />;
   if (section === "conectar") content = <Connect tab={field(query, "tab")} series={series} snapshotId={runId} />;

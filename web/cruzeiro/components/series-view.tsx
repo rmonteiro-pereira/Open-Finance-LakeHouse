@@ -5,7 +5,7 @@ import { FollowButton } from "./member-actions";
 import { SeriesLayout, DesktopActions } from "./series-layout";
 import type { DisplaySeries } from "../domain/series";
 import { YEAR_END_NOTE, comparisonForecastNote, isYearEndForecast, show } from "../domain/series";
-import { change12, dateLabel, extremes, formatChange, monthlyChanges, monthlyBarChanges, monthlyRows, number, periodPoints, periodStart, yearTotal, type Period } from "../domain/numbers";
+import { change12, dateLabel, extremes, formatChange, monthlyChanges, monthlyBarChanges, monthlyRows, number, periodPoints, periodStart, publicationLabel, shortMonthLabel, yearTotal, type Period } from "../domain/numbers";
 import { field, type Query, type ParsedQuery } from "../domain/query";
 import { Chart, type CycleMark } from "./chart";
 import { QualityCard, NameRow } from "./series-facts";
@@ -14,12 +14,8 @@ import { PeriodControl, SeriesTabs, UrlChoice } from "./url-controls";
 import { ACCESS_PATH } from "../domain/account-routes";
 import { chartLine } from "../domain/chart-line";
 
-function publicationText(date: string) {
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(date));
-}
 function monthText(date: string | null | undefined) {
-  if (!date) return "sem dado";
-  return new Intl.DateTimeFormat("pt-BR", { month: "short", year: "2-digit", timeZone: "UTC" }).format(new Date(date)).replace(" de ", "/").replace(".", "");
+  return date ? shortMonthLabel(date) : "sem dado";
 }
 function observationDate(item: DisplaySeries, date: string | null | undefined) {
   return item.frequencyLabel === "mensal" ? monthText(date) : dateLabel(date);
@@ -305,7 +301,7 @@ function MonthlyTable({ item, series, query }: { item: DisplaySeries; series: Di
 }
 /** Series detail with four sections and calculations from the pinned public snapshot. */
 export function SeriesView({ item, series, period, query, generatedAt }: { item: DisplaySeries; series: DisplaySeries[]; period: Period; query: ParsedQuery; generatedAt: string }) {
-  const publication = publicationText(generatedAt);
+  const publication = publicationLabel(generatedAt);
   const tab = query.tab ?? "historico";
   const marks = cycleMarks(item, period);
   const latest = item.points.at(-1)!;
