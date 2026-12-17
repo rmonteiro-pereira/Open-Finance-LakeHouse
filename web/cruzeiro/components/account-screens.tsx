@@ -1,0 +1,351 @@
+"use client";
+
+import Link from "next/link";
+import type { FormEvent, ReactNode } from "react";
+import { dateText, roleLabel, type Failure, type Person } from "../domain/account";
+import { reasonLimit } from "../domain/account-client";
+
+/** Pages of the account area that later stages fill in. The links exist on the approved screens. */
+export const KEYS_PATH = "/app/chaves";
+export const PEOPLE_PATH = "/app/admin/pessoas";
+
+/** The approved heading: accent bar, title, one line below it and an optional action on the right. */
+export function AccountTitle({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="titlebar">
+      <div className="name-row">
+        <span className="name-bar" aria-hidden="true" />
+        <div className="heading">
+          <h5>{title}</h5>
+          {subtitle ? <p className="meta">{subtitle}</p> : null}
+        </div>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/** One approved account screen: a narrow column of cards. */
+export function AccountFrame({ screen, children, tabs }: { screen: string; children: ReactNode; tabs?: ReactNode }) {
+  return (
+    <div className="account col focused-screen" data-account={screen}>
+      {tabs}
+      {children}
+    </div>
+  );
+}
+
+function FailureText({ failure }: { failure: Failure | null }) {
+  return failure ? <p role="alert">{failure.message}</p> : null;
+}
+
+/** Shown while the account is being read. */
+export function LoadingScreen() {
+  return (
+    <AccountFrame screen="carregando">
+      <AccountTitle title="Minha conta" subtitle="Aguarde um instante." />
+      <article className="card">
+        <h6>Carregando sua conta</h6>
+        <p role="status">Buscando as informações da sua conta.</p>
+      </article>
+    </AccountFrame>
+  );
+}
+
+/** Shown when the account cannot be read. Says what happened and what to do. */
+export function ErrorScreen({ failure, onRetry }: { failure: Failure; onRetry: () => void }) {
+  return (
+    <AccountFrame screen="erro">
+      <AccountTitle
+        title="Minha conta"
+        subtitle="Sua conta está indisponível no momento."
+        action={
+          <button type="button" className="btn primary" onClick={onRetry}>
+            Tentar de novo
+          </button>
+        }
+      />
+      <article className="card">
+        <h6>Não foi possível mostrar sua conta</h6>
+        <p role="alert">{failure.message}</p>
+        <p className="meta">Se continuar, fale com o dono.</p>
+      </article>
+    </AccountFrame>
+  );
+}
+
+/** A visitor is asked to sign in with Google. */
+export function VisitorScreen({ signInHref, onBack }: { signInHref: string; onBack: () => void }) {
+  return (
+    <AccountFrame screen="baixar-acesso">
+      <AccountTitle title="Entre para usar os dados" />
+      <article className="card">
+        <h6>Peça acesso</h6>
+        <p>Para baixar os dados, entre com o Google e peça acesso. O dono responde aqui mesmo.</p>
+        <div className="acts">
+          <a className="btn primary" href={signInHref}>
+            Entrar com o Google
+          </a>
+          <button type="button" className="btn" onClick={onBack}>
+            Voltar
+          </button>
+        </div>
+      </article>
+    </AccountFrame>
+  );
+}
+
+/** The form that asks the owner for access. */
+export function RequestScreen({
+  person,
+  reason,
+  busy,
+  failure,
+  onReason,
+  onSubmit,
+}: {
+  person: Person;
+  reason: string;
+  busy: boolean;
+  failure: Failure | null;
+  onReason: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    onSubmit();
+  }
+  return (
+    <AccountFrame screen="pedir">
+      <AccountTitle
+        title="Pedir acesso"
+        subtitle={
+          <>
+            Você entrou como {person.name} · <span className="email">{person.email}</span>
+          </>
+        }
+      />
+      <form className="card" onSubmit={submit}>
+        <h6>Conte como pretende usar os dados</h6>
+        <label>
+          Motivo do pedido
+          <textarea rows={4} required maxLength={reasonLimit} value={reason} onChange={(event) => onReason(event.target.value)} />
+        </label>
+        <p>O dono verá seu nome, e-mail, motivo e a data do pedido.</p>
+        <FailureText failure={failure} />
+        <button type="submit" className="btn primary" disabled={busy || reason.trim().length === 0}>
+          {busy ? "Enviando o pedido" : "Enviar pedido"}
+        </button>
+      </form>
+    </AccountFrame>
+  );
+}
+
+/** The request waits for the owner. */
+export function PendingScreen() {
+  return (
+    <AccountFrame screen="pendente">
+      <AccountTitle title="Pedido enviado" subtitle="Seu pedido foi enviado e está com o dono." />
+      <article className="card">
+        <h6>Pedido em análise</h6>
+        <span className="chip">Pendente</span>
+        <p>Quando houver resposta, ela aparece aqui ao entrar.</p>
+        <p>Você pode continuar consultando os gráficos abertos.</p>
+      </article>
+    </AccountFrame>
+  );
+}
+
+/** The request was refused; a new one is possible after the wait. */
+export function RefusedScreen({ retryAt, canAskAgain, onAskAgain }: { retryAt: string | null | undefined; canAskAgain: boolean; onAskAgain: () => void }) {
+  const retryDate = dateText(retryAt);
+  return (
+    <AccountFrame screen="recusado">
+      <AccountTitle title="Pedido recusado" subtitle="Seu pedido não foi aceito desta vez." />
+      <article className="card">
+        <h6>Quando pedir de novo</h6>
+        <p className="meta">{canAskAgain ? "O prazo terminou. Você já pode enviar outro pedido." : "Por enquanto, o envio fica indisponível."}</p>
+        <div className="retry-date">
+          <button type="button" className="btn" disabled={!canAskAgain} aria-describedby="retry-date" onClick={onAskAgain}>
+            Enviar outro pedido
+          </button>
+          {retryDate ? (
+            <span className="meta" id="retry-date">
+              A partir de {retryDate}.
+            </span>
+          ) : null}
+        </div>
+        <p className="meta">Após uma recusa, é possível pedir de novo em 30 dias. Pedidos recusados são apagados após 90 dias.</p>
+      </article>
+    </AccountFrame>
+  );
+}
+
+/** The account has no access to the data. */
+export function SuspendedScreen() {
+  return (
+    <AccountFrame screen="suspenso">
+      <AccountTitle title="Acesso suspenso" subtitle="Sua conta está sem acesso aos dados." />
+      <article className="card">
+        <h6>Chaves interrompidas</h6>
+        <p>Suas chaves não podem fazer consultas enquanto a conta estiver suspensa. Procure o dono para pedir a reativação.</p>
+      </article>
+    </AccountFrame>
+  );
+}
+
+/** What an invitation says before it is used. The API shows nothing about it until it is accepted. */
+export function InviteScreen({ signInHref, progress, failure }: { signInHref: string | null; progress: "waiting" | "accepting" | "failed" | "incomplete"; failure: Failure | null }) {
+  const incomplete = progress === "incomplete";
+  return (
+    <AccountFrame screen="receber-convite">
+      <AccountTitle title="Você recebeu um convite" subtitle="O dono convidou você para participar do Cruzeiro como Membro." />
+      <article className="card">
+        <h6>Aceitar convite</h6>
+        {incomplete ? (
+          <p role="alert">Este link de convite está incompleto. Peça um novo link ao dono.</p>
+        ) : (
+          <>
+            <p>Entre com sua conta do Google para aceitar. O dono verá seu nome e e-mail.</p>
+            <p>Convite de uso único, válido por 7 dias.</p>
+          </>
+        )}
+        {progress === "accepting" ? <p role="status">Aceitando o convite.</p> : null}
+        <FailureText failure={failure} />
+        {signInHref ? (
+          <a className="btn primary" href={signInHref}>
+            Entrar com o Google e aceitar
+          </a>
+        ) : null}
+        {progress === "failed" ? (
+          <Link className="btn" href="/app/acesso">
+            Ver meu acesso
+          </Link>
+        ) : null}
+      </article>
+    </AccountFrame>
+  );
+}
+
+function AccountTabs() {
+  return (
+    <nav className="tabs account-tabs" aria-label="Conta e conexão">
+      <Link href="/app/conta" aria-current="page" data-on="">
+        Minha conta
+      </Link>
+      <Link href={KEYS_PATH}>Minhas chaves</Link>
+    </nav>
+  );
+}
+
+/** The member's data, the way out of the account and the link to the connection guide. */
+export function AccountScreen({ person, signOutHref }: { person: Person; signOutHref: string | null }) {
+  return (
+    <AccountFrame screen="conta" tabs={<AccountTabs />}>
+      <AccountTitle title="Minha conta" subtitle="Seus dados de acesso." />
+      <article className="card">
+        <h6>Dados pessoais</h6>
+        <dl>
+          <dt>Nome</dt>
+          <dd>{person.name}</dd>
+          <dt>E-mail</dt>
+          <dd>
+            <span className="email">{person.email}</span>
+          </dd>
+          <dt>Papel</dt>
+          <dd>{roleLabel(person.role)}</dd>
+        </dl>
+      </article>
+      {signOutHref ? (
+        <article className="card">
+          <h6>Sair</h6>
+          <p>Encerra a sessão neste navegador. Sua conta e suas chaves continuam como estão.</p>
+          <a className="btn" href={signOutHref}>
+            Sair da conta
+          </a>
+        </article>
+      ) : null}
+      <article className="card">
+        <h6>Excluir conta</h6>
+        <p>Ao excluir sua conta, você perde o acesso e todas as suas chaves deixam de funcionar.</p>
+        <Link className="btn danger-button" href="/app/conta/excluir">
+          Excluir minha conta
+        </Link>
+      </article>
+      <article className="card">
+        <h6>Conectar</h6>
+        <p>Use os dados no seu programa ou em um assistente de IA.</p>
+        <Link className="btn" href="/conectar">
+          Conectar
+        </Link>
+      </article>
+    </AccountFrame>
+  );
+}
+
+/** The confirmation before the account is erased. */
+export function DeleteScreen({ busy, failure, onConfirm }: { busy: boolean; failure: Failure | null; onConfirm: () => void }) {
+  return (
+    <AccountFrame screen="excluir-conta">
+      <AccountTitle title="Excluir sua conta?" subtitle="Esta ação não pode ser desfeita." />
+      <article className="card">
+        <h6>O que é apagado e o que fica</h6>
+        <p>
+          <strong>Apagados:</strong> seu nome, e-mail, motivos informados e nomes das chaves. Todas as chaves são canceladas imediatamente.
+        </p>
+        <p>
+          <strong>Mantidos:</strong> o histórico de ações, sem nome nem e-mail. No histórico, sua identificação passa a ser “Pessoa excluída”.
+        </p>
+        <p>A exclusão não apaga sua conta do Google nem dados que você já baixou.</p>
+        <FailureText failure={failure} />
+        <div className="acts">
+          <button type="button" className="btn danger-button" disabled={busy} onClick={onConfirm}>
+            {busy ? "Excluindo a conta" : "Excluir conta definitivamente"}
+          </button>
+          <Link className="btn primary" href="/app/conta">
+            Manter minha conta
+          </Link>
+        </div>
+      </article>
+    </AccountFrame>
+  );
+}
+
+/** The last owner cannot erase the account: another Dono must exist first. */
+export function LastOwnerScreen({ person }: { person: Person }) {
+  return (
+    <AccountFrame screen="conta-ultimo-dono" tabs={<AccountTabs />}>
+      <AccountTitle title="Minha conta" subtitle={`${person.name} · último Dono`} />
+      <article className="card">
+        <h6>Dados pessoais</h6>
+        <dl>
+          <dt>Nome</dt>
+          <dd>{person.name}</dd>
+          <dt>E-mail</dt>
+          <dd>
+            <span className="email">{person.email}</span>
+          </dd>
+          <dt>Papel</dt>
+          <dd>{roleLabel(person.role)}</dd>
+        </dl>
+      </article>
+      <article className="card">
+        <h6>Excluir conta</h6>
+        <button type="button" className="btn" disabled aria-describedby="last-owner-reason">
+          Excluir minha conta
+        </button>
+        <p id="last-owner-reason">Você é a última pessoa com papel de Dono. Defina outra pessoa como Dono antes de excluir sua conta.</p>
+        <Link className="btn" href={PEOPLE_PATH}>
+          Ir para Pessoas
+        </Link>
+      </article>
+      <article className="card">
+        <h6>Dados no seu programa</h6>
+        <p>Veja como consultar os dados com uma chave de acesso.</p>
+        <Link className="btn" href="/conectar">
+          Conectar
+        </Link>
+      </article>
+    </AccountFrame>
+  );
+}
