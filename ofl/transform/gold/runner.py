@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ofl.bond_identity import bond_family_table
 from ofl.config import get_settings
 from ofl.platform.io import delta_storage_options, gold_uri, silver_uri
 from ofl.platform.logging import get_logger
@@ -34,6 +35,8 @@ MODELS = [
     "mart_fx",
     "mart_macro_dashboard",
     "mart_yield_curve",
+    "mart_bond_secondary_daily",
+    "mart_treasury_flow_daily",
     "mart_equity_daily",
     "mart_futures_curve",
     "mart_open_interest",
@@ -58,12 +61,16 @@ class GoldCheckError(RuntimeError):
     """A post-build data check returned violating rows; the gold task must fail."""
 
 # Silver tables each mart depends on — used to skip marts whose inputs aren't ready.
-# `mart_equity_daily` reads `fact_security_price`; the derivatives marts read
+# `mart_bond_secondary_daily` reads `fact_bond_trade` and `mart_treasury_flow_daily` reads
+# `fact_treasury_flow`; `mart_equity_daily` reads `fact_security_price`; the derivatives marts read
 # `fact_derivatives_quote` / `fact_open_interest` joined to `dim_instrument`.
+# `dim_bond_family` is not a silver table: it comes from ofl/bond_identity.py (see register_bond_families).
 _SILVER_TABLES = [
     "fact_observation",
     "dim_series",
     "fact_treasury",
+    "fact_treasury_flow",
+    "fact_bond_trade",
     "fact_security_price",
     "fact_open_interest",
     "fact_derivatives_quote",
@@ -147,6 +154,11 @@ def configure_minio(con: "duckdb.DuckDBPyConnection") -> None:
     con.execute(f"SET s3_use_ssl={use_ssl}")
 
 
+def register_bond_families(con: "duckdb.DuckDBPyConnection") -> None:
+    """Expose the Tesouro Direto product -> Selic acronym mapping as ``dim_bond_family``."""
+    con.register("dim_bond_family", bond_family_table().to_arrow())
+
+
 def register_silver(con: "duckdb.DuckDBPyConnection") -> None:
     """Expose silver Delta tables as DuckDB views the SQL models reference by name.
 
@@ -214,4 +226,5 @@ def run_gold(write: bool = True) -> dict[str, int]:
     con = duckdb.connect()
     configure_minio(con)
     register_silver(con)
+    register_bond_families(con)
     return execute_models(con, write=write, skip_on_error=True)

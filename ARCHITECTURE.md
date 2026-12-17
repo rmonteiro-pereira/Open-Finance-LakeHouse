@@ -29,7 +29,7 @@ The overview, comparison, connection, public catalog and four series sections sh
 and chart frame. The shell coordinates the open filter; `components/global-search.tsx` owns searchable catalog results in the same modal host as menus and the phone detail drawer.
 The presentation CSS retains the approved selectors, declarations and cascade in files grouped by subject; the SVG renderer retains the same geometry in typed chart modules.
 The stock screens (`/acoes`, `/acoes/<code>`) read daily B3 prices through `web/server/stock-prices.ts`, the only module they ask for prices;
-it caches the optional table once as compact per-code columns and shapes each screen's data from them (`readStockCodes`, `readStockSummaries`, `readStockHistory`, `readStockMonthEnds`); the layout reads only the catalog index (`indexSeries`, `latestSelicDate`) and the static watchlist, never observations or prices. The table is the optional `mart_equity_daily` site slice (seven columns, accepted only as derived, no download, input `b3_cotahist`), which the routes show as the unavailable state when absent. `test-support/equity-reader-case.mjs` checks the acceptance rules and the columns asked.
+it caches the optional table once as compact per-code columns and shapes each screen's data from them (`readStockCodes`, `readStockSummaries`, `readStockHistory`, `readStockMonthEnds`); the layout reads only the catalog index (`indexSeries`, `latestSelicDate`) and the static watchlist, never observations or prices, and the home page reads the same index for its figures (`homeFigures`). `web/server/warm-up.ts`, started by `web/cruzeiro/instrumentation.ts`, fills the snapshot caches at start by asking the server for `/`, `/series` and `/acoes` in turn; `/healthz` stays liveness and `/readyz` is readiness (503 until the warm-up ends). The table is the optional `mart_equity_daily` site slice (seven columns, accepted only as derived, no download, input `b3_cotahist`), which the routes show as the unavailable state when absent. `test-support/equity-reader-case.mjs` checks the acceptance rules and the columns asked.
 `domain/stock-candles.ts` and `stock-figures.ts` hold the pure rules (grouping, period windows, 20-day average, day change, twelve-month extremes, list filtering);
 `equity-rows.ts` turns table rows into histories and `stock-companies.ts` holds the static names. The only chart library is TradingView Lightweight Charts 5.3.0, loaded in the browser by `components/stock-chart.tsx` and `stock-mini-chart.tsx`;
 `stock-chart-options.ts` holds its colours and options. The comparison screen also takes the watchlist stocks as inputs: `domain/stock-series.ts` turns a stock's history into month-end closes and a `DisplaySeries` with the key `acao_<code>`, which `domain/query.ts` validates, so the existing alignment code runs unchanged. Credits and licence texts are served from `web/cruzeiro/public/licencas`.
@@ -56,7 +56,7 @@ their erasure when a user becomes deleted, including updates from older applicat
 The serving role receives only SELECT, INSERT and DELETE on these tables.
 `owner_operations.py` composes accounts, keys and audit for owner quota changes, holder
 listings and newest-first audit pages; none of those lower modules imports it.
-`audit.py` reads and writes structured events on
+`audit.py` (events may carry a typed `AuditDetail` of ids and role or status names) reads and writes structured events on
 the caller's connection. `rates.py` atomically increments persisted counters and removes
 expired windows. Lifecycle operations serialize on admission and per-user transaction advisory locks; migration
 application serializes on a transaction advisory lock. Store constraints enforce the
@@ -98,6 +98,7 @@ database transaction for hourly cleanup. No network fetch runs inside that trans
 scope/licence enforcement, pinned snapshot reads and cursor-bound paging for both the
 API and MCP. `ofl/attribution.py` owns the source and reuse terms of each series, shared by these
 queries and by `ofl/publish.py` for the public catalog, manifest entries and embedded Parquet credit.
+`ofl/bond_identity.py` owns the `bond_key` (bond family and maturity) that joins Tesouro Direto quotes, Tesouro flows and BCB secondary-market trades.
 The pinned snapshot retains its public catalog URL so download credits remain accessible without API scopes.
 Publication filters runs before retention when `OFL_PUBLISH_FIRST_RUN` is set, preserving hidden objects.
 `SITE_SLICES` in `ofl/publish.py` lets a private mart release one source's rows and fixed columns for the site: today the

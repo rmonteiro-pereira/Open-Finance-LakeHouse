@@ -10,7 +10,7 @@ from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict
 
-from .audit import AuditEvent, write_event
+from .audit import AuditDetail, AuditEvent, write_event
 from .config import CruzeiroSettings
 from .identity import Identity
 from .keys import require_read_committed
@@ -77,12 +77,20 @@ def require_owner(connection: Connection, identifier: UUID) -> None:
 
 
 def record(
-    connection: Connection, actor: UUID, action: str, target: UUID, request_id: UUID
+    connection: Connection,
+    actor: UUID,
+    action: str,
+    target: UUID,
+    request_id: UUID,
+    *,
+    detail: AuditDetail | None = None,
 ) -> None:
     """Record an admission change on its existing transaction."""
     write_event(
         connection,
-        AuditEvent(actor_id=actor, action=action, target_id=target, request_id=request_id),
+        AuditEvent(
+            actor_id=actor, action=action, target_id=target, request_id=request_id, detail=detail
+        ),
     )
 
 
@@ -206,7 +214,13 @@ def change_user(
         connection.execute(
             "UPDATE users SET role = %s, status = %s WHERE id = %s", (role, status, user_id)
         )
-        record(connection, actor_id, "account.change", user_id, request_id)
+        detail = AuditDetail(
+            role_from=account.role,
+            role_to=role,
+            status_from=account.status,
+            status_to=status,
+        )
+        record(connection, actor_id, "account.change", user_id, request_id, detail=detail)
         return person(connection, user_id)
 
 

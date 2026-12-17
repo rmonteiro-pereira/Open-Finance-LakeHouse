@@ -208,3 +208,56 @@ def test_empty_reserves_fetch_preserves_bronze_and_silver(monkeypatch, spark, la
         (row.date, row.value) for row in spark.read.format("delta").load(str(target)).collect()
     ]
     assert actual == [(day, 20.0)]
+
+
+def _trade(day, quantity, loaded_at, load_id):
+    """One bond trade whose source left the ISIN blank, in the column order of the silver fact."""
+    row = {
+        "date": day,
+        "acronym": "NTN-B",
+        "bond_family": "NTN-B Principal",
+        "selic_code": "760198",
+        "isin": None,
+        "issue_date": date(2024, 9, 23),
+        "maturity": date(2060, 8, 15),
+        "bond_key": "NTN-B Principal:2060-08-15",
+        "trades": 1,
+        "quantity": quantity,
+        "value": 1.0,
+        "value_is_derived": True,
+        "price_min": 1.0,
+        "price_avg": 1.0,
+        "price_max": 1.0,
+        "price_backing": 1.0,
+        "par_value": None,
+        "rate_min": None,
+        "rate_avg": None,
+        "rate_max": None,
+        "brokered_trades": 0,
+        "brokered_quantity": 0,
+        "source": "bacen_demab",
+        "ingested_at": loaded_at,
+        "load_id": load_id,
+    }
+    return tuple(row.values())
+
+
+def test_two_appends_of_the_same_month_leave_one_row_per_trade_key(spark, lake):
+    key = "bacen_demab_trades"
+    bronze = lake / "bronze/bond_trade" / key
+    first_run = datetime(2026, 12, 15)
+    second_run = datetime(2026, 12, 16)
+    day = date(2024, 9, 25)
+    # The ISIN is blank in the source for this bond, so the two runs must still meet on the key.
+    _write(spark, bronze, [_trade(day, 1, first_run, "run1")], silver._FACT_BOND_TRADE_DDL)
+    second = spark.createDataFrame(
+        [_trade(day, 2, second_run, "run2")], silver._FACT_BOND_TRADE_DDL
+    )
+    second.write.format("delta").mode("append").save(str(bronze))
+
+    for _ in range(2):
+        silver.conform_bond_trades(spark, _registry(key))
+
+    rows = spark.read.format("delta").load(str(lake / "silver/fact_bond_trade")).collect()
+    assert len(rows) == 1
+    assert rows[0].quantity == 2

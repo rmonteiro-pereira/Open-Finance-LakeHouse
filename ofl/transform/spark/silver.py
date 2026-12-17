@@ -345,13 +345,20 @@ _DQ_COLS = [
 ]
 
 
-def _conform_b3_fact(
-    spark: "SparkSession", reg: Registry, *, fact: str, table: str, cols: list[str], ddl: str
+def _conform_keyed_fact(
+    spark: "SparkSession",
+    reg: Registry,
+    *,
+    fact: str,
+    table: str,
+    cols: list[str],
+    ddl: str,
+    keys: tuple[str, ...] = ("symbol", "date"),
 ) -> dict:
-    """Generic MERGE of a B3-portal fact (grain symbol x date) into silver.
+    """Generic MERGE of a bronze fact into silver, one row per ``keys`` (default symbol x date).
 
-    Both ``fact_open_interest`` and ``fact_derivatives_quote`` union their bronze
-    tables, keep the latest ingestion per (symbol, date), and upsert. Sources share
+    ``fact_open_interest``, ``fact_derivatives_quote``, ``fact_treasury_flow`` and ``fact_bond_trade``
+    union their bronze tables, keep the latest ingestion per key, and upsert. Sources share
     one schema per fact, so a plain ``unionByName`` (no missing-column fill) holds.
     """
     from delta.tables import DeltaTable
@@ -377,7 +384,7 @@ def _conform_b3_fact(
     for f in frames[1:]:
         unioned = unioned.unionByName(f, allowMissingColumns=True)
 
-    dedup = Window.partitionBy("symbol", "date").orderBy(F.col("ingested_at").desc())
+    dedup = Window.partitionBy(*keys).orderBy(F.col("ingested_at").desc())
     source = (
         unioned.withColumn("_rn", F.row_number().over(dedup))
         .filter(F.col("_rn") == 1)
@@ -395,20 +402,20 @@ def _conform_b3_fact(
     target = DeltaTable.forPath(spark, uri)
     (
         target.alias("t")
-        .merge(source.alias("s"), "t.symbol = s.symbol AND t.date = s.date")
+        .merge(source.alias("s"), " AND ".join(f"t.{key} = s.{key}" for key in keys))
         .whenMatchedUpdateAll()
         .whenNotMatchedInsertAll()
         .execute()
     )
     count = spark.read.format("delta").load(uri).count()
-    log.info("b3_fact_merged", table=table, total_rows=count, uri=uri)
+    log.info("fact_merged", table=table, total_rows=count, uri=uri)
     return {"merged": count, "uri": uri}
 
 
 def conform_open_interest(spark: "SparkSession", registry: Registry | None = None) -> dict:
     """MERGE bronze ``open_interest`` series into ``silver.fact_open_interest``."""
     reg = registry or load_registry()
-    return _conform_b3_fact(
+    return _conform_keyed_fact(
         spark,
         reg,
         fact="open_interest",
@@ -421,13 +428,95 @@ def conform_open_interest(spark: "SparkSession", registry: Registry | None = Non
 def conform_derivatives_quotes(spark: "SparkSession", registry: Registry | None = None) -> dict:
     """MERGE bronze ``derivatives_quote`` series into ``silver.fact_derivatives_quote``."""
     reg = registry or load_registry()
-    return _conform_b3_fact(
+    return _conform_keyed_fact(
         spark,
         reg,
         fact="derivatives_quote",
         table="fact_derivatives_quote",
         cols=_DQ_COLS,
         ddl=_FACT_DERIV_QUOTE_DDL,
+    )
+
+
+_FACT_TREASURY_FLOW_DDL = (
+    "bond_type STRING, maturity DATE, date DATE, bond_family STRING, bond_key STRING, flow STRING, "
+    "quantity DOUBLE, value DOUBLE, unit_price DOUBLE, "
+    "source STRING, ingested_at TIMESTAMP, load_id STRING"
+)
+_TREASURY_FLOW_COLS = [
+    "bond_type",
+    "maturity",
+    "date",
+    "bond_family",
+    "bond_key",
+    "flow",
+    "quantity",
+    "value",
+    "unit_price",
+]
+
+_FACT_BOND_TRADE_DDL = (
+    "date DATE, acronym STRING, bond_family STRING, selic_code STRING, isin STRING, issue_date DATE, maturity DATE, "
+    "bond_key STRING, trades BIGINT, quantity BIGINT, value DOUBLE, value_is_derived BOOLEAN, "
+    "price_min DOUBLE, price_avg DOUBLE, price_max DOUBLE, price_backing DOUBLE, par_value DOUBLE, "
+    "rate_min DOUBLE, rate_avg DOUBLE, rate_max DOUBLE, brokered_trades BIGINT, brokered_quantity BIGINT, "
+    "source STRING, ingested_at TIMESTAMP, load_id STRING"
+)
+_BOND_TRADE_COLS = [
+    "date",
+    "acronym",
+    "bond_family",
+    "selic_code",
+    "isin",
+    "issue_date",
+    "maturity",
+    "bond_key",
+    "trades",
+    "quantity",
+    "value",
+    "value_is_derived",
+    "price_min",
+    "price_avg",
+    "price_max",
+    "price_backing",
+    "par_value",
+    "rate_min",
+    "rate_avg",
+    "rate_max",
+    "brokered_trades",
+    "brokered_quantity",
+]
+
+
+# The ISIN is blank on some real rows (NTN-B Principal, 2024-09), so it cannot be part of the key.
+_BOND_TRADE_KEYS = ("selic_code", "maturity", "date")
+
+
+def conform_treasury_flows(spark: "SparkSession", registry: Registry | None = None) -> dict:
+    """MERGE bronze ``treasury_flow`` series into ``silver.fact_treasury_flow`` (bond x day x flow)."""
+    reg = registry or load_registry()
+    return _conform_keyed_fact(
+        spark,
+        reg,
+        fact="treasury_flow",
+        table="fact_treasury_flow",
+        cols=_TREASURY_FLOW_COLS,
+        ddl=_FACT_TREASURY_FLOW_DDL,
+        keys=("bond_key", "date", "flow"),
+    )
+
+
+def conform_bond_trades(spark: "SparkSession", registry: Registry | None = None) -> dict:
+    """MERGE bronze ``bond_trade`` series into ``silver.fact_bond_trade`` (grain Selic code x maturity x day)."""
+    reg = registry or load_registry()
+    return _conform_keyed_fact(
+        spark,
+        reg,
+        fact="bond_trade",
+        table="fact_bond_trade",
+        cols=_BOND_TRADE_COLS,
+        ddl=_FACT_BOND_TRADE_DDL,
+        keys=_BOND_TRADE_KEYS,
     )
 
 
@@ -487,4 +576,6 @@ def run_silver(spark: "SparkSession", registry: Registry | None = None) -> dict:
     conform_security_prices(spark, reg)
     conform_open_interest(spark, reg)
     conform_derivatives_quotes(spark, reg)
+    conform_treasury_flows(spark, reg)
+    conform_bond_trades(spark, reg)
     return result

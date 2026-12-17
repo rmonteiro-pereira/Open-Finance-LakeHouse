@@ -132,6 +132,11 @@ function orderSeries<T extends { key: string }>(items: T[]): T[] {
   });
 }
 
+/** Catalog series the site lists: open, not withheld and with at least one observation (the catalog row count). */
+function publishedCatalog(catalog: PublicSeries[]): PublicSeries[] {
+  return catalog.filter((item) => !withheldKeys.has(item.key) && item.redistribution === "open" && (item.rows ?? 0) > 0);
+}
+
 /** The header search entry of one series. */
 export type SearchEntry = { key: string; label: string; code: string; sourceLabel: string };
 
@@ -144,7 +149,7 @@ const MONTHS_FOR_TWELVE_MONTH_CHANGE = 12;
  * and the calculated series appear when their inputs exist. The result is in the same order.
  */
 export function indexSeries({ catalog, generatedAt, hasRealInterest }: CatalogIndex): SearchEntry[] {
-  const published = catalog.filter((item) => !withheldKeys.has(item.key) && item.redistribution === "open" && (item.rows ?? 0) > 0);
+  const published = publishedCatalog(catalog);
   const entries = published.map((item) => ({ item, label: undefined as string | undefined }));
   const ipca = published.find((item) => item.key === "ipca");
   if (ipca) {
@@ -159,6 +164,19 @@ export function indexSeries({ catalog, generatedAt, hasRealInterest }: CatalogIn
   });
   return orderSeries(decorated);
 }
+/** The numbers on the home page: how many series are listed and how many sources they come from. */
+export type HomeFigures = { series: number; sources: number };
+
+/**
+ * The home page figures, read from the catalog alone so the page never parses observations.
+ * They equal what `prepareSeries` gives without the gold layer: the calculated series are all gold, so only catalog series count.
+ */
+export function homeFigures({ catalog }: CatalogIndex): HomeFigures {
+  const listed = publishedCatalog(catalog).filter((item) => (seriesMetadata[item.key]?.layer ?? "prata") !== "ouro");
+  const sources = new Set(listed.map((item) => sourceNames[item.source] ?? item.source));
+  return { series: listed.length, sources: sources.size };
+}
+
 /** The date of the newest Selic target observation, for the "Dados até" note. It is the catalog's last date, as `prepareSeries` carries it. */
 export function latestSelicDate({ catalog }: CatalogIndex): string | null {
   const selic = catalog.find((item) => item.key === "selic_meta" && item.redistribution === "open" && (item.rows ?? 0) > 0);
