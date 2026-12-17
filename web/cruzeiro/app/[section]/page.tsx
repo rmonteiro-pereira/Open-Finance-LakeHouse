@@ -1,7 +1,7 @@
 import { UrlState } from "../../components/url-controls";
 import { Comparison } from "../../components/comparison";
 import { Connect } from "../../components/connect";
-import { getPreparedRelease } from "../../../server/snapshot";
+import { getPreparedRelease } from "../../../server/series-release";
 import { Panel } from "../../components/panel";
 import { ScreenState, StateNotice } from "../../components/screen-state";
 import { field, parseQuery, type Query } from "../../domain/query";

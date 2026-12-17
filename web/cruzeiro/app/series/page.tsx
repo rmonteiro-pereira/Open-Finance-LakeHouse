@@ -1,5 +1,5 @@
 import { UrlState } from "../../components/url-controls";
-import { getPreparedRelease } from "../../../server/snapshot";
+import { getPreparedRelease } from "../../../server/series-release";
 import type { Query } from "../../domain/query";
 import { ScreenState, StateNotice } from "../../components/screen-state";
 import { field, parseQuery } from "../../domain/query";

@@ -1,6 +1,6 @@
 import { SavedSeriesFlow } from "../../../components/saved-flow";
 import { seriesCards, stockCards } from "../../../domain/saved-view";
-import { getPreparedRelease } from "../../../../server/snapshot";
+import { getPreparedRelease } from "../../../../server/series-release";
 import { readStockSummaries } from "../../../../server/stock-prices";
 
 /** Minhas séries. The followed keys come from the account service; names and values come from the published catalog and the stock readers. */

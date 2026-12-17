@@ -1,7 +1,7 @@
 import { SavedComparisonFlow } from "../../../components/saved-flow";
 import { stockKey } from "../../../domain/stock-series";
 import { watchlistCompanies } from "../../../domain/stock-companies";
-import { getPreparedRelease } from "../../../../server/snapshot";
+import { getPreparedRelease } from "../../../../server/series-release";
 
 /** Minhas comparações. Names come from the published catalog and the fixed stock watchlist. */
 export default async function SavedComparisonsPage() {

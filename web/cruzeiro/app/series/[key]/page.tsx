@@ -1,7 +1,7 @@
 import { UrlState } from "../../../components/url-controls";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import { getPreparedRelease } from "../../../../server/snapshot";
+import { getPreparedRelease } from "../../../../server/series-release";
 import { withheldKeys } from "../../../domain/series";
 import { parsePeriod, type Query } from "../../../domain/query";
 import { ScreenState, StateNotice } from "../../../components/screen-state";

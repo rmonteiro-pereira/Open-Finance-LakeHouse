@@ -1,6 +1,12 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
-mock.module("next/cache", () => ({ cacheLife() {} }));
+// The cache directive does nothing under Bun, so the profile each read asks for is recorded to prove how long an entry would live.
+const lifeRequests = [];
+mock.module("next/cache", () => ({
+  cacheLife(profile) {
+    lifeRequests.push(profile);
+  },
+}));
 let requestArrived = false;
 mock.module("next/server", () => ({
   connection: async () => {
@@ -14,7 +20,7 @@ mock.module("hyparquet", () => ({
   },
   parquetReadObjects: async () => [],
 }));
-const { getPreparedRelease } = await import("../../server/snapshot");
+const { getPreparedRelease } = await import("../../server/series-release");
 async function verifySnapshotReader() {
   const original = globalThis.fetch;
   process.env.SNAPSHOT_URL = "http://localhost:8766";
@@ -39,6 +45,11 @@ async function verifySnapshotReader() {
     if (path === "/mart_real_interest" && realInterestAvailable) return new Response(new ArrayBuffer(1));
     return new Response(null, { status: 503 });
   };
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (line) => warnings.push(JSON.parse(line));
+  // The latest-path read asks for the snapshot period once; a release asking for it again is one that wants to be renewed sooner than "max".
+  const snapshotPeriodRequests = () => lifeRequests.filter((profile) => profile === "snapshot").length;
   try {
     const snapshot = await getPreparedRelease();
     assert.deepEqual(
@@ -46,15 +57,17 @@ async function verifySnapshotReader() {
       [["ipca", 1]],
     );
     assert.equal(snapshot.runId, "run-1");
-    const realInterestAsks = () => paths.filter((path) => path === "/mart_real_interest").length;
-    const asksBeforeRetry = realInterestAsks();
-    assert.ok(asksBeforeRetry > 0);
     assert.equal(paths.includes("/mart_fx"), false);
-    // A failed optional table must not stay missing for the release: the next read asks for it again.
+    // A failed optional table must not stay missing for the release: the entry asks to be renewed on the snapshot period, and says so once per read.
+    assert.ok(snapshotPeriodRequests() > 1, "the incomplete release asks for the short life");
+    assert.equal(warnings.length > 0 && warnings.every((line) => line.event === "real_interest_unavailable" && line.source === "snapshot" && line.manifestPath === "manifest.json" && line.error.includes("503")), true);
+    const requestsAfterFailure = snapshotPeriodRequests();
     realInterestAvailable = true;
     await getPreparedRelease();
-    assert.ok(realInterestAsks() > asksBeforeRetry);
+    assert.equal(snapshotPeriodRequests() - requestsAfterFailure, 1, "a complete release asks only for the latest-path life");
+    assert.ok(paths.filter((path) => path === "/mart_real_interest").length > 1);
   } finally {
+    console.warn = originalWarn;
     globalThis.fetch = original;
   }
 }
