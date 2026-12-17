@@ -167,3 +167,9 @@ test("the phone stock page puts the actions before the readout, and the name fie
   const saved = await Bun.file(new URL("../app/saved-items.css", import.meta.url)).text();
   expect(saved).toMatch(/\.saved-dialog textarea \{[^}]*border-radius: 0;[^}]*margin-bottom: 8px;/s);
 });
+
+test("on a phone the comparison choice stacks its label over the value, and messages beside buttons align with them", async () => {
+  const css = await Bun.file(new URL("../app/integration.css", import.meta.url)).text();
+  expect(css).toMatch(/\.phone \.card-head \.tools button\.select \.select-text \{[^}]*flex-direction: column;/s);
+  expect(css).toMatch(/\.acts > :is\(\[role="status"\], \[role="alert"\]\) \{\s*align-self: center;/);
+});
