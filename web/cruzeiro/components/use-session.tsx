@@ -3,15 +3,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { readSession, type Session } from "../domain/account-client";
 import { hasSignedInNote, rememberSignedIn } from "../domain/signed-in-note";
+import { browserFetch } from "./use-account-data";
 
 type SessionState = { session: Session | null; request: () => void; reload: () => void };
 
 /** Without a provider (a test rendering one component) nothing is read and the session stays unknown. */
 const SessionContext = createContext<SessionState>({ session: null, request: () => {}, reload: () => {} });
 
-const noSubscription = () => () => {};
+/** A store with nothing to subscribe to, for values read once from the browser. */
+export const noSubscription = () => () => {};
 
-/** True when this browser last saw a signed-in person. Visitors never have it, so they make no account request on public pages. */
+/** True when this browser last saw a signed-in person, so public pages can show the admin entry. Visitors never have it, so they make no account request on public pages. */
 export function useSignedInHint(): boolean {
   return useSyncExternalStore(
     noSubscription,
@@ -19,8 +21,6 @@ export function useSignedInHint(): boolean {
     () => false,
   );
 }
-
-const browserFetch = (input: string, init?: RequestInit) => fetch(input, init);
 
 /**
  * Reads the signed-in person from /account-api/me once and shares it with the shell, the account area and the follow and save buttons.

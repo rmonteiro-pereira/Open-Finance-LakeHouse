@@ -20,7 +20,7 @@ import {
   VisitorScreen,
 } from "./account-screens";
 import { browserFetch, useAdmittedMember } from "./use-account-data";
-import { useSession } from "./use-session";
+import { noSubscription, useSession } from "./use-session";
 
 /** Access page: a visitor signs in, a new person asks for access, and an admitted member goes to the account. */
 export function AccessFlow({ view = "entrada" }: { view?: "entrada" | "pedido" }) {
@@ -108,8 +108,6 @@ function storedInviteCredential(): string | null {
   if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
   return sessionStorage.getItem(INVITE_STORAGE_KEY);
 }
-
-const noSubscription = () => () => {};
 
 /** Receber convite: keeps the secret across the sign-in round trip, then accepts it once. */
 export function InviteFlow() {
