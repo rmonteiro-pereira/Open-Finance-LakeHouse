@@ -51,7 +51,7 @@ test("the people list keeps active and suspended people and finds the last owner
   expect(isLastOwner(users[0], users)).toBe(true);
   expect(isLastOwner(users[1], users)).toBe(false);
   expect(isLastOwner(users[0], [...users, { ...users[1], id: "x", role: "owner" }])).toBe(false);
-  expect(roleAndStatus(users[0])).toBe("Dono · ativa");
+  expect(roleAndStatus(users[0])).toBe("Titular · ativa");
   expect(roleAndStatus(users[1])).toBe("Membro · ativo");
   expect(roleAndStatus(users[2])).toBe("Membro · suspensa");
 });
@@ -113,7 +113,7 @@ test("an account change says suspended, reactivated or the new role when the log
   const changes = events.filter((event) => event.action === "account.change");
   expect(changes.map((event) => auditSentence(event, directory))).toEqual([
     "Ana suspendeu o acesso de Maria.",
-    "Ana tornou Bruno Dono.",
+    "Ana tornou Bruno Titular.",
     "Ana reativou o acesso de Maria.",
     "Ana alterou a conta de Maria.",
   ]);
@@ -188,7 +188,7 @@ test("an owner-only route answers 403 and the message says so", async () => {
   const { listPendingRequests } = await import("./admin-client");
   const denied = { type: "about:blank", title: "owner_required", status: 403, code: "owner_required", detail: "Active owner required", request_id: "x" };
   const read = await listPendingRequests(async () => new Response(JSON.stringify(denied), { status: 403 }));
-  expect(read.kind === "failed" && read.failure.message).toContain("Só donos");
+  expect(read.kind === "failed" && read.failure.message).toContain("Só titulares");
 });
 
 test("an invitation is named by the person with that address, or by the address when nobody has it", () => {

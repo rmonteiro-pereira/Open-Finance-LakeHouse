@@ -17,11 +17,11 @@ import {
 } from "./admin";
 
 const adminTexts = {
-  not_admitted: "Só donos com acesso ativo usam a administração.",
-  owner_required: "Só donos com acesso ativo usam a administração.",
+  not_admitted: "Só titulares com acesso ativo usam a administração.",
+  owner_required: "Só titulares com acesso ativo usam a administração.",
   not_found: "Este item não está mais disponível. Ele pode ter sido decidido, cancelado ou vencido por outra pessoa.",
   conflict: "Esta ação já foi feita ou não é mais possível. Volte à lista para ver a situação atual.",
-  last_owner: "Esta é a última pessoa com papel de Dono. Defina outra pessoa como Dono antes de alterar este papel ou suspender a conta.",
+  last_owner: "Esta é a última pessoa com papel de Titular. Defina outra pessoa como Titular antes de alterar este papel ou suspender a conta.",
   invalid_request: "Os dados enviados não foram aceitos. Revise e tente de novo.",
 };
 

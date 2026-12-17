@@ -104,9 +104,9 @@ const heldKeys = adminData.keys.items.map((item) => heldKeySchema.parse(item));
 
 test("the people list shows roles, the last-owner rule and the right action for each status", () => {
   const html = render(PeopleList, { users });
-  expect(html).toContain("Dono · ativa");
+  expect(html).toContain("Titular · ativa");
   expect(html).toContain("Membro · suspensa");
-  expect(html).toContain("Ana é a última dona. Outro dono precisa ser definido antes de alterar seu papel ou suspender sua conta.");
+  expect(html).toContain("Ana é a última titular. Outro titular precisa ser definido antes de alterar seu papel ou suspender sua conta.");
   expect(html).toContain("Membro · ativo");
   expect(html).toMatch(/<button[^>]*disabled[^>]*aria-describedby="last-owner-/);
   expect(html).toContain("/papel");
@@ -119,7 +119,7 @@ test("the people list shows roles, the last-owner rule and the right action for 
 test("each change to a person says what it does, and the API gets role and status together", () => {
   const [ana, bruno, maria] = users;
   expect(changeText("role", bruno).title).toBe("Alterar o papel de Bruno");
-  expect(changeText("role", bruno).card).toBe("Tornar Bruno um Dono?");
+  expect(changeText("role", bruno).card).toBe("Tornar Bruno um Titular?");
   expect(changeText("role", ana).confirm).toBe("Tornar Membro");
   expect(changeText("suspend", bruno).subtitle).toBe("O acesso e todas as chaves de Bruno serão interrompidos.");
   expect(changeText("reactivate", maria).title).toBe("Reativar o acesso de Maria Eduarda de Albuquerque Vasconcelos e Oliveira?");

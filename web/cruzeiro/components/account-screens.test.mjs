@@ -21,7 +21,7 @@ test("the request form shows who is asking and what the owner will see", () => {
   const html = render(RequestScreen, { person: fixture.me.first_sign_in, reason: "", busy: false, failure: null, onReason: noop, onSubmit: noop });
   expect(html).toContain("Pessoa Exemplo");
   expect(html).toContain("pessoa@example.org");
-  expect(html).toContain("O dono verá seu nome, e-mail, motivo e a data do pedido.");
+  expect(html).toContain("O titular verá seu nome, e-mail, motivo e a data do pedido.");
   expect(html).not.toContain("disabled");
   expect(html).not.toContain('role="alert"');
 });
@@ -91,10 +91,10 @@ test("the delete screen says what goes and what stays, and surfaces a failure", 
   expect(html).toContain("Manter minha conta");
 });
 
-test("the last owner sees why deletion is off and where to name another Dono", () => {
+test("the last owner sees why deletion is off and where to name another Titular", () => {
   const html = render(LastOwnerScreen, { person: owner });
   expect(html).toMatch(/<button[^>]*disabled[^>]*aria-describedby="last-owner-reason"/);
-  expect(html).toContain("última pessoa com papel de Dono");
+  expect(html).toContain("última pessoa com papel de Titular");
   expect(html).toContain('href="/app/admin/pessoas"');
 });
 

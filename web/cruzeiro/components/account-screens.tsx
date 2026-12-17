@@ -66,7 +66,7 @@ export function ErrorScreen({ onRetry }: { onRetry: () => void }) {
       <article className="card">
         <h6>Não foi possível mostrar sua conta</h6>
         <p role="alert">Não foi possível carregar agora. Tente de novo.</p>
-        <p className="meta">Se continuar, fale com o dono.</p>
+        <p className="meta">Se continuar, fale com o titular.</p>
       </article>
     </AccountFrame>
   );
@@ -79,7 +79,7 @@ export function VisitorScreen({ signInHref, onBack }: { signInHref: string; onBa
       <AccountTitle title="Entre para usar os dados" />
       <article className="card">
         <h6>Peça acesso</h6>
-        <p>Para baixar os dados, entre com o Google e peça acesso. O dono responde aqui mesmo.</p>
+        <p>Para baixar os dados, entre com o Google e peça acesso. O titular responde aqui mesmo.</p>
         <div className="acts">
           <a className="btn primary" href={signInHref}>
             Entrar com o Google
@@ -133,7 +133,7 @@ export function RequestScreen({
             Motivo do pedido
             <textarea rows={4} maxLength={reasonLimit} value={reason} aria-invalid={missingReason} onChange={(event) => onReason(event.target.value)} />
           </label>
-          <p>O dono verá seu nome, e-mail, motivo e a data do pedido.</p>
+          <p>O titular verá seu nome, e-mail, motivo e a data do pedido.</p>
           {missingReason ? <p role="alert">Conte como pretende usar os dados antes de enviar o pedido.</p> : null}
           <FailureText failure={failure} />
           <button type="submit" className="btn primary" disabled={busy}>
@@ -149,7 +149,7 @@ export function RequestScreen({
 export function PendingScreen() {
   return (
     <AccountFrame screen="pendente">
-      <AccountTitle title="Pedido enviado" subtitle="Seu pedido foi enviado e está com o dono." />
+      <AccountTitle title="Pedido enviado" subtitle="Seu pedido foi enviado e está com o titular." />
       <article className="card">
         <h6>Pedido em análise</h6>
         <span className="chip">Pendente</span>
@@ -192,7 +192,7 @@ export function SuspendedScreen() {
       <AccountTitle title="Acesso suspenso" subtitle="Sua conta está sem acesso aos dados." />
       <article className="card">
         <h6>Chaves interrompidas</h6>
-        <p>Suas chaves não podem fazer consultas enquanto a conta estiver suspensa. Procure o dono para pedir a reativação.</p>
+        <p>Suas chaves não podem fazer consultas enquanto a conta estiver suspensa. Procure o titular para pedir a reativação.</p>
       </article>
     </AccountFrame>
   );
@@ -203,14 +203,14 @@ export function InviteScreen({ signInHref, progress, failure }: { signInHref: st
   const incomplete = progress === "incomplete";
   return (
     <AccountFrame screen="receber-convite">
-      <AccountTitle title="Você recebeu um convite" subtitle="O dono convidou você para participar do Cruzeiro como Membro." />
+      <AccountTitle title="Você recebeu um convite" subtitle="O titular convidou você para participar do Cruzeiro como Membro." />
       <article className="card">
         <h6>Aceitar convite</h6>
         {incomplete ? (
-          <p role="alert">Este link de convite está incompleto. Peça um novo link ao dono.</p>
+          <p role="alert">Este link de convite está incompleto. Peça um novo link ao titular.</p>
         ) : (
           <>
-            <p>Entre com sua conta do Google para aceitar. O dono verá seu nome e e-mail.</p>
+            <p>Entre com sua conta do Google para aceitar. O titular verá seu nome e e-mail.</p>
             <p>Convite de uso único, válido por 7 dias.</p>
           </>
         )}
@@ -304,11 +304,11 @@ export function DeleteScreen({ busy, failure, onConfirm }: { busy: boolean; fail
   );
 }
 
-/** The last owner cannot erase the account: another Dono must exist first. */
+/** The last owner cannot erase the account: another Titular must exist first. */
 export function LastOwnerScreen({ person }: { person: Person }) {
   return (
     <AccountFrame screen="conta-ultimo-dono" tabs={<AccountTabs current="conta" saved />}>
-      <AccountTitle title="Minha conta" subtitle={`${person.name} · último Dono`} />
+      <AccountTitle title="Minha conta" subtitle={`${person.name} · último Titular`} />
       <article className="card">
         <h6>Dados pessoais</h6>
         <dl>
@@ -327,7 +327,7 @@ export function LastOwnerScreen({ person }: { person: Person }) {
         <button type="button" className="btn" disabled aria-describedby="last-owner-reason">
           Excluir minha conta
         </button>
-        <p id="last-owner-reason">Você é a última pessoa com papel de Dono. Defina outra pessoa como Dono antes de excluir sua conta.</p>
+        <p id="last-owner-reason">Você é a última pessoa com papel de Titular. Defina outra pessoa como Titular antes de excluir sua conta.</p>
         <Link className="btn" href={PEOPLE_PATH}>
           Ir para Pessoas
         </Link>

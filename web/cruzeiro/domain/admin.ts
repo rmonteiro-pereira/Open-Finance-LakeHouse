@@ -120,13 +120,13 @@ export function isLastOwner(person: AdminUser, users: AdminUser[]): boolean {
   return person.role === "owner" && person.status === "active" && activeOwners.length === 1;
 }
 
-/** The status word as the approved list writes it: it agrees with the person in the telas (Dono ativa, Membro ativo, suspensa). */
+/** The status word as the approved list writes it: it agrees with the person in the telas (Titular ativa, Membro ativo, suspensa). */
 function statusWord(user: AdminUser): string {
   if (user.status === "suspended") return "suspensa";
   return user.role === "owner" ? "ativa" : "ativo";
 }
 
-/** "Dono · ativa" style text of the Papel e situação column. */
+/** "Titular · ativa" style text of the Papel e situação column. */
 export function roleAndStatus(user: AdminUser): string {
   return `${roleLabel(user.role)} · ${statusWord(user)}`;
 }
@@ -237,7 +237,7 @@ export function auditSentence(event: AuditEvent, directory: AuditDirectory): str
   const keyName = key ? `a chave ${key.name}` : "uma chave";
   const sentences: Record<string, string> = {
     "account.create": `${actor} entrou pela primeira vez.`,
-    "account.owner_granted": `${actor} recebeu o papel de Dono.`,
+    "account.owner_granted": `${actor} recebeu o papel de Titular.`,
     "account.delete": `${actor} excluiu a própria conta.`,
     "account.change": accountChangeSentence(actor, target, event.detail) ?? `${actor} alterou a conta de ${directory.peopleKnown ? sentenceName(target?.name) : "outra pessoa"}.`,
     "request.create": `${actor} pediu acesso.`,

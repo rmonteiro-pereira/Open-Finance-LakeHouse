@@ -47,7 +47,7 @@ test("dates and roles read in Portuguese", () => {
   expect(dateText("2027-01-11T15:00:00.000000Z")).toBe("11 de janeiro de 2027");
   expect(dateText(null)).toBe("");
   expect(dateText("not a date")).toBe("");
-  expect(roleLabel("owner")).toBe("Dono");
+  expect(roleLabel("owner")).toBe("Titular");
   expect(roleLabel("member")).toBe("Membro");
 });
 
@@ -86,7 +86,7 @@ test("the API's problem codes become messages that say what to do", () => {
     expect(message.length).toBeGreaterThan(20);
     expect(message).not.toContain(problem.detail);
   }
-  expect(failureFor("last_owner").message).toContain("última pessoa com papel de Dono");
+  expect(failureFor("last_owner").message).toContain("última pessoa com papel de Titular");
   expect(failureFor("never_seen_before").message).toContain("Tente de novo");
 });
 

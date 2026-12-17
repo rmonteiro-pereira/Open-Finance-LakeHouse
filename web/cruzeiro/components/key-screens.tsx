@@ -70,7 +70,7 @@ export function KeysError({ onRetry }: { onRetry: () => void }) {
       <article className="card">
         <h6>Não foi possível mostrar suas chaves</h6>
         <p role="alert">Não foi possível carregar agora. Tente de novo.</p>
-        <p className="meta">Se continuar, fale com o dono.</p>
+        <p className="meta">Se continuar, fale com o titular.</p>
       </article>
     </KeysFrame>
   );

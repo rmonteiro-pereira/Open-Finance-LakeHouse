@@ -32,7 +32,7 @@ function PersonActions({ user, users }: { user: AdminUser; users: AdminUser[] })
           Suspender
         </button>
         <p className="meta" id={`last-owner-${user.id}`}>
-          {firstName(user.name)} é a última dona. Outro dono precisa ser definido antes de alterar seu papel ou suspender sua conta.
+          {firstName(user.name)} é a última titular. Outro titular precisa ser definido antes de alterar seu papel ou suspender sua conta.
         </p>
       </>
     );
@@ -103,7 +103,7 @@ export type PersonChange = "role" | "suspend" | "reactivate";
 
 type ChangeText = { screen: string; title: string; subtitle?: string; card: string; body: string[]; confirm: string; busy: string; keep: string; danger: boolean };
 
-/** The words of each person change. The role change reads both ways: Member to Dono and Dono to Member. */
+/** The words of each person change. The role change reads both ways: Member to Titular and Titular to Member. */
 export function changeText(change: PersonChange, user: AdminUser): ChangeText {
   const name = firstName(user.name);
   if (change === "suspend") {
@@ -112,7 +112,7 @@ export function changeText(change: PersonChange, user: AdminUser): ChangeText {
       title: `Suspender ${name}?`,
       subtitle: `O acesso e todas as chaves de ${name} serão interrompidos.`,
       card: "Confirme a suspensão",
-      body: ["A conta fica guardada e pode ser reativada pelo dono."],
+      body: ["A conta fica guardada e pode ser reativada pelo titular."],
       confirm: "Confirmar suspensão",
       busy: "Suspendendo",
       keep: "Manter acesso",
@@ -136,7 +136,7 @@ export function changeText(change: PersonChange, user: AdminUser): ChangeText {
       screen: "alterar-papel",
       title: `Alterar o papel de ${name}`,
       card: `Tornar ${name} um Membro?`,
-      body: [`${name} é Dono.`, "Ao se tornar Membro, deixa de decidir pedidos, administrar convites, pessoas e limites e consultar o histórico."],
+      body: [`${name} é Titular.`, "Ao se tornar Membro, deixa de decidir pedidos, administrar convites, pessoas e limites e consultar o histórico."],
       confirm: "Tornar Membro",
       busy: "Alterando o papel",
       keep: "Voltar",
@@ -146,9 +146,9 @@ export function changeText(change: PersonChange, user: AdminUser): ChangeText {
   return {
     screen: "alterar-papel",
     title: `Alterar o papel de ${name}`,
-    card: `Tornar ${name} um Dono?`,
-    body: [`${name} é Membro.`, "Ao se tornar Dono, também poderá decidir pedidos, administrar convites, pessoas e limites e consultar o histórico."],
-    confirm: "Tornar Dono",
+    card: `Tornar ${name} um Titular?`,
+    body: [`${name} é Membro.`, "Ao se tornar Titular, também poderá decidir pedidos, administrar convites, pessoas e limites e consultar o histórico."],
+    confirm: "Tornar Titular",
     busy: "Alterando o papel",
     keep: "Voltar",
     danger: false,
