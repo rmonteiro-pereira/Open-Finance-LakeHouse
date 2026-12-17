@@ -178,7 +178,7 @@ export async function getCatalogIndex(): Promise<CatalogIndex> {
 
 async function readCatalogIndex(): Promise<CatalogIndex> {
   "use cache";
-  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+  cacheLife("snapshot");
 
   const deadline = AbortSignal.timeout(30_000);
   const latest = await getJson<{ manifest: string }>("latest.json", deadline);
@@ -188,16 +188,34 @@ async function readCatalogIndex(): Promise<CatalogIndex> {
   return { catalog: catalog.series, generatedAt: manifest.generated_at, hasRealInterest };
 }
 
+const lastRead = new Map<string, { manifestPath: string; value: unknown }>();
+
+/**
+ * A release never changes once published, so a renewal that finds the same manifest path as the last read reuses what was parsed.
+ * Only `latest.json` is fetched again then, and the large downloads and parsing, which starve a small server, are skipped.
+ */
+async function reuseWhileReleaseIsUnchanged<T>(name: string, manifestPath: string, read: () => Promise<T>): Promise<T> {
+  const previous = lastRead.get(name);
+  if (previous?.manifestPath === manifestPath) return previous.value as T;
+  const value = await read();
+  lastRead.set(name, { manifestPath, value });
+  return value;
+}
+
 const OBSERVATIONS_PER_TURN = 5000;
 
 /** Read one pinned release with an optional real-interest table. */
 async function readPublicSnapshot(): Promise<PublicSnapshot> {
   "use cache";
-  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+  cacheLife("snapshot");
 
   const deadline = AbortSignal.timeout(30_000);
   const latest = await getJson<{ manifest: string }>("latest.json", deadline);
-  const manifest = await getJson<Manifest>(latest.manifest, deadline);
+  return reuseWhileReleaseIsUnchanged("public", latest.manifest, () => readRelease(latest.manifest, deadline));
+}
+
+async function readRelease(manifestPath: string, deadline: AbortSignal): Promise<PublicSnapshot> {
+  const manifest = await getJson<Manifest>(manifestPath, deadline);
   const catalog = await getJson<{ series: PublicSeries[] }>(manifest.catalog, deadline);
   if (!manifest.observations) throw new Error("The snapshot has no public observations.");
   const realInterest = manifest.marts.find((mart) => mart.name === "mart_real_interest" && mart.redistribution === "open" && mart.download);
@@ -246,14 +264,15 @@ export function isEquitySlice(mart: Mart): boolean {
  */
 export async function readEquityDaily(): Promise<EquityColumns | null> {
   "use cache";
-  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+  cacheLife("snapshot");
 
   const deadline = AbortSignal.timeout(30_000);
   const latest = await getJson<{ manifest: string }>("latest.json", deadline);
-  const manifest = await getJson<Manifest>(latest.manifest, deadline);
-  const mart = manifest.marts.find(isEquitySlice);
-  if (!mart) return null;
-  return getColumns(mart.path);
+  return reuseWhileReleaseIsUnchanged("equity", latest.manifest, async () => {
+    const manifest = await getJson<Manifest>(latest.manifest, deadline);
+    const mart = manifest.marts.find(isEquitySlice);
+    return mart ? getColumns(mart.path) : null;
+  });
 }
 
 /** Read the named columns of a Parquet file as parallel arrays, never building one object per row. */
