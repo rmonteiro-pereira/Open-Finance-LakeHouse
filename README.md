@@ -499,9 +499,12 @@ GET requests only perform sign-in's identity refresh and otherwise do not mutate
 Saved comparison replies contain `id`, `name`, `series`, `period`, `mode` and `created_at`,
 without a person identifier. Following preserves the first creation date on repeats and
 only keeps a personal list; it sends no notice when new data arrives.
-A watchlist stock key is `acao_` plus an upper-case B3 code (four letters and one or two digits)
-listed under `tickers` of the `b3_cotahist` series in `sources/registry.yml`; any other `acao_` key
-answers 404. Stocks are accepted only by these two lists: the public data routes, MCP and downloads
+A stock key is `acao_` plus an upper-case B3 code (four letters or digits and one or two digits) that
+appears in the `symbol` column of the snapshot's `mart_equity_daily` site slice, the same table the site
+reads, so the API accepts exactly the stocks the site shows; any other `acao_` key answers 404, and so do all
+stocks when the snapshot has no slice. The API reads the codes from the snapshot, never from a repository file.
+A catalog series is checked first and never depends on the stock codes.
+The `images` workflow runs the finished `cruzeiro-api` image once with no repository files, against the synthetic snapshot of `tools/build_web_fixture.py` on the runner's loopback (`tools/cruzeiro_image_smoke.py`): the app must import and the follow check must accept a catalog series and a listed stock, so an image missing a file the code reads fails the job. Stocks are accepted only by these two lists: the public data routes, MCP and downloads
 still do not serve them. Removal accepts any stored key. Comparisons
 store definitions, never observations: `name` has 1–120 characters and cannot be blank after
 trimming, `series` contains 1–10 unique keys in order (catalog keys or watchlist stocks), `period` is `all`, `2y`, `1y` or `6m`,

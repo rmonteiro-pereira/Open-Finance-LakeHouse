@@ -13,6 +13,9 @@ from test_snapshot import _change_manifest, _still_serves
 
 from ofl.cruzeiro import snapshot
 
+# The site slice published with the synthetic snapshot; only its `symbol` column is decoded.
+EQUITY_SLICE_COLUMNS = ["symbol", "date", "open", "high", "low", "close", "volume"]
+
 
 def test_unchanged_refresh_only_reads_pointer_and_manifest(server):
     reader, requests, _ = server
@@ -129,7 +132,8 @@ def test_tables_use_footer_only_and_observations_use_compact_vectors(server, mon
     monkeypatch.setattr(pq.ParquetFile, "read", refuse_whole_file)
     monkeypatch.setattr(pq.ParquetFile, "iter_batches", record_decode)
     version = reader.refresh()
-    assert decoded_columns == [["series_id", "date", "value"]]
+    assert decoded_columns == [["series_id", "date", "value"], EQUITY_SLICE_COLUMNS]
+    assert version.stock_codes == {"PETR4", "B3SA3"}
     for index in version._observations.values():
         assert isinstance(index.dates, memoryview) and index.dates.readonly
         assert isinstance(index.values, pa.Array)
