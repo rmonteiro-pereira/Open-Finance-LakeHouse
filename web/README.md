@@ -31,7 +31,7 @@ Older catalogues without that field show the source handler name. B3 market data
 
 ## Cruzeiro (`cruzeiro/`)
 
-The public product app shares this package and lockfile with the other Next applications. `/series` serves the catalog, filters, column selection and series drawer. `/series/[key]` serves Histórico, Indicadores, Mês a mês and Qualidade e origem. Início provides catalog search and entry links. Painel serves indicator sets, the monthly IPCA calendar, range positions, the Selic/inflation chart and source publication. Comparar aligns selected histories to a common month and renders base 100 or percentage change, return windows, volatility, drawdown and correlation. Conectar documents the public API and MCP tools. Download, follow and save actions point to the reserved account address `/app/acesso`; the account screen and authentication are outside this public-screen implementation.
+The public product app shares this package and lockfile with the other Next applications. `/series` serves the catalog, filters, column selection and series drawer. `/series/[key]` serves Histórico, Indicadores, Mês a mês and Qualidade e origem. Início provides catalog search and entry links. Painel serves indicator sets, the monthly IPCA calendar, range positions, the Selic/inflation chart and source publication. Comparar aligns selected histories to a common month and renders base 100 or percentage change, return windows, volatility, drawdown and correlation. Conectar documents the public API and MCP tools. Download, follow and save actions point to `/app/acesso`, the entry to the account area (see Minha conta below).
 
 ```bash
 bun install --frozen-lockfile
@@ -69,3 +69,16 @@ The stock page sends the stock's full daily history to the browser, so changing 
 
 The chart is TradingView Lightweight Charts, pinned to 5.3.0 in `package.json` and imported only in the browser. The attribution logo is off; the notice and link live on the credits page. Period, chart type, grouping, average and table view are kept in the page's state, not in the URL.
 
+### Minha conta (`/app/acesso`, `/app/conta`)
+
+Stage one of the account area: access and the member's own data. Keys, saved items and administration come later (the screens link to `/app/chaves` and `/app/admin/pessoas`, the addresses those stages will use).
+
+| Route                          | What it shows                                                                                                                                                                                                                                 |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/app/acesso`                  | Follows the person's account: a visitor is asked to sign in with Google; a new person sees the access request form; then pending, refused (with the date a new request is possible) or suspended; an admitted member is sent to `/app/conta`. |
+| `/app/acesso/convite#<secret>` | Receiving an invitation. The secret is in the fragment, so it never reaches a server log; the page moves it to session storage, removes it from the address bar and accepts it once the person is signed in.                                  |
+| `/app/conta`                   | Minha conta: name, e-mail and role as the API returns them, the link to the connection guide and, when `CRUZEIRO_SIGN_OUT_URL` is set, a sign-out button.                                                                                     |
+| `/app/conta/excluir`           | Confirmation to erase the account. When the API answers `last_owner` the page becomes the approved last-owner screen.                                                                                                                         |
+| `/app/entrar?next=<path>`      | Where "Entrar com o Google" goes. It redirects to `next` (only `/app/...` paths are accepted, otherwise `/app/acesso`). The platform's sign-in policy must cover this path; see ARCHITECTURE.md.                                              |
+
+The browser calls `/account-api` on the same address as the site (`domain/account-client.ts`, answers validated with zod in `domain/account.ts`). `CRUZEIRO_SIGN_OUT_URL` is optional: the platform's sign-out address, a site path or an https address. Without it the account page has no Sair button and, after an account is erased, the person is sent to the home page. Fixtures in `domain/account-api-fixture.json` have the shape of the API's real answers, with made-up people (`pessoa@example.org`). Run `bun test cruzeiro` for the state tests (`domain/account.test.mjs`, `components/account-screens.test.mjs`).

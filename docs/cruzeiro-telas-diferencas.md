@@ -50,7 +50,7 @@ As regras de calendário e números permanecem no módulo de domínio. O início
 | Comparar, janela contra a referência                                | Contra o CDI                                                                    | Contra a Selic                                                                                           |
 | Comparar, referência fora da seleção                                | CDI fora da seleção                                                             | Selic fora da seleção                                                                                    |
 | Comparar, explicação da base                                        | CDI: produto de (1 + taxa diária/100), com fechamento mensal                    | Selic: meta publicada em cada mês                                                                        |
-| Séries, opção final de "Linhas por página"                         | 41, o total da publicação ilustrativa                                           | O total de séries do filtro atual, que mostra todas de uma vez                                           |
+| Séries, opção final de "Linhas por página"                          | 41, o total da publicação ilustrativa                                           | O total de séries do filtro atual, que mostra todas de uma vez                                           |
 | Comparar, rodapé do gráfico                                         | CDI em cinza é a referência                                                     | Selic é a referência; sem Selic selecionada: Adicione a Selic para usá-la como referência                |
 | Comparar, cálculo das janelas e correlação                          | Histórias alinhadas no mês comum                                                | Mesmo cálculo, com as observações públicas e sem as séries retiradas                                     |
 | Conectar, endereço de API e MCP                                     | https://cruzeiro.polarisfinance.com.br                                          | Origem pública da configuração; exemplo de produção: https://ofl.vanir.dev.br                            |
@@ -79,31 +79,49 @@ As razões exigem base positiva. Retornos mensais usam somente meses adjacentes;
 
 O Rodrigo marcou a faixa de filtros da tela Séries como "bug visual" em 14/12/2026. Os defeitos já existiam no mock aprovado em 13/12 e foram corrigidos de propósito:
 
-| Antes | Agora |
-| --- | --- |
+| Antes                                                                    | Agora                                                                    |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
 | Abrir um filtro não fechava o outro; Esc e clique fora não fechavam nada | Um filtro aberto por vez; fecha com Esc, com a escolha e com clique fora |
-| A seta ficava abaixo da linha do texto | Seta centralizada com o texto |
-| Filtros com 36 px ao lado de uma busca com 43 px | Todos com 43 px |
-| Só o texto abria a lista; a borda não respondia | O filtro inteiro responde |
+| A seta ficava abaixo da linha do texto                                   | Seta centralizada com o texto                                            |
+| Filtros com 36 px ao lado de uma busca com 43 px                         | Todos com 43 px                                                          |
+| Só o texto abria a lista; a borda não respondia                          | O filtro inteiro responde                                                |
 
 ## Ações
 
 Diferenças em relação à página aprovada das velas (`#acoes`, `#acao:<código>`, `#creditos`):
 
-| Lugar | Página aprovada | Agora |
-| --- | --- | --- |
-| Dados | Oito empresas inventadas (EXMA3 a EXMH3), preços de exemplo | Preços reais diários da B3 (arquivos COTAHIST), lidos da tabela `mart_equity_daily` da publicação; a lista mostra os códigos da lista de acompanhamento que a tabela traz |
-| Aviso de dados | "Preços de exemplo, inventados" | "Fonte: B3, arquivos COTAHIST; uso não comercial" e a data do último fechamento, na lista e na página da ação; a mesma frase nos créditos, com o link https://www.b3.com.br/ |
-| Ação de abertura | EXMA3 | PETR4 |
-| Nomes | Nomes inventados | Nome simples por código (por exemplo, "Petrobras PN"), de um mapa estático; só códigos da lista de acompanhamento aparecem |
-| Tabela sem a publicação | Não existia | Enquanto a publicação não traz a tabela, a lista e a página mostram o estado "Nenhum dado disponível" |
-| Endereços | `#acoes`, `#acao:CÓDIGO`, `#creditos` | `/acoes`, `/acoes/<código em minúsculas>`, `/creditos` |
-| Faixa de aprovação e quadro de comparação | Só na entrega para aprovação | Não fazem parte do produto e não foram construídos |
-| Botão Comparar da página da ação | Abre a comparação com a ação, o Dólar e o IPCA | Igual: abre `/comparar` com `acao_<código>`, Dólar e IPCA selecionados; "Seguir a ação" leva a `/app/acesso`, como "Seguir a série" |
-| Seletores | Menu nativo (details) | Mesmo seletor Base UI do restante do site; a ajuda "Como ler as velas" usa o Popover do Base UI |
-| Linhas da lista | Linha inteira com papel de link | A linha inteira abre a ação ao clicar, e o nome é o link para teclado e leitores de tela |
-| Estado da tela | Em memória | Em memória na página; período, tipo, agrupamento e média não ficam na URL |
-| Início do período | Data de corte incluída | Igual, mas o corte usa o mesmo cálculo de meses do site (dia limitado ao fim do mês), sem estourar para o mês seguinte |
-| Primeiro dia de cada código | Dia anterior inventado | Sem dia anterior, usa a própria abertura como fechamento anterior |
-| Setores | Setores inventados | Agrupamento nosso, em estilo B3 (Petróleo e gás, Bancos, Varejo...), em um mapa estático; não vem dos dados |
-| Comparar com ações | A ação entra na comparação com o fechamento diário inventado | A ação entra com o último fechamento de cada mês (chave `acao_<código>` na URL, só códigos da lista de acompanhamento); o rodapé do gráfico cita "B3, arquivos COTAHIST; uso não comercial" |
+| Lugar                                     | Página aprovada                                              | Agora                                                                                                                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dados                                     | Oito empresas inventadas (EXMA3 a EXMH3), preços de exemplo  | Preços reais diários da B3 (arquivos COTAHIST), lidos da tabela `mart_equity_daily` da publicação; a lista mostra os códigos da lista de acompanhamento que a tabela traz                   |
+| Aviso de dados                            | "Preços de exemplo, inventados"                              | "Fonte: B3, arquivos COTAHIST; uso não comercial" e a data do último fechamento, na lista e na página da ação; a mesma frase nos créditos, com o link https://www.b3.com.br/                |
+| Ação de abertura                          | EXMA3                                                        | PETR4                                                                                                                                                                                       |
+| Nomes                                     | Nomes inventados                                             | Nome simples por código (por exemplo, "Petrobras PN"), de um mapa estático; só códigos da lista de acompanhamento aparecem                                                                  |
+| Tabela sem a publicação                   | Não existia                                                  | Enquanto a publicação não traz a tabela, a lista e a página mostram o estado "Nenhum dado disponível"                                                                                       |
+| Endereços                                 | `#acoes`, `#acao:CÓDIGO`, `#creditos`                        | `/acoes`, `/acoes/<código em minúsculas>`, `/creditos`                                                                                                                                      |
+| Faixa de aprovação e quadro de comparação | Só na entrega para aprovação                                 | Não fazem parte do produto e não foram construídos                                                                                                                                          |
+| Botão Comparar da página da ação          | Abre a comparação com a ação, o Dólar e o IPCA               | Igual: abre `/comparar` com `acao_<código>`, Dólar e IPCA selecionados; "Seguir a ação" leva a `/app/acesso`, como "Seguir a série"                                                         |
+| Seletores                                 | Menu nativo (details)                                        | Mesmo seletor Base UI do restante do site; a ajuda "Como ler as velas" usa o Popover do Base UI                                                                                             |
+| Linhas da lista                           | Linha inteira com papel de link                              | A linha inteira abre a ação ao clicar, e o nome é o link para teclado e leitores de tela                                                                                                    |
+| Estado da tela                            | Em memória                                                   | Em memória na página; período, tipo, agrupamento e média não ficam na URL                                                                                                                   |
+| Início do período                         | Data de corte incluída                                       | Igual, mas o corte usa o mesmo cálculo de meses do site (dia limitado ao fim do mês), sem estourar para o mês seguinte                                                                      |
+| Primeiro dia de cada código               | Dia anterior inventado                                       | Sem dia anterior, usa a própria abertura como fechamento anterior                                                                                                                           |
+| Setores                                   | Setores inventados                                           | Agrupamento nosso, em estilo B3 (Petróleo e gás, Bancos, Varejo...), em um mapa estático; não vem dos dados                                                                                 |
+| Comparar com ações                        | A ação entra na comparação com o fechamento diário inventado | A ação entra com o último fechamento de cada mês (chave `acao_<código>` na URL, só códigos da lista de acompanhamento); o rodapé do gráfico cita "B3, arquivos COTAHIST; uso não comercial" |
+
+## Minha conta, etapa 1: acesso e conta
+
+As telas de acesso e de Minha conta seguem o congelado de 13/12 (`baixar-acesso`, `pedir`, `pendente`, `recusado`, `suspenso`, `receber-convite`, `conta`, `excluir-conta`, `conta-ultimo-dono`, `carregando`, `erro`). Diferenças e motivos:
+
+| Tela                                                  | Congelado                                                | Site                                                                | Motivo                                                                                                                              |
+| ----------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Pedido enviado                                        | "Seu pedido foi enviado em 12 de dezembro de 2026."      | "Seu pedido foi enviado e está com o dono."                         | A API não devolve a data do pedido.                                                                                                 |
+| Pedido em análise vindo de Baixar (`baixar-pendente`) | Tela própria com "Ver meu pedido" e "Voltar ao gráfico"  | A mesma tela Pedido enviado                                         | O destino é um só, `/app/acesso`, e o botão não informa de qual gráfico veio.                                                       |
+| Entrar                                                | "Voltar ao gráfico"                                      | "Voltar" (volta à página anterior)                                  | Idem.                                                                                                                               |
+| Receber convite                                       | "Ana Costa convidou você ... até 19 de dezembro de 2026" | "O dono convidou você ... Convite de uso único, válido por 7 dias." | A API só confere o convite ao aceitar; não há consulta com quem convidou nem a validade. O botão entra e aceita, como no congelado. |
+| Minha conta, último dono                              | "última dona", "Você é a última dona"                    | "último Dono", "última pessoa com papel de Dono"                    | O cadastro não tem gênero.                                                                                                          |
+| Minha conta, último dono                              | Aparece para todo dono assim que a conta abre            | Aparece quando a exclusão volta `last_owner`                        | A API não informa quantos donos existem; ela recusa a exclusão. Antes disso o dono vê a tela comum de conta.                        |
+| Minha conta                                           | Sem botão de sair                                        | Cartão "Sair" só quando `CRUZEIRO_SIGN_OUT_URL` está definida       | O fim da sessão é da plataforma; sem o endereço dela o botão não existe.                                                            |
+| Carregando e erro                                     | Tela "Minhas chaves"                                     | Mesma estrutura, com o título Minha conta                           | Nesta etapa ainda não existe a lista de chaves.                                                                                     |
+| Excluir conta definitivamente                         | Volta ao início                                          | Vai à saída da plataforma, se configurada, ou ao início             | A sessão da plataforma continua válida depois da exclusão.                                                                          |
+| Barra lateral                                         | "Conta" quando há sessão                                 | Sempre "Entrar"                                                     | O menu é comum às páginas públicas e não lê a sessão.                                                                               |
+| "Minhas chaves" e "Ir para Pessoas"                   | Links                                                    | Levam a `/app/chaves` e `/app/admin/pessoas`                        | Telas das etapas seguintes; até lá a página não existe.                                                                             |
