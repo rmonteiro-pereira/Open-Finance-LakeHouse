@@ -97,6 +97,9 @@ def test_upgrade_from_existing_two_migrations(empty_store, audit_before_detail):
             store.settings,
             request_id=uuid4(),
         )
+    with store.connect(migration=True) as connection:
+        written_before = connection.execute("SELECT count(*) FROM audit_log").fetchone()[0]
+    assert written_before > 0
     assert migrate(store.migration_url, serving_role=store.serving_role) == [
         "003_admission.sql",
         "004_members.sql",
@@ -104,6 +107,10 @@ def test_upgrade_from_existing_two_migrations(empty_store, audit_before_detail):
         "006_audit_detail.sql",
     ]
     assert migrate(store.migration_url, serving_role=store.serving_role) == []
+    with store.connect(migration=True) as connection:
+        rows = connection.execute("SELECT detail FROM audit_log").fetchall()
+        assert len(rows) >= written_before
+        assert all(detail is None for (detail,) in rows)
     with store.connect() as connection:
         assert (
             verify(connection, issued.credential.get_secret_value(), store.settings).owner_id

@@ -87,17 +87,12 @@ def test_account_changes_record_role_and_status_before_and_after(account_service
     ]
 
 
-def test_other_events_and_older_rows_have_no_detail(account_service, store):
+def test_other_events_have_no_detail(account_service):
     client, _, headers = account_service
     client.get("/account-api/me", headers=headers())
     _admitted(client, headers, "member")
-    request_created = _actions(_audit(client, headers), "request.create")
-    assert request_created and request_created[0]["detail"] is None
-    # Rows written before the detail existed have none; the serving role cannot edit history, the migration role can.
-    with store.connect(migration=True) as connection:
-        connection.execute("UPDATE audit_log SET detail = NULL")
-    approved = _actions(_audit(client, headers), "request.approved")
-    assert approved[0]["detail"] is None
+    created = _actions(_audit(client, headers), "request.create")
+    assert created and created[0]["detail"] is None
 
 
 def test_detail_holds_no_names_or_addresses(account_service):
