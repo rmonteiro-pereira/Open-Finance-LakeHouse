@@ -15,7 +15,7 @@ DOMAINS = {
 
 def test_registry_loads_all_series():
     reg = load_registry("sources/registry.yml")
-    assert len(reg.series) == 51
+    assert len(reg.series) == 54
     assert set(reg.domains()) == DOMAINS
 
 
@@ -119,3 +119,10 @@ def test_tlp_is_monthly_like_its_sgs_series():
     tlp = reg.series["tlp"]
     assert tlp.extra.get("sgs_id", getattr(tlp, "sgs_id", None)) == 27572
     assert tlp.frequency == "monthly"
+
+
+def test_tesouro_flows_are_open_and_the_bcb_trades_stay_private_until_the_licence_is_checked():
+    reg = load_registry("sources/registry.yml")
+    assert reg.series["tesouro_buybacks"].redistribution == "open"
+    assert reg.series["tesouro_sales"].redistribution == "open"
+    assert reg.series["bacen_demab_trades"].redistribution == "private"

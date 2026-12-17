@@ -16,6 +16,7 @@ from ofl.ingestion.bacen_focus import ingest_bacen_focus
 from ofl.ingestion.ibge import ingest_ibge
 from ofl.ingestion.ipea import ingest_ipea
 from ofl.ingestion.tesouro import ingest_tesouro
+from ofl.ingestion.tesouro_flows import ingest_tesouro_flows
 from ofl.ingestion.yahoo import ingest_yahoo
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
@@ -27,6 +28,7 @@ _HANDLERS = {
     "bacen_focus": ingest_bacen_focus,  # market-expectations survey (Olinda OData)
     "yahoo": ingest_yahoo,
     "tesouro_direto": ingest_tesouro,
+    "tesouro_flows": ingest_tesouro_flows,  # Tesouro Direto buybacks and sales, aggregated by bond and day
     "ibge": ingest_ibge,
     "ipea": ingest_ipea,
     "b3": ingest_b3,  # B3 indices via Yahoo
