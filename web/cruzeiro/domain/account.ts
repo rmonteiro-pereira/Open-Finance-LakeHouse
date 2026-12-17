@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ACCESS_PATH } from "./account-routes";
 
 /** Where each answer of the account API is shaped for the screens: validation happens here, at the boundary. */
 
@@ -95,7 +96,7 @@ export function shortDate(iso: string | null | undefined): string {
 
 /** Only pages of the account area may be a sign-in destination, so the sign-in link cannot send people elsewhere. */
 export function signInDestination(requested: string | null | undefined): string {
-  const fallback = "/app/acesso";
+  const fallback = ACCESS_PATH;
   if (!requested || !requested.startsWith("/app/") || requested.startsWith("//") || requested.includes("\\") || /[\r\n]/.test(requested)) return fallback;
   return requested;
 }

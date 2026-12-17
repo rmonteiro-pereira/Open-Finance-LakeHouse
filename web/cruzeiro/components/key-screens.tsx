@@ -21,7 +21,8 @@ import {
   type Scope,
   type Validity,
 } from "../domain/keys";
-import { AccountTabs, KEYS_PATH } from "./account-tabs";
+import { KEYS_PATH } from "../domain/account-routes";
+import { AccountTabs } from "./account-tabs";
 import { AccountFrame, AccountTitle } from "./account-screens";
 import { CopyButton } from "./copy-button";
 

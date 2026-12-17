@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ACCESS_PATH, ACCOUNT_PATH, INVITE_PATH, REQUEST_PATH } from "../domain/account-routes";
 import { accessStage, inviteCredential, mayAskAgain, signInAddress, type Failure, type InvitePreview } from "../domain/account";
 import { acceptStoredInvite, deleteAccount, previewInvite, requestAccess } from "../domain/account-client";
 import {
@@ -31,7 +32,7 @@ export function AccessFlow({ view = "entrada" }: { view?: "entrada" | "pedido" }
   const [failure, setFailure] = useState<Failure | null>(null);
   const admitted = session?.kind === "person" && accessStage(session.person) === "member";
   useEffect(() => {
-    if (admitted) router.replace("/app/conta");
+    if (admitted) router.replace(ACCOUNT_PATH);
   }, [admitted, router]);
   // The buttons that lead here start on a chart, so "Voltar ao gráfico" goes back when the person came from this site, and to the series catalog otherwise.
   function goBackToChart() {
@@ -47,12 +48,12 @@ export function AccessFlow({ view = "entrada" }: { view?: "entrada" | "pedido" }
     if (outcome.ok) {
       setAsking(false);
       reload();
-      router.push("/app/acesso/pedido");
+      router.push(REQUEST_PATH);
     } else setFailure(outcome.failure);
   }
   if (!session || admitted) return <LoadingScreen />;
   if (session.kind === "failed") return <ErrorScreen onRetry={reload} />;
-  if (session.kind === "visitor") return <VisitorScreen signInHref={signInAddress("/app/acesso")} onBack={goBackToChart} />;
+  if (session.kind === "visitor") return <VisitorScreen signInHref={signInAddress(ACCESS_PATH)} onBack={goBackToChart} />;
   const stage = accessStage(session.person);
   const requestedAt = session.person.access_request?.requested_at;
   if (stage === "pending") return view === "pedido" ? <PendingScreen requestedAt={requestedAt} /> : <PendingEntryScreen onBack={goBackToChart} />;
@@ -130,7 +131,7 @@ export function InviteFlow() {
       if (outcome.ok) {
         // The person's status changed, so the shared session must be read again before the account page trusts it.
         reload();
-        router.replace("/app/conta");
+        router.replace(ACCOUNT_PATH);
       } else {
         setFailure(outcome.failure);
       }
@@ -140,6 +141,6 @@ export function InviteFlow() {
   if (session.kind === "failed") return <ErrorScreen onRetry={() => window.location.reload()} />;
   if (!credential && !failure) return <InviteScreen signInHref={null} progress="incomplete" failure={null} />;
   if (failure) return <InviteScreen signInHref={null} progress="failed" failure={failure} preview={preview} />;
-  if (session.kind === "visitor") return <InviteScreen signInHref={signInAddress("/app/acesso/convite")} progress="waiting" failure={null} preview={preview} />;
+  if (session.kind === "visitor") return <InviteScreen signInHref={signInAddress(INVITE_PATH)} progress="waiting" failure={null} preview={preview} />;
   return <InviteScreen signInHref={null} progress="accepting" failure={null} preview={preview} />;
 }

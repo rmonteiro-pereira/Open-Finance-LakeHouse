@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRef, type FormEvent, type ReactNode } from "react";
 import { dateText, inviteSubtitle, inviteValidity, requestSentText, roleLabel, type Failure, type InvitePreview, type Person } from "../domain/account";
 import { reasonLimit } from "../domain/account-client";
-import { AccountTabs, PEOPLE_PATH } from "./account-tabs";
+import { ACCESS_PATH, ACCOUNT_PATH, DELETE_ACCOUNT_PATH, PEOPLE_PATH, REQUEST_PATH } from "../domain/account-routes";
+import { AccountTabs } from "./account-tabs";
 import { EmailText } from "./email-text";
 
 /** The approved heading: accent bar, title, one line below it and an optional action on the right. */
@@ -157,7 +158,7 @@ export function PendingEntryScreen({ onBack }: { onBack: () => void }) {
         <p>Quando houver resposta, ela aparece aqui ao entrar.</p>
         <p>Você pode continuar consultando os gráficos abertos.</p>
         <div className="acts">
-          <Link className="btn primary" href="/app/acesso/pedido">
+          <Link className="btn primary" href={REQUEST_PATH}>
             Ver meu pedido
           </Link>
           <button type="button" className="btn" onClick={onBack}>
@@ -255,7 +256,7 @@ export function InviteScreen({
           </a>
         ) : null}
         {progress === "failed" ? (
-          <Link className="btn" href="/app/acesso">
+          <Link className="btn" href={ACCESS_PATH}>
             Ver meu acesso
           </Link>
         ) : null}
@@ -295,7 +296,7 @@ export function AccountScreen({ person, signOutHref }: { person: Person; signOut
       <article className="card">
         <h6>Excluir conta</h6>
         <p>Ao excluir sua conta, você perde o acesso e todas as suas chaves deixam de funcionar.</p>
-        <Link className="btn danger-button" href="/app/conta/excluir">
+        <Link className="btn danger-button" href={DELETE_ACCOUNT_PATH}>
           Excluir minha conta
         </Link>
       </article>
@@ -329,7 +330,7 @@ export function DeleteScreen({ busy, failure, onConfirm }: { busy: boolean; fail
           <button type="button" className="btn danger-button" disabled={busy} onClick={onConfirm}>
             {busy ? "Excluindo a conta" : "Excluir conta definitivamente"}
           </button>
-          <Link className="btn primary" href="/app/conta">
+          <Link className="btn primary" href={ACCOUNT_PATH}>
             Manter minha conta
           </Link>
         </div>

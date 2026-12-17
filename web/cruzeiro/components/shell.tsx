@@ -6,7 +6,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Search } from "./global-search";
 import { ThemeToggle } from "../app/theme-toggle";
 import { Icon, Mark } from "./icons";
-import { ACCESS_PATH, ACCOUNT_PATH, ADMIN_PATH, shellLinks } from "../domain/shell-links";
+import { ACCESS_PATH, ACCOUNT_PATH, ADMIN_PATH } from "../domain/account-routes";
+import { shellLinks } from "../domain/shell-links";
 import { OpenChoice, OverlayHost, Surface } from "./primitives";
 import { useSession, useSignedInHint } from "./use-session";
 

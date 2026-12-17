@@ -1,11 +1,8 @@
 import type { Session } from "./account-client";
+import { ACCESS_PATH, ACCOUNT_PATH, ADMIN_PATH } from "./account-routes";
 import { isAdmin } from "./admin";
 
 export type ShellLink = readonly [icon: string, label: string, href: string];
-
-export const ACCESS_PATH = "/app/acesso";
-export const ACCOUNT_PATH = "/app/conta";
-export const ADMIN_PATH = "/app/admin/pedidos";
 
 const publicLinks: ShellLink[] = [
   ["home", "Início", "/"],

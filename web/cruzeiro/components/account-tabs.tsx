@@ -1,14 +1,10 @@
 import Link from "next/link";
-
-export const KEYS_PATH = "/app/chaves";
-export const SERIES_PATH = "/app/minhas-series";
-export const COMPARISONS_PATH = "/app/minhas-comparacoes";
-export const PEOPLE_PATH = "/app/admin/pessoas";
+import { ACCOUNT_PATH, COMPARISONS_PATH, KEYS_PATH, SERIES_PATH } from "../domain/account-routes";
 
 export type AccountTab = "conta" | "series" | "comparacoes" | "chaves";
 
 const allTabs: { tab: AccountTab; label: string; href: string }[] = [
-  { tab: "conta", label: "Minha conta", href: "/app/conta" },
+  { tab: "conta", label: "Minha conta", href: ACCOUNT_PATH },
   { tab: "series", label: "Minhas séries", href: SERIES_PATH },
   { tab: "comparacoes", label: "Minhas comparações", href: COMPARISONS_PATH },
   { tab: "chaves", label: "Minhas chaves", href: KEYS_PATH },
