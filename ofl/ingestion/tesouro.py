@@ -11,6 +11,7 @@ import io
 import polars as pl
 import requests
 
+from ofl.ingestion.brazilian_decimal import brazilian_decimal
 from ofl.ingestion.landing import land_bronze
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
@@ -41,12 +42,7 @@ def _to_long(df: pl.DataFrame) -> pl.DataFrame:
         out.with_columns(
             pl.col("date").str.strptime(pl.Date, "%d/%m/%Y", strict=False),
             pl.col("maturity").str.strptime(pl.Date, "%d/%m/%Y", strict=False),
-            *[
-                # Brazilian format: strip thousand-separator dots, then comma -> dot.
-                pl.col(c).str.replace_all(".", "", literal=True).str.replace(",", ".").cast(pl.Float64, strict=False)
-                for c in _NUMERIC
-                if c in present.values()
-            ],
+            *[brazilian_decimal(c).alias(c) for c in _NUMERIC if c in present.values()],
         )
         .drop_nulls("date")
         .sort("bond", "date")

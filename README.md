@@ -6,8 +6,8 @@ table review, private dashboard and hybrid-search pilot: [research guide](docs/R
 [![tests](https://github.com/rmonteiro-pereira/Open-Finance-LakeHouse/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rmonteiro-pereira/Open-Finance-LakeHouse/actions/workflows/tests.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**A production-shaped medallion lakehouse for Brazilian macro & financial data — 51 registered
-series across 10 source handlers (BACEN, IPEA, IBGE, Tesouro Nacional, ANBIMA, B3, Yahoo Finance),
+**A production-shaped medallion lakehouse for Brazilian macro & financial data — 54 registered
+series across 12 source handlers (BACEN, IPEA, IBGE, Tesouro Nacional, ANBIMA, B3, Yahoo Finance),
 landed as Delta on MinIO, conformed by Spark into a star schema, and served as DuckDB marts.
 Metadata-driven end to end, orchestrated by Airflow 3 Assets, running on a self-hosted Kubernetes
 cluster.**
@@ -42,7 +42,7 @@ flowchart LR
     end
 
     subgraph SILVER["silver/ — conformed star schema"]
-        F["fact_observation · fact_treasury<br/>fact_security_price<br/>fact_open_interest · fact_derivatives_quote"]
+        F["fact_observation · fact_treasury<br/>fact_treasury_flow · fact_bond_trade<br/>fact_security_price<br/>fact_open_interest · fact_derivatives_quote"]
         D["dim_series · dim_date · dim_instrument<br/>series_metrics"]
     end
 
@@ -81,14 +81,14 @@ s3://lakehouse/
 
 ### Orchestration topology
 
-Airflow 3 **data-aware Asset scheduling** — not one mega-DAG, not 51 DAGs to babysit. The whole
-topology is generated from the registry at parse time, so it is **13 DAGs / 51 bronze assets**
+Airflow 3 **data-aware Asset scheduling** — not one mega-DAG, not 54 DAGs to babysit. The whole
+topology is generated from the registry at parse time, so it is **15 DAGs / 54 bronze assets**
 today and re-derives itself the moment a series is added:
 
 ```
-ofl_ingest_<handler>   (x10 — one DAG per source handler, the unit that actually fails together)
-   ├── one static task per series ──emit──▶ Asset(lakehouse://bronze/<series>)   (x51)
-   └── ingest_done (all series ended) ──emit──▶ Asset(lakehouse://ingest/<handler>) (x10)
+ofl_ingest_<handler>   (x12 — one DAG per source handler, the unit that actually fails together)
+   ├── one static task per series ──emit──▶ Asset(lakehouse://bronze/<series>)   (x54)
+   └── ingest_done (all series ended) ──emit──▶ Asset(lakehouse://ingest/<handler>) (x12)
                                                     │  all sources finished
                                                     ▼
                           ofl_silver  (Spark MERGE) ──emit──▶ Asset(silver/fact_observation)
@@ -139,7 +139,7 @@ Heavy deps are **extras**, so the core install stays light:
 
 ## Data coverage
 
-**51 registered series across 10 source handlers** (47 active; four ANBIMA series paused) — all driven from
+**54 registered series across 12 source handlers** (50 active; four ANBIMA series paused) — all driven from
 [`sources/registry.yml`](sources/registry.yml).
 
 | Domain | Series | What's in it |
@@ -147,7 +147,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `inflation` | 12 | IPCA, IPCA-15, INPC, IGP-M/DI/10, IPC-FIPE, 4 IPCA core measures, Focus 12m IPCA expectation |
 | `rates` | 9 | SELIC (over + Copom target), CDI (daily + annualized), TR, TLP, poupança, Focus end-of-year SELIC |
 | `fiscal` | 8 | Gross (DBGG) & net (DLSP) debt/GDP, primary balance, international reserves, IBC-Br, IPEA GDP/debt series |
-| `market` | 8 | Tesouro Direto (7 bonds), ANBIMA TPF + IMA-B / IMA-B 5 / IRF-M, Ibovespa, IBGE unemployment, global benchmarks (S&P 500, Nasdaq, VIX, US 10Y, DXY, Brent, EUR/USD, USD/MXN) |
+| `market` | 11 | Tesouro Direto (every bond), Tesouro Direto buybacks and sales, BCB secondary-market bond trades, ANBIMA TPF + IMA-B / IMA-B 5 / IRF-M, Ibovespa, IBGE unemployment, global benchmarks (S&P 500, Nasdaq, VIX, US 10Y, DXY, Brent, EUR/USD, USD/MXN) |
 | `fx` | 4 | USD/BRL (PTAX buy & commercial), EUR/BRL, Focus end-of-year USD/BRL |
 | `equities` | 4 | Yahoo ETF / commodity / currency families (11 symbols) + B3 COTAHIST official cash-market OHLCV |
 | `credit` | 3 | Total outstanding credit (SFN), household & corporate NPL rates |
@@ -162,7 +162,9 @@ Heavy deps are **extras**, so the core install stays light:
 | `bacen_focus` | 3 | BACEN Focus market-expectations survey (Olinda OData) |
 | `ipea` | 3 | IPEAdata |
 | `b3_arquivos` | 3 | B3 public market-data portal (`arquivos.b3.com.br`) daily CSVs |
-| `tesouro_direto` | 1 | Tesouro Transparente CKAN dataset |
+| `tesouro_direto` | 1 | Tesouro Transparente CKAN dataset (indicative quotes, every bond) |
+| `tesouro_flows` | 2 | Tesouro Transparente buybacks ("Recompras") and sales ("Vendas"), summed by bond product, maturity and day; no investor-level field is kept (ODbL) |
+| `bacen_demab` | 1 | BCB Demab secondary-market trades of federal bonds, one monthly ZIP, from 2003-01. Private: the licence is waiting for a check, so it is collected and modelled but never published |
 | `b3` | 1 | Ibovespa index levels |
 | `b3_cotahist` | 1 | Official B3 COTAHIST annual files (15-ticker blue-chip watchlist, 2024–2025) |
 | `ibge` | 1 | IBGE PNAD Contínua unemployment |
@@ -174,6 +176,8 @@ Heavy deps are **extras**, so the core install stays light:
 | `fact_observation` | `(series_id, date)` | 40 single-value macro series, unioned into one canonical long table |
 | `fact_security_price` | `(symbol, date)` | 6 OHLCV sources (Yahoo families, Ibovespa, COTAHIST) |
 | `fact_treasury` | `(bond, date)` | Tesouro Direto + ANBIMA TPF |
+| `fact_treasury_flow` | `(bond_key, date, flow)` | Tesouro Direto buybacks and sales |
+| `fact_bond_trade` | `(selic_code, maturity, date)` | BCB Demab secondary-market trades |
 | `fact_open_interest` | `(symbol, date)` | B3 derivatives open positions |
 | `fact_derivatives_quote` | `(symbol, date)` | B3 consolidated trades + daily settlement |
 | `dim_series` · `dim_date` · `dim_instrument` | — | Registry-derived catalog, 1980–2035 calendar, B3 contract registry |
@@ -182,13 +186,24 @@ Heavy deps are **extras**, so the core install stays light:
 ### Gold marts
 
 `mart_macro_dashboard` · `mart_real_interest` · `mart_inflation_panel` · `mart_fx` ·
-`mart_yield_curve` · `mart_equity_daily` · `mart_futures_curve` · `mart_open_interest` ·
+`mart_yield_curve` · `mart_treasury_flow_daily` · `mart_bond_secondary_daily` · `mart_equity_daily` · `mart_futures_curve` · `mart_open_interest` ·
 `mart_di_curve_points` · `mart_di_curve_slope`
 
 The DI-curve pair resamples the DI1 futures strip onto a fixed tenor grid (6m–10y,
 bracketed linear interpolation, never extrapolated) and reads the curve's shape off it
 (2s10s/1s5s/6m2y slopes, normal/flat/inverted label) — so curves are comparable across
 trade dates even as listed expirations roll.
+
+Federal bond marts share one `bond_key`, the bond family and the maturity (`NTN-B:2035-05-15`). The family is the bond's product, not
+the raw acronym. Tesouro Direto products are mapped to their family in [`ofl/bond_identity.py`](ofl/bond_identity.py), so `mart_yield_curve`
+(quotes), `mart_treasury_flow_daily` (Tesouro buybacks and sales, open) and `mart_bond_secondary_daily` (BCB
+Demab trades, private) join on it. In the trades mart, `value` is the reported traded value when the file has one
+and quantity times the average price otherwise (`value_is_derived`). In the Demab file one acronym covers several products, so the family comes from the Selic code: 760199 is the NTN-B,
+760198 its principal strip (`NTN-B Principal`, the retail "Tesouro IPCA+") and 760197 its coupon strips (`NTN-B Cupom`);
+950199, 950198 and 950197 are the same three for the NTN-F. The codes were read from the real files by payment dates
+and prices, not from a source document. Acronyms of the older files, such as `NTNC`, `NTND`, `NTN-R2`, `LFT-A` and `NBCE`
+are not mapped, so those trades do not join any Tesouro Direto row. Rebuild the Demab history with
+`from_month: "2003-01"` on `bacen_demab_trades`; a daily run re-reads the current and the previous month.
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
@@ -882,7 +897,7 @@ code does not extend to. Nothing here is investment advice.
 Reusing the data:
 
 - **Open Database License (ODbL).** Banco Central and Tesouro Transparente declare the
-  [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) for 21 of the collected series. Credit the source,
+  [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) for 23 of the collected series. Credit the source,
   and if you publicly use a database made from this data, offer it under the same licence.
 - **No confirmed licence.** For the other series, including IPCA, IGP-M and CDI, no open licence was
   confirmed. Credit the source and check its terms before you republish them.
