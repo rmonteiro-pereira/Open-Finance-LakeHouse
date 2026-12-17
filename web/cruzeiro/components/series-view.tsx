@@ -4,7 +4,7 @@ import { ChangeLabel } from "./change-label";
 import { FollowButton } from "./member-actions";
 import { SeriesLayout, DesktopActions } from "./series-layout";
 import type { DisplaySeries } from "../domain/series";
-import { show } from "../domain/series";
+import { YEAR_END_NOTE, comparisonForecastNote, isYearEndForecast, show } from "../domain/series";
 import { change12, dateLabel, extremes, formatChange, monthlyChanges, monthlyBarChanges, monthlyRows, number, periodPoints, periodStart, yearTotal, type Period } from "../domain/numbers";
 import { field, type Query, type ParsedQuery } from "../domain/query";
 import { Chart, type ChartLine, type CycleMark } from "./chart";
@@ -132,6 +132,7 @@ function HistoryCard({ item, series, period, query, publication }: { item: Displ
       line.unit = "index";
     });
   }
+  const forecastNote = comparisonForecastNote(item, comparison);
   return (
     <div className="card">
       <div className="card-head">
@@ -146,7 +147,8 @@ function HistoryCard({ item, series, period, query, publication }: { item: Displ
       </div>
       {incompatible && !lines[0].points.length && <p role="status">{comparisonUnavailable([{ ...item, points: periodPoints(item.points, period) }, comparison])}</p>}
       <Chart lines={lines} title={`Histórico de ${item.label}`} marks={item.key === "selic_meta" ? cycleMarks(item, period) : []} />
-      {item.key.startsWith("focus_") && item.key.endsWith("fim_ano") && <p className="meta">Em janeiro, a previsão passa a se referir ao fim do novo ano.</p>}
+      {isYearEndForecast(item.key) && <p className="meta">{YEAR_END_NOTE}</p>}
+      {forecastNote && <p className="meta focus-note">{forecastNote}</p>}
       <div className="foot">
         <Formula item={item} publication={publication} />
         <span>Publicação: {publication}</span>
