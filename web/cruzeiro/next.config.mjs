@@ -1,5 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { positiveInteger } from "./positive-integer.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -11,7 +12,7 @@ const securityHeaders = [
 
 // The snapshot changes once a day; ten minutes is how late the site may notice.
 // `CRUZEIRO_CACHE_REVALIDATE_SECONDS` shortens it for the renewal measurement; Next reads it when the config loads, so set it at build time for a standalone server.
-const snapshotRevalidateSeconds = Number(process.env.CRUZEIRO_CACHE_REVALIDATE_SECONDS ?? 600);
+const snapshotRevalidateSeconds = positiveInteger("CRUZEIRO_CACHE_REVALIDATE_SECONDS", 600);
 
 export default {
   output: "standalone",

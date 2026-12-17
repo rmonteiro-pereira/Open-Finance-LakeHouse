@@ -4,6 +4,8 @@
 // Entries live in memory only, never past their expire time, and never beyond a total byte budget: the least recently read entries go first.
 // An entry larger than the whole budget is not stored. The site never invalidates by tag.
 
+import { positiveInteger } from "./positive-integer.mjs";
+
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
 
 function streamOf(bytes) {
@@ -15,7 +17,12 @@ function streamOf(bytes) {
   });
 }
 
-export function createStaleWhileRevalidateCache(maxBytes) {
+function logRefusal(event) {
+  console.warn(JSON.stringify({ level: "warn", source: "stale-while-revalidate-cache", ...event }));
+}
+
+/** `log` receives one object per entry refused for size or evicted before its revalidate time, the two signs the budget is too small. */
+export function createStaleWhileRevalidateCache(maxBytes, log = logRefusal) {
   // A Map iterates in insertion order, so the first key is the least recently used one.
   const entries = new Map();
   let totalBytes = 0;
@@ -33,9 +40,10 @@ export function createStaleWhileRevalidateCache(maxBytes) {
     }
   }
 
-  function dropLeastRecentlyUsedUntilItFits(incomingBytes) {
-    for (const key of [...entries.keys()]) {
+  function dropLeastRecentlyUsedUntilItFits(incomingBytes, now) {
+    for (const [key, stored] of [...entries]) {
       if (totalBytes + incomingBytes <= maxBytes) return;
+      if (now < stored.timestamp + stored.revalidate * 1000) log({ event: "evicted_fresh_entry", key, bytes: stored.value.byteLength, maxBytes });
       remove(key);
     }
   }
@@ -53,9 +61,13 @@ export function createStaleWhileRevalidateCache(maxBytes) {
       const entry = await pendingEntry;
       const value = new Uint8Array(await new Response(entry.value).arrayBuffer());
       remove(cacheKey);
-      if (value.byteLength > maxBytes) return;
-      dropExpired(Date.now());
-      dropLeastRecentlyUsedUntilItFits(value.byteLength);
+      if (value.byteLength > maxBytes) {
+        log({ event: "entry_larger_than_budget", key: cacheKey, bytes: value.byteLength, maxBytes });
+        return;
+      }
+      const now = Date.now();
+      dropExpired(now);
+      dropLeastRecentlyUsedUntilItFits(value.byteLength, now);
       entries.set(cacheKey, { ...entry, value });
       totalBytes += value.byteLength;
     },
@@ -66,8 +78,10 @@ export function createStaleWhileRevalidateCache(maxBytes) {
       return 0;
     },
 
-    async updateTags() {},
+    async updateTags() {
+      throw new Error("tag invalidation not supported: this cache never expects revalidateTag, updateTag or revalidatePath.");
+    },
   };
 }
 
-export default createStaleWhileRevalidateCache(Number(process.env.CRUZEIRO_CACHE_MAX_BYTES ?? DEFAULT_MAX_BYTES));
+export default createStaleWhileRevalidateCache(positiveInteger("CRUZEIRO_CACHE_MAX_BYTES", DEFAULT_MAX_BYTES));

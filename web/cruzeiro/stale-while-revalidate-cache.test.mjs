@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import handler, { createStaleWhileRevalidateCache } from "./stale-while-revalidate-cache.mjs";
+import { createStaleWhileRevalidateCache } from "./stale-while-revalidate-cache.mjs";
+
+const LIVE = { revalidate: 600, expire: 86400 };
+const BIG_BUDGET = 1024;
 
 function entryAged(secondsOld, { revalidate, expire }, text = "snapshot") {
   const value = new ReadableStream({
@@ -11,30 +14,36 @@ function entryAged(secondsOld, { revalidate, expire }, text = "snapshot") {
   return { value, tags: [], stale: 300, timestamp: Date.now() - secondsOld * 1000, expire, revalidate };
 }
 
+async function textOf(entry) {
+  return new Response(entry.value).text();
+}
+
+function cacheWithLog(maxBytes) {
+  const logged = [];
+  return { cache: createStaleWhileRevalidateCache(maxBytes, (event) => logged.push(event)), logged };
+}
+
 test("an entry past its revalidate time is still served, so the renewal runs in the background", async () => {
-  await handler.set("renewing", Promise.resolve(entryAged(700, { revalidate: 600, expire: 86400 })));
-  const served = await handler.get("renewing", []);
-  expect(served).toBeDefined();
-  expect(await new Response(served.value).text()).toBe("snapshot");
+  const { cache } = cacheWithLog(BIG_BUDGET);
+  await cache.set("renewing", Promise.resolve(entryAged(700, { revalidate: 600, expire: 86400 })));
+  expect(await textOf(await cache.get("renewing", []))).toBe("snapshot");
 });
 
 test("an entry can be read more than once", async () => {
-  await handler.set("twice", Promise.resolve(entryAged(0, { revalidate: 600, expire: 86400 })));
-  for (let read = 0; read < 2; read++) {
-    expect(await new Response((await handler.get("twice", [])).value).text()).toBe("snapshot");
-  }
+  const { cache } = cacheWithLog(BIG_BUDGET);
+  await cache.set("twice", Promise.resolve(entryAged(0, LIVE)));
+  for (let read = 0; read < 2; read++) expect(await textOf(await cache.get("twice", []))).toBe("snapshot");
 });
 
 test("an entry past its expire time is dropped when the next one is stored", async () => {
-  await handler.set("old", Promise.resolve(entryAged(100, { revalidate: 10, expire: 50 })));
-  await handler.set("new", Promise.resolve(entryAged(0, { revalidate: 600, expire: 86400 })));
-  expect(await handler.get("old", [])).toBeUndefined();
+  const { cache } = cacheWithLog(BIG_BUDGET);
+  await cache.set("old", Promise.resolve(entryAged(100, { revalidate: 10, expire: 50 })));
+  await cache.set("new", Promise.resolve(entryAged(0, LIVE)));
+  expect(await cache.get("old", [])).toBeUndefined();
 });
 
-const LIVE = { revalidate: 600, expire: 86400 };
-
-test("the least recently read entries are evicted when the byte budget is full", async () => {
-  const cache = createStaleWhileRevalidateCache(10);
+test("the least recently read entries are evicted when the byte budget is full, and a fresh one is logged", async () => {
+  const { cache, logged } = cacheWithLog(10);
   await cache.set("first", Promise.resolve(entryAged(0, LIVE, "aaaa")));
   await cache.set("second", Promise.resolve(entryAged(0, LIVE, "bbbb")));
   await cache.get("first");
@@ -42,18 +51,46 @@ test("the least recently read entries are evicted when the byte budget is full",
   expect(await cache.get("second")).toBeUndefined();
   expect(await cache.get("first")).toBeDefined();
   expect(await cache.get("third")).toBeDefined();
+  expect(logged).toEqual([{ event: "evicted_fresh_entry", key: "second", bytes: 4, maxBytes: 10 }]);
 });
 
-test("an entry larger than the whole budget is not stored and keeps no older copy", async () => {
-  const cache = createStaleWhileRevalidateCache(4);
+test("evicting an entry already past its revalidate time is not logged", async () => {
+  const { cache, logged } = cacheWithLog(6);
+  await cache.set("stale", Promise.resolve(entryAged(700, LIVE, "aaaa")));
+  await cache.set("next", Promise.resolve(entryAged(0, LIVE, "bbbb")));
+  expect(logged).toEqual([]);
+});
+
+test("an entry larger than the whole budget is not stored, keeps no older copy, and is logged", async () => {
+  const { cache, logged } = cacheWithLog(4);
   await cache.set("big", Promise.resolve(entryAged(0, LIVE, "aa")));
   await cache.set("big", Promise.resolve(entryAged(0, LIVE, "too large")));
   expect(await cache.get("big")).toBeUndefined();
+  expect(logged).toEqual([{ event: "entry_larger_than_budget", key: "big", bytes: 9, maxBytes: 4 }]);
 });
 
 test("replacing a key does not count its old bytes twice", async () => {
-  const cache = createStaleWhileRevalidateCache(6);
+  const { cache } = cacheWithLog(6);
   await cache.set("same", Promise.resolve(entryAged(0, LIVE, "aaaa")));
   await cache.set("same", Promise.resolve(entryAged(0, LIVE, "bbbb")));
-  expect(await new Response((await cache.get("same")).value).text()).toBe("bbbb");
+  expect(await textOf(await cache.get("same"))).toBe("bbbb");
+});
+
+test("while a replacement is still being generated, the old entry keeps serving", async () => {
+  const { cache } = cacheWithLog(BIG_BUDGET);
+  await cache.set("key", Promise.resolve(entryAged(700, LIVE, "old")));
+  let finish;
+  const pending = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const storing = cache.set("key", pending);
+  expect(await textOf(await cache.get("key"))).toBe("old");
+  finish(entryAged(0, LIVE, "new"));
+  await storing;
+  expect(await textOf(await cache.get("key"))).toBe("new");
+});
+
+test("tag invalidation is refused loudly", async () => {
+  const { cache } = cacheWithLog(BIG_BUDGET);
+  await expect(cache.updateTags(["tag"])).rejects.toThrow("tag invalidation not supported");
 });
