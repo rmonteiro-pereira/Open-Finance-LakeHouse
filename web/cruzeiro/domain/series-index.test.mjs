@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { indexSeries, latestSelicDate, prepareSeries } from "./series";
+import { homeFigures, indexSeries, latestSelicDate, prepareSeries } from "./series";
 
 function series(key, source, rows, overrides = {}) {
   return { key, name: key, domain: "rates", source, unit: "percent", frequency: "monthly", redistribution: "open", rows, first_date: "2025-01-01", last_date: "2026-12-01", ...overrides };
@@ -42,5 +42,12 @@ describe("header search entries from the catalog alone", () => {
   test("the real-interest series is left out when the table is not published", () => {
     const light = indexSeries({ catalog, generatedAt: "2026-12-16T00:00:00Z", hasRealInterest: false });
     expect(light.map((entry) => entry.key)).not.toContain("juro_real");
+  });
+
+  test("the home figures equal the ones computed from the full preparation", () => {
+    const full = prepareSeries(snapshot).filter((item) => item.layer !== "ouro");
+    const expected = { series: full.length, sources: new Set(full.map((item) => item.sourceLabel)).size };
+    expect(homeFigures({ catalog, generatedAt: "2026-12-16T00:00:00Z", hasRealInterest: true })).toEqual(expected);
+    expect(expected.series).toBeGreaterThan(0);
   });
 });
