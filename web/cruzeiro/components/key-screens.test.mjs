@@ -1,0 +1,115 @@
+import { expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import fixture from "../domain/account-api-fixture.json";
+import { keySchema } from "../domain/keys";
+import { CancelKeyScreen, CreateKeyScreen, KeyMissingScreen, KeysAtLimit, KeysEmpty, KeysError, KeysList, KeysLoading, RenewKeyScreen, RevealedKeyScreen } from "./key-screens";
+import { FollowButton, SaveComparisonButton } from "./member-actions";
+import { DeleteComparisonDialog, SavedComparisonList, SavedError, SavedLoading, SavedNotice, SavedSeriesList } from "./saved-screens";
+
+const noop = () => {};
+const render = (component, props = {}) => renderToStaticMarkup(createElement(component, props));
+const keys = fixture.keys.page.items.slice(0, 1).map((item) => keySchema.parse(item));
+const card = {
+  key: "ipca",
+  name: "IPCA — núcleo por médias aparadas com suavização e uma descrição muito longa",
+  source: "IBGE · SGS 433",
+  href: "/series/ipca",
+  value: "0,31%",
+  valueNote: "",
+  date: "2026-11-01",
+  change: "▲ 4,50 p.p.",
+  changeValue: 4.5,
+  trend: [0.1, 0.2, 0.31],
+};
+
+test("the key list shows name, prefix, permissions, limits and the actions", () => {
+  const html = render(KeysList, { keys });
+  expect(html).toContain("1 de 10 chaves em uso.");
+  expect(html).toContain("cz_live_AbCdEfGh0001");
+  expect(html).toContain("Ver o catálogo");
+  expect(html).toContain("60 por minuto");
+  expect(html).toContain('href="/app/chaves/AbCdEfGh0001/renovar"');
+  expect(html).toContain('href="/app/chaves/AbCdEfGh0001/cancelar"');
+  expect(html).toContain('href="/app/chaves/nova"');
+});
+
+test("empty, loading, error and ten-key states", () => {
+  expect(render(KeysEmpty)).toContain("Você ainda não tem chaves");
+  expect(render(KeysLoading)).toContain('role="status"');
+  expect(render(KeysError, { onRetry: noop })).toContain("Não foi possível carregar agora. Tente de novo.");
+  const ten = Array.from({ length: 10 }, (_, index) => ({ ...keys[0], id: `AbCdEfGh${index}`, name: `Chave ${index}` }));
+  const html = render(KeysAtLimit, { keys: ten });
+  expect(html).toContain("Você chegou ao limite de 10 chaves ativas.");
+  expect(html).toContain("Suas 10 chaves");
+  expect(html).not.toContain('href="/app/chaves/nova"');
+});
+
+test("the create form lists the three permissions and the validity choices", () => {
+  const html = render(CreateKeyScreen, { busy: false, failure: null, onCreate: noop });
+  expect(html).toContain("Ver o catálogo");
+  expect(html).toContain("Baixar arquivos");
+  expect(html).toContain("365 dias");
+  expect(html).toContain("Limites da chave: 60 consultas por minuto, 10.000 por dia e 30 arquivos por hora.");
+});
+
+test("the revealed key warns, can be copied and offers the way out", () => {
+  const html = render(RevealedKeyScreen, { credential: fixture.keys.issued.credential });
+  expect(html).toContain("Copie e guarde em um lugar seguro.");
+  expect(html).toContain("Copiar chave");
+  expect(html).toContain("Já guardei minha chave");
+  expect(html).toContain(fixture.keys.issued.credential);
+});
+
+test("renew and cancel confirm in the approved words", () => {
+  expect(render(RenewKeyScreen, { item: keys[0], busy: false, failure: null, onRenew: noop })).toContain("A nova chave também vale por 365 dias.");
+  const cancel = render(CancelKeyScreen, { item: keys[0], busy: false, failure: null, onCancel: noop });
+  expect(cancel).toContain("Cancelar a chave Estudos?");
+  expect(cancel).toContain("Manter chave");
+  expect(render(KeyMissingScreen)).toContain("Ver minhas chaves");
+});
+
+test("the secret is never written to browser storage", async () => {
+  const sources = await Promise.all(["key-screens.tsx", "key-flow.tsx", "member-actions.tsx"].map((name) => Bun.file(new URL(`./${name}`, import.meta.url)).text()));
+  for (const source of sources) expect(source).not.toMatch(/localStorage|sessionStorage|document\.cookie|console\./);
+});
+
+test("followed series list long names whole and offers to stop following", () => {
+  const items = [{ series: "ipca", created_at: "2026-12-12T13:30:00Z" }];
+  const html = render(SavedSeriesList, { items, cards: { ipca: card }, busy: false, notice: null, onUnfollow: noop });
+  expect(html).toContain("1 série · limite de 200");
+  expect(html).toContain(card.name);
+  expect(html).toContain("Parar de seguir");
+  expect(html).toContain('href="/series/ipca"');
+  expect(html).not.toMatch(/ellipsis|line-clamp|text-overflow/);
+});
+
+test("saved lists have empty, full, loading and error states", () => {
+  expect(render(SavedSeriesList, { items: [], cards: {}, busy: false, notice: null, onUnfollow: noop })).toContain("Você ainda não segue nenhuma série");
+  const many = Array.from({ length: 200 }, (_, index) => ({ series: `s${index}`, created_at: "2026-12-12T13:30:00Z" }));
+  expect(render(SavedSeriesList, { items: many, cards: {}, busy: false, notice: null, onUnfollow: noop })).toContain("Limite de 200 séries atingido.");
+  expect(render(SavedLoading, { tab: "comparacoes" })).toContain("Carregando suas comparações");
+  expect(render(SavedError, { tab: "series", onRetry: noop })).toContain("A lista não pôde ser carregada");
+  expect(render(SavedNotice, { text: "Você parou de seguir a série.", failure: null, onUndo: noop })).toContain("Desfazer");
+});
+
+test("saved comparisons show name, series, details and the two actions", () => {
+  const items = fixture.saved.comparisons.items;
+  const html = render(SavedComparisonList, { items, names: { selic_meta: "Meta Selic", ipca: "IPCA" }, notice: null, onDelete: noop });
+  expect(html).toContain("Juros e inflação");
+  expect(html).toContain("Meta Selic");
+  expect(html).toContain("inpc");
+  expect(html).toContain("2A · Base 100");
+  expect(html).toContain("Abrir");
+  expect(html).toContain("Excluir");
+  expect(render(SavedComparisonList, { items: [], names: {}, notice: null, onDelete: noop })).toContain("Você ainda não salvou uma comparação");
+});
+
+test("the delete dialog renders closed until a comparison is chosen", () => {
+  expect(render(DeleteComparisonDialog, { item: null, busy: false, failure: null, onConfirm: noop, onClose: noop })).not.toContain("Excluir comparação?");
+});
+
+test("visitors keep the links to the access page on the existing buttons", () => {
+  expect(render(FollowButton, { seriesKey: "ipca", noun: "série" })).toContain('href="/app/acesso"');
+  expect(render(SaveComparisonButton, { keys: ["ipca"], period: "2A", mode: "Base 100" })).toContain('href="/app/acesso"');
+});

@@ -1,0 +1,53 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { accessStage, type Failure, type Person } from "../domain/account";
+import { type ListRead } from "../domain/account-client";
+import { useSession } from "./use-session";
+
+export const browserFetch = (input: string, init?: RequestInit) => fetch(input, init);
+
+/** Where the member stands: still being read, unreadable, or admitted. Anyone else is sent to the access page. */
+export type MemberState = { status: "loading" } | { status: "failed"; reload: () => void } | { status: "ready"; person: Person };
+
+/** Pages of the account area are for admitted members: a visitor or a person still waiting goes to /app/acesso. */
+export function useAdmittedMember(): MemberState {
+  const router = useRouter();
+  const { session, reload } = useSession();
+  const person = session?.kind === "person" && accessStage(session.person) === "member" ? session.person : null;
+  const leaves = session !== null && session.kind !== "failed" && person === null;
+  useEffect(() => {
+    if (leaves) router.replace("/app/acesso");
+  }, [leaves, router]);
+  if (session?.kind === "failed") return { status: "failed", reload };
+  if (!session || leaves || !person) return { status: "loading" };
+  return { status: "ready", person };
+}
+
+/** A list read from the account API, with a way to read it again and to replace it after a change. */
+export type LoadedList<T> = { status: "loading"; reload: () => void } | { status: "failed"; failure: Failure; reload: () => void } | { status: "ready"; items: T[]; reload: () => void };
+
+/** Read a list once the caller asks for it (`enabled`) and again when `reload` runs. */
+export function useAccountList<T>(load: () => Promise<ListRead<T>>, enabled: boolean): LoadedList<T> {
+  const [round, setRound] = useState(0);
+  const [result, setResult] = useState<ListRead<T> | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let current = true;
+    load().then((read) => {
+      if (current) setResult(read);
+    });
+    return () => {
+      current = false;
+    };
+    // The loader is rebuilt on every render; reading again is driven by `round` and `enabled`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [round, enabled]);
+  // A list already on screen stays there while it is read again, so a notice about the last change is not lost.
+  const reload = useCallback(() => setRound((value) => value + 1), []);
+  if (!result) return { status: "loading", reload };
+  if (result.kind === "failed") return { status: "failed", failure: result.failure, reload };
+  if (result.kind === "visitor") return { status: "failed", failure: { code: "session_ended", message: "Sua sessão terminou. Entre de novo para continuar." }, reload };
+  return { status: "ready", items: result.items, reload };
+}

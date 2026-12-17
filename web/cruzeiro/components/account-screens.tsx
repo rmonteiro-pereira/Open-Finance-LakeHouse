@@ -4,10 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { dateText, roleLabel, type Failure, type Person } from "../domain/account";
 import { reasonLimit } from "../domain/account-client";
-
-/** Pages of the account area that later stages fill in. The links exist on the approved screens. */
-export const KEYS_PATH = "/app/chaves";
-export const PEOPLE_PATH = "/app/admin/pessoas";
+import { AccountTabs, PEOPLE_PATH } from "./account-tabs";
 
 /** The approved heading: accent bar, title, one line below it and an optional action on the right. */
 export function AccountTitle({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
@@ -42,7 +39,7 @@ function FailureText({ failure }: { failure: Failure | null }) {
 /** Shown while the account is being read. */
 export function LoadingScreen() {
   return (
-    <AccountFrame screen="carregando" tabs={<AccountTabs />}>
+    <AccountFrame screen="carregando" tabs={<AccountTabs current="conta" />}>
       <AccountTitle title="Minha conta" subtitle="Aguarde um instante." />
       <article className="card">
         <h6>Carregando sua conta</h6>
@@ -55,7 +52,7 @@ export function LoadingScreen() {
 /** Shown when the account cannot be read. Says what happened and what to do. */
 export function ErrorScreen({ onRetry }: { onRetry: () => void }) {
   return (
-    <AccountFrame screen="erro" tabs={<AccountTabs />}>
+    <AccountFrame screen="erro" tabs={<AccountTabs current="conta" />}>
       <AccountTitle
         title="Minha conta"
         subtitle="Sua conta está indisponível no momento."
@@ -233,21 +230,10 @@ export function InviteScreen({ signInHref, progress, failure }: { signInHref: st
   );
 }
 
-function AccountTabs() {
-  return (
-    <nav className="tabs account-tabs" aria-label="Conta e conexão">
-      <Link href="/app/conta" aria-current="page" data-on="">
-        Minha conta
-      </Link>
-      <Link href={KEYS_PATH}>Minhas chaves</Link>
-    </nav>
-  );
-}
-
 /** The member's data, the way out of the account and the link to the connection guide. */
 export function AccountScreen({ person, signOutHref }: { person: Person; signOutHref: string | null }) {
   return (
-    <AccountFrame screen="conta" tabs={<AccountTabs />}>
+    <AccountFrame screen="conta" tabs={<AccountTabs current="conta" saved />}>
       <AccountTitle title="Minha conta" subtitle="Seus dados de acesso." />
       <article className="card">
         <h6>Dados pessoais</h6>
@@ -292,7 +278,7 @@ export function AccountScreen({ person, signOutHref }: { person: Person; signOut
 /** The confirmation before the account is erased. */
 export function DeleteScreen({ busy, failure, onConfirm }: { busy: boolean; failure: Failure | null; onConfirm: () => void }) {
   return (
-    <AccountFrame screen="excluir-conta" tabs={<AccountTabs />}>
+    <AccountFrame screen="excluir-conta" tabs={<AccountTabs current="conta" />}>
       <AccountTitle title="Excluir sua conta?" subtitle="Esta ação não pode ser desfeita." />
       <article className="card">
         <h6>O que é apagado e o que fica</h6>
@@ -320,7 +306,7 @@ export function DeleteScreen({ busy, failure, onConfirm }: { busy: boolean; fail
 /** The last owner cannot erase the account: another Dono must exist first. */
 export function LastOwnerScreen({ person }: { person: Person }) {
   return (
-    <AccountFrame screen="conta-ultimo-dono" tabs={<AccountTabs />}>
+    <AccountFrame screen="conta-ultimo-dono" tabs={<AccountTabs current="conta" saved />}>
       <AccountTitle title="Minha conta" subtitle={`${person.name} · último Dono`} />
       <article className="card">
         <h6>Dados pessoais</h6>
