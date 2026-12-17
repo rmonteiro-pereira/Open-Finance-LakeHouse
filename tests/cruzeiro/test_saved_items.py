@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pytest
 
-from ofl.cruzeiro.queries import is_watchlist_stock_key, stock_watchlist
+from ofl.cruzeiro.queries import is_followable_stock_key, require_followable_series
 from tests.cruzeiro.test_account_journey import _invite
 
 FOLLOW = "/account-api/followed-series"
@@ -218,13 +218,42 @@ def test_stock_keys_outside_the_rule_are_refused(saved_service, key):
     assert client.post(COMPARE, headers=headers("first"), json=comparison).status_code == 404
 
 
-def test_stock_key_rule_against_the_registry_watchlist():
-    watchlist = stock_watchlist()
-    assert len(watchlist) == 15
-    assert is_watchlist_stock_key("acao_PETR4", watchlist)
-    assert is_watchlist_stock_key("acao_MGLU3", watchlist)
-    for key in ["acao_petr4", "acao_XXXX9", "acao_ABCD1", "acao_PETR4\n", "PETR4", "acao_PETR444"]:
-        assert not is_watchlist_stock_key(key, watchlist)
+def test_stock_key_rule_against_the_codes_of_the_snapshot():
+    codes = frozenset({"PETR4", "B3SA3"})
+    assert is_followable_stock_key("acao_PETR4", codes)
+    assert is_followable_stock_key("acao_B3SA3", codes)
+    for key in ["acao_petr4", "acao_MGLU3", "acao_XXXX9", "acao_PETR4\n", "PETR4", "acao_PETR444"]:
+        assert not is_followable_stock_key(key, codes)
+
+
+def test_the_snapshot_carries_only_the_stocks_of_its_site_slice(saved_service):
+    _, app, _ = saved_service
+    assert app.state.reader.acquire().stock_codes == {"PETR4", "B3SA3"}
+
+
+def test_a_plain_series_never_depends_on_the_stock_codes(saved_service):
+    _, app, _ = saved_service
+    version = app.state.reader.acquire()
+
+    class WithoutStockLookup:
+        series = version.series
+
+        @property
+        def stock_codes(self):
+            raise AssertionError("the stock codes were read for a catalog series")
+
+    require_followable_series(WithoutStockLookup(), "selic")
+
+
+def test_following_needs_no_repository_files(saved_service, tmp_path, monkeypatch):
+    client, _, headers = saved_service
+    _member(client, headers, "first")
+    monkeypatch.chdir(tmp_path)
+    assert _post(client, headers, FOLLOW, {"series": "selic"})["series"] == "selic"
+    assert _post(client, headers, FOLLOW, {"series": "acao_PETR4"})["series"] == "acao_PETR4"
+    assert _post(client, headers, COMPARE, COMPARISON | {"series": ["selic", "acao_B3SA3"]})[
+        "series"
+    ] == ["selic", "acao_B3SA3"]
 
 
 @pytest.mark.parametrize("path,total", [(FOLLOW, 200), (COMPARE, 50)])

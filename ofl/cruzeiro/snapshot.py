@@ -67,6 +67,7 @@ class SnapshotVersion:
     file_etags: Mapping[str, str]
     series: Mapping[str, SeriesMetadata]
     tables: Mapping[str, TableDescriptor]
+    stock_codes: frozenset[str]
     _observations: Mapping[str, SeriesIndex]
     _files: Mapping[str, bytes]
 
@@ -303,6 +304,9 @@ class SnapshotReader:
         tables = _unique(manifest.marts, "name")
         downloadable = _downloadable(tables, series)
         descriptors = [*downloadable.values()]
+        equity_slice = _equity_slice(tables)
+        if equity_slice is not None:
+            descriptors.append(equity_slice)
         if manifest.observations is not None:
             descriptors.append(manifest.observations)
         if sum(descriptor.bytes for descriptor in descriptors) > FILE_BYTES:
@@ -313,6 +317,10 @@ class SnapshotReader:
         if manifest.observations is not None:
             payload, parquet = self._file(manifest.observations, observations=True)
             observations = _observation_index(payload, parquet.schema_arrow, series)
+        # Read last, so a bad observation file is refused before anything else is decoded.
+        stock_codes = frozenset()
+        if equity_slice is not None:
+            stock_codes = _stock_codes(self._file(equity_slice)[1])
         return SnapshotVersion(
             run_id=manifest.run_id,
             generated_at=manifest.generated_at,
@@ -328,9 +336,37 @@ class SnapshotReader:
             ),
             series=MappingProxyType(series),
             tables=MappingProxyType(tables),
+            stock_codes=stock_codes,
             _observations=MappingProxyType(observations),
             _files=MappingProxyType(files),
         )
+
+
+def _equity_slice(tables: Mapping[str, TableDescriptor]) -> TableDescriptor | None:
+    """The site slice of the B3 daily prices: derived, not downloadable, built only from b3_cotahist."""
+    descriptor = tables.get("mart_equity_daily")
+    if (
+        descriptor is None
+        or descriptor.redistribution != "derived"
+        or descriptor.download
+        or descriptor.inputs != ("b3_cotahist",)
+    ):
+        return None
+    return descriptor
+
+
+def _stock_codes(parquet: pq.ParquetFile) -> frozenset[str]:
+    """The stock codes the site shows, read from the slice's `symbol` column only."""
+    if "symbol" not in parquet.schema_arrow.names:
+        raise SnapshotError("equity slice has no symbol column")
+    codes: set[str] = set()
+    for batch in parquet.iter_batches(columns=["symbol"], batch_size=DECODE_ROWS):
+        codes.update(
+            symbol
+            for symbol in pc.unique(batch.column("symbol")).to_pylist()
+            if isinstance(symbol, str)
+        )
+    return frozenset(codes)
 
 
 def _downloadable(

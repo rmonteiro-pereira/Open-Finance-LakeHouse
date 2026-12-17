@@ -58,7 +58,9 @@ def test_values_and_open_files_match_parquet(published, server):
                 version.table_file(descriptor["name"]) == (root / descriptor["path"]).read_bytes()
             )
         else:
-            assert "/" + descriptor["path"] not in requests
+            if descriptor["name"] != "mart_equity_daily":
+                # The equity site slice is read once, for its `symbol` column, to know which stocks the lists accept.
+                assert "/" + descriptor["path"] not in requests
             with pytest.raises(LookupError):
                 version.table_file(descriptor["name"])
     with pytest.raises(LookupError):

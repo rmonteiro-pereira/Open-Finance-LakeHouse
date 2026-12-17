@@ -7,7 +7,6 @@ from typing import Literal
 from fastapi import Request
 
 from ofl.attribution import attribution
-from ofl.registry import load_registry
 
 from .pagination import Cursor, decode_cursor, encode_cursor
 from .problems import Problem
@@ -39,31 +38,25 @@ def require_series(version, key):
 
 # Four letters or digits and one or two digits: B3SA3 has a digit among its first four characters.
 STOCK_KEY_PATTERN = re.compile(r"acao_([A-Z0-9]{4}[0-9]{1,2})")
-STOCK_HANDLER = "b3_cotahist"
 
 
-def stock_watchlist() -> frozenset[str]:
-    """Read the stock codes the registry ingests from B3 COTAHIST."""
-    codes: set[str] = set()
-    for series in load_registry().by_handler(STOCK_HANDLER):
-        codes.update(series.extra.get("tickers", []))
-    return frozenset(codes)
-
-
-def is_watchlist_stock_key(key: str, watchlist: frozenset[str]) -> bool:
-    """Accept only the site's upper-case `acao_<CODE>` key for a watchlist code."""
+def is_followable_stock_key(key: str, stock_codes: frozenset[str]) -> bool:
+    """Accept only the site's upper-case `acao_<CODE>` key for a code the published snapshot carries."""
     match = STOCK_KEY_PATTERN.fullmatch(key)
-    return match is not None and match.group(1) in watchlist
+    return match is not None and match.group(1) in stock_codes
 
 
 def require_followable_series(version, key):
-    """Allow personal lists to hold a visible catalog series or a watchlist stock.
+    """Allow personal lists to hold a visible catalog series or a stock of the snapshot's site slice.
 
+    The catalog is asked first, so a plain series never depends on the stock codes.
     Stocks have no catalog entry or public data route, so only the account lists accept them.
     """
-    if is_watchlist_stock_key(key, stock_watchlist()):
+    if visible_series(version.series.get(key)):
         return
-    require_series(version, key)
+    if is_followable_stock_key(key, version.stock_codes):
+        return
+    raise Problem(404, "not_found", "Series not found")
 
 
 def _series_metadata(version, metadata):

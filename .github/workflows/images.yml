@@ -10,6 +10,12 @@
 #     has to grant this repository write access first (package settings, "Manage
 #     Actions access"); until then a push is denied with `read_package`.
 #
+#   * cruzeiro-api smoke test: after the image builds, run it once with no repository
+#     files in it, against the synthetic snapshot of tools/build_web_fixture.py served on
+#     the runner's loopback (no external network). The app must import and the follow
+#     check must accept a catalog series and a listed stock. An image that lacks a file
+#     the code reads (the stock list once came from sources/registry.yml) fails here.
+#
 # Only runs when something that ends up inside an image changes.
 name: images
 
@@ -29,6 +35,8 @@ on:
       - "web/bun.lock"
       - ".dockerignore"
       - ".github/workflows/images.yml"
+      - "tools/build_web_fixture.py"
+      - "tools/cruzeiro_image_smoke.py"
   pull_request:
     paths: *image_paths
 
@@ -77,3 +85,38 @@ jobs:
             ghcr.io/rmonteiro-pereira/ofl-runtime:${{ matrix.lane }}-${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.lane }}
           cache-to: type=gha,scope=${{ matrix.lane }},mode=max
+
+  cruzeiro-api-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # The runner's system Python is newer than the locked wheels (pyarrow) support.
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.11"
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Same Dockerfile and cache scope as the build job, so this is normally a cache hit; it is loaded, never pushed.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.cruzeiro-api
+          load: true
+          push: false
+          tags: ofl-cruzeiro-api:smoke
+          cache-from: type=gha,scope=cruzeiro-api
+
+      - name: Build the synthetic snapshot and serve it on loopback
+        run: |
+          uv sync --locked
+          uv run --no-sync python tools/build_web_fixture.py /tmp/ofl-smoke-snapshot
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory /tmp/ofl-smoke-snapshot >/tmp/ofl-smoke-snapshot.log 2>&1 &
+
+      - name: Run the image with no repository files
+        run: |
+          docker run --rm -i --network host --entrypoint python ofl-cruzeiro-api:smoke - http://127.0.0.1:8765 < tools/cruzeiro_image_smoke.py

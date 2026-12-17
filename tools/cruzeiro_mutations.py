@@ -1754,6 +1754,13 @@ MUTATIONS.extend(
             "tests/cruzeiro/test_saved_items.py::test_saved_visibility_and_missing_snapshot",
         ),
         (
+            "saved items stock code membership",
+            "ofl/cruzeiro/queries.py",
+            "return match is not None and match.group(1) in stock_codes",
+            "return match is not None",
+            "tests/cruzeiro/test_saved_items.py::test_stock_keys_outside_the_rule_are_refused",
+        ),
+        (
             "saved items follow visibility",
             "ofl/cruzeiro/account_api.py",
             "require_followable_series(acquire_version(request), body.series)",

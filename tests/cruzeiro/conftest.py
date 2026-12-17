@@ -162,6 +162,14 @@ def published(tmp_path):
         connection.execute(
             "CREATE TABLE mart_inflation_panel AS SELECT DATE '2024-01-01' AS month, 2.0 AS value"
         )
+        # One B3 COTAHIST row per stock and a Yahoo row: only the first kind reaches the site slice.
+        connection.execute(
+            "CREATE TABLE mart_equity_daily AS SELECT * FROM (VALUES "
+            "('PETR4', DATE '2024-01-02', 'b3_cotahist', 37.9, 38.4, 37.5, 38.1, 1000.0, 0.5), "
+            "('B3SA3', DATE '2024-01-02', 'b3_cotahist', 12.9, 13.4, 12.5, 13.1, 2000.0, 0.4), "
+            "('^GSPC', DATE '2024-01-02', 'yahoo_global', 4900.0, 4950.0, 4890.0, 4940.0, 0.0, 0.8)) "
+            "t(symbol, date, source, open, high, low, close, volume, daily_return_pct)"
+        )
         connection.execute(
             "CREATE TABLE fact_observation(series_id VARCHAR, date DATE, value DOUBLE)"
         )
