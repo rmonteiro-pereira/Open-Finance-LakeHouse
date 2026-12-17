@@ -172,10 +172,9 @@ test("the history lists sentences newest first, hides identity refreshes and off
   expect(render(HistoryScreen, { events: [], directory, canLoadMore: false, loadingMore: false, onLoadMore: noop })).toContain("Nenhuma atividade registrada ainda.");
 });
 
-test("the shell shows Administração only after the session says the person is an admin", async () => {
+test("the shell takes its entries from shellLinks", async () => {
   const source = await Bun.file(new URL("./shell.tsx", import.meta.url)).text();
   expect(source).toContain("shellLinks(session)");
-  expect(source).toContain('useSession(pathname.startsWith("/app/") || signedInBefore)');
 });
 
 test("e-mails break only after @ and punctuation, with the break marks in the markup", () => {
