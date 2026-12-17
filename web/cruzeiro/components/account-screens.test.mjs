@@ -149,8 +149,8 @@ test("the invitation falls back to general words when there is no preview", () =
   expect(html).not.toMatch(/até \d/);
 });
 
-test("the invitation names the inviter and the last day from the preview", () => {
-  const html = render(InviteScreen, { signInHref: null, progress: "accepting", failure: null, preview: fixture.invite_preview });
+test("the invitation names the inviter and the last day from the preview before sign-in", () => {
+  const html = render(InviteScreen, { signInHref: "/oauth2/start?rd=x", progress: "waiting", failure: null, preview: fixture.invite_preview });
   expect(html).toContain("Titular Exemplo convidou você para participar como Membro.");
   expect(html).toContain("Convite de uso único, válido por 7 dias, até 24 de dezembro de 2026.");
 });

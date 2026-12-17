@@ -185,7 +185,7 @@ test("the request date is read from the account and stays optional", () => {
 test("the invitation preview posts the secret in the body and never in the address", async () => {
   const { fetcher, calls } = recordingFetch(answer(200, fixture.invite_preview));
   expect(await previewInvite(fetcher, "example-secret")).toEqual(fixture.invite_preview);
-  expect(calls[0].input).toBe("/account-api/invites/preview");
+  expect(calls[0].input).toBe("/api/v1/invites/preview");
   expect(calls[0].init.method).toBe("POST");
   expect(JSON.parse(calls[0].init.body)).toEqual({ credential: "example-secret" });
 });

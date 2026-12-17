@@ -21,12 +21,12 @@ export type Outcome = { ok: true } | { ok: false; failure: Failure };
 
 type SendInit = Omit<RequestInit, "headers"> & { headers?: Record<string, string> };
 
-async function send(fetcher: AccountFetch, path: string, init: SendInit): Promise<Response | null> {
+async function send(fetcher: AccountFetch, path: string, init: SendInit, base: string = ACCOUNT_API): Promise<Response | null> {
   const { headers, ...rest } = init;
   try {
     // A sign-in redirect must not be followed: it points at another site, so it only tells us nobody is signed in.
     // Accept is set last so no caller can replace it: without it the platform answers an unsigned request with a redirect instead of 401.
-    return await fetcher(`${ACCOUNT_API}${path}`, {
+    return await fetcher(`${base}${path}`, {
       credentials: "same-origin",
       cache: "no-store",
       redirect: "manual",
@@ -122,10 +122,16 @@ export function requestAccess(fetcher: AccountFetch, reason: string): Promise<Ou
   return submit(fetcher, "/access-requests", "POST", { reason: reason.trim() });
 }
 
-/** Read who invited the person and until when, without using the invitation. Any failure gives null: the screen then says it in general words. */
+/** The one public route the account area uses: the holder of an invitation link has no session yet. */
+const INVITE_PREVIEW_ADDRESS = "/api/v1/invites/preview";
+
+/** Read who invited the person and until when, without a session and without using the invitation. Any failure gives null: the screen then says it in general words. */
 export async function previewInvite(fetcher: AccountFetch, credential: string): Promise<InvitePreview | null> {
-  const answer = await submitForAnswer(fetcher, "/invites/preview", "POST", { credential }, invitePreviewSchema);
-  return answer.ok ? answer.data : null;
+  const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential }) };
+  const response = await send(fetcher, INVITE_PREVIEW_ADDRESS, init, "");
+  if (!response?.ok) return null;
+  const parsed = invitePreviewSchema.safeParse(await response.json().catch(() => null));
+  return parsed.success ? parsed.data : null;
 }
 
 /** Use an invitation once for the signed-in person. */

@@ -120,28 +120,26 @@ export function InviteFlow() {
   const started = useRef(false);
   const signedIn = session?.kind === "person";
   useEffect(() => {
+    // The preview needs no sign-in, so the invitation is worded for the visitor too. It only words the screen: accepting does not wait for it.
+    if (credential) previewInvite(browserFetch, credential).then(setPreview);
+  }, [credential]);
+  useEffect(() => {
     if (!signedIn || !credential || started.current) return;
     started.current = true;
-    // The preview only words the screen; accepting goes ahead whether or not it was read.
-    previewInvite(browserFetch, credential)
-      .then((found) => {
-        setPreview(found);
-        return acceptStoredInvite(browserFetch, sessionStorage, INVITE_STORAGE_KEY, credential);
-      })
-      .then((outcome) => {
-        if (outcome.ok) {
-          // The person's status changed, so the shared session must be read again before the account page trusts it.
-          reload();
-          router.replace("/app/conta");
-        } else {
-          setFailure(outcome.failure);
-        }
-      });
+    acceptStoredInvite(browserFetch, sessionStorage, INVITE_STORAGE_KEY, credential).then((outcome) => {
+      if (outcome.ok) {
+        // The person's status changed, so the shared session must be read again before the account page trusts it.
+        reload();
+        router.replace("/app/conta");
+      } else {
+        setFailure(outcome.failure);
+      }
+    });
   }, [signedIn, credential, router, reload]);
   if (credential === undefined || !session) return <LoadingScreen />;
   if (session.kind === "failed") return <ErrorScreen onRetry={() => window.location.reload()} />;
   if (!credential && !failure) return <InviteScreen signInHref={null} progress="incomplete" failure={null} />;
   if (failure) return <InviteScreen signInHref={null} progress="failed" failure={failure} preview={preview} />;
-  if (session.kind === "visitor") return <InviteScreen signInHref={signInAddress("/app/acesso/convite")} progress="waiting" failure={null} />;
+  if (session.kind === "visitor") return <InviteScreen signInHref={signInAddress("/app/acesso/convite")} progress="waiting" failure={null} preview={preview} />;
   return <InviteScreen signInHref={null} progress="accepting" failure={null} preview={preview} />;
 }
