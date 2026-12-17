@@ -10,18 +10,30 @@ import { summarizeStockColumns } from "../cruzeiro/domain/stock-figures";
 import { monthEndClosesFromColumns } from "../cruzeiro/domain/stock-series";
 import type { Point } from "../cruzeiro/domain/numbers";
 import type { DailyPrice, StockCompany, StockSummary } from "../cruzeiro/domain/stock-types";
-import { readEquityDaily } from "./snapshot";
+import { getLatestManifestPath, readEquityRelease } from "./snapshot";
 
-async function cachedStockColumns(): Promise<Record<string, StockColumns> | null> {
+/** The current release's prices, grouped by code. Reading it also groups a new release, in the background, before the old one stops serving. */
+async function currentStockColumnsPath(): Promise<string> {
   "use cache";
   cacheLife("snapshot");
-  const table = await readEquityDaily();
+
+  const manifestPath = await getLatestManifestPath();
+  await groupedStockColumns(manifestPath);
+  return manifestPath;
+}
+
+/** Prices grouped by code for one release, kept until they expire and keyed by the manifest path, because a published release never changes. */
+async function groupedStockColumns(manifestPath: string): Promise<Record<string, StockColumns> | null> {
+  "use cache";
+  cacheLife("max");
+
+  const table = await readEquityRelease(manifestPath);
   return table?.symbol.length ? groupEquityColumns(table) : null;
 }
 
 async function readColumns(): Promise<Record<string, StockColumns> | null> {
   await connection();
-  return cachedStockColumns();
+  return groupedStockColumns(await currentStockColumnsPath());
 }
 
 /** The watchlist codes the release carries, or null while it does not carry the prices. */

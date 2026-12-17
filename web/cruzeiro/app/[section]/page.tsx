@@ -1,8 +1,7 @@
 import { UrlState } from "../../components/url-controls";
 import { Comparison } from "../../components/comparison";
 import { Connect } from "../../components/connect";
-import { getPublicSnapshot } from "../../../server/snapshot";
-import { prepareSeries } from "../../domain/series";
+import { getPreparedRelease } from "../../../server/snapshot";
 import { Panel } from "../../components/panel";
 import { ScreenState, StateNotice } from "../../components/screen-state";
 import { field, parseQuery, type Query } from "../../domain/query";
@@ -25,18 +24,17 @@ export default async function PublicSectionPage({ params, searchParams }: { para
 
   const path = `/${section}`;
   if (["loading", "error", "empty"].includes(field(rawQuery, "state"))) return <ScreenState query={parseQuery(rawQuery, [], "public")} path={path} />;
-  const snapshot = await getPublicSnapshot();
-  const series = prepareSeries(snapshot);
+  const { series, generatedAt, runId } = await getPreparedRelease();
   const comparable = section === "comparar" ? [...series, ...(await readStockSeries())] : series;
   const query = parseQuery(
     rawQuery,
     comparable.map((item) => item.key),
     section === "comparar" ? "comparison" : "public",
   );
-  const publication = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(snapshot.manifest.generated_at));
+  const publication = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(generatedAt));
   let content = <Panel series={series} query={query} publication={publication} />;
   if (section === "comparar") content = <Comparison series={comparable} query={query} />;
-  if (section === "conectar") content = <Connect tab={field(query, "tab")} series={series} snapshotId={snapshot.manifest.run_id} />;
+  if (section === "conectar") content = <Connect tab={field(query, "tab")} series={series} snapshotId={runId} />;
   return (
     <UrlState query={query}>
       <StateNotice query={query} path={path} />

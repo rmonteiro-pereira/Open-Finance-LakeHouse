@@ -5,6 +5,7 @@ import { compressors } from "hyparquet-compressors";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 import { waitForOtherWork, type EquityColumns } from "../cruzeiro/domain/equity-rows";
+import { prepareSeries, type DisplaySeries } from "../cruzeiro/domain/series";
 
 export type Tier = "open" | "derived" | "private";
 
@@ -158,13 +159,16 @@ export type PublicSnapshot = {
   tables: Record<string, Record<string, unknown>[]>;
 };
 
+/** The current release as the pages show it: every public series prepared for display, with the two facts of the manifest the pages print. */
+export type PreparedRelease = { runId: string; generatedAt: string; series: DisplaySeries[] };
+
 /**
  * The public release the Cruzeiro pages draw from, read when a page is asked for and never while the image is built.
  * The address is only known at run time, and a page rendered at build time would keep old data.
  */
-export async function getPublicSnapshot(): Promise<PublicSnapshot> {
+export async function getPreparedRelease(): Promise<PreparedRelease> {
   await connection();
-  return readPublicRelease(await readLatestManifestPath());
+  return readPreparedRelease(await readLatestManifestPath());
 }
 
 /** The catalog of the current release and whether it carries the real-interest table. Small: it never downloads observations. */
@@ -190,20 +194,35 @@ async function readCatalogIndex(): Promise<CatalogIndex> {
 
 const OBSERVATIONS_PER_TURN = 5000;
 
-/** Where the current release lives. Reading it also reads that release, so a new release is loaded in the background while the old path keeps being served. */
+/** Where the current release lives. Reading it also prepares that release, so a new release is loaded in the background while the old path keeps being served. */
 async function readLatestManifestPath(): Promise<string> {
   "use cache";
   cacheLife("snapshot");
 
+  const manifestPath = await getLatestManifestPath();
+  await readPreparedRelease(manifestPath);
+  return manifestPath;
+}
+
+/** The manifest path `latest.json` names right now. */
+export async function getLatestManifestPath(): Promise<string> {
   const latest = await getJson<{ manifest: string }>("latest.json", AbortSignal.timeout(30_000));
-  await readPublicRelease(latest.manifest);
   return latest.manifest;
 }
 
+// A release whose optional table failed to download is shown without it and looked at again after this many seconds.
+const INCOMPLETE_RELEASE_RETRY_SECONDS = 30;
+
 const isOpenRealInterest = (mart: Mart) => mart.name === "mart_real_interest" && mart.redistribution === "open" && mart.download;
 
-/** One release with its optional real-interest table. The table is cached on its own so a failed download is retried instead of kept for the release. */
-async function readPublicRelease(manifestPath: string): Promise<PublicSnapshot> {
+/**
+ * One release prepared for display, kept until it expires and keyed by the manifest path, because a published release never changes.
+ * The work done once per release is here, so a request only decodes the result: parsing the observations and decorating every series.
+ */
+async function readPreparedRelease(manifestPath: string): Promise<PreparedRelease> {
+  "use cache";
+  cacheLife("max");
+
   const release = await readReleaseObservations(manifestPath);
   const realInterest = release.manifest.marts.find(isOpenRealInterest);
   const realRows = realInterest
@@ -212,7 +231,9 @@ async function readPublicRelease(manifestPath: string): Promise<PublicSnapshot> 
         realInterest.columns.map((column) => column.name),
       ).catch(() => undefined)
     : undefined;
-  return { ...release, tables: realRows ? { mart_real_interest: realRows } : {} };
+  if (realInterest && !realRows) cacheLife({ revalidate: INCOMPLETE_RELEASE_RETRY_SECONDS });
+  const series = prepareSeries({ ...release, tables: realRows ? { mart_real_interest: realRows } : {} });
+  return { runId: release.manifest.run_id, generatedAt: release.manifest.generated_at, series };
 }
 
 async function readRealInterest(path: string, columns: string[]): Promise<Record<string, unknown>[]> {
@@ -222,11 +243,8 @@ async function readRealInterest(path: string, columns: string[]): Promise<Record
   return getRows(path, columns);
 }
 
-/** A release never changes once published, so its parsed observations are kept until they expire and are keyed by the manifest path. */
+/** The parsed observations of one release. Not cached on its own: the prepared release made from them is. */
 async function readReleaseObservations(manifestPath: string): Promise<Omit<PublicSnapshot, "tables">> {
-  "use cache";
-  cacheLife("max");
-
   const deadline = AbortSignal.timeout(30_000);
   const manifest = await getJson<Manifest>(manifestPath, deadline);
   const catalog = await getJson<{ series: PublicSeries[] }>(manifest.catalog, deadline);
@@ -242,11 +260,7 @@ async function readReleaseObservations(manifestPath: string): Promise<Omit<Publi
     (observations[key] ??= []).push({ date, value: value !== null && Number.isFinite(value) ? value : null });
   }
   for (const values of Object.values(observations)) values.sort((first, second) => first.date.localeCompare(second.date));
-  return {
-    manifest,
-    catalog: catalog.series,
-    observations,
-  };
+  return { manifest, catalog: catalog.series, observations };
 }
 
 const EQUITY_COLUMNS = ["symbol", "date", "open", "high", "low", "close", "volume"];
@@ -263,18 +277,8 @@ export function isEquitySlice(mart: Mart): boolean {
 /**
  * Daily B3 prices from the public release, or null while the release does not carry the site slice.
  * Only the seven columns above are read; nothing else in the table ever reaches a page.
- * The caller waits for the request (`connection()`) before using this, as the other readers do.
  */
-export async function readEquityDaily(): Promise<EquityColumns | null> {
-  const latest = await getJson<{ manifest: string }>("latest.json", AbortSignal.timeout(30_000));
-  return readEquityRelease(latest.manifest);
-}
-
-/** The price columns of one release, kept until they expire and keyed by the manifest path. */
-async function readEquityRelease(manifestPath: string): Promise<EquityColumns | null> {
-  "use cache";
-  cacheLife("max");
-
+export async function readEquityRelease(manifestPath: string): Promise<EquityColumns | null> {
   const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
   const mart = manifest.marts.find(isEquitySlice);
   return mart ? getColumns(mart.path) : null;

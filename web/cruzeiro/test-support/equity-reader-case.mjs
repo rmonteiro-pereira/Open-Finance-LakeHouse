@@ -10,7 +10,7 @@ mock.module("hyparquet", () => ({
     for (const name of columns) onChunk({ columnName: name, columnData: values[name], rowStart: 0, rowEnd: 1 });
   },
 }));
-const { readEquityDaily } = await import("../../server/snapshot");
+const { readEquityRelease } = await import("../../server/snapshot");
 const slice = { name: "mart_equity_daily", path: "equity.parquet", redistribution: "derived", download: false, inputs: ["b3_cotahist"], columns: [] };
 let releaseNumber = 0;
 async function readWith(martOverrides, release = `manifest-${releaseNumber++}.json`) {
@@ -25,7 +25,7 @@ async function readWith(martOverrides, release = `manifest-${releaseNumber++}.js
     return new Response(new ArrayBuffer(1));
   };
   try {
-    return { rows: await readEquityDaily(), paths };
+    return { rows: await readEquityRelease(release), paths };
   } finally {
     globalThis.fetch = original;
   }

@@ -1,8 +1,8 @@
 import { UrlState } from "../../../components/url-controls";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import { getPublicSnapshot } from "../../../../server/snapshot";
-import { prepareSeries, withheldKeys } from "../../../domain/series";
+import { getPreparedRelease } from "../../../../server/snapshot";
+import { withheldKeys } from "../../../domain/series";
 import { parsePeriod, type Query } from "../../../domain/query";
 import { ScreenState, StateNotice } from "../../../components/screen-state";
 import { field, parseQuery } from "../../../domain/query";
@@ -14,8 +14,7 @@ export default async function SeriesPage({ params, searchParams }: { params: Pro
   if (withheldKeys.has(key)) notFound();
   const rawQuery = await searchParams;
 
-  const snapshot = await getPublicSnapshot();
-  const series = prepareSeries(snapshot);
+  const { series, generatedAt } = await getPreparedRelease();
   const query = parseQuery(
     rawQuery,
     series.map((item) => item.key),
@@ -28,7 +27,7 @@ export default async function SeriesPage({ params, searchParams }: { params: Pro
   return (
     <UrlState query={query}>
       <StateNotice query={query} path={`/series/${key}`} />
-      <SeriesView item={item} series={series} period={parsePeriod(query)} query={query} generatedAt={snapshot.manifest.generated_at} />
+      <SeriesView item={item} series={series} period={parsePeriod(query)} query={query} generatedAt={generatedAt} />
     </UrlState>
   );
 }

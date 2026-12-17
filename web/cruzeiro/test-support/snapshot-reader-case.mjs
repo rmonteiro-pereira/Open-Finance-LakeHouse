@@ -14,7 +14,7 @@ mock.module("hyparquet", () => ({
   },
   parquetReadObjects: async () => [],
 }));
-const { getPublicSnapshot } = await import("../../server/snapshot");
+const { getPreparedRelease } = await import("../../server/snapshot");
 async function verifySnapshotReader() {
   const original = globalThis.fetch;
   process.env.SNAPSHOT_URL = "http://localhost:8766";
@@ -28,24 +28,32 @@ async function verifySnapshotReader() {
     if (path === "/latest.json") return Response.json({ manifest: "manifest.json" });
     if (path === "/manifest.json")
       return Response.json({
+        run_id: "run-1",
+        generated_at: "2026-12-17T00:00:00+00:00",
         catalog: "catalog.json",
         observations: { path: "observations.parquet" },
         marts: ["mart_fx", "mart_real_interest"].map((name) => ({ name, path: name, redistribution: "open", download: true, columns: [] })),
       });
-    if (path === "/catalog.json") return Response.json({ series: [] });
+    if (path === "/catalog.json") return Response.json({ series: [{ key: "ipca", name: "IPCA", domain: "prices", source: "ibge", unit: "percent", frequency: "monthly", redistribution: "open", rows: 1 }] });
     if (path === "/observations.parquet") return new Response(new ArrayBuffer(1));
     if (path === "/mart_real_interest" && realInterestAvailable) return new Response(new ArrayBuffer(1));
     return new Response(null, { status: 503 });
   };
   try {
-    const snapshot = await getPublicSnapshot();
-    assert.equal(snapshot.observations.ipca.length, 1);
-    assert.equal(snapshot.tables.mart_real_interest, undefined);
+    const snapshot = await getPreparedRelease();
+    assert.deepEqual(
+      snapshot.series.map((item) => [item.key, item.points.length]),
+      [["ipca", 1]],
+    );
+    assert.equal(snapshot.runId, "run-1");
+    const realInterestAsks = () => paths.filter((path) => path === "/mart_real_interest").length;
+    const asksBeforeRetry = realInterestAsks();
+    assert.ok(asksBeforeRetry > 0);
     assert.equal(paths.includes("/mart_fx"), false);
     // A failed optional table must not stay missing for the release: the next read asks for it again.
     realInterestAvailable = true;
-    const retried = await getPublicSnapshot();
-    assert.deepEqual(retried.tables, { mart_real_interest: [] });
+    await getPreparedRelease();
+    assert.ok(realInterestAsks() > asksBeforeRetry);
   } finally {
     globalThis.fetch = original;
   }
