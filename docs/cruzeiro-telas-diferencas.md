@@ -176,4 +176,4 @@ A administração usa o texto das telas como está: "Ana é a última titular. O
 
 Por decisão de 17/12, o papel aparece como "Titular" (no lugar de Dono e Dona) em todos os textos de Minha conta e da administração; o valor `owner` da API não muda.
 
-No histórico, "Ver mais" é um resumo de `details` com o triângulo do navegador, como nas telas; abrir carrega os 20 registros seguintes e fecha de novo. Na tela de aprovar pedido o nome vai em negrito quando é curto e em peso normal quando passa de 30 caracteres, como nas telas. O motivo do pedido aparece exatamente como a pessoa escreveu; as telas o mostram em minúscula depois de "Motivo:" porque o texto de exemplo era assim.
+No histórico, "Ver mais" é um resumo de `details` com o triângulo do navegador, como nas telas; abrir carrega os 20 registros seguintes e fecha de novo. Na tela de aprovar pedido o nome vai sempre em negrito: as telas são inconsistentes (negrito no exemplo de Bruno, peso normal no de Maria) e o site segue o exemplo de Bruno. O motivo do pedido aparece exatamente como a pessoa escreveu; as telas o mostram em minúscula depois de "Motivo:" porque o texto de exemplo era assim.

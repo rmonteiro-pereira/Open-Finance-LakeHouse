@@ -189,10 +189,10 @@ test("the administration key list keeps the limits in regular weight while the p
   expect(css).not.toMatch(/\.account td\.mono \{[^}]*font-weight/);
 });
 
-test("the approval screen bolds a short name and leaves a long one regular, and shows the reason as written", () => {
+test("the approval screen always bolds the name, however long, and shows the reason as written", () => {
   const short = render(RequestDecision, { item: requests[0], decision: "approve", busy: false, failure: null, onConfirm: noop });
   expect(short).toContain("<strong>Bruno Almeida</strong>");
   expect(short).toContain("Motivo: Quero acompanhar juros e inflação nos meus estudos.");
   const long = render(RequestDecision, { item: requests[1], decision: "approve", busy: false, failure: null, onConfirm: noop });
-  expect(long).not.toContain("<strong>");
+  expect(long).toContain("<strong>Maria Eduarda de Albuquerque Vasconcelos e Oliveira</strong>");
 });
