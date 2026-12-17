@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import fixture from "./account-api-fixture.json";
 import {
+  changeApplies,
+  changeBody,
   activeHeldKeys,
   adminUserSchema,
   ageText,
@@ -196,4 +198,23 @@ test("an invitation is named by the person with that address, or by the address 
   expect(auditSentence({ ...forCarla, action: "invite.create" }, directory)).toBe("Ana criou um convite para Carla.");
   expect(auditSentence({ ...forCarla, action: "invite.revoke" }, directory)).toBe("Ana revogou o convite de Carla.");
   expect(auditSentence(events[1], directory)).toBe("Ana revogou o convite de daniel@example.org.");
+});
+
+test("a change applies only to a person in the state it starts from", () => {
+  const [ana, bruno, maria] = users;
+  expect(changeApplies("role", bruno)).toBe(true);
+  expect(changeApplies("suspend", bruno)).toBe(true);
+  expect(changeApplies("reactivate", bruno)).toBe(false);
+  expect(changeApplies("reactivate", maria)).toBe(true);
+  expect(changeApplies("role", maria)).toBe(false);
+  expect(changeApplies("suspend", maria)).toBe(false);
+  expect(changeApplies("role", { ...ana, status: "pending" })).toBe(false);
+});
+
+test("the change body keeps what is not being changed", () => {
+  const [ana, bruno, maria] = users;
+  expect(changeBody("role", bruno)).toEqual({ role: "owner", status: "active" });
+  expect(changeBody("role", ana)).toEqual({ role: "member", status: "active" });
+  expect(changeBody("suspend", ana)).toEqual({ role: "owner", status: "suspended" });
+  expect(changeBody("reactivate", maria)).toEqual({ role: "member", status: "active" });
 });

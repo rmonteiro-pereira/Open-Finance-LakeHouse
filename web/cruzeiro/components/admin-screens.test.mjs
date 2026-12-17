@@ -2,12 +2,12 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fixture from "../domain/account-api-fixture.json";
-import { adminUserSchema, auditDirectory, auditEventSchema, heldKeySchema, inviteSchema, pendingRequestSchema } from "../domain/admin";
+import { adminUserSchema, auditDirectory, changeBody, auditEventSchema, heldKeySchema, inviteSchema, pendingRequestSchema } from "../domain/admin";
 import { AdminError, AdminLoading, AdminMissing, ConfirmScreen } from "./admin-parts";
 import { EmailText } from "./email-text";
 import { HistoryScreen } from "./admin-history";
 import { AllKeysEmpty, AllKeysList, LimitsScreen } from "./admin-keys";
-import { PeopleList, PersonChangeScreen, changeBody, changeText } from "./admin-people";
+import { PeopleList, PersonChangeScreen, changeText } from "./admin-people";
 import { CreateInviteForm, InvitesEmpty, InvitesList } from "./admin-invites";
 import { RequestDecision, RequestsEmpty, RequestsList } from "./admin-requests";
 

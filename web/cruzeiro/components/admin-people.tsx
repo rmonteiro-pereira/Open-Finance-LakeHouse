@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Failure } from "../domain/account";
-import { firstName, isLastOwner, listedPeople, roleAndStatus, type AdminUser } from "../domain/admin";
+import { changeApplies, changeBody, firstName, isLastOwner, listedPeople, roleAndStatus, type AdminUser, type PersonChange } from "../domain/admin";
 import { changeUser, listAdminUsers } from "../domain/admin-client";
 import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen, PersonCell } from "./admin-parts";
@@ -99,8 +99,6 @@ export function PeopleFlow() {
   return <PeopleList users={list.items} />;
 }
 
-export type PersonChange = "role" | "suspend" | "reactivate";
-
 type ChangeText = { screen: string; title: string; subtitle?: string; card: string; body: string[]; confirm: string; busy: string; keep: string; danger: boolean };
 
 /** The words of each person change. The role change reads both ways: Member to Titular and Titular to Member. */
@@ -155,13 +153,6 @@ export function changeText(change: PersonChange, user: AdminUser): ChangeText {
   };
 }
 
-/** What the API is asked to store for each change. Role and status are always sent together. */
-export function changeBody(change: PersonChange, user: AdminUser): Pick<AdminUser, "role" | "status"> {
-  if (change === "suspend") return { role: user.role, status: "suspended" };
-  if (change === "reactivate") return { role: user.role, status: "active" };
-  return { role: user.role === "owner" ? "member" : "owner", status: user.status };
-}
-
 export function PersonChangeScreen({ change, user, busy, failure, onConfirm }: { change: PersonChange; user: AdminUser; busy: boolean; failure: Failure | null; onConfirm: () => void }) {
   const text = changeText(change, user);
   return (
@@ -198,8 +189,7 @@ export function PersonChangeFlow({ id, change }: { id: string; change: PersonCha
   if (admin.status === "loading" || list.status === "loading") return <AdminLoading tab="pessoas" title={TITLE} />;
   if (list.status === "failed") return <AdminError tab="pessoas" title={TITLE} onRetry={list.reload} />;
   const user = list.items.find((entry) => entry.id === id);
-  const applicable = user && (change === "reactivate" ? user.status === "suspended" : user.status === "active");
-  if (!user || !applicable) return <AdminMissing tab="pessoas" title={TITLE} backHref="/app/admin/pessoas" backLabel="Ver pessoas" />;
+  if (!user || !changeApplies(change, user)) return <AdminMissing tab="pessoas" title={TITLE} backHref="/app/admin/pessoas" backLabel="Ver pessoas" />;
   async function confirm() {
     if (!user) return;
     setBusy(true);

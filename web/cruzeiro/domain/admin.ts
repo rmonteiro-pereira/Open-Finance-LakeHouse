@@ -131,6 +131,20 @@ export function roleAndStatus(user: AdminUser): string {
   return `${roleLabel(user.role)} · ${statusWord(user)}`;
 }
 
+export type PersonChange = "role" | "suspend" | "reactivate";
+
+/** Whether the change makes sense for the person as they are now: only a suspended person is reactivated, and only an active one changes role or is suspended. */
+export function changeApplies(change: PersonChange, user: AdminUser): boolean {
+  return change === "reactivate" ? user.status === "suspended" : user.status === "active";
+}
+
+/** What the API is asked to store for each change. Role and status are always sent together. */
+export function changeBody(change: PersonChange, user: AdminUser): Pick<AdminUser, "role" | "status"> {
+  if (change === "suspend") return { role: user.role, status: "suspended" };
+  if (change === "reactivate") return { role: user.role, status: "active" };
+  return { role: user.role === "owner" ? "member" : "owner", status: user.status };
+}
+
 export type InviteState = { kind: "open" | "used" | "expired" | "revoked"; text: string };
 
 /** What an invitation is now, in the words of the approved list. Revoked wins over used, used over expired. */
