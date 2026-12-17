@@ -121,6 +121,9 @@ def _stored_columns(connection):
         table: connection.execute(
             f"SELECT to_jsonb(record) - 'role' FROM {table} record ORDER BY to_jsonb(record)::text"
             if table in {"users", "invites"}
+            # The detail column is new in a later migration; history compares equal without it.
+            else "SELECT to_jsonb(record) - 'detail' FROM audit_log record ORDER BY to_jsonb(record)::text"
+            if table == "audit_log"
             else f"SELECT to_jsonb(record) FROM {table} record ORDER BY to_jsonb(record)::text"
         ).fetchall()
         for table in tables
@@ -136,6 +139,7 @@ def upgraded_members(empty_store):
     assert db.migrate(empty_store.migration_url, serving_role=empty_store.serving_role) == [
         "004_members.sql",
         "005_saved_items.sql",
+        "006_audit_detail.sql",
     ]
     assert db.migrate(empty_store.migration_url, serving_role=empty_store.serving_role) == []
     with empty_store.connect(migration=True) as connection:
