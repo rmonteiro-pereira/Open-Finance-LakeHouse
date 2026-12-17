@@ -136,7 +136,7 @@ Build custom views from these. Grain and columns:
 
 ### `fact_bond_trade` — secondary-market trades of federal bonds (BCB Demab, private)
 `date DATE, acronym STRING, bond_family STRING, selic_code STRING, isin STRING, issue_date DATE, maturity DATE, bond_key STRING, trades BIGINT, quantity BIGINT, value DOUBLE, value_is_derived BOOLEAN, price_min/avg/max/backing DOUBLE, par_value DOUBLE, rate_min/avg/max DOUBLE, brokered_trades BIGINT, brokered_quantity BIGINT, source, ingested_at, load_id`
-- Grain: `(isin, date)`. Rates are null where the source leaves them blank. `value` is derived (quantity x `price_avg`) when `value_is_derived`.
+- Grain: `(selic_code, maturity, date)`; `isin` is blank on some rows. Rates are null where the source leaves them blank. `value` is derived (quantity x `price_avg`) when `value_is_derived`.
 
 ### `fact_security_price` — daily OHLCV (equities, ETFs, indices, FX, commodities)
 `symbol STRING, date DATE, open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE, volume DOUBLE, source STRING, ingested_at TIMESTAMP, load_id STRING`

@@ -488,6 +488,10 @@ _BOND_TRADE_COLS = [
 ]
 
 
+# The ISIN is blank on some real rows (NTN-B Principal, 2024-09), so it cannot be part of the key.
+_BOND_TRADE_KEYS = ("selic_code", "maturity", "date")
+
+
 def conform_treasury_flows(spark: "SparkSession", registry: Registry | None = None) -> dict:
     """MERGE bronze ``treasury_flow`` series into ``silver.fact_treasury_flow`` (bond x day x flow)."""
     reg = registry or load_registry()
@@ -503,7 +507,7 @@ def conform_treasury_flows(spark: "SparkSession", registry: Registry | None = No
 
 
 def conform_bond_trades(spark: "SparkSession", registry: Registry | None = None) -> dict:
-    """MERGE bronze ``bond_trade`` series into ``silver.fact_bond_trade`` (grain ISIN x day)."""
+    """MERGE bronze ``bond_trade`` series into ``silver.fact_bond_trade`` (grain Selic code x maturity x day)."""
     reg = registry or load_registry()
     return _conform_keyed_fact(
         spark,
@@ -512,7 +516,7 @@ def conform_bond_trades(spark: "SparkSession", registry: Registry | None = None)
         table="fact_bond_trade",
         cols=_BOND_TRADE_COLS,
         ddl=_FACT_BOND_TRADE_DDL,
-        keys=("isin", "date"),
+        keys=_BOND_TRADE_KEYS,
     )
 
 

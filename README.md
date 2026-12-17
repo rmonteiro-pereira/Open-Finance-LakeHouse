@@ -177,7 +177,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `fact_security_price` | `(symbol, date)` | 6 OHLCV sources (Yahoo families, Ibovespa, COTAHIST) |
 | `fact_treasury` | `(bond, date)` | Tesouro Direto + ANBIMA TPF |
 | `fact_treasury_flow` | `(bond_key, date, flow)` | Tesouro Direto buybacks and sales |
-| `fact_bond_trade` | `(isin, date)` | BCB Demab secondary-market trades |
+| `fact_bond_trade` | `(selic_code, maturity, date)` | BCB Demab secondary-market trades |
 | `fact_open_interest` | `(symbol, date)` | B3 derivatives open positions |
 | `fact_derivatives_quote` | `(symbol, date)` | B3 consolidated trades + daily settlement |
 | `dim_series` · `dim_date` · `dim_instrument` | — | Registry-derived catalog, 1980–2035 calendar, B3 contract registry |

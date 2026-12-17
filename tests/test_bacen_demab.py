@@ -219,3 +219,14 @@ def test_the_run_logs_and_skips_a_current_month_that_is_not_published(monkeypatc
         bacen_demab.ingest_bacen_demab(series)
     assert landed == [(SAMPLE_ROWS, "append")]
     assert any(entry["event"] == "bacen_demab_month_not_published" for entry in logs)
+
+
+def test_a_blank_isin_stays_null_and_the_row_is_kept():
+    text = SAMPLE.read_text(encoding="utf-8").splitlines()
+    fields = text[1].split(";")
+    fields[SOURCE_COLUMNS.index("CODIGO ISIN")] = ""
+    row = parse_negotiations("\n".join([text[0], ";".join(fields)]).encode("latin-1")).row(
+        0, named=True
+    )
+    assert row["isin"] is None
+    assert row["bond_key"] == "LFT:2027-03-01"
