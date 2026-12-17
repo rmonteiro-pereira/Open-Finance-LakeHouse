@@ -444,6 +444,15 @@ never expose exception text. Pool diagnostics and HTTP access logs cannot expose
 URLs, keys or Authorization headers. `/api/docs` and login pages are not served.
 The public `/api/openapi.json` describes only `/api/v1` routes.
 
+`POST /api/v1/invites/preview` is the one `/api/v1` route that needs no API key and no sign-in, because the holder of an
+invitation link has no account yet. It takes `{ "credential": "<invitation-secret>" }` in the body (never in the URL), answers
+`{ "inviter_name", "role", "expires_at" }` for a valid, unused, unexpired invitation whose creator is still an active owner, and
+changes nothing and writes no audit row. Unknown, used, revoked, expired, inactive-creator and malformed credentials (wrong length
+or characters, empty, missing or extra fields, a body that is not JSON) all get the same 404 `not_found`; only the `request_id`
+differs. An invitation bound to an e-mail address previews for anyone holding the link; accept still checks the address. It is
+not in `/api/openapi.json`, answers with `Cache-Control: no-store`, and its request limit is the edge's (the `cruzeiro-api` route
+limit), not the application's.
+
 The account API uses only `Authorization: Bearer <realm-access-token>`. API keys cannot
 enter these routes, and realm tokens cannot enter `/api/v1`. Enable account identity with
 `OFL_CRUZEIRO_ISSUER`, `OFL_CRUZEIRO_JWKS_URL` and `OFL_CRUZEIRO_PUBLIC_ORIGIN` together; partial configuration is rejected at startup.
@@ -456,7 +465,7 @@ no CORS headers. Its server-generated request ID is also used for any audit even
 
 | Account route | Request and result |
 |---|---|
-| `GET /account-api/me` | Any logged-in status; returns `id`, `name`, `email`, `role`, `status` and, when present, `access_request` with `state` and `can_request_at` (refusal date plus 30 days, including an unexpired wait surviving account deletion; otherwise null) |
+| `GET /account-api/me` | Any logged-in status; returns `id`, `name`, `email`, `role`, `status` and, when present, `access_request` with `state`, `requested_at` (when the request was made; null when only a refusal wait carried over from a deleted account remains) and `can_request_at` (refusal date plus 30 days, including an unexpired wait surviving account deletion; otherwise null) |
 | `DELETE /account-api/me` | Erases the caller and revokes keys; 204, subject to the last-owner rule |
 | `POST /account-api/access-requests` | `{ "reason": "Data analysis" }`; verified email required; 201 with `id` |
 | `POST /account-api/invites/accept` | `{ "credential": "<invitation-secret>" }`; verified email and domain admission rules apply; 204 |
@@ -622,7 +631,7 @@ non-suspended person and matching verified email; a bound email compares case-in
 Consumption requires the creator to remain an active owner, is single-use, admits an active member while preserving
 existing ownership and closes a pending request.
 Unknown, used, revoked, expired and inactive-creator invites raise the same `InviteUnavailable`, including expiry
-during consumption. `list_invites` returns metadata only; it and `revoke_invite` require an active owner.
+during consumption. `preview_invite` applies the same availability rules, except the address binding that only accept checks, and returns the inviter's name, the role and the expiry without consuming the invite. `list_invites` returns metadata only; it and `revoke_invite` require an active owner.
 
 `accounts.change_user` lets an active owner change roles, suspend or reactivate an already active
 or suspended person. Pending and refused people require a decision or invite. An unchanged

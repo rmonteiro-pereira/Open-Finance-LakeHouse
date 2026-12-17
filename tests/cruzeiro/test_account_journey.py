@@ -2,6 +2,7 @@
 """HTTP account admission, one-time credentials and isolated ownership on PostgreSQL."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from threading import Barrier
 from uuid import uuid4
 
@@ -37,10 +38,9 @@ def test_two_people_and_owner_journey(account_service, store, capsys):
     assert set(first) == {"id", "name", "email", "role", "status"}
     assert first["status"] == "pending" and owner["role"] == "owner"
     request_id = _request(client, headers, "first")
-    assert client.get("/account-api/me", headers=headers("first")).json()["access_request"] == {
-        "state": "pending",
-        "can_request_at": None,
-    }
+    waiting = client.get("/account-api/me", headers=headers("first")).json()["access_request"]
+    assert waiting.pop("requested_at")
+    assert waiting == {"state": "pending", "can_request_at": None}
     pending = client.get("/account-api/admin/access-requests", headers=headers()).json()["items"]
     assert [item["id"] for item in pending] == [request_id]
     decision = client.post(
@@ -223,3 +223,37 @@ def test_pending_conflicts_and_missing_objects(account_service):
     ]:
         response = client.request(method, path, headers=headers(), json=body)
         assert response.status_code == 404, response.text
+
+
+def test_me_carries_the_request_date_of_a_waiting_applicant(account_service):
+    client, _, headers = account_service
+    client.get("/account-api/me", headers=headers())
+    assert (
+        "access_request" not in client.get("/account-api/me", headers=headers("applicant")).json()
+    )
+    request = client.post(
+        "/account-api/access-requests", headers=headers("applicant"), json={"reason": "Data"}
+    )
+    assert request.status_code == 201, request.text
+    waiting = client.get("/account-api/me", headers=headers("applicant")).json()["access_request"]
+    assert waiting["state"] == "pending"
+    assert waiting["can_request_at"] is None
+    assert datetime.fromisoformat(waiting["requested_at"])
+
+
+def test_me_keeps_the_request_date_after_a_refusal(account_service):
+    client, _, headers = account_service
+    client.get("/account-api/me", headers=headers())
+    request = client.post(
+        "/account-api/access-requests", headers=headers("applicant"), json={"reason": "Data"}
+    )
+    refusal = client.post(
+        f"/account-api/admin/access-requests/{request.json()['id']}/refuse",
+        headers=headers(),
+        json={},
+    )
+    assert refusal.status_code == 204, refusal.text
+    refused = client.get("/account-api/me", headers=headers("applicant")).json()["access_request"]
+    assert refused["state"] == "refused"
+    assert refused["can_request_at"]
+    assert datetime.fromisoformat(refused["requested_at"])

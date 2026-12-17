@@ -1398,9 +1398,16 @@ MUTATIONS.extend(
         (
             "browser cache prevention",
             "ofl/cruzeiro/api.py",
-            '"no-store" if request.scope["path"].startswith("/account-api/") else "private, no-cache"',
-            '"private, no-cache"',
+            'if path.startswith("/account-api/") or path == INVITE_PREVIEW_PATH:',
+            "if path == INVITE_PREVIEW_PATH:",
             "tests/cruzeiro/test_account_pagination.py::test_all_lists_are_bounded_signed_ordered_and_private",
+        ),
+        (
+            "invitation preview cache prevention",
+            "ofl/cruzeiro/api.py",
+            'if path.startswith("/account-api/") or path == INVITE_PREVIEW_PATH:',
+            'if path.startswith("/account-api/"):',
+            "tests/cruzeiro/test_invite_preview.py::test_the_preview_needs_no_sign_in_and_never_puts_the_secret_in_the_address",
         ),
         (
             "browser audit request identifier",
@@ -1985,7 +1992,7 @@ MUTATIONS.extend(
         (
             "download credit legacy page chart credits",
             "web/app/page.tsx",
-            "chartCredits(series, [\"selic_meta\", \"ipca\"])",
+            'chartCredits(series, ["selic_meta", "ipca"])',
             "[]",
             "tests/test_legacy_page.py",
         ),
