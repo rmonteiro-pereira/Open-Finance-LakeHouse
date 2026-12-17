@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { matchesSearch, type SearchableEntry } from "../domain/search-match";
 import { useUrlField } from "./url-controls";
 
 /** Comparison search and removal update the selected keys in the URL. */
-export function ComparisonSearch({ options, selected }: { options: { key: string; name: string }[]; selected: string[] }) {
+export function ComparisonSearch({ options, selected }: { options: SearchableEntry[]; selected: string[] }) {
   const [query, setQuery] = useState("");
   const update = useUrlField();
-  const found = options.filter((item) => !selected.includes(item.key) && item.name.toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR")));
+  const found = options.filter((item) => !selected.includes(item.key) && matchesSearch(item, query));
   function add(key: string) {
     update("selected", [...selected, key].join(","));
     setQuery("");
@@ -22,7 +23,7 @@ export function ComparisonSearch({ options, selected }: { options: { key: string
         <div className="card" role="region" aria-label="Séries encontradas">
           {found.map((item) => (
             <button className="btn" key={item.key} onClick={() => add(item.key)}>
-              {item.name}
+              {item.label}
             </button>
           ))}
           {!found.length && <p>Nenhuma série encontrada.</p>}

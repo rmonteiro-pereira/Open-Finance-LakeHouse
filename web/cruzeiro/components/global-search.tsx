@@ -3,6 +3,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import Link from "next/link";
 import { useContext, useEffect, useRef, useState } from "react";
+import { matchesSearch } from "../domain/search-match";
 import { OverlayHost } from "./primitives";
 import type { SearchItem } from "./shell";
 
@@ -34,7 +35,7 @@ export function Search({ items }: { items: SearchItem[] }) {
   function changeOpen(open: boolean) {
     if (!open) dismiss();
   }
-  const found = items.filter((item) => [item.label, item.code, item.sourceLabel, item.key].join(" ").toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR")));
+  const found = items.filter((item) => matchesSearch(item, query));
   return (
     <>
       <label className="search">

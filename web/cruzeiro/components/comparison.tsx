@@ -47,7 +47,7 @@ export function Comparison({ series, query }: { series: DisplaySeries[]; query: 
           </Link>
         </div>
       </div>
-      <ComparisonSearch options={series.map((item) => ({ key: item.key, name: item.label }))} selected={selected} />
+      <ComparisonSearch options={series} selected={selected} />
       {!items.length ? (
         <div className="notice" role="status">
           <h5>{selected.length ? comparisonUnavailable(series.filter((item) => selected.includes(item.key))) : "Nenhuma série na comparação"}</h5>
