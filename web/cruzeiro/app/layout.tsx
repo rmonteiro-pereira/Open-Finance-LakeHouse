@@ -5,6 +5,7 @@ import { dateLabel } from "../domain/numbers";
 import { watchlistCompanies } from "../domain/stock-companies";
 import { stockPath } from "../domain/stock-path";
 import { Shell } from "../components/shell";
+import { SessionProvider } from "../components/use-session";
 import Loading from "./loading";
 import type { Metadata } from "next";
 import "./globals.css";
@@ -27,15 +28,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a className="skip-link" href="#conteudo">
           Ir para o conteúdo
         </a>
-        <Suspense
-          fallback={
-            <div className="content">
-              <Loading />
-            </div>
-          }
-        >
-          <SiteShell>{children}</SiteShell>
-        </Suspense>
+        <SessionProvider>
+          <Suspense
+            fallback={
+              <div className="content">
+                <Loading />
+              </div>
+            }
+          >
+            <SiteShell>{children}</SiteShell>
+          </Suspense>
+        </SessionProvider>
       </body>
     </html>
   );

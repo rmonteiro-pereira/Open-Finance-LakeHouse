@@ -7,6 +7,7 @@ import { CatalogButton } from "./catalog-controls";
 import { NameRow, StateBadge, qualityChecks } from "./series-facts";
 import { Sparkline } from "./chart";
 import { ChangeLabel } from "./change-label";
+import { ACCESS_PATH } from "../domain/account-routes";
 
 function observationDate(item: DisplaySeries) {
   if (item.frequency !== "monthly") return dateLabel(item.last_date);
@@ -90,7 +91,7 @@ export function CatalogDrawer({ item, publication, query }: { item: DisplaySerie
         <CatalogButton className="btn" data-compare={item.key} query={query} href={`/comparar?selected=${item.key},selic_meta`}>
           Comparar
         </CatalogButton>
-        <CatalogButton className="btn" data-action="gate" query={query} href="/app/acesso">
+        <CatalogButton className="btn" data-action="gate" query={query} href={ACCESS_PATH}>
           Baixar
         </CatalogButton>
       </div>

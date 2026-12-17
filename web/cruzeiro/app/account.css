@@ -1,0 +1,26 @@
+/* Account screens reuse the approved .account rules; these cover the pieces the approved file styles inline. */
+.retry-date {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.retry-date .meta {
+  flex: 1 1 120px;
+}
+.account .email,
+.account dd,
+.account .heading {
+  overflow-wrap: anywhere;
+}
+.account .request-form {
+  display: contents;
+}
+
+.account .quantity {
+  display: flex;
+  flex-direction: column;
+}
+.account .quantity input {
+  width: 100%;
+}

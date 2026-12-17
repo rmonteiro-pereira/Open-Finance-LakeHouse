@@ -197,3 +197,20 @@ export function catalogRow(item: DisplaySeries): CatalogRow {
     trend: periodPoints(points, "1A"),
   };
 }
+
+/** A year-end Focus forecast changes its target year in January. */
+export function isYearEndForecast(key: string): boolean {
+  return key.startsWith("focus_") && key.endsWith("fim_ano");
+}
+
+/** The sentence the approved screens show beside a year-end Focus forecast. */
+export const YEAR_END_NOTE = "Em janeiro, a previsão passa a se referir ao fim do novo ano.";
+
+/**
+ * The note the approved screens add when a year-end Focus series is only the comparison line of a series page.
+ * When the page's own series is a year-end forecast the page already shows the sentence, so nothing is added.
+ */
+export function comparisonForecastNote(item: Pick<DisplaySeries, "key">, comparison: Pick<DisplaySeries, "key"> | undefined): string | null {
+  if (!comparison || comparison.key === item.key || isYearEndForecast(item.key) || !isYearEndForecast(comparison.key)) return null;
+  return `Focus para o fim do ano: ${YEAR_END_NOTE}`;
+}

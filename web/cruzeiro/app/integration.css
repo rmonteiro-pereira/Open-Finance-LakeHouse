@@ -220,3 +220,26 @@ button.select {
 .overlay-host {
   display: contents;
 }
+
+/* A message beside a button lines up with the button's label instead of the top of the row. */
+.acts > :is([role="status"], [role="alert"]) {
+  align-self: center;
+}
+
+/* On a phone the "Comparar com" choice takes the full width, with its label above the chosen value. */
+.phone .card-head > .tools {
+  width: 100%;
+}
+.phone .card-head .tools button.select {
+  width: 100%;
+  justify-content: space-between;
+}
+.phone .card-head .tools button.select .select-text {
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.phone .card-head .tools button.select .select-text small {
+  margin-left: 0;
+}

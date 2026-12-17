@@ -7,6 +7,7 @@ import { NameRow } from "./series-facts";
 import { CatalogButton, CatalogLayout, CatalogSearch } from "./catalog-controls";
 import { CatalogDrawer } from "./catalog-drawer";
 import { CatalogTable, CatalogCards, columnLabels } from "./catalog-table";
+import { ACCESS_PATH } from "../domain/account-routes";
 
 const allColumns = Object.keys(columnLabels);
 const families = ["Todas", "Juros", "Inflação", "Câmbio", "Atividade", "Crédito", "Fiscal", "Trabalho"];
@@ -159,12 +160,7 @@ function Pagination({ query, page, size, count }: { query: Query; page: number; 
         <CatalogButton className="btn" data-action="next" disabled={(page + 1) * size >= count} query={query} updates={{ page: String(page + 1) }}>
           Próxima
         </CatalogButton>
-        <UrlChoice
-          label="Linhas por página"
-          field="size"
-          value={size >= count ? "todas" : String(size)}
-          options={sizeOptions(count, size)}
-        />
+        <UrlChoice label="Linhas por página" field="size" value={size >= count ? "todas" : String(size)} options={sizeOptions(count, size)} />
       </div>
     </div>
   );
@@ -217,7 +213,7 @@ export function Catalog({ series, query, publication }: { series: DisplaySeries[
         <NameRow title="Séries" subtitle="Catálogo do lakehouse" />
         <div className="acts">
           <ColumnPicker columns={columns} query={query} />
-          <CatalogButton className="btn" data-action="gate" query={query} href="/app/acesso">
+          <CatalogButton className="btn" data-action="gate" query={query} href={ACCESS_PATH}>
             Baixar a lista
           </CatalogButton>
         </div>

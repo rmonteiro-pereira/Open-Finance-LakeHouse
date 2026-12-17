@@ -9,6 +9,8 @@ import { ComparisonChart, ComparisonRisk } from "./comparison-chart";
 import { ComparisonMatrix, ComparisonSummary, ComparisonWindows } from "./comparison-tables";
 import { ComparisonMode, ComparisonSearch, RemoveComparison, HighlightComparison } from "./comparison-controls";
 import { PeriodControl } from "./url-controls";
+import { SaveComparisonButton } from "./member-actions";
+import { ACCESS_PATH } from "../domain/account-routes";
 
 const shortNames: Record<string, string> = { selic_meta: "Meta Selic", eur_brl: "Euro", usd_brl: "Dólar", ipca: "IPCA", inpc: "INPC", selic: "Selic" };
 
@@ -23,10 +25,7 @@ export function Comparison({ series, query }: { series: DisplaySeries[]; query: 
   const items = compareSeries(
     selected.flatMap((key) => series.filter((item) => item.key === key)),
     period,
-  ).map((item) => ({
-    ...item,
-    name: shortNames[item.key] ?? item.name,
-  }));
+  ).map((item) => ({ ...item, name: shortNames[item.key] ?? item.name }));
   const window = query.window ?? "24";
   const returnsOnly = items.every((item) => ["selic", "ipca", "inpc", "usd_brl", "usd_brl_compra", "eur_brl"].includes(item.key) || stockCodeFromKey(item.key) !== null);
   const hasStock = items.some((item) => stockCodeFromKey(item.key) !== null);
@@ -42,10 +41,8 @@ export function Comparison({ series, query }: { series: DisplaySeries[]; query: 
           </div>
         </div>
         <div className="acts">
-          <Link className="btn primary" href="/app/acesso">
-            Salvar comparação
-          </Link>
-          <Link className="btn" href="/app/acesso">
+          <SaveComparisonButton keys={items.map((item) => item.key)} period={period} mode={mode} />
+          <Link className="btn" href={ACCESS_PATH}>
             Baixar a tabela
           </Link>
         </div>

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IChartApi, ISeriesApi, SeriesType } from "lightweight-charts";
 import { dateLabel, number } from "../domain/numbers";
+import { axisLabels } from "../domain/stock-axis";
 import { PHONE_MAX_WIDTH, twentyDayAverage } from "../domain/stock-candles";
 import type { Candle, DailyPrice, Grouping } from "../domain/stock-types";
 import { StockLegend } from "./stock-legend";
@@ -95,6 +96,10 @@ export function StockChart({ name, code, period, ...input }: ChartInput & { name
       const created = library.createChart(element, mainChartOptions(library, palette, compact, visibleCalendarDays));
       chart = created;
       const series = addSeries(library, created, { candles, allDays, visibleStart, grouping, style, showAverage }, palette);
+      // The last-price tag is drawn over the axis, so a tick label under it is left out instead of being half covered.
+      created.applyOptions({
+        localization: { tickmarksPriceFormatter: (prices: readonly number[]) => axisLabels(prices, candles[candles.length - 1].close, (price) => series.price.priceToCoordinate(price), number) },
+      });
       // The library applies its first layout after creation and would overwrite an earlier range, so the period is set on the next frame.
       requestAnimationFrame(() => {
         if (!cancelled) showPeriod(created, candles.length, visibleStart, compact);
