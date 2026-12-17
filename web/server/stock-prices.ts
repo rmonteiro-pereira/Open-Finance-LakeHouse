@@ -14,7 +14,7 @@ import { readEquityDaily } from "./snapshot";
 
 async function cachedStockColumns(): Promise<Record<string, StockColumns> | null> {
   "use cache";
-  cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+  cacheLife("snapshot");
   const table = await readEquityDaily();
   return table?.symbol.length ? groupEquityColumns(table) : null;
 }
