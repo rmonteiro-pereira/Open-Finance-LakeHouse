@@ -2,23 +2,12 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { readSession, type Session } from "../domain/account-client";
+import { hasSignedInNote, rememberSignedIn } from "../domain/signed-in-note";
 
 type SessionState = { session: Session | null; request: () => void; reload: () => void };
 
 /** Without a provider (a test rendering one component) nothing is read and the session stays unknown. */
 const SessionContext = createContext<SessionState>({ session: null, request: () => {}, reload: () => {} });
-
-const SIGNED_IN_HINT = "cruzeiro:signed-in";
-
-/** A non-secret note that this browser had a signed-in person, so public pages can show the admin entry without asking every visitor's session. */
-function rememberSignedIn(session: Session) {
-  try {
-    if (session.kind === "person") localStorage.setItem(SIGNED_IN_HINT, "1");
-    else if (session.kind === "visitor") localStorage.removeItem(SIGNED_IN_HINT);
-  } catch {
-    // Storage may be blocked; the hint only saves a request, so losing it is harmless.
-  }
-}
 
 const noSubscription = () => () => {};
 
@@ -26,13 +15,7 @@ const noSubscription = () => () => {};
 export function useSignedInHint(): boolean {
   return useSyncExternalStore(
     noSubscription,
-    () => {
-      try {
-        return localStorage.getItem(SIGNED_IN_HINT) === "1";
-      } catch {
-        return false;
-      }
-    },
+    () => hasSignedInNote(() => localStorage),
     () => false,
   );
 }
@@ -52,7 +35,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let current = true;
     readSession(browserFetch).then((result) => {
       if (!current) return;
-      rememberSignedIn(result);
+      rememberSignedIn(() => localStorage, result);
       setSession(result);
     });
     return () => {
