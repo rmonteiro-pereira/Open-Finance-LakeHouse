@@ -37,10 +37,9 @@ def test_two_people_and_owner_journey(account_service, store, capsys):
     assert set(first) == {"id", "name", "email", "role", "status"}
     assert first["status"] == "pending" and owner["role"] == "owner"
     request_id = _request(client, headers, "first")
-    assert client.get("/account-api/me", headers=headers("first")).json()["access_request"] == {
-        "state": "pending",
-        "can_request_at": None,
-    }
+    waiting = client.get("/account-api/me", headers=headers("first")).json()["access_request"]
+    assert waiting.pop("requested_at")
+    assert waiting == {"state": "pending", "can_request_at": None}
     pending = client.get("/account-api/admin/access-requests", headers=headers()).json()["items"]
     assert [item["id"] for item in pending] == [request_id]
     decision = client.post(

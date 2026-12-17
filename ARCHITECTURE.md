@@ -57,7 +57,7 @@ application serializes on a transaction advisory lock. Store constraints enforce
 account, request, invite and key invariants. `accounts.py` owns identity refresh, verified realm-role
 ownership grants, owner authorization and account erasure, including identity HMAC transfer to
 unlinked expiring refusal waits. `admission.py` owns access requests and
-single-decision review, owner request listings, surviving refusal waits and audited refusal retention; `invites.py` owns domain-separated invitation issuance, consumption,
+single-decision review, owner request listings, surviving refusal waits and audited refusal retention; `invites.py` owns domain-separated invitation issuance, read-only preview, consumption,
 listing and revocation. These mutations take a common admission transaction lock before sorted
 person locks, shared with key lifecycle operations; database account triggers take that same
 common lock before row locks. The frozen migration retains `admission_state` and its trigger; the service neither reads

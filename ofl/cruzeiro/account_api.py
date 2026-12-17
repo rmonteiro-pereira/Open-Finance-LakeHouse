@@ -133,7 +133,7 @@ def me(session: Session):
     """Expose the caller's account and latest admission decision."""
     result = session.person.model_dump(mode="json", exclude={"keycloak_subject"})
     row = session.connection.execute(
-        "SELECT status, CASE WHEN status = 'refused' THEN decided_at + interval '30 days' END "
+        "SELECT status, CASE WHEN status = 'refused' THEN decided_at + interval '30 days' END, created_at "
         "FROM access_requests WHERE user_id = %s ORDER BY created_at DESC, id DESC LIMIT 1",
         (session.person.id,),
     ).fetchone()
@@ -144,9 +144,17 @@ def me(session: Session):
         else None
     )
     if wait:
-        result["access_request"] = {"state": "refused", "can_request_at": wait}
+        result["access_request"] = {
+            "state": "refused",
+            "can_request_at": wait,
+            "requested_at": row[2] if row else None,
+        }
     elif row:
-        result["access_request"] = {"state": row[0], "can_request_at": row[1]}
+        result["access_request"] = {
+            "state": row[0],
+            "can_request_at": row[1],
+            "requested_at": row[2],
+        }
     return result
 
 
@@ -182,6 +190,18 @@ def accept_invite(body: AcceptanceBody, session: Session, request: Request):
         request_id=session.request_id,
     )
     return Response(status_code=204)
+
+
+@router.post("/invites/preview")
+def preview_invite(body: AcceptanceBody, session: Session, request: Request):
+    """Show a signed-in invitee who invited them and until when, without using the invitation."""
+    return invites.preview_invite(
+        session.connection,
+        session.person.id,
+        session.identity,
+        body.credential.get_secret_value(),
+        request.app.state.settings,
+    ).model_dump(mode="json")
 
 
 @router.get("/keys")

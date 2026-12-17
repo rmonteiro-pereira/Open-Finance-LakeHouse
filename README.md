@@ -456,9 +456,10 @@ no CORS headers. Its server-generated request ID is also used for any audit even
 
 | Account route | Request and result |
 |---|---|
-| `GET /account-api/me` | Any logged-in status; returns `id`, `name`, `email`, `role`, `status` and, when present, `access_request` with `state` and `can_request_at` (refusal date plus 30 days, including an unexpired wait surviving account deletion; otherwise null) |
+| `GET /account-api/me` | Any logged-in status; returns `id`, `name`, `email`, `role`, `status` and, when present, `access_request` with `state`, `requested_at` (when the request was made) and `can_request_at` (refusal date plus 30 days, including an unexpired wait surviving account deletion; otherwise null) |
 | `DELETE /account-api/me` | Erases the caller and revokes keys; 204, subject to the last-owner rule |
 | `POST /account-api/access-requests` | `{ "reason": "Data analysis" }`; verified email required; 201 with `id` |
+| `POST /account-api/invites/preview` | `{ "credential": "<invitation-secret>" }`; for the signed-in person the invitation would admit, answers `{ "inviter_name", "role", "expires_at" }` without consuming it, writing audit or changing anything; unavailable invitations answer the same 404 as accept |
 | `POST /account-api/invites/accept` | `{ "credential": "<invitation-secret>" }`; verified email and domain admission rules apply; 204 |
 | `GET, POST /account-api/keys` | Active member or owner; GET lists own metadata; POST takes `name`, `scopes`, optional `validity_days` (90, 180 or 365, default 365) and returns 201 with `key` and one-time `credential` |
 | `POST /account-api/keys/{id}/rotate` | Own key only; optional JSON `overlap_hours`, integer 0–168, default 24; 201 with replacement `key` and one-time `credential` |
@@ -622,7 +623,7 @@ non-suspended person and matching verified email; a bound email compares case-in
 Consumption requires the creator to remain an active owner, is single-use, admits an active member while preserving
 existing ownership and closes a pending request.
 Unknown, used, revoked, expired and inactive-creator invites raise the same `InviteUnavailable`, including expiry
-during consumption. `list_invites` returns metadata only; it and `revoke_invite` require an active owner.
+during consumption. `preview_invite` applies the same availability rules and returns the inviter's name, the role and the expiry without consuming the invite. `list_invites` returns metadata only; it and `revoke_invite` require an active owner.
 
 `accounts.change_user` lets an active owner change roles, suspend or reactivate an already active
 or suspended person. Pending and refused people require a decision or invite. An unchanged

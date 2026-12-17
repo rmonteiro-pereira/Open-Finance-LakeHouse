@@ -3,6 +3,7 @@
 import hmac
 import secrets
 from datetime import datetime
+from typing import Literal
 from uuid import UUID, uuid4
 
 from psycopg import Connection
@@ -79,6 +80,50 @@ def create_invite(
         return IssuedInvite(invite=info, credential=SecretStr(credential))
 
 
+class InvitePreview(BaseModel):
+    """What an invitee may know before accepting: who invited them, the role and the expiry."""
+
+    inviter_name: str
+    role: Literal["member"] = "member"
+    expires_at: datetime
+
+
+def _available_invite(
+    connection: Connection, identity: Identity, credential: str, settings: CruzeiroSettings
+) -> dict:
+    """Find an unused, unrevoked, unexpired invitation this person may use, or raise the one public failure."""
+    with connection.cursor(row_factory=dict_row) as cursor:
+        # The database compares the addresses, exactly as it does when an account's invites are erased.
+        cursor.execute(
+            "SELECT *, email IS NULL OR lower(email) = lower(%s) AS addressed FROM invites "
+            "WHERE token_hash = %s AND used_at IS NULL AND revoked_at IS NULL AND expires_at > clock_timestamp()",
+            (identity.email, _digest(credential, settings)),
+        )
+        row = cursor.fetchone()
+    if row is None:
+        raise InviteUnavailable("invite unavailable")
+    creator = person(connection, row["created_by"])
+    if creator.role != "owner" or creator.status != "active":
+        raise InviteUnavailable("invite unavailable")
+    if not row["addressed"]:
+        raise InviteUnavailable("invite unavailable")
+    row["creator_name"] = creator.name
+    return row
+
+
+def preview_invite(
+    connection: Connection,
+    user_id: UUID,
+    identity: Identity,
+    credential: str,
+    settings: CruzeiroSettings,
+) -> InvitePreview:
+    """Read an invitation for its invitee. Read-only: nothing is consumed, changed or audited."""
+    require_identity(person(connection, user_id), identity)
+    row = _available_invite(connection, identity, credential, settings)
+    return InvitePreview(inviter_name=row["creator_name"], expires_at=row["expires_at"])
+
+
 def accept_invite(
     connection: Connection,
     user_id: UUID,
@@ -92,21 +137,7 @@ def accept_invite(
     with account_transaction(connection, user_id):
         account = person(connection, user_id)
         require_identity(account, identity)
-        with connection.cursor(row_factory=dict_row) as cursor:
-            # The database compares the addresses, exactly as it does when an account's invites are erased.
-            cursor.execute(
-                "SELECT *, email IS NULL OR lower(email) = lower(%s) AS addressed FROM invites "
-                "WHERE token_hash = %s AND used_at IS NULL AND revoked_at IS NULL AND expires_at > clock_timestamp()",
-                (identity.email, _digest(credential, settings)),
-            )
-            row = cursor.fetchone()
-        if row is None:
-            raise InviteUnavailable("invite unavailable")
-        creator = person(connection, row["created_by"])
-        if creator.role != "owner" or creator.status != "active":
-            raise InviteUnavailable("invite unavailable")
-        if not row["addressed"]:
-            raise InviteUnavailable("invite unavailable")
+        row = _available_invite(connection, identity, credential, settings)
         try:
             connection.execute(
                 "UPDATE invites SET used_at = clock_timestamp(), used_by = %s WHERE id = %s",
