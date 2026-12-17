@@ -128,3 +128,23 @@ def test_preview_needs_a_signed_in_person_and_never_puts_the_secret_in_the_addre
         f"/account-api/invites/preview?credential={issued['credential']}", headers=headers("x")
     )
     assert in_the_address.status_code in {404, 405}
+
+
+def test_a_preview_leaves_the_invitation_unused_and_writes_no_audit_row(account_service, store):
+    client, _, headers = account_service
+    client.get("/account-api/me", headers=headers())
+    issued = _invite(client, headers)
+    with store.connect(migration=True) as connection:
+        audit_rows_before = connection.execute(
+            "SELECT count(*) FROM audit_log WHERE action LIKE 'invite.%'"
+        ).fetchone()[0]
+    assert _preview(client, headers, "invitee", issued["credential"]).status_code == 200
+    with store.connect(migration=True) as connection:
+        used_at = connection.execute(
+            "SELECT used_at FROM invites WHERE id = %s", (issued["invite"]["id"],)
+        ).fetchone()[0]
+        audit_rows_after = connection.execute(
+            "SELECT count(*) FROM audit_log WHERE action LIKE 'invite.%'"
+        ).fetchone()[0]
+    assert used_at is None
+    assert audit_rows_after == audit_rows_before
