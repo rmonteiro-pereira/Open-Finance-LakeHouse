@@ -123,8 +123,7 @@ test("the limits cell keeps its mono class and the table is not narrowed to the 
 
 test("the followed state reads Seguindo", async () => {
   const source = await Bun.file(new URL("./member-actions.tsx", import.meta.url)).text();
-  expect(source).toContain('"Seguindo"');
-  expect(source).toContain("Parar de seguir a ${noun}");
+  expect(source).toContain("disabled={busy || !view.usable}");
   expect(source).not.toContain("Ainda não é possível seguir ações");
 });
 

@@ -4,7 +4,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import Link from "next/link";
 import { useContext, useEffect, useRef, useState } from "react";
 import { accessStage, type Failure } from "../domain/account";
-import { MAX_COMPARISON_NAME, comparisonNameProblem, listFollowedSeriesKeys, storedDefinition } from "../domain/saved";
+import { MAX_COMPARISON_NAME, comparisonNameProblem, followButtonText, listFollowedSeriesKeys, storedDefinition, type FollowStatus } from "../domain/saved";
 import { followSeries, listFollowedSeries, saveComparison, unfollowSeries } from "../domain/saved-client";
 import { OverlayHost } from "./primitives";
 import { browserFetch } from "./use-account-data";
@@ -24,14 +24,17 @@ function Message({ text, failure }: { text: string; failure: Failure | null }) {
 /** "Seguir a série" and "Seguir a ação". Visitors go to the access page; members follow and stop following in place. */
 export function FollowButton({ seriesKey, noun }: { seriesKey: string; noun: "série" | "ação" }) {
   const member = useIsMember();
-  const [following, setFollowing] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<FollowStatus>("unknown");
+  const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const [failure, setFailure] = useState<Failure | null>(null);
   useEffect(() => {
     if (!member) return;
     let current = true;
     listFollowedSeries(browserFetch).then((read) => {
-      if (current && read.kind === "items") setFollowing(listFollowedSeriesKeys(read.items).includes(seriesKey));
+      if (!current) return;
+      if (read.kind === "items") setStatus(listFollowedSeriesKeys(read.items).includes(seriesKey) ? "following" : "not-following");
+      else setStatus("unavailable");
     });
     return () => {
       current = false;
@@ -45,21 +48,26 @@ export function FollowButton({ seriesKey, noun }: { seriesKey: string; noun: "s�
     );
   }
   async function toggle() {
+    const wasFollowing = status === "following";
+    setBusy(true);
     setFailure(null);
     setText("");
-    const outcome = following ? await unfollowSeries(browserFetch, seriesKey) : await followSeries(browserFetch, seriesKey);
+    const outcome = wasFollowing ? await unfollowSeries(browserFetch, seriesKey) : await followSeries(browserFetch, seriesKey);
+    setBusy(false);
     if (!outcome.ok) {
       setFailure(outcome.failure);
       return;
     }
-    setFollowing(!following);
-    setText(following ? `Você parou de seguir a ${noun}.` : `Você segue a ${noun}.`);
+    setStatus(wasFollowing ? "not-following" : "following");
+    setText(wasFollowing ? `Você parou de seguir a ${noun}.` : `Você segue a ${noun}.`);
   }
+  const view = followButtonText(status, noun);
   return (
     <>
-      <button type="button" className="btn" onClick={toggle} aria-pressed={following ?? false} aria-label={following ? `Seguindo. Parar de seguir a ${noun}` : undefined}>
-        {following ? "Seguindo" : `Seguir a ${noun}`}
+      <button type="button" className="btn" disabled={busy || !view.usable} onClick={toggle} aria-pressed={status === "following"} aria-label={view.accessibleName}>
+        {view.label}
       </button>
+      {status === "unavailable" ? <span role="status">Não foi possível carregar suas séries seguidas. Recarregue a página para tentar de novo.</span> : null}
       <Message text={text} failure={failure} />
       {text ? <Link href="/app/minhas-series">Ver Minhas séries</Link> : null}
     </>

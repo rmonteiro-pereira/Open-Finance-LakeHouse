@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import fixture from "./account-api-fixture.json";
-import { MAX_COMPARISON_NAME, comparisonDetails, comparisonHref, comparisonNameProblem, followedSeriesSchema, savedComparisonSchema, storedDefinition } from "./saved";
+import { followButtonText, MAX_COMPARISON_NAME, comparisonDetails, comparisonHref, comparisonNameProblem, followedSeriesSchema, savedComparisonSchema, storedDefinition } from "./saved";
 import { deleteSavedComparison, followSeries, listSavedComparisons, saveComparison, unfollowSeries } from "./saved-client";
 import { seriesCard, signedChange, sparklinePoints, stockCard, stockCards } from "./saved-view";
 import { shortDate } from "./account";
@@ -134,4 +134,14 @@ test("a stock key is accepted by follow and save like any series key", async () 
   const save = recording(answer(201, { ...fixture.saved.comparisons.items[0], ...definition }));
   expect((await saveComparison(save.fetcher, definition)).ok).toBe(true);
   expect(JSON.parse(save.calls[0].init.body).series).toEqual(["acao_PETR4", "usd_brl"]);
+});
+
+test("the follow button is unusable until the list is known and never offers Seguir when the list cannot be read", () => {
+  expect(followButtonText("unknown", "série")).toEqual({ label: "Seguir a série", usable: false });
+  expect(followButtonText("not-following", "ação")).toEqual({ label: "Seguir a ação", usable: true });
+  expect(followButtonText("following", "série")).toEqual({ label: "Seguindo", accessibleName: "Seguindo. Parar de seguir a série", usable: true });
+  const unavailable = followButtonText("unavailable", "série");
+  expect(unavailable.usable).toBe(false);
+  expect(unavailable.label).toBe("Seguir indisponível");
+  expect(unavailable.label).not.toMatch(/^Seguir a/);
 });

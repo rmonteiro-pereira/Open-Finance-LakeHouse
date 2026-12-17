@@ -56,3 +56,14 @@ export function comparisonNameProblem(name: string): string | null {
 export function listFollowedSeriesKeys(items: FollowedSeries[]): string[] {
   return items.map((item) => item.series);
 }
+
+/** What the follow button knows: not yet read, unreadable, or the person's current state. */
+export type FollowStatus = "unknown" | "unavailable" | "following" | "not-following";
+
+/** The button's words for each status. An unreadable list never offers "Seguir", because it could undo a follow the person already made. */
+export function followButtonText(status: FollowStatus, noun: "série" | "ação"): { label: string; accessibleName?: string; usable: boolean } {
+  if (status === "following") return { label: "Seguindo", accessibleName: `Seguindo. Parar de seguir a ${noun}`, usable: true };
+  if (status === "not-following") return { label: `Seguir a ${noun}`, usable: true };
+  if (status === "unavailable") return { label: "Seguir indisponível", accessibleName: `Não foi possível ver se você segue esta ${noun}`, usable: false };
+  return { label: `Seguir a ${noun}`, usable: false };
+}
