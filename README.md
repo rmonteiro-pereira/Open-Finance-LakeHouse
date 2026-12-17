@@ -474,7 +474,7 @@ no CORS headers. Its server-generated request ID is also used for any audit even
 | `DELETE /account-api/admin/invites/{id}` | Revokes invitation; 204 |
 | `GET /account-api/admin/users`; `PATCH /account-api/admin/users/{id}` | GET account metadata; PATCH requires `role` (`member` or `owner`) and `status` (`active` or `suspended`), returns changed account |
 | `GET /account-api/admin/keys`; `PATCH, DELETE /account-api/admin/keys/{id}` | GET all holders and key metadata; PATCH requires `requests_per_minute`, `requests_per_day`, `files_per_hour`, returns metadata; DELETE revokes, 204 |
-| `GET /account-api/admin/audit` | Active owner; audit events newest first |
+| `GET /account-api/admin/audit` | Active owner; audit events newest first. An event may carry `detail`: on `request.approved` and `request.refused` the applicant's user id (`applicant_id`) and, for an approval, the `role` the applicant holds once approved; on `account.change` `role_from`, `role_to`, `status_from` and `status_to`. Ids and role or status names only: names come from joining `/admin/users` by id, so nothing personal is stored twice. Events written before migration `006_audit_detail.sql` have `detail: null` |
 
 All admin routes require an active owner. Self-service routes allow every account status
 as permitted by the domain; suspended accounts cannot request admission or consume invites.
@@ -672,6 +672,8 @@ the pre-migration database dump together with the previous image; the image alon
 Take the dump, migrate, then switch the service at once. Until the switch, the previous image answers 503 to
 listing or creating invitations, to approvals without `role` and to first sign-ins; those requests save nothing and can be repeated.
 Existing keys and `/api/v1` keep working throughout.
+
+Migration `006_audit_detail.sql` adds a nullable `detail` JSON column to `audit_log`; request decisions and account changes fill it, and rows written earlier keep it empty. Older application images keep working on the migrated schema (they never write the column). The new image writes it on every audit insert, so migrate before switching to it.
 
 Owner reads are `admission.list_requests`, `accounts.list_users`, `owner_operations.list_owner_keys` and
 `owner_operations.list_audit`, each taking `(connection, actor_id, cursor=None, limit=200)`. Every call

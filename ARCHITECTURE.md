@@ -50,7 +50,7 @@ their erasure when a user becomes deleted, including updates from older applicat
 The serving role receives only SELECT, INSERT and DELETE on these tables.
 `owner_operations.py` composes accounts, keys and audit for owner quota changes, holder
 listings and newest-first audit pages; none of those lower modules imports it.
-`audit.py` reads and writes structured events on
+`audit.py` (events may carry a typed `AuditDetail` of ids and role or status names) reads and writes structured events on
 the caller's connection. `rates.py` atomically increments persisted counters and removes
 expired windows. Lifecycle operations serialize on admission and per-user transaction advisory locks; migration
 application serializes on a transaction advisory lock. Store constraints enforce the

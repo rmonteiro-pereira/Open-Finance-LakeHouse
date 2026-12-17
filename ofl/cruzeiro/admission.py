@@ -17,6 +17,7 @@ from .accounts import (
     require_identity,
     require_owner,
 )
+from .audit import AuditDetail
 from .identity import Identity
 from .pagination import OwnerCursor, OwnerPage, owner_rows
 
@@ -80,7 +81,8 @@ def decide_request(
             require_owner(connection, actor_id)
             if previous_status != "pending":
                 raise AdmissionConflict("request already decided")
-            if person(connection, user_id).status in {"suspended", "deleted", "active"}:
+            applicant = person(connection, user_id)
+            if applicant.status in {"suspended", "deleted", "active"}:
                 raise AdmissionDenied("applicant unavailable")
             status = "approved" if approve else "refused"
             connection.execute(
@@ -91,7 +93,9 @@ def decide_request(
                 connection.execute("UPDATE users SET status = 'active' WHERE id = %s", (user_id,))
             else:
                 connection.execute("UPDATE users SET status = 'refused' WHERE id = %s", (user_id,))
-            record(connection, actor_id, "request." + status, identifier, request_id)
+            # The granted role is recorded only for an approval; an applicant who holds the owner role keeps it.
+            detail = AuditDetail(applicant_id=user_id, role=applicant.role if approve else None)
+            record(connection, actor_id, "request." + status, identifier, request_id, detail=detail)
 
 
 class PendingRequest(BaseModel):

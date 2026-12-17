@@ -69,7 +69,15 @@ def test_saved_serving_grants(store, owner):
             connection.execute(f"UPDATE {table} SET created_at = clock_timestamp()")
 
 
-def test_saved_upgrade_preserves_people_and_keys(empty_store):
+# The audit detail column arrives in a later migration, so history is compared by the columns that existed before it.
+_COMPARED_COLUMNS = [
+    ("users", "*"),
+    ("api_keys", "*"),
+    ("audit_log", "id, actor_id, action, target_id, occurred_at, request_id, result"),
+]
+
+
+def test_saved_upgrade_preserves_people_and_keys(empty_store, audit_before_detail):
     with empty_store.connect(migration=True) as connection:
         connection.execute(
             "CREATE TABLE cruzeiro_migrations (ordinal bigint GENERATED ALWAYS AS IDENTITY UNIQUE, "
@@ -94,16 +102,17 @@ def test_saved_upgrade_preserves_people_and_keys(empty_store):
             request_id=uuid4(),
         )
         before = [
-            connection.execute(f"SELECT * FROM {table}").fetchall()
-            for table in ["users", "api_keys", "audit_log"]
+            connection.execute(f"SELECT {columns} FROM {table}").fetchall()
+            for table, columns in _COMPARED_COLUMNS
         ]
     assert db.migrate(empty_store.migration_url, serving_role=empty_store.serving_role) == [
-        "005_saved_items.sql"
+        "005_saved_items.sql",
+        "006_audit_detail.sql",
     ]
     with empty_store.connect(migration=True) as connection:
         after = [
-            connection.execute(f"SELECT * FROM {table}").fetchall()
-            for table in ["users", "api_keys", "audit_log"]
+            connection.execute(f"SELECT {columns} FROM {table}").fetchall()
+            for table, columns in _COMPARED_COLUMNS
         ]
         assert after == before
         assert connection.execute("SELECT count(*) FROM followed_series").fetchone()[0] == 0
