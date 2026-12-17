@@ -4,12 +4,25 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { accessStage, inviteCredential, mayAskAgain, signInAddress, type Failure } from "../domain/account";
 import { acceptStoredInvite, deleteAccount, requestAccess } from "../domain/account-client";
-import { AccountScreen, DeleteScreen, ErrorScreen, InviteScreen, LastOwnerScreen, LoadingScreen, PendingScreen, RefusedScreen, RequestScreen, SuspendedScreen, VisitorScreen } from "./account-screens";
+import {
+  AccountScreen,
+  DeleteScreen,
+  ErrorScreen,
+  InviteScreen,
+  LastOwnerScreen,
+  LoadingScreen,
+  PendingEntryScreen,
+  PendingScreen,
+  RefusedScreen,
+  RequestScreen,
+  SuspendedScreen,
+  VisitorScreen,
+} from "./account-screens";
 import { browserFetch, useAdmittedMember } from "./use-account-data";
 import { useSession } from "./use-session";
 
 /** Access page: a visitor signs in, a new person asks for access, and an admitted member goes to the account. */
-export function AccessFlow() {
+export function AccessFlow({ view = "entrada" }: { view?: "entrada" | "pedido" }) {
   const router = useRouter();
   const { session, reload } = useSession();
   const [asking, setAsking] = useState(false);
@@ -20,6 +33,12 @@ export function AccessFlow() {
   useEffect(() => {
     if (admitted) router.replace("/app/conta");
   }, [admitted, router]);
+  // The buttons that lead here start on a chart, so "Voltar ao gráfico" goes back when the person came from this site, and to the series catalog otherwise.
+  function goBackToChart() {
+    const cameFromSite = document.referrer.startsWith(window.location.origin) && window.history.length > 1;
+    if (cameFromSite) router.back();
+    else router.push("/series");
+  }
   async function submitRequest() {
     setBusy(true);
     setFailure(null);
@@ -28,13 +47,14 @@ export function AccessFlow() {
     if (outcome.ok) {
       setAsking(false);
       reload();
+      router.push("/app/acesso/pedido");
     } else setFailure(outcome.failure);
   }
   if (!session || admitted) return <LoadingScreen />;
   if (session.kind === "failed") return <ErrorScreen onRetry={reload} />;
-  if (session.kind === "visitor") return <VisitorScreen signInHref={signInAddress("/app/acesso")} onBack={() => router.back()} />;
+  if (session.kind === "visitor") return <VisitorScreen signInHref={signInAddress("/app/acesso")} onBack={goBackToChart} />;
   const stage = accessStage(session.person);
-  if (stage === "pending") return <PendingScreen />;
+  if (stage === "pending") return view === "pedido" ? <PendingScreen /> : <PendingEntryScreen onBack={goBackToChart} />;
   if (stage === "suspended") return <SuspendedScreen />;
   if (stage === "unavailable") return <ErrorScreen onRetry={reload} />;
   if (stage === "refused" && !asking) {

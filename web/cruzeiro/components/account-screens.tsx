@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, type FormEvent, type ReactNode } from "react";
 import { dateText, roleLabel, type Failure, type Person } from "../domain/account";
 import { reasonLimit } from "../domain/account-client";
 import { AccountTabs, PEOPLE_PATH } from "./account-tabs";
@@ -85,7 +85,7 @@ export function VisitorScreen({ signInHref, onBack }: { signInHref: string; onBa
             Entrar com o Google
           </a>
           <button type="button" className="btn" onClick={onBack}>
-            Voltar
+            Voltar ao gráfico
           </button>
         </div>
       </article>
@@ -109,12 +109,14 @@ export function RequestScreen({
   onReason: (value: string) => void;
   onSubmit: () => void;
 }) {
-  const [missingReason, setMissingReason] = useState(false);
+  const reasonField = useRef<HTMLTextAreaElement>(null);
   function submit(event: FormEvent) {
     event.preventDefault();
-    const empty = reason.trim().length === 0;
-    setMissingReason(empty);
-    if (!empty) onSubmit();
+    const field = reasonField.current;
+    // A reason of only spaces passes the browser's required check but the service refuses it, so it gets the same native message.
+    field?.setCustomValidity(reason.trim() === "" ? "Conte como pretende usar os dados." : "");
+    if (field && !field.reportValidity()) return;
+    onSubmit();
   }
   return (
     <AccountFrame screen="pedir">
@@ -127,14 +129,13 @@ export function RequestScreen({
         }
       />
       <article className="card">
-        <form className="request-form" noValidate onSubmit={submit}>
+        <form className="request-form" onSubmit={submit}>
           <h6>Conte como pretende usar os dados</h6>
           <label>
             Motivo do pedido
-            <textarea rows={4} maxLength={reasonLimit} value={reason} aria-invalid={missingReason} onChange={(event) => onReason(event.target.value)} />
+            <textarea ref={reasonField} rows={4} required maxLength={reasonLimit} value={reason} onChange={(event) => onReason(event.target.value)} />
           </label>
           <p>O titular verá seu nome, e-mail, motivo e a data do pedido.</p>
-          {missingReason ? <p role="alert">Conte como pretende usar os dados antes de enviar o pedido.</p> : null}
           <FailureText failure={failure} />
           <button type="submit" className="btn primary" disabled={busy}>
             {busy ? "Enviando o pedido" : "Enviar pedido"}
@@ -145,16 +146,38 @@ export function RequestScreen({
   );
 }
 
-/** The request waits for the owner. */
+/** Someone who came through a download, follow or save button while their request waits. */
+export function PendingEntryScreen({ onBack }: { onBack: () => void }) {
+  return (
+    <AccountFrame screen="baixar-pendente">
+      <AccountTitle title="Seu pedido está em análise" />
+      <article className="card">
+        <h6>Aguarde a resposta do titular</h6>
+        <span className="chip">Pendente</span>
+        <p>Quando houver resposta, ela aparece aqui ao entrar.</p>
+        <p>Você pode continuar consultando os gráficos abertos.</p>
+        <div className="acts">
+          <Link className="btn primary" href="/app/acesso/pedido">
+            Ver meu pedido
+          </Link>
+          <button type="button" className="btn" onClick={onBack}>
+            Voltar ao gráfico
+          </button>
+        </div>
+      </article>
+    </AccountFrame>
+  );
+}
+
+/** The request waits for the owner. The service does not say when it was sent, so the subtitle has no date. */
 export function PendingScreen() {
   return (
     <AccountFrame screen="pendente">
-      <AccountTitle title="Pedido enviado" subtitle="Seu pedido foi enviado e está com o titular." />
+      <AccountTitle title="Pedido enviado" subtitle="Seu pedido foi enviado." />
       <article className="card">
         <h6>Pedido em análise</h6>
         <span className="chip">Pendente</span>
         <p>Quando houver resposta, ela aparece aqui ao entrar.</p>
-        <p>Você pode continuar consultando os gráficos abertos.</p>
       </article>
     </AccountFrame>
   );
@@ -203,7 +226,7 @@ export function InviteScreen({ signInHref, progress, failure }: { signInHref: st
   const incomplete = progress === "incomplete";
   return (
     <AccountFrame screen="receber-convite">
-      <AccountTitle title="Você recebeu um convite" subtitle="O titular convidou você para participar do Cruzeiro como Membro." />
+      <AccountTitle title="Você recebeu um convite" subtitle="Um titular convidou você para participar como Membro." />
       <article className="card">
         <h6>Aceitar convite</h6>
         {incomplete ? (
@@ -235,7 +258,17 @@ export function InviteScreen({ signInHref, progress, failure }: { signInHref: st
 export function AccountScreen({ person, signOutHref }: { person: Person; signOutHref: string | null }) {
   return (
     <AccountFrame screen="conta" tabs={<AccountTabs current="conta" saved />}>
-      <AccountTitle title="Minha conta" subtitle="Seus dados de acesso." />
+      <AccountTitle
+        title="Minha conta"
+        subtitle="Seus dados de acesso."
+        action={
+          signOutHref ? (
+            <a className="btn" href={signOutHref}>
+              Sair
+            </a>
+          ) : undefined
+        }
+      />
       <article className="card">
         <h6>Dados pessoais</h6>
         <dl>
@@ -249,15 +282,6 @@ export function AccountScreen({ person, signOutHref }: { person: Person; signOut
           <dd>{roleLabel(person.role)}</dd>
         </dl>
       </article>
-      {signOutHref ? (
-        <article className="card">
-          <h6>Sair</h6>
-          <p>Encerra a sessão neste navegador. Sua conta e suas chaves continuam como estão.</p>
-          <a className="btn" href={signOutHref}>
-            Sair da conta
-          </a>
-        </article>
-      ) : null}
       <article className="card">
         <h6>Excluir conta</h6>
         <p>Ao excluir sua conta, você perde o acesso e todas as suas chaves deixam de funcionar.</p>
@@ -308,7 +332,7 @@ export function DeleteScreen({ busy, failure, onConfirm }: { busy: boolean; fail
 export function LastOwnerScreen({ person }: { person: Person }) {
   return (
     <AccountFrame screen="conta-ultimo-dono" tabs={<AccountTabs current="conta" saved />}>
-      <AccountTitle title="Minha conta" subtitle={`${person.name} · último Titular`} />
+      <AccountTitle title="Minha conta" subtitle={`${person.name} · última titular`} />
       <article className="card">
         <h6>Dados pessoais</h6>
         <dl>
@@ -327,7 +351,7 @@ export function LastOwnerScreen({ person }: { person: Person }) {
         <button type="button" className="btn" disabled aria-describedby="last-owner-reason">
           Excluir minha conta
         </button>
-        <p id="last-owner-reason">Você é a última pessoa com papel de Titular. Defina outra pessoa como Titular antes de excluir sua conta.</p>
+        <p id="last-owner-reason">Você é a última titular. Defina outra pessoa como Titular antes de excluir sua conta.</p>
         <Link className="btn" href={PEOPLE_PATH}>
           Ir para Pessoas
         </Link>

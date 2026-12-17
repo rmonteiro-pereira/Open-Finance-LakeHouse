@@ -127,7 +127,7 @@ export type Failure = { code: string; message: string };
 const failureTexts: Record<string, string> = {
   not_admitted: "Esta conta não pode fazer isso agora. Se o acesso foi suspenso ou o e-mail não foi confirmado no Google, fale com o titular.",
   conflict: "Já existe um pedido em análise ou um pedido recusado há menos de 30 dias. Abra o acesso para ver a situação do seu pedido.",
-  last_owner: "Você é a última pessoa com papel de Titular. Defina outra pessoa como Titular antes de excluir sua conta.",
+  last_owner: "Você é a última titular. Defina outra pessoa como Titular antes de excluir sua conta.",
   not_found: "Este convite não está mais disponível. Ele pode ter sido usado, vencido ou cancelado. Peça um novo ao titular.",
   session_ended: "Sua sessão terminou. Entre de novo para continuar.",
   unexpected_answer: "O serviço de conta respondeu de um jeito inesperado. Tente de novo em instantes.",

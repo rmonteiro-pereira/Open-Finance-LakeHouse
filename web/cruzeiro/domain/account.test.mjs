@@ -86,7 +86,7 @@ test("the API's problem codes become messages that say what to do", () => {
     expect(message.length).toBeGreaterThan(20);
     expect(message).not.toContain(problem.detail);
   }
-  expect(failureFor("last_owner").message).toContain("última pessoa com papel de Titular");
+  expect(failureFor("last_owner").message).toContain("Você é a última titular.");
   expect(failureFor("never_seen_before").message).toContain("Tente de novo");
 });
 

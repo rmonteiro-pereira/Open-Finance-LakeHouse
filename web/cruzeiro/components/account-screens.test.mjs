@@ -2,7 +2,20 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fixture from "../domain/account-api-fixture.json";
-import { AccountScreen, DeleteScreen, ErrorScreen, InviteScreen, LastOwnerScreen, LoadingScreen, PendingScreen, RefusedScreen, RequestScreen, SuspendedScreen, VisitorScreen } from "./account-screens";
+import {
+  AccountScreen,
+  DeleteScreen,
+  ErrorScreen,
+  InviteScreen,
+  LastOwnerScreen,
+  LoadingScreen,
+  PendingEntryScreen,
+  PendingScreen,
+  RefusedScreen,
+  RequestScreen,
+  SuspendedScreen,
+  VisitorScreen,
+} from "./account-screens";
 
 const noop = () => {};
 // Break marks inside e-mails are not part of the text a person reads.
@@ -76,7 +89,7 @@ test("Minha conta shows the data, the link to keys and the way to delete", () =>
   expect(html).toContain("Membro");
   expect(html).toContain('href="/app/chaves"');
   expect(html).toContain('href="/app/conta/excluir"');
-  expect(html).not.toContain("Sair da conta");
+  expect(html).not.toContain(">Sair<");
 });
 
 test("Sair appears only when the platform's sign-out address is configured", () => {
@@ -94,11 +107,52 @@ test("the delete screen says what goes and what stays, and surfaces a failure", 
 test("the last owner sees why deletion is off and where to name another Titular", () => {
   const html = render(LastOwnerScreen, { person: owner });
   expect(html).toMatch(/<button[^>]*disabled[^>]*aria-describedby="last-owner-reason"/);
-  expect(html).toContain("última pessoa com papel de Titular");
+  expect(html).toContain("Você é a última titular. Defina outra pessoa como Titular antes de excluir sua conta.");
+  expect(html).toContain("Pessoa Exemplo · última titular".replace("Pessoa Exemplo", owner.name));
   expect(html).toContain('href="/app/admin/pessoas"');
 });
 
 test("screens never clip text", () => {
   const html = [render(LoadingScreen), render(AccountScreen, { person: member, signOutHref: null })].join("");
   expect(html).not.toMatch(/ellipsis|line-clamp|text-overflow/);
+});
+
+test("the download entry says Voltar ao gráfico, as the telas do", () => {
+  expect(render(VisitorScreen, { signInHref: "/oauth2/start?rd=x", onBack: noop })).toContain("Voltar ao gráfico");
+});
+
+test("a waiting person coming from a button sees the analysis card with both buttons", () => {
+  const html = render(PendingEntryScreen, { onBack: noop });
+  expect(html).toContain("Seu pedido está em análise");
+  expect(html).toContain("Aguarde a resposta do titular");
+  expect(html).toContain("Você pode continuar consultando os gráficos abertos.");
+  expect(html).toContain('href="/app/acesso/pedido"');
+  expect(html).toContain("Ver meu pedido");
+  expect(html).toContain("Voltar ao gráfico");
+});
+
+test("the sent request screen has no extra line about open charts", () => {
+  const html = render(PendingScreen);
+  expect(html).toContain("Seu pedido foi enviado.");
+  expect(html).not.toContain("gráficos abertos");
+});
+
+test("the invitation says what the service lets us know and no date it does not give", () => {
+  const html = render(InviteScreen, { signInHref: "/oauth2/start?rd=x", progress: "waiting", failure: null });
+  expect(html).toContain("Um titular convidou você para participar como Membro.");
+  expect(html).toContain("Convite de uso único, válido por 7 dias.");
+  expect(html).not.toMatch(/até \d/);
+});
+
+test("sign-out sits in the account heading, not in an extra card", () => {
+  const html = render(AccountScreen, { person: member, signOutHref: "/oauth2/sign_out" });
+  expect(html).toContain('<a class="btn" href="/oauth2/sign_out">Sair</a>');
+  expect(html).not.toContain("<h6>Sair</h6>");
+});
+
+test("the empty reason is caught by the browser's own required check, with no extra line on the screen", () => {
+  const html = render(RequestScreen, { person: fixture.me.first_sign_in, reason: "", busy: false, failure: null, onReason: noop, onSubmit: noop });
+  expect(html).toMatch(/<textarea[^>]*required/);
+  expect(html).not.toContain("antes de enviar o pedido");
+  expect(html).not.toContain("noValidate");
 });
