@@ -745,7 +745,7 @@ disposable source copies, with two CPU cores and a 2 GiB address-space cap. A gu
 by both the service and a database trigger is removed from both layers in the same mutation.
 Use `--match TEXT` to select mutation names and baseline their test files; without it the
 baseline and mutations cover all Cruzeiro guards. Only a failed behavioral test counts as
-a kill; collection errors and skips fail the gate.
+a kill; collection errors and skips fail the gate. The unmutated baseline may take up to 360 s (twice the slowest green CI run, `BASELINE_TIMEOUT_SECONDS`); each mutant run keeps 60 s.
 Admission tests include separate-connection races, observable lock waits, audit rollback and
 upgrades from existing 001/002 and 004 accounts and keys. Personal-list tests cover ownership,
 parallel limits, catalog visibility, database constraints, grants and account erasure.

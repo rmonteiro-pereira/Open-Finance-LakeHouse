@@ -2023,6 +2023,13 @@ def _limits() -> None:
     resource.setrlimit(resource.RLIMIT_AS, (maximum_bytes, maximum_bytes))
 
 
+# The whole tests/cruzeiro suite runs once, unmutated, before any mutant. On GitHub runners it took 162 s,
+# 162 s and 176 s in the three green runs of 17 December (and 189 s in a run that then failed), and the
+# suite keeps growing, so the limit is twice the slowest green run. A mutant run keeps the default 60 s:
+# it runs one test, and a mutant that hangs must fail the gate, not wait.
+BASELINE_TIMEOUT_SECONDS = 360
+
+
 def _run(
     directory: Path, test: str | list[str], *, timeout: int = 60
 ) -> subprocess.CompletedProcess:
@@ -2108,7 +2115,7 @@ def main() -> int:
         baseline_tests = "tests/cruzeiro"
         if arguments.match:
             baseline_tests = sorted({mutation[4].split("::")[0] for mutation in selected})
-        baseline = _run(directory, baseline_tests, timeout=180)
+        baseline = _run(directory, baseline_tests, timeout=BASELINE_TIMEOUT_SECONDS)
         if baseline.returncode != 0 or " passed" not in baseline.stdout:
             print("Baseline failed; no mutations run")
             print(baseline.stdout)
