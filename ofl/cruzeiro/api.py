@@ -122,13 +122,15 @@ async def _request_boundary(request: Request, call_next):
     response.headers["X-Request-Id"] = request.state.request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers.update(request.state.rate_headers)
-    response.headers["Cache-Control"] = (
-        "no-store"
-        if request.scope["path"].startswith("/account-api/")
-        or request.scope["path"] == INVITE_PREVIEW_PATH
-        else "private, no-cache"
-    )
+    response.headers["Cache-Control"] = _cache_control(request.scope["path"])
     return response
+
+
+def _cache_control(path: str) -> str:
+    """Keep account answers and the invitation preview, which carry personal data or a secret, out of every cache."""
+    if path.startswith("/account-api/") or path == INVITE_PREVIEW_PATH:
+        return "no-store"
+    return "private, no-cache"
 
 
 async def _problem_handler(request, exception):
