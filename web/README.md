@@ -71,7 +71,7 @@ The chart is TradingView Lightweight Charts, pinned to 5.3.0 in `package.json` a
 
 ### Minha conta (`/app/acesso`, `/app/conta`)
 
-The account area: access, the member's data, keys and saved items. Administration comes later (the last-owner screen links to `/app/admin/pessoas`, the address that stage will use).
+The account area: access, the member's data, keys and saved items. Administration is described below.
 
 | Route                          | What it shows                                                                                                                                                                                                                                 |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -94,3 +94,23 @@ The account area: access, the member's data, keys and saved items. Administratio
 | `/app/minhas-comparacoes`   | Saved comparisons: name, series, period, mode and day saved; Abrir reopens `/comparar` with the same selection, Excluir asks first and can be undone; the 50-comparison limit.                                                                            |
 
 The browser calls `GET/POST /account-api/keys`, `POST /account-api/keys/{id}/rotate`, `DELETE /account-api/keys/{id}`, `/account-api/followed-series` and `/account-api/saved-comparisons` (`domain/keys-client.ts`, `domain/saved-client.ts`; shared request, paging and error handling in `domain/account-client.ts`). Answers are validated with zod (`domain/keys.ts`, `domain/saved.ts`); `domain/saved-view.ts` shapes catalog rows for the followed list. The buttons "Seguir a série", "Seguir a ação" and "Salvar comparação" (`components/member-actions.tsx`) keep their link to `/app/acesso` for visitors and act in place for admitted members. The account service also accepts the watchlist stocks as `acao_<CODE>`: "Seguir a ação" follows one, Minhas séries lists it with its last close and the day's change (from the stock readers, linking to `/acoes/<code>`), and saved comparisons keep stocks. A followed series reads "Seguindo" and stops following on click.
+
+#### Administração (owners only)
+
+Every route under `/app/admin/` is for an active owner. A visitor is sent to `/app/acesso` and any other member to `/app/conta`. The side menu shows "Administração" only to admins, and only inside the account area (public pages make no account request).
+
+| Route                                                      | What it shows                                                                                                                      | API                                                   |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `/app/admin/pedidos`                                       | Waiting access requests with reason and age; empty state                                                                           | `GET /admin/access-requests`                          |
+| `/app/admin/pedidos/<id>/aprovar`, `/recusar`              | Confirmation to approve (as Member) or refuse; the refusal says when the person may ask again                                      | `POST /admin/access-requests/{id}/approve`, `/refuse` |
+| `/app/admin/convites`                                      | Every invitation with its situation (open, used, expired, revoked), newest first                                                   | `GET /admin/invites`                                  |
+| `/app/admin/convites/novo`                                 | Create an invitation, optionally bound to an e-mail; the link `<origin>/app/acesso/convite#<secret>` is shown once, in memory only | `POST /admin/invites`                                 |
+| `/app/admin/convites/<id>/revogar`                         | Confirmation to revoke an open invitation                                                                                          | `DELETE /admin/invites/{id}`                          |
+| `/app/admin/pessoas`                                       | People with access or suspended; the last owner's buttons are disabled with the reason                                             | `GET /admin/users`                                    |
+| `/app/admin/pessoas/<id>/papel`, `/suspender`, `/reativar` | Confirmation of the change; role and status are always sent together                                                               | `PATCH /admin/users/{id}`                             |
+| `/app/admin/chaves`                                        | Every person's active keys with holder, limits, validity and last use                                                              | `GET /admin/keys`                                     |
+| `/app/admin/chaves/<id>/limites`                           | The three limits (1 to 600 per minute, 100.000 per day, 300 files per hour)                                                        | `PATCH /admin/keys/{id}`                              |
+| `/app/admin/chaves/<id>/cancelar`                          | Confirmation to cancel any key                                                                                                     | `DELETE /admin/keys/{id}`                             |
+| `/app/admin/historico`                                     | Who did what, newest first, 20 at a time ("Ver mais")                                                                              | `GET /admin/audit`                                    |
+
+Domain rules (who is an admin, the last owner, invitation situations, limits parsing, history sentences) are pure functions in `domain/admin.ts`; the typed calls are in `domain/admin-client.ts`; screens are `components/admin-*.tsx`. The history resolves names from the people, invitation and key lists. The audit log records only identifiers: a request decision cannot name the applicant and an account change does not say whether it was a role or a status change, so those lines are worded generally (see the differences document).
