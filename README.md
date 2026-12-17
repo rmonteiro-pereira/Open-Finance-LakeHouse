@@ -198,7 +198,11 @@ Federal bond marts share one `bond_key`, the Selic acronym and the maturity (`NT
 products are mapped to their acronym in [`ofl/bond_identity.py`](ofl/bond_identity.py), so `mart_yield_curve`
 (quotes), `mart_treasury_flow_daily` (Tesouro buybacks and sales, open) and `mart_bond_secondary_daily` (BCB
 Demab trades, private) join on it. In the trades mart, `value` is the reported traded value when the file has one
-and quantity times the average price otherwise (`value_is_derived`). Rebuild the Demab history with
+and quantity times the average price otherwise (`value_is_derived`). In the Demab file one acronym covers several products, so the family comes from the Selic code: 760199 is the NTN-B,
+760198 its principal strip (`NTN-B Principal`, the retail "Tesouro IPCA+") and 760197 its coupon strips (`NTN-B Cupom`);
+950199, 950198 and 950197 are the same three for the NTN-F. The codes were read from the real files by payment dates
+and prices, not from a source document. Acronyms of the older files, such as `NTNC`, `NTND`, `NTN-R2`, `LFT-A` and `NBCE`
+are not mapped, so those trades do not join any Tesouro Direto row. Rebuild the Demab history with
 `from_month: "2003-01"` on `bacen_demab_trades`; a daily run re-reads the current and the previous month.
 
 Column-level detail and query recipes live in

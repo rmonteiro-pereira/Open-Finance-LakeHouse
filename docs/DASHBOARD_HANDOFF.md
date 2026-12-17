@@ -135,7 +135,7 @@ Build custom views from these. Grain and columns:
 - Grain: `(bond_key, date, flow)`, `flow` is `buyback` or `sale`. `unit_price` is the sale price weighted by quantity and null for buybacks. No investor-level field is kept.
 
 ### `fact_bond_trade` — secondary-market trades of federal bonds (BCB Demab, private)
-`date DATE, bond_family STRING, selic_code STRING, isin STRING, issue_date DATE, maturity DATE, bond_key STRING, trades BIGINT, quantity BIGINT, value DOUBLE, value_is_derived BOOLEAN, price_min/avg/max/backing DOUBLE, par_value DOUBLE, rate_min/avg/max DOUBLE, brokered_trades BIGINT, brokered_quantity BIGINT, source, ingested_at, load_id`
+`date DATE, acronym STRING, bond_family STRING, selic_code STRING, isin STRING, issue_date DATE, maturity DATE, bond_key STRING, trades BIGINT, quantity BIGINT, value DOUBLE, value_is_derived BOOLEAN, price_min/avg/max/backing DOUBLE, par_value DOUBLE, rate_min/avg/max DOUBLE, brokered_trades BIGINT, brokered_quantity BIGINT, source, ingested_at, load_id`
 - Grain: `(isin, date)`. Rates are null where the source leaves them blank. `value` is derived (quantity x `price_avg`) when `value_is_derived`.
 
 ### `fact_security_price` — daily OHLCV (equities, ETFs, indices, FX, commodities)

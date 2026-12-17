@@ -17,7 +17,7 @@ from datetime import date
 import polars as pl
 import requests
 
-from ofl.bond_identity import bond_key
+from ofl.bond_identity import bond_key, family_of_selic_code
 from ofl.ingestion.brazilian_decimal import brazilian_decimal
 from ofl.ingestion.landing import land_bronze
 from ofl.platform.logging import get_logger
@@ -31,7 +31,7 @@ FIRST_MONTH = (2003, 1)
 MONTHS_PER_YEAR = 12
 
 # Source column -> canonical name, in the order the file carries them.
-_TEXT_COLUMNS = {"SIGLA": "bond_family", "CODIGO": "selic_code", "CODIGO ISIN": "isin"}
+_TEXT_COLUMNS = {"SIGLA": "acronym", "CODIGO": "selic_code", "CODIGO ISIN": "isin"}
 _DATE_COLUMNS = {"DATA MOV": "date", "EMISSAO": "issue_date", "VENCIMENTO": "maturity"}
 _COUNT_COLUMNS = {
     "NUM DE OPER": "trades",
@@ -78,6 +78,7 @@ BROKERAGE_COLUMNS = ["NUM OPER COM CORRETAGEM", "QUANT NEG COM CORRETAGEM"]
 
 TRADE_COLUMNS = [
     "date",
+    "acronym",
     "bond_family",
     "selic_code",
     "isin",
@@ -159,6 +160,9 @@ def _typed_trades(frame: pl.DataFrame) -> pl.DataFrame:
         parsed.with_columns(
             pl.col("reported_value").is_null().alias("value_is_derived"),
             pl.coalesce("reported_value", derived_value).alias("value"),
+            family_of_selic_code(pl.col("acronym"), pl.col("selic_code")).alias("bond_family"),
+        )
+        .with_columns(
             bond_key(pl.col("bond_family"), pl.col("maturity")).alias("bond_key"),
         )
         .select(TRADE_COLUMNS)

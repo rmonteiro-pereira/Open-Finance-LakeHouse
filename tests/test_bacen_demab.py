@@ -7,6 +7,7 @@ import polars as pl
 import pytest
 
 from ofl.attribution import attribution
+from ofl.bond_identity import bond_key, family_of_tesouro_product
 from ofl.ingestion.bacen_demab import (
     SOURCE_COLUMNS,
     TRADE_COLUMNS,
@@ -123,3 +124,40 @@ def test_files_before_the_brokerage_columns_were_added_parse_with_nulls():
     assert row["brokered_quantity"] is None
     assert row["value"] == pytest.approx(4631.96)
     assert row["value_is_derived"] is False
+
+
+@pytest.mark.parametrize(
+    ("acronym", "selic_code", "expected_family"),
+    [
+        ("NTN-B", "760199", "NTN-B"),
+        ("NTN-B", "760198", "NTN-B Principal"),
+        ("NTN-B", "760197", "NTN-B Cupom"),
+        ("NTN-F", "950199", "NTN-F"),
+        ("NTN-F", "950198", "NTN-F Principal"),
+        ("NTN-F", "950197", "NTN-F Cupom"),
+        ("LTN", "100000", "LTN"),
+        ("NTNC", "770999", "NTNC"),
+    ],
+)
+def test_the_selic_code_tells_the_products_of_one_acronym_apart(
+    acronym, selic_code, expected_family
+):
+    text = SAMPLE.read_text(encoding="utf-8").splitlines()
+    fields = text[1].split(";")
+    fields[SOURCE_COLUMNS.index("SIGLA")] = acronym
+    fields[SOURCE_COLUMNS.index("CODIGO")] = selic_code
+    fields[SOURCE_COLUMNS.index("VENCIMENTO")] = "15/05/2035"
+    row = parse_negotiations("\n".join([text[0], ";".join(fields)]).encode("latin-1")).row(
+        0, named=True
+    )
+    assert row["acronym"] == acronym
+    assert row["bond_family"] == expected_family
+    assert row["bond_key"] == f"{expected_family}:2035-05-15"
+
+
+def test_the_principal_strip_joins_the_retail_ipca_plus_product():
+    retail = pl.DataFrame({"product": ["Tesouro IPCA+"], "maturity": [date(2035, 5, 15)]})
+    retail_key = retail.select(
+        bond_key(family_of_tesouro_product(pl.col("product")), pl.col("maturity"))
+    ).item()
+    assert retail_key == "NTN-B Principal:2035-05-15"

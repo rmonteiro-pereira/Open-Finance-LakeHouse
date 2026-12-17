@@ -456,7 +456,7 @@ _TREASURY_FLOW_COLS = [
 ]
 
 _FACT_BOND_TRADE_DDL = (
-    "date DATE, bond_family STRING, selic_code STRING, isin STRING, issue_date DATE, maturity DATE, "
+    "date DATE, acronym STRING, bond_family STRING, selic_code STRING, isin STRING, issue_date DATE, maturity DATE, "
     "bond_key STRING, trades BIGINT, quantity BIGINT, value DOUBLE, value_is_derived BOOLEAN, "
     "price_min DOUBLE, price_avg DOUBLE, price_max DOUBLE, price_backing DOUBLE, par_value DOUBLE, "
     "rate_min DOUBLE, rate_avg DOUBLE, rate_max DOUBLE, brokered_trades BIGINT, brokered_quantity BIGINT, "
@@ -464,6 +464,7 @@ _FACT_BOND_TRADE_DDL = (
 )
 _BOND_TRADE_COLS = [
     "date",
+    "acronym",
     "bond_family",
     "selic_code",
     "isin",
