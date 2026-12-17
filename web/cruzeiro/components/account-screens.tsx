@@ -169,7 +169,7 @@ export function PendingEntryScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** The request waits for the owner. The service does not say when it was sent, so the subtitle has no date. */
+/** The request waits for the owner; the subtitle names the day it was sent when the API gives it. */
 export function PendingScreen({ requestedAt }: { requestedAt?: string | null }) {
   return (
     <AccountFrame screen="pendente">

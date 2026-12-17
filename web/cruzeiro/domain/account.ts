@@ -152,7 +152,7 @@ export const connectionFailure: Failure = {
   message: "Não foi possível falar com o serviço de conta. Confira sua conexão e tente de novo.",
 };
 
-/** What the API says about an invitation before it is used. Only the signed-in person it would admit can ask. */
+/** Public: anyone holding the invitation link can read this; it does not use the invitation. */
 export const invitePreviewSchema = z.object({ inviter_name: z.string().min(1), role: roleSchema, expires_at: z.string() });
 export type InvitePreview = z.infer<typeof invitePreviewSchema>;
 
