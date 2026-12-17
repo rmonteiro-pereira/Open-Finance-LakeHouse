@@ -139,9 +139,23 @@
   height: auto;
   white-space: normal;
 }
-.account td,
+.account td:first-child,
 .account .chip {
   overflow-wrap: anywhere;
+}
+.account td.mono {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.account .notice {
+  border: 1px solid var(--d-strong);
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--d-elev);
+}
+.account [data-account="minhas-series"] .dir {
+  color: var(--d-text) !important;
 }
 @media (max-width: 1100px) and (min-width: 601px) {
   .saved-series-row,

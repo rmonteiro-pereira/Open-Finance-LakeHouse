@@ -3,13 +3,13 @@ import { followedSeriesSchema, MAX_FOLLOWED_SERIES, MAX_SAVED_COMPARISONS, saved
 
 const followTexts = {
   conflict: `Limite de ${MAX_FOLLOWED_SERIES} séries atingido. Pare de seguir uma série antes de adicionar outra.`,
-  not_found: "Esta série não está no catálogo do Cruzeiro, então não dá para segui-la.",
+  not_found: "Esta série ou ação não está disponível no Cruzeiro, então não dá para segui-la.",
   not_admitted: "Apenas membros com acesso ativo guardam séries. Veja a situação do seu acesso na página Acesso.",
 };
 
 const comparisonTexts = {
   conflict: `Limite de ${MAX_SAVED_COMPARISONS} comparações atingido. Exclua uma comparação antes de adicionar outra.`,
-  not_found: "Uma das séries desta comparação não está no catálogo do Cruzeiro.",
+  not_found: "Uma das séries ou ações desta comparação não está disponível no Cruzeiro.",
   invalid_request: "A comparação não foi aceita. Use um nome de 1 a 120 caracteres e até 10 séries diferentes.",
   not_admitted: "Apenas membros com acesso ativo guardam comparações. Veja a situação do seu acesso na página Acesso.",
 };

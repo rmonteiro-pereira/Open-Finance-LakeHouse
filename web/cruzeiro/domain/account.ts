@@ -62,6 +62,14 @@ export function dateText(iso: string | null | undefined): string {
   return Number.isNaN(moment.getTime()) ? "" : longDate.format(moment);
 }
 
+const shortDay = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
+
+/** "12/12/2026" from an ISO instant; empty when the value is missing or not a date. */
+export function shortDate(iso: string | null | undefined): string {
+  const moment = new Date(iso ?? "");
+  return Number.isNaN(moment.getTime()) ? "" : shortDay.format(moment);
+}
+
 /** Only pages of the account area may be a sign-in destination, so the sign-in link cannot send people elsewhere. */
 export function signInDestination(requested: string | null | undefined): string {
   const fallback = "/app/acesso";

@@ -3,7 +3,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import Link from "next/link";
 import { useContext, type ReactNode } from "react";
-import { dateText, type Failure } from "../domain/account";
+import { shortDate, type Failure } from "../domain/account";
 import { MAX_FOLLOWED_SERIES, MAX_SAVED_COMPARISONS, comparisonDetails, comparisonHref, type FollowedSeries, type SavedComparison } from "../domain/saved";
 import { sparklinePoints, type SeriesCard } from "../domain/saved-view";
 import { dateLabel } from "../domain/numbers";
@@ -99,7 +99,7 @@ function SeriesRow({ item, card, busy, onUnfollow }: { item: FollowedSeries; car
         ) : (
           <span className="saved-name">{name}</span>
         )}
-        <div className="meta">{card ? card.source : "Esta série não está mais no catálogo."}</div>
+        <div className="meta">{card ? card.source : "Sem dados publicados para esta série agora."}</div>
       </div>
       {card ? (
         <>
@@ -112,7 +112,7 @@ function SeriesRow({ item, card, busy, onUnfollow }: { item: FollowedSeries; car
           </div>
           <div className="saved-series-change">
             <ChangeLabel value={card.changeValue} text={card.change} />
-            <div className="meta">Em 12 meses</div>
+            <div className="meta">{card.changeNote}</div>
           </div>
           <div className="saved-series-trend">
             <SavedSparkline card={card} />
@@ -171,7 +171,7 @@ export function SavedSeriesList({
           <div className="saved-column-headings meta">
             <span>Série ou ação</span>
             <span>Último valor</span>
-            <span>Variação em 12 meses</span>
+            <span>Variação</span>
             <span>Últimos 12 meses</span>
             <span />
           </div>
@@ -204,7 +204,7 @@ function ComparisonRow({ item, names, onDelete }: { item: SavedComparison; names
       <div>
         <h6>{item.name}</h6>
         <Chips keys={item.series} names={names} />
-        <p className="meta">{comparisonDetails(item, dateText(item.created_at))}</p>
+        <p className="meta">{comparisonDetails(item, shortDate(item.created_at))}</p>
       </div>
       <div className="acts">
         <Link className="btn" href={comparisonHref(item)}>

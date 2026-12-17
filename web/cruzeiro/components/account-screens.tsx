@@ -23,9 +23,9 @@ export function AccountTitle({ title, subtitle, action }: { title: string; subti
 }
 
 /** One approved account screen: a narrow column of cards. */
-export function AccountFrame({ screen, children, tabs }: { screen: string; children: ReactNode; tabs?: ReactNode }) {
+export function AccountFrame({ screen, children, tabs, wide = false }: { screen: string; children: ReactNode; tabs?: ReactNode; wide?: boolean }) {
   return (
-    <div className="account col focused-screen" data-account={screen}>
+    <div className={wide ? "account col" : "account col focused-screen"} data-account={screen}>
       {tabs}
       {children}
     </div>

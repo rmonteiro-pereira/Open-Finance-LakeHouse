@@ -18,7 +18,7 @@ const card = {
   value: "0,31%",
   valueNote: "",
   date: "2026-11-01",
-  change: "▲ 4,50 p.p.",
+  change: "▲ +4,50 p.p.",
   changeValue: 4.5,
   trend: [0.1, 0.2, 0.31],
 };
@@ -99,7 +99,7 @@ test("saved comparisons show name, series, details and the two actions", () => {
   expect(html).toContain("Juros e inflação");
   expect(html).toContain("Meta Selic");
   expect(html).toContain("inpc");
-  expect(html).toContain("2A · Base 100");
+  expect(html).toContain("2A · Base 100 · Salva em 12/12/2026");
   expect(html).toContain("Abrir");
   expect(html).toContain("Excluir");
   expect(render(SavedComparisonList, { items: [], names: {}, notice: null, onDelete: noop })).toContain("Você ainda não salvou uma comparação");
@@ -112,4 +112,26 @@ test("the delete dialog renders closed until a comparison is chosen", () => {
 test("visitors keep the links to the access page on the existing buttons", () => {
   expect(render(FollowButton, { seriesKey: "ipca", noun: "série" })).toContain('href="/app/acesso"');
   expect(render(SaveComparisonButton, { keys: ["ipca"], period: "2A", mode: "Base 100" })).toContain('href="/app/acesso"');
+});
+
+test("the limits cell keeps its mono class and the table is not narrowed to the focused column", () => {
+  const html = render(KeysList, { keys });
+  expect(html).toContain('<td class="mono">');
+  expect(html).not.toContain("focused-screen");
+  expect(render(KeysAtLimit, { keys })).not.toContain("focused-screen");
+});
+
+test("the followed state reads Seguindo", async () => {
+  const source = await Bun.file(new URL("./member-actions.tsx", import.meta.url)).text();
+  expect(source).toContain('"Seguindo"');
+  expect(source).toContain("Parar de seguir a ${noun}");
+  expect(source).not.toContain("Ainda não é possível seguir ações");
+});
+
+test("followed stocks list under the same columns with a day note", () => {
+  const stock = { ...card, key: "acao_PETR4", name: "Petrobras", href: "/acoes/petr4", changeNote: "No dia", change: "▲ +1,32%" };
+  const html = render(SavedSeriesList, { items: [{ series: "acao_PETR4", created_at: "2026-12-12T13:30:00Z" }], cards: { acao_PETR4: stock }, busy: false, notice: null, onUnfollow: noop });
+  expect(html).toContain("Petrobras");
+  expect(html).toContain('href="/acoes/petr4"');
+  expect(html).toContain("No dia");
 });

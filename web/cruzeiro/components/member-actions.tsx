@@ -4,7 +4,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import Link from "next/link";
 import { useContext, useEffect, useState } from "react";
 import { accessStage, type Failure } from "../domain/account";
-import { MAX_COMPARISON_NAME, catalogOnly, comparisonNameProblem, listFollowedSeriesKeys, storedDefinition } from "../domain/saved";
+import { MAX_COMPARISON_NAME, comparisonNameProblem, listFollowedSeriesKeys, storedDefinition } from "../domain/saved";
 import { followSeries, listFollowedSeries, saveComparison, unfollowSeries } from "../domain/saved-client";
 import { OverlayHost } from "./primitives";
 import { browserFetch } from "./use-account-data";
@@ -27,9 +27,8 @@ export function FollowButton({ seriesKey, noun }: { seriesKey: string; noun: "s�
   const [following, setFollowing] = useState<boolean | null>(null);
   const [text, setText] = useState("");
   const [failure, setFailure] = useState<Failure | null>(null);
-  const followable = catalogOnly([seriesKey]).length === 1;
   useEffect(() => {
-    if (!member || !followable) return;
+    if (!member) return;
     let current = true;
     listFollowedSeries(browserFetch).then((read) => {
       if (current && read.kind === "items") setFollowing(listFollowedSeriesKeys(read.items).includes(seriesKey));
@@ -37,7 +36,7 @@ export function FollowButton({ seriesKey, noun }: { seriesKey: string; noun: "s�
     return () => {
       current = false;
     };
-  }, [member, followable, seriesKey]);
+  }, [member, seriesKey]);
   if (!member) {
     return (
       <Link className="btn" href="/app/acesso">
@@ -48,10 +47,6 @@ export function FollowButton({ seriesKey, noun }: { seriesKey: string; noun: "s�
   async function toggle() {
     setFailure(null);
     setText("");
-    if (!followable) {
-      setText("Ainda não é possível seguir ações: o serviço de conta guarda apenas séries do catálogo.");
-      return;
-    }
     const outcome = following ? await unfollowSeries(browserFetch, seriesKey) : await followSeries(browserFetch, seriesKey);
     if (!outcome.ok) {
       setFailure(outcome.failure);
@@ -62,11 +57,11 @@ export function FollowButton({ seriesKey, noun }: { seriesKey: string; noun: "s�
   }
   return (
     <>
-      <button type="button" className="btn" onClick={toggle} aria-pressed={following ?? false}>
-        {following ? `Parar de seguir a ${noun}` : `Seguir a ${noun}`}
+      <button type="button" className="btn" onClick={toggle} aria-pressed={following ?? false} aria-label={following ? `Seguindo. Parar de seguir a ${noun}` : undefined}>
+        {following ? "Seguindo" : `Seguir a ${noun}`}
       </button>
       <Message text={text} failure={failure} />
-      {text && followable ? <Link href="/app/minhas-series">Ver Minhas séries</Link> : null}
+      {text ? <Link href="/app/minhas-series">Ver Minhas séries</Link> : null}
     </>
   );
 }
@@ -81,7 +76,6 @@ export function SaveComparisonButton({ keys, period, mode }: { keys: string[]; p
   const [problem, setProblem] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [saved, setSaved] = useState(false);
-  const storable = catalogOnly(keys);
   if (!member) {
     return (
       <Link className="btn primary" href="/app/acesso">
@@ -95,7 +89,7 @@ export function SaveComparisonButton({ keys, period, mode }: { keys: string[]; p
     if (found) return;
     setBusy(true);
     setFailure(null);
-    const answer = await saveComparison(browserFetch, { name, series: storable, ...storedDefinition(period, mode) });
+    const answer = await saveComparison(browserFetch, { name, series: keys, ...storedDefinition(period, mode) });
     setBusy(false);
     if (!answer.ok) {
       setFailure(answer.failure);
@@ -105,11 +99,10 @@ export function SaveComparisonButton({ keys, period, mode }: { keys: string[]; p
     setOpen(false);
     setName("");
   }
-  const leftOut = storable.length !== keys.length;
   return (
     <>
       <Dialog.Root open={open} onOpenChange={setOpen}>
-        <Dialog.Trigger className="btn primary" disabled={storable.length === 0} onClick={() => setSaved(false)}>
+        <Dialog.Trigger className="btn primary" disabled={keys.length === 0} onClick={() => setSaved(false)}>
           Salvar comparação
         </Dialog.Trigger>
         <Dialog.Portal container={host ?? undefined}>
@@ -134,7 +127,6 @@ export function SaveComparisonButton({ keys, period, mode }: { keys: string[]; p
             <p className="meta" id="comparison-name-hint">
               De 1 a {MAX_COMPARISON_NAME} caracteres.
             </p>
-            {leftOut ? <p className="meta">As ações ficam de fora: o serviço de conta guarda apenas séries do catálogo.</p> : null}
             {problem ? <p role="alert">{problem}</p> : null}
             {failure ? <p role="alert">{failure.message}</p> : null}
             <div className="acts">
@@ -148,7 +140,7 @@ export function SaveComparisonButton({ keys, period, mode }: { keys: string[]; p
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
-      {storable.length === 0 ? <span role="status">Escolha ao menos uma série do catálogo para salvar.</span> : null}
+      {keys.length === 0 ? <span role="status">Escolha ao menos uma série para salvar.</span> : null}
       {saved ? (
         <span role="status">
           Comparação salva. <Link href="/app/minhas-comparacoes">Ver Minhas comparações</Link>

@@ -45,11 +45,6 @@ export function comparisonDetails(item: Pick<SavedComparison, "period" | "mode" 
   return `${queryByPeriod[item.period]} · ${queryByMode[item.mode]} · Salva em ${savedOn}`;
 }
 
-/** Stocks are not in the catalog the account service stores, so they are left out of followed and saved items. */
-export function catalogOnly(keys: string[]): string[] {
-  return keys.filter((key) => !key.startsWith("acao_"));
-}
-
 /** A name for a comparison: 1 to 120 characters that are not only spaces. Returns a message when it is not valid. */
 export function comparisonNameProblem(name: string): string | null {
   if (name.trim().length === 0) return "Digite um nome com pelo menos um caractere.";

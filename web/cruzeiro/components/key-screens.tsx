@@ -31,7 +31,11 @@ function FailureLine({ failure }: { failure: Failure | null }) {
 
 function KeysFrame({ screen, children }: { screen: string; children: React.ReactNode }) {
   return (
-    <AccountFrame screen={screen} tabs={<AccountTabs current="chaves" saved={screen === "chaves" || screen === "chaves-vazio" || screen === "dez-chaves"} />}>
+    <AccountFrame
+      screen={screen}
+      wide={screen === "chaves" || screen === "dez-chaves"}
+      tabs={<AccountTabs current="chaves" saved={screen === "chaves" || screen === "chaves-vazio" || screen === "dez-chaves"} />}
+    >
       {children}
     </AccountFrame>
   );
