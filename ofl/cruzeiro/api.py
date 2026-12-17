@@ -19,12 +19,16 @@ from .account_auth import check_account_request
 from .auth import authenticate, connection_pool
 from .config import APISettings, SnapshotSettings
 from .identity import IdentityVerifier
+from .invite_preview import invite_preview
 from .mcp import MCPTransport, check_mcp_request, create_mcp
 from .problems import Problem, log_failure, problem_response
 from .snapshot import SnapshotReader
 from .snapshot_refresh import SnapshotRefresh
 
 log = get_logger(__name__)
+
+# The one public route under /api/v1 that takes no API key: the holder of an invitation link has no account yet.
+INVITE_PREVIEW_PATH = "/api/v1/invites/preview"
 
 
 def create_app(
@@ -74,6 +78,7 @@ def create_app(
     _register_series(app)
     _register_tables(app)
     _register_status(app)
+    _register_invite_preview(app)
     from .openapi import public_schema  # noqa: PLC0415
 
     schema = public_schema(app)
@@ -92,7 +97,10 @@ async def _request_boundary(request: Request, call_next):
         if request.scope["path"] == "/mcp" and request.method == "POST":
             await run_in_threadpool(authenticate, request)
             await check_mcp_request(request)
-        if request.scope["path"].startswith("/api/v1/"):
+        if (
+            request.scope["path"].startswith("/api/v1/")
+            and request.scope["path"] != INVITE_PREVIEW_PATH
+        ):
             await run_in_threadpool(authenticate, request)
         if request.scope["path"].startswith("/account-api/"):
             await check_account_request(request)
@@ -115,7 +123,10 @@ async def _request_boundary(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers.update(request.state.rate_headers)
     response.headers["Cache-Control"] = (
-        "no-store" if request.scope["path"].startswith("/account-api/") else "private, no-cache"
+        "no-store"
+        if request.scope["path"].startswith("/account-api/")
+        or request.scope["path"] == INVITE_PREVIEW_PATH
+        else "private, no-cache"
     )
     return response
 
@@ -173,6 +184,10 @@ def _register_series(app: FastAPI) -> None:
 def _register_tables(app: FastAPI) -> None:
     app.get("/api/v1/tables")(queries.tables)
     app.get("/api/v1/tables/{name}/file")(queries.table_file)
+
+
+def _register_invite_preview(app: FastAPI) -> None:
+    app.post(INVITE_PREVIEW_PATH, include_in_schema=False)(invite_preview)
 
 
 def _register_status(app: FastAPI) -> None:

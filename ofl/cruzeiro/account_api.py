@@ -192,18 +192,6 @@ def accept_invite(body: AcceptanceBody, session: Session, request: Request):
     return Response(status_code=204)
 
 
-@router.post("/invites/preview")
-def preview_invite(body: AcceptanceBody, session: Session, request: Request):
-    """Show a signed-in invitee who invited them and until when, without using the invitation."""
-    return invites.preview_invite(
-        session.connection,
-        session.person.id,
-        session.identity,
-        body.credential.get_secret_value(),
-        request.app.state.settings,
-    ).model_dump(mode="json")
-
-
 @router.get("/keys")
 def list_keys(request: Request, session: Session, page: Page):
     """List only the caller's safe key metadata in creation order."""

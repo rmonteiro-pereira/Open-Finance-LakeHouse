@@ -1,5 +1,7 @@
 # ruff: noqa: PLR2004
-"""The invitation preview an invitee may read before accepting."""
+"""The public invitation preview the holder of an invitation link may read before signing in."""
+
+import re
 
 
 def _invite(client, headers, **fields):
@@ -8,9 +10,18 @@ def _invite(client, headers, **fields):
     return response.json()
 
 
-def _preview(client, headers, subject, credential):
-    return client.post(
-        "/account-api/invites/preview", headers=headers(subject), json={"credential": credential}
+PREVIEW = "/api/v1/invites/preview"
+
+
+def _preview(client, credential):
+    """Ask as a visitor: no Authorization header, the secret only in the body."""
+    return client.post(PREVIEW, json={"credential": credential})
+
+
+def _same_bytes(response):
+    """The response bytes with the per-request identifier masked, the only part that may differ."""
+    return response.status_code, re.sub(
+        rb'"request_id":"[^"]*"', b'"request_id":"-"', response.content
     )
 
 
@@ -47,14 +58,14 @@ def test_a_valid_invitation_previews_its_inviter_role_and_expiry_without_being_u
     client, _, headers = account_service
     owner = client.get("/account-api/me", headers=headers()).json()
     issued = _invite(client, headers)
-    preview = _preview(client, headers, "invitee", issued["credential"])
+    preview = _preview(client, issued["credential"])
     assert preview.status_code == 200, preview.text
     body = preview.json()
     assert set(body) == {"inviter_name", "role", "expires_at"}
     assert body["inviter_name"] == owner["name"]
     assert body["role"] == "member"
     assert body["expires_at"].startswith(issued["invite"]["expires_at"][:16])
-    again = _preview(client, headers, "invitee", issued["credential"])
+    again = _preview(client, issued["credential"])
     assert again.status_code == 200
     accepted = client.post(
         "/account-api/invites/accept",
@@ -74,12 +85,12 @@ def test_a_used_invitation_previews_as_unavailable(account_service):
         json={"credential": issued["credential"]},
     )
     assert accepted.status_code == 204, accepted.text
-    refused = _preview(client, headers, "second", issued["credential"])
+    refused = _preview(client, issued["credential"])
     assert refused.status_code == 404
     assert refused.json()["code"] == "not_found"
 
 
-def test_revoked_expired_unknown_and_other_address_invitations_answer_the_same_404(
+def test_every_unavailable_or_malformed_credential_gets_the_identical_answer(
     account_service, store
 ):
     client, _, headers = account_service
@@ -99,35 +110,88 @@ def test_revoked_expired_unknown_and_other_address_invitations_answer_the_same_4
             (expired["invite"]["id"],),
         )
         connection.execute("ALTER TABLE invites ENABLE TRIGGER invite_single_use")
-    bound = _invite(client, headers, email="someone-else@example.test")
+    used = _invite(client, headers)
+    accepted = client.post(
+        "/account-api/invites/accept",
+        headers=headers("first"),
+        json={"credential": used["credential"]},
+    )
+    assert accepted.status_code == 204, accepted.text
     orphaned = _suspended_creator_invite(client, headers)
-    attempts = [
+    well_formed_unknown = "A" * 43
+    unusable = [
         revoked["credential"],
         expired["credential"],
-        "a-secret-that-was-never-issued",
-        bound["credential"],
+        used["credential"],
         orphaned["credential"],
+        well_formed_unknown,
     ]
-    answers = [_preview(client, headers, "invitee", credential) for credential in attempts]
-    assert {answer.status_code for answer in answers} == {404}
-    assert len({answer.json()["detail"] for answer in answers}) == 1
-    assert all(answer.json()["code"] == "not_found" for answer in answers)
+    malformed = [
+        {"credential": ""},
+        {"credential": "short"},
+        {"credential": "A" * 44},
+        {"credential": "A" * 42 + "!"},
+        {"credential": "A" * 42 + " "},
+        {"credential": 12345},
+        {"credential": None},
+        {},
+        {"other": "A" * 43},
+        {"credential": "A" * 43, "extra": True},
+        ["A" * 43],
+        "A" * 43,
+    ]
+    answers = [_preview(client, credential) for credential in unusable]
+    answers += [client.post(PREVIEW, json=body) for body in malformed]
+    answers.append(
+        client.post(PREVIEW, content=b"not json", headers={"Content-Type": "application/json"})
+    )
+    answers.append(client.post(PREVIEW, content=b"", headers={"Content-Type": "application/json"}))
+    answers.append(
+        client.post(
+            PREVIEW,
+            content=b'{"credential": "' + b"A" * 43 + b'"}',
+            headers={"Content-Type": "text/plain"},
+        )
+    )
+    answers.append(client.post(PREVIEW))
+    assert {_same_bytes(answer) for answer in answers} == {_same_bytes(answers[0])}
+    status, content = _same_bytes(answers[0])
+    assert status == 404
+    assert b'"code":"not_found"' in content
 
 
-def test_preview_needs_a_signed_in_person_and_never_puts_the_secret_in_the_address(
+def test_a_bound_invitation_previews_for_a_visitor_and_accept_still_checks_the_address(
     account_service,
 ):
     client, _, headers = account_service
     client.get("/account-api/me", headers=headers())
+    bound = _invite(client, headers, email="someone-else@example.test")
+    assert _preview(client, bound["credential"]).status_code == 200
+    accepted = client.post(
+        "/account-api/invites/accept",
+        headers=headers("invitee"),
+        json={"credential": bound["credential"]},
+    )
+    assert accepted.status_code == 404
+
+
+def test_the_preview_needs_no_sign_in_and_never_puts_the_secret_in_the_address(account_service):
+    client, _, headers = account_service
+    client.get("/account-api/me", headers=headers())
     issued = _invite(client, headers)
-    anonymous = client.post(
-        "/account-api/invites/preview", json={"credential": issued["credential"]}
+    assert "Authorization" not in client.headers
+    assert _preview(client, issued["credential"]).status_code == 200
+    assert (
+        client.post(
+            "/account-api/invites/preview",
+            headers=headers("x"),
+            json={"credential": issued["credential"]},
+        ).status_code
+        == 404
     )
-    assert anonymous.status_code == 401
-    in_the_address = client.get(
-        f"/account-api/invites/preview?credential={issued['credential']}", headers=headers("x")
-    )
+    in_the_address = client.get(f"{PREVIEW}?credential={issued['credential']}")
     assert in_the_address.status_code in {404, 405}
+    assert _preview(client, issued["credential"]).headers["Cache-Control"] == "no-store"
 
 
 def test_a_preview_leaves_the_invitation_unused_and_writes_no_audit_row(account_service, store):
@@ -138,7 +202,7 @@ def test_a_preview_leaves_the_invitation_unused_and_writes_no_audit_row(account_
         audit_rows_before = connection.execute(
             "SELECT count(*) FROM audit_log WHERE action LIKE 'invite.%'"
         ).fetchone()[0]
-    assert _preview(client, headers, "invitee", issued["credential"]).status_code == 200
+    assert _preview(client, issued["credential"]).status_code == 200
     with store.connect(migration=True) as connection:
         used_at = connection.execute(
             "SELECT used_at FROM invites WHERE id = %s", (issued["invite"]["id"],)
