@@ -130,6 +130,14 @@ Build custom views from these. Grain and columns:
 `bond STRING, maturity DATE, date DATE, buy_rate DOUBLE, sell_rate DOUBLE, buy_price DOUBLE, sell_price DOUBLE, source STRING, ingested_at TIMESTAMP, load_id STRING`
 - Grain: `(bond, date)`. `sell_rate` is the reference/indicative yield (use this for curves).
 
+### `fact_treasury_flow` — Tesouro Direto buybacks and sales
+`bond_type STRING, maturity DATE, date DATE, bond_family STRING, bond_key STRING, flow STRING, quantity DOUBLE, value DOUBLE, unit_price DOUBLE, source STRING, ingested_at TIMESTAMP, load_id STRING`
+- Grain: `(bond_key, date, flow)`, `flow` is `buyback` or `sale`. `unit_price` is the sale price weighted by quantity and null for buybacks. No investor-level field is kept.
+
+### `fact_bond_trade` — secondary-market trades of federal bonds (BCB Demab, private)
+`date DATE, bond_family STRING, selic_code STRING, isin STRING, issue_date DATE, maturity DATE, bond_key STRING, trades BIGINT, quantity BIGINT, value DOUBLE, value_is_derived BOOLEAN, price_min/avg/max/backing DOUBLE, par_value DOUBLE, rate_min/avg/max DOUBLE, brokered_trades BIGINT, brokered_quantity BIGINT, source, ingested_at, load_id`
+- Grain: `(isin, date)`. Rates are null where the source leaves them blank. `value` is derived (quantity x `price_avg`) when `value_is_derived`.
+
 ### `fact_security_price` — daily OHLCV (equities, ETFs, indices, FX, commodities)
 `symbol STRING, date DATE, open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE, volume DOUBLE, source STRING, ingested_at TIMESTAMP, load_id STRING`
 - Grain: `(symbol, date)`. Sources: `yahoo` (global + BR ETFs/commodities/FX), `b3` (Ibovespa index), `b3_cotahist` (official B3 cash-market equities).
@@ -165,7 +173,9 @@ Build custom views from these. Grain and columns:
 | **mart_real_interest** | month | `month, selic_target, ipca_accum_12m, real_interest_rate` | Ex-post real interest (Selic deflated by 12m IPCA). |
 | **mart_inflation_panel** | month | `month, ipca_mom, ipca15_mom, inpc_mom, igpm_mom, igpm_12m, igpdi_mom, ...` | All inflation indices side by side + 12m accumulation. |
 | **mart_fx** | symbol × date | `series_id, date, rate, daily_return_pct, vol_21d, mtd_return_pct` | USD/BRL & EUR/BRL levels, returns, 21d realized vol. |
-| **mart_yield_curve** | bond × date | `date, bond, maturity, years_to_maturity, yield, buy_rate, sell_price, bond_type` | Treasury yield curve over time (`bond_type` ∈ ipca_plus/prefixado/selic). |
+| **mart_yield_curve** | bond × date | `date, bond, maturity, years_to_maturity, yield, buy_rate, sell_price, bond_type, bond_key` | Treasury yield curve over time (`bond_type` ∈ ipca_plus/prefixado/selic). |
+| **mart_treasury_flow_daily** | bond × date | `date, bond_key, bond_family, bond_type, maturity, sale_quantity, sale_value, sale_unit_price, buyback_quantity, buyback_value` | Tesouro Direto sales to and buybacks from investors, side by side. Open (ODbL). |
+| **mart_bond_secondary_daily** | bond × date | `date, bond_key, bond_family, isin, maturity, trades, quantity, value, value_is_derived, price_min, price_avg, price_max, rate_min, rate_avg, rate_max, brokered_trades, brokered_quantity` | Secondary-market trades of federal bonds (BCB Demab). Private until its licence is checked: never published. |
 | **mart_equity_daily** | symbol × date | `symbol, date, source, open, high, low, close, volume, daily_return_pct, sma_21, vol_21d, high_52w, low_52w` | Per-security daily analytics for all equities/indices/FX/commodities. |
 | **mart_futures_curve** | symbol × date | `date, asset, symbol, expiration_code, maturity, days_to_maturity, segment, last_price, settlement_price, settlement_rate, ref_price, contracts, notional, open_interest, open_interest_var, contract_multiplier, trading_ccy` | Daily futures **term structure** (DI1, DOL, IND, WIN, agro…). Plot `settlement_rate` vs `days_to_maturity` for the DI curve; animate over `date`. |
 | **mart_open_interest** | asset × date | `date, asset, segment, total_open_interest, total_open_interest_var, n_contracts` | Daily **open interest** by underlying (crowd positioning), summed across all live maturities. |

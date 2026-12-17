@@ -2,12 +2,12 @@
 
 Topology (data-aware, isolated per series, shared layers). The shape is derived
 from ``sources/registry.yml`` at parse time, so the counts below are whatever the
-registry currently yields — today 10 handlers / 51 active series:
+registry currently yields — today 12 handlers / 54 registered series:
 
-    ofl_ingest_<source>  (x10, one per HANDLER with >=1 active series)
-        ├─ one static task per series  --emit--> Asset(bronze/<series>)   (51 assets)
+    ofl_ingest_<source>  (x12, one per HANDLER with >=1 active series)
+        ├─ one static task per series  --emit--> Asset(bronze/<series>)   (54 assets)
         └─ ingest_done (runs when every series task has ended, pass or fail)
-                                       --emit--> Asset(ingest/<source>)   (10 assets)
+                                       --emit--> Asset(ingest/<source>)   (12 assets)
                                                       |
     ofl_silver  (schedule = ALL ingest/<source> assets)
                                        --emit--> Asset(silver/fact_observation)
