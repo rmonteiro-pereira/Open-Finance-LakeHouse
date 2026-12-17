@@ -7,6 +7,7 @@ import polars as pl
 import pytest
 
 from ofl.attribution import ODBL, attribution
+from ofl.registry import load_registry
 from ofl.ingestion.tesouro_flows import BUYBACK, SALE, TesouroFlowError, parse_flow
 
 FIXTURES = Path(__file__).parent / "fixtures" / "fixed_income"
@@ -73,3 +74,9 @@ def test_each_flow_series_credits_its_own_dataset_under_odbl():
     assert sales.license == ODBL
     assert buybacks.url != sales.url
     assert "f30db6e4-6123-416c-b094-be8dfc823601" in buybacks.url
+
+
+def test_attribution_links_the_dataset_the_registry_collects():
+    series = load_registry().series
+    for key in ("tesouro_buybacks", "tesouro_sales"):
+        assert series[key].extra["dataset_id"] in attribution("tesouro_flows", key).url
