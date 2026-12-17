@@ -131,7 +131,7 @@ def _stored_columns(connection):
 
 
 @pytest.fixture
-def upgraded_members(empty_store):
+def upgraded_members(empty_store, audit_before_detail):
     """Upgrade a populated historical database before serving HTTP requests."""
     _historical_database(empty_store)
     with empty_store.connect(migration=True) as connection:

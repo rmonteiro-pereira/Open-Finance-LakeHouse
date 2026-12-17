@@ -92,6 +92,27 @@ def empty_store():
 
 
 @pytest.fixture
+def audit_before_detail(monkeypatch):
+    """Write key audit rows the way a database that predates migration 006 stores them."""
+
+    def write_without_detail(connection, event):
+        connection.execute(
+            "INSERT INTO audit_log(id, actor_id, action, target_id, request_id, result) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (
+                uuid4(),
+                event.actor_id,
+                event.action,
+                str(event.target_id),
+                event.request_id,
+                event.result,
+            ),
+        )
+
+    monkeypatch.setattr("ofl.cruzeiro.keys.write_event", write_without_detail)
+
+
+@pytest.fixture
 def store(empty_store, request):
     if getattr(request, "param", None) == "upgraded":
         with empty_store.connect(migration=True) as connection:

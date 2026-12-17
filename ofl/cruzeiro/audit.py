@@ -41,21 +41,22 @@ def write_event(connection: Connection, event: AuditEvent) -> None:
     """Insert an event in the caller's transaction; propagate every failure."""
     if connection.autocommit and connection.info.transaction_status == TransactionStatus.IDLE:
         raise ValueError("audit events require a caller-owned transaction")
-    values = [
-        uuid4(),
-        event.actor_id,
-        event.action,
-        str(event.target_id),
-        event.request_id,
-        event.result,
-    ]
-    columns = "id, actor_id, action, target_id, request_id, result"
-    # The detail column is written only when there is detail, so events without it work on a schema that predates the column.
-    if event.detail:
-        columns += ", detail"
-        values.append(Jsonb(event.detail.model_dump(mode="json", exclude_none=True)))
-    placeholders = ", ".join(["%s"] * len(values))
-    connection.execute(f"INSERT INTO audit_log({columns}) VALUES ({placeholders})", values)  # noqa: S608
+    detail = (
+        Jsonb(event.detail.model_dump(mode="json", exclude_none=True)) if event.detail else None
+    )
+    connection.execute(
+        "INSERT INTO audit_log(id, actor_id, action, target_id, request_id, result, detail) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (
+            uuid4(),
+            event.actor_id,
+            event.action,
+            str(event.target_id),
+            event.request_id,
+            event.result,
+            detail,
+        ),
+    )
 
 
 class AuditInfo(AuditEvent):

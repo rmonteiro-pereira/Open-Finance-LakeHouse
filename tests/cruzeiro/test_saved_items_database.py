@@ -77,7 +77,7 @@ _COMPARED_COLUMNS = [
 ]
 
 
-def test_saved_upgrade_preserves_people_and_keys(empty_store):
+def test_saved_upgrade_preserves_people_and_keys(empty_store, audit_before_detail):
     with empty_store.connect(migration=True) as connection:
         connection.execute(
             "CREATE TABLE cruzeiro_migrations (ordinal bigint GENERATED ALWAYS AS IDENTITY UNIQUE, "

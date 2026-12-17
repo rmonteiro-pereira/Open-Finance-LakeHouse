@@ -72,7 +72,7 @@ def test_database_deleted_is_final_and_requires_erasure(store, applicant):
         connection.execute("UPDATE users SET status = 'active' WHERE id = %s", (account.id,))
 
 
-def test_upgrade_from_existing_two_migrations(empty_store):
+def test_upgrade_from_existing_two_migrations(empty_store, audit_before_detail):
     store = empty_store
     with store.connect(migration=True) as connection:
         connection.execute(
