@@ -196,3 +196,9 @@ test("the approval screen always bolds the name, however long, and shows the rea
   const long = render(RequestDecision, { item: requests[1], decision: "approve", busy: false, failure: null, onConfirm: noop });
   expect(long).toContain("<strong>Maria Eduarda de Albuquerque Vasconcelos e Oliveira</strong>");
 });
+
+test("only the saved-items screens and dialogs force a 44 px button; the others keep the base height", async () => {
+  const css = await Bun.file(new URL("../app/saved-items.css", import.meta.url)).text();
+  expect(css).toMatch(/\.account\[data-account\^="minhas-"\] \.btn,\s*\.saved-dialog \.btn \{\s*min-height: 44px;/);
+  expect(css).not.toMatch(/\.account \.btn,\s*\.saved-dialog \.btn \{[^}]*min-height/);
+});

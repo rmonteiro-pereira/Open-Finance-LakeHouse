@@ -147,11 +147,16 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+/* Buttons may grow for long labels, so text never clips. */
 .account .btn,
 .saved-dialog .btn {
-  min-height: 44px;
   height: auto;
   white-space: normal;
+}
+/* The saved-items screens and their dialogs draw 44 px buttons; the other account screens keep the base 40 px and get their 44 px touch area from the invisible ::after in integration.css. */
+.account[data-account^="minhas-"] .btn,
+.saved-dialog .btn {
+  min-height: 44px;
 }
 .account td:first-child,
 .account .chip {
