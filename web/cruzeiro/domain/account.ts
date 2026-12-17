@@ -62,11 +62,16 @@ export function dateText(iso: string | null | undefined): string {
   return Number.isNaN(moment.getTime()) ? "" : longDate.format(moment);
 }
 
-/** Only pages of the account area may be a sign-in destination, so the sign-in page cannot redirect elsewhere. */
+/** Only pages of the account area may be a sign-in destination, so the sign-in link cannot send people elsewhere. */
 export function signInDestination(requested: string | null | undefined): string {
   const fallback = "/app/acesso";
   if (!requested || !requested.startsWith("/app/") || requested.startsWith("//") || requested.includes("\\") || /[\r\n]/.test(requested)) return fallback;
   return requested;
+}
+
+/** The platform's sign-in address. It signs the person in and returns to the relative path in `rd`. */
+export function signInAddress(destination: string): string {
+  return `/oauth2/start?rd=${encodeURIComponent(signInDestination(destination))}`;
 }
 
 /** The platform's sign-out address, when one is configured: a site path or an https address. */

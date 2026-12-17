@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import fixture from "./account-api-fixture.json";
-import { accessStage, dateText, failureFor, inviteCredential, mayAskAgain, personSchema, roleLabel, signInDestination, signOutAddress } from "./account";
+import { accessStage, dateText, failureFor, inviteCredential, mayAskAgain, personSchema, roleLabel, signInAddress, signInDestination, signOutAddress } from "./account";
 import { acceptInvite, deleteAccount, readSession, requestAccess } from "./account-client";
 
 const people = fixture.me;
@@ -58,6 +58,11 @@ test("sign-in destinations stay inside the account area", () => {
   }
 });
 
+test("the sign-in link goes through the platform and returns only into the account area", () => {
+  expect(signInAddress("/app/acesso/convite")).toBe("/oauth2/start?rd=%2Fapp%2Facesso%2Fconvite");
+  expect(signInAddress("https://evil.example")).toBe("/oauth2/start?rd=%2Fapp%2Facesso");
+});
+
 test("the sign-out address is a site path or https", () => {
   expect(signOutAddress(undefined)).toBeNull();
   expect(signOutAddress("/oauth2/sign_out")).toBe("/oauth2/sign_out");
@@ -93,6 +98,7 @@ test("reading the session sends the cookie to the account address and keeps redi
   expect(calls[0].init.credentials).toBe("same-origin");
   expect(calls[0].init.redirect).toBe("manual");
   expect(calls[0].init.headers.Authorization).toBeUndefined();
+  expect(calls[0].init.headers.Accept).toBe("application/json");
 });
 
 test("no session means a visitor, however the platform says it", async () => {

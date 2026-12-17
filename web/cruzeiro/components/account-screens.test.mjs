@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fixture from "../domain/account-api-fixture.json";
-import { GET } from "../app/app/entrar/route";
 import { AccountScreen, DeleteScreen, ErrorScreen, InviteScreen, LastOwnerScreen, LoadingScreen, PendingScreen, RefusedScreen, RequestScreen, SuspendedScreen, VisitorScreen } from "./account-screens";
 
 const noop = () => {};
@@ -11,9 +10,9 @@ const member = fixture.me.member;
 const owner = fixture.me.owner;
 
 test("a visitor is offered Google sign-in that returns to the access page", () => {
-  const html = render(VisitorScreen, { signInHref: "/app/entrar?next=%2Fapp%2Facesso", onBack: noop });
+  const html = render(VisitorScreen, { signInHref: "/oauth2/start?rd=%2Fapp%2Facesso", onBack: noop });
   expect(html).toContain("Entre para usar os dados");
-  expect(html).toContain('href="/app/entrar?next=%2Fapp%2Facesso"');
+  expect(html).toContain('href="/oauth2/start?rd=%2Fapp%2Facesso"');
   expect(html).toContain("Entrar com o Google");
 });
 
@@ -53,7 +52,7 @@ test("the error screen names the problem and offers another try", () => {
 });
 
 test("an invitation waits for sign-in, accepts, fails and reports an incomplete link", () => {
-  expect(render(InviteScreen, { signInHref: "/app/entrar?next=x", progress: "waiting", failure: null })).toContain("Entrar com o Google e aceitar");
+  expect(render(InviteScreen, { signInHref: "/oauth2/start?rd=x", progress: "waiting", failure: null })).toContain("Entrar com o Google e aceitar");
   expect(render(InviteScreen, { signInHref: null, progress: "accepting", failure: null })).toContain("Aceitando o convite.");
   expect(render(InviteScreen, { signInHref: null, progress: "failed", failure: { code: "not_found", message: "Este convite não está mais disponível." } })).toContain(
     "Este convite não está mais disponível.",
@@ -92,11 +91,4 @@ test("the last owner sees why deletion is off and where to name another Dono", (
 test("screens never clip text", () => {
   const html = [render(LoadingScreen), render(AccountScreen, { person: member, signOutHref: null })].join("");
   expect(html).not.toMatch(/ellipsis|line-clamp|text-overflow/);
-});
-
-test("the sign-in address sends people only to the account area", () => {
-  const good = GET(new Request("https://site.example/app/entrar?next=/app/acesso/convite"));
-  expect(good.status).toBe(302);
-  expect(good.headers.get("Location")).toBe("/app/acesso/convite");
-  expect(GET(new Request("https://site.example/app/entrar?next=https://evil.example")).headers.get("Location")).toBe("/app/acesso");
 });

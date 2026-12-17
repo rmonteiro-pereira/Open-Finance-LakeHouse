@@ -2,16 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { accessStage, inviteCredential, mayAskAgain, type Failure, type Person } from "../domain/account";
+import { accessStage, inviteCredential, mayAskAgain, signInAddress, type Failure, type Person } from "../domain/account";
 import { acceptInvite, deleteAccount, requestAccess } from "../domain/account-client";
 import { AccountScreen, DeleteScreen, ErrorScreen, InviteScreen, LastOwnerScreen, LoadingScreen, PendingScreen, RefusedScreen, RequestScreen, SuspendedScreen, VisitorScreen } from "./account-screens";
 import { useSession } from "./use-session";
 
 const browserFetch = (input: string, init?: RequestInit) => fetch(input, init);
-
-function signInHref(destination: string) {
-  return `/app/entrar?next=${encodeURIComponent(destination)}`;
-}
 
 /** Access page: a visitor signs in, a new person asks for access, and an admitted member goes to the account. */
 export function AccessFlow() {
@@ -37,7 +33,7 @@ export function AccessFlow() {
   }
   if (!session || admitted) return <LoadingScreen />;
   if (session.kind === "failed") return <ErrorScreen failure={session.failure} onRetry={reload} />;
-  if (session.kind === "visitor") return <VisitorScreen signInHref={signInHref("/app/acesso")} onBack={() => router.back()} />;
+  if (session.kind === "visitor") return <VisitorScreen signInHref={signInAddress("/app/acesso")} onBack={() => router.back()} />;
   const stage = accessStage(session.person);
   if (stage === "pending") return <PendingScreen />;
   if (stage === "suspended") return <SuspendedScreen />;
@@ -134,6 +130,6 @@ export function InviteFlow() {
   if (session.kind === "failed") return <ErrorScreen failure={session.failure} onRetry={() => window.location.reload()} />;
   if (!credential && !failure) return <InviteScreen signInHref={null} progress="incomplete" failure={null} />;
   if (failure) return <InviteScreen signInHref={null} progress="failed" failure={failure} />;
-  if (session.kind === "visitor") return <InviteScreen signInHref={signInHref("/app/acesso/convite")} progress="waiting" failure={null} />;
+  if (session.kind === "visitor") return <InviteScreen signInHref={signInAddress("/app/acesso/convite")} progress="waiting" failure={null} />;
   return <InviteScreen signInHref={null} progress="accepting" failure={null} />;
 }
