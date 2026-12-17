@@ -28,7 +28,7 @@ export type SearchItem = { key: string; label: string; code: string; sourceLabel
 /** Responsive rail, top bar, global search and mobile navigation. */
 export function Shell({ children, items = [], latest }: { children: ReactNode; items?: SearchItem[]; latest?: string }) {
   const pathname = usePathname();
-  // The session is read only inside the account area, so public pages make no account request.
+  // The shell asks for the session only inside the account area; the provider reads it once and shares it.
   const { session } = useSession(pathname.startsWith("/app/"));
   const links = session?.kind === "person" && isAdmin(session.person) ? [...navigation, adminEntry] : navigation;
   const [openChoice, setOpenChoice] = useState<string | null>(null);

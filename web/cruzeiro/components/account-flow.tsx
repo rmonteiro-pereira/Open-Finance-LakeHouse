@@ -92,7 +92,7 @@ const noSubscription = () => () => {};
 /** Receber convite: keeps the secret across the sign-in round trip, then accepts it once. */
 export function InviteFlow() {
   const router = useRouter();
-  const { session } = useSession();
+  const { session, reload } = useSession();
   const credential = useSyncExternalStore(noSubscription, storedInviteCredential, () => undefined);
   const [failure, setFailure] = useState<Failure | null>(null);
   const started = useRef(false);
@@ -103,13 +103,15 @@ export function InviteFlow() {
     acceptInvite(browserFetch, credential).then((outcome) => {
       if (outcome.ok) {
         sessionStorage.removeItem(INVITE_STORAGE_KEY);
+        // The person's status changed, so the shared session must be read again before the account page trusts it.
+        reload();
         router.replace("/app/conta");
       } else {
         sessionStorage.removeItem(INVITE_STORAGE_KEY);
         setFailure(outcome.failure);
       }
     });
-  }, [signedIn, credential, router]);
+  }, [signedIn, credential, router, reload]);
   if (credential === undefined || !session) return <LoadingScreen />;
   if (session.kind === "failed") return <ErrorScreen onRetry={() => window.location.reload()} />;
   if (!credential && !failure) return <InviteScreen signInHref={null} progress="incomplete" failure={null} />;

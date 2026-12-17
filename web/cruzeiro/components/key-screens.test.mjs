@@ -173,3 +173,15 @@ test("on a phone the comparison choice stacks its label over the value, and mess
   expect(css).toMatch(/\.phone \.card-head \.tools button\.select \.select-text \{[^}]*flex-direction: column;/s);
   expect(css).toMatch(/\.acts > :is\(\[role="status"\], \[role="alert"\]\) \{\s*align-self: center;/);
 });
+
+test("the session provider wraps the whole site and a component without one sees no session", async () => {
+  const { SessionProvider, useSession } = await import("./use-session");
+  const layout = await Bun.file(new URL("../app/layout.tsx", import.meta.url)).text();
+  expect(layout).toContain("<SessionProvider>");
+  function Probe() {
+    const { session } = useSession(false);
+    return createElement("span", null, session === null ? "unknown" : "known");
+  }
+  expect(renderToStaticMarkup(createElement(Probe))).toBe("<span>unknown</span>");
+  expect(renderToStaticMarkup(createElement(SessionProvider, null, createElement(Probe)))).toBe("<span>unknown</span>");
+});
