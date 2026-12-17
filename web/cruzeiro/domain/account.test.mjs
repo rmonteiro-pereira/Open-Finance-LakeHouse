@@ -156,3 +156,10 @@ test("a request that ends without a session says so", async () => {
   expect(outcome.ok).toBe(false);
   expect(outcome.failure.code).toBe("session_ended");
 });
+
+test("a write call sends Accept: application/json together with its own headers", async () => {
+  const { fetcher, calls } = recordingFetch(answer(201, { id: "0c1e6f3a-9d6b-4a47-b2f0-3d4c5b6a7e88" }));
+  await requestAccess(fetcher, "Estudar");
+  expect(calls[0].init.headers.Accept).toBe("application/json");
+  expect(calls[0].init.headers["Content-Type"]).toBe("application/json");
+});

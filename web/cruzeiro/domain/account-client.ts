@@ -16,10 +16,20 @@ export type Session = { kind: "visitor" } | { kind: "person"; person: Person } |
 /** The outcome of a change: done, or why not. */
 export type Outcome = { ok: true } | { ok: false; failure: Failure };
 
-async function send(fetcher: AccountFetch, path: string, init: RequestInit): Promise<Response | null> {
+type SendInit = Omit<RequestInit, "headers"> & { headers?: Record<string, string> };
+
+async function send(fetcher: AccountFetch, path: string, init: SendInit): Promise<Response | null> {
+  const { headers, ...rest } = init;
   try {
     // A sign-in redirect must not be followed: it points at another site, so it only tells us nobody is signed in.
-    return await fetcher(`${ACCOUNT_API}${path}`, { credentials: "same-origin", cache: "no-store", redirect: "manual", headers: { Accept: "application/json", ...init.headers }, ...init });
+    // Accept is set last so no caller can replace it: without it the platform answers an unsigned request with a redirect instead of 401.
+    return await fetcher(`${ACCOUNT_API}${path}`, {
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "manual",
+      ...rest,
+      headers: { ...headers, Accept: "application/json" },
+    });
   } catch {
     return null;
   }
