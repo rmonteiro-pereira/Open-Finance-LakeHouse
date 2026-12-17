@@ -6,21 +6,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Search } from "./global-search";
 import { ThemeToggle } from "../app/theme-toggle";
 import { Icon, Mark } from "./icons";
-import { isAdmin } from "../domain/admin";
+import { ACCESS_PATH, ACCOUNT_PATH, ADMIN_PATH, shellLinks } from "../domain/shell-links";
 import { OpenChoice, OverlayHost, Surface } from "./primitives";
 import { useSession, useSignedInHint } from "./use-session";
-
-const adminEntry = ["menu", "Administração", "/app/admin/pedidos"];
-
-const navigation = [
-  ["home", "Início", "/"],
-  ["panel", "Painel", "/painel"],
-  ["list", "Séries", "/series"],
-  ["stocks", "Ações", "/acoes"],
-  ["compare", "Comparar", "/comparar"],
-  ["plug", "Conectar", "/conectar"],
-  ["person", "Entrar", "/app/acesso"],
-];
 
 /** Searchable public catalog identity, without observation data. */
 export type SearchItem = { key: string; label: string; code: string; sourceLabel: string; href?: string };
@@ -31,7 +19,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
   // The shell asks for the session inside the account area and, elsewhere, only in a browser that had a signed-in person, so visitors make no account request.
   const signedInBefore = useSignedInHint();
   const { session } = useSession(pathname.startsWith("/app/") || signedInBefore);
-  const links = session?.kind === "person" && isAdmin(session.person) ? [...navigation, adminEntry] : navigation;
+  const links = shellLinks(session);
   const [openChoice, setOpenChoice] = useState<string | null>(null);
   const [phone, setPhone] = useState(false);
   const [theme, setTheme] = useState("light");
@@ -52,8 +40,8 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
     };
   }, []);
   function current(href: string) {
-    if (href === "/app/acesso") return pathname.startsWith("/app/") && !pathname.startsWith("/app/admin");
-    if (href === adminEntry[2]) return pathname.startsWith("/app/admin");
+    if (href === ACCESS_PATH || href === ACCOUNT_PATH) return pathname.startsWith("/app/") && !pathname.startsWith("/app/admin");
+    if (href === ADMIN_PATH) return pathname.startsWith("/app/admin");
     return href === "/" ? pathname === "/" : pathname.startsWith(href);
   }
   const mobileNavigation = (

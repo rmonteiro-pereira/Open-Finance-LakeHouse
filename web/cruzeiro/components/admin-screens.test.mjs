@@ -174,7 +174,7 @@ test("the history lists sentences newest first, hides identity refreshes and off
 
 test("the shell shows Administração only after the session says the person is an admin", async () => {
   const source = await Bun.file(new URL("./shell.tsx", import.meta.url)).text();
-  expect(source).toContain("isAdmin(session.person)");
+  expect(source).toContain("shellLinks(session)");
   expect(source).toContain('useSession(pathname.startsWith("/app/") || signedInBefore)');
 });
 
