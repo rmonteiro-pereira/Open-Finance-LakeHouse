@@ -1,13 +1,23 @@
 """Deterministic gold-mart checks: known inputs -> hand-calculated outputs."""
 
 from datetime import date, timedelta
+from pathlib import Path
 
 import duckdb
 import polars as pl
 import pytest
 
-from ofl.transform.gold.runner import GoldCheckError, _check_sql, _model_sql, execute_models
+from ofl.ingestion.bacen_demab import parse_negotiations
+from ofl.ingestion.tesouro_flows import BUYBACK, SALE, parse_flow
+from ofl.transform.gold.runner import (
+    GoldCheckError,
+    _check_sql,
+    _model_sql,
+    execute_models,
+    register_bond_families,
+)
 
+FIXED_INCOME_FIXTURES = Path(__file__).parent / "fixtures" / "fixed_income"
 MONTHS = [(2024, m) for m in range(1, 13)] + [(2025, 1)]  # 13 monthly points
 IPCA_12M = (1.01**12 - 1) * 100  # 12 months at 1% MoM
 
@@ -15,7 +25,14 @@ IPCA_12M = (1.01**12 - 1) * 100  # 12 months at 1% MoM
 @pytest.fixture
 def con():
     rows = []
-    for sid, v in {"ipca": 1.0, "ipca_15": 0.9, "inpc": 0.8, "igp_m": 1.2, "igp_di": 1.1, "igp_10": 1.3}.items():
+    for sid, v in {
+        "ipca": 1.0,
+        "ipca_15": 0.9,
+        "inpc": 0.8,
+        "igp_m": 1.2,
+        "igp_di": 1.1,
+        "igp_10": 1.3,
+    }.items():
         rows += [(sid, date(y, m, 1), v) for y, m in MONTHS]
     for y, m in MONTHS:
         rows.append(("selic_meta", date(y, m, 1), 13.0))
@@ -26,15 +43,23 @@ def con():
 
     treasury = pl.DataFrame(
         {
-            "bond": ["Tesouro IPCA+ 2029", "Tesouro Prefixado 2027"],
-            "maturity": [date(2029, 8, 15), date(2027, 1, 1)],
-            "date": [date(2024, 1, 2), date(2024, 1, 2)],
-            "buy_rate": [5.5, 10.5],
-            "sell_rate": [5.6, 10.6],
-            "buy_price": [1234.56, 900.0],
-            "sell_price": [1233.0, 899.0],
+            "bond": ["Tesouro IPCA+ 2029", "Tesouro Prefixado 2027", "Tesouro Prefixado"],
+            "maturity": [date(2029, 8, 15), date(2027, 1, 1), date(2027, 4, 1)],
+            "date": [date(2024, 1, 2), date(2024, 1, 2), date(2024, 1, 2)],
+            "buy_rate": [5.5, 10.5, 13.4],
+            "sell_rate": [5.6, 10.6, 13.5],
+            "buy_price": [1234.56, 900.0, 949.0],
+            "sell_price": [1233.0, 899.0, 948.0],
         }
     )
+
+    treasury_flow = pl.concat(
+        [
+            parse_flow((FIXED_INCOME_FIXTURES / "recompras_sample.csv").read_bytes(), BUYBACK),
+            parse_flow((FIXED_INCOME_FIXTURES / "vendas_sample.csv").read_bytes(), SALE),
+        ]
+    )
+    bond_trade = parse_negotiations((FIXED_INCOME_FIXTURES / "demab_negt_sample.csv").read_bytes())
 
     sec = pl.DataFrame(
         {
@@ -87,6 +112,9 @@ def con():
     c = duckdb.connect()
     c.register("fact_observation", fact.to_arrow())
     c.register("fact_treasury", treasury.to_arrow())
+    c.register("fact_treasury_flow", treasury_flow.to_arrow())
+    c.register("fact_bond_trade", bond_trade.to_arrow())
+    register_bond_families(c)
     c.register("fact_security_price", sec.to_arrow())
     c.register("fact_open_interest", oi.to_arrow())
     c.register("fact_derivatives_quote", dq.to_arrow())
@@ -103,6 +131,8 @@ def test_all_marts_execute(con):
         "mart_fx",
         "mart_macro_dashboard",
         "mart_yield_curve",
+        "mart_bond_secondary_daily",
+        "mart_treasury_flow_daily",
         "mart_equity_daily",
         "mart_futures_curve",
         "mart_open_interest",
@@ -119,6 +149,46 @@ def test_yield_curve_tenor(con):
     assert ipca["years_to_maturity"] == pytest.approx(5.62, abs=0.05)
 
 
+def test_bond_key_joins_secondary_trades_flows_and_quotes(con):
+    trades = con.execute(_model_sql("mart_bond_secondary_daily")).pl()
+    flows = con.execute(_model_sql("mart_treasury_flow_daily")).pl()
+    quotes = con.execute(_model_sql("mart_yield_curve")).pl()
+    # The sample holds a LTN due 2027-04-01 in the secondary market; the quote file knows it as a Prefixado.
+    assert "LTN:2027-04-01" in set(trades["bond_key"])
+    assert "LTN:2027-04-01" in set(quotes["bond_key"])
+    # Buyback and sale samples share the Tesouro Selic due 2031-03-01, which is a LFT in Selic.
+    assert "LFT:2031-03-01" in set(flows["bond_key"])
+    assert set(quotes["bond_key"]) & set(trades["bond_key"]) == {"LTN:2027-04-01"}
+    assert {"NTN-B:2055-05-15", "NTN-B:2050-08-15"} <= set(flows["bond_key"])
+    assert quotes.filter(pl.col("bond") == "Tesouro IPCA+ 2029")["bond_key"].to_list() == [
+        "Tesouro IPCA+ 2029:2029-08-15"
+    ]
+
+
+def test_secondary_trades_mart_keeps_one_row_per_bond_and_day_with_a_derived_value(con):
+    trades = con.execute(_model_sql("mart_bond_secondary_daily")).pl()
+    assert trades.height == trades.select("date", "isin").unique().height
+    lft = trades.filter(pl.col("isin") == "BRSTNCLF1RG5").row(0, named=True)
+    assert lft["value_is_derived"] is True
+    assert lft["value"] == pytest.approx(988474 * 20212.06092)
+    assert trades.filter(pl.col("isin") == "BRSTNCNTF1Z7")["rate_avg"].null_count() == 1
+
+
+def test_flow_mart_puts_sales_and_buybacks_of_a_bond_side_by_side(con):
+    flows = con.execute(_model_sql("mart_treasury_flow_daily")).pl()
+    assert flows.height == flows.select("date", "bond_key").unique().height
+    selic_buyback = flows.filter(
+        pl.col("bond_key") == "LFT:2031-03-01", pl.col("date") == date(2025, 12, 5)
+    ).row(0, named=True)
+    assert selic_buyback["buyback_quantity"] == pytest.approx(1822.15)
+    assert selic_buyback["sale_quantity"] is None
+    selic_sale = flows.filter(
+        pl.col("bond_key") == "LFT:2031-03-01", pl.col("date") == date(2025, 6, 26)
+    ).row(0, named=True)
+    assert selic_sale["sale_unit_price"] == pytest.approx(16716.481874)
+    assert selic_sale["buyback_value"] is None
+
+
 def test_real_interest_matches_hand_calc(con):
     row = con.execute(_model_sql("mart_real_interest")).pl().tail(1).row(0, named=True)
     expected = ((1 + 13.0 / 100) / (1 + IPCA_12M / 100) - 1) * 100
@@ -133,13 +203,19 @@ def test_inflation_panel_accumulation(con):
 
 
 def test_fx_daily_return(con):
-    fx = con.execute(_model_sql("mart_fx")).pl().filter(pl.col("series_id") == "usd_brl").sort("date")
+    fx = (
+        con.execute(_model_sql("mart_fx"))
+        .pl()
+        .filter(pl.col("series_id") == "usd_brl")
+        .sort("date")
+    )
     assert fx.row(1, named=True)["daily_return_pct"] == pytest.approx(1.0, abs=1e-9)
 
 
 def test_futures_curve_joins_quote_oi_and_maturity(con):
     fc = (
-        con.execute(_model_sql("mart_futures_curve")).pl()
+        con.execute(_model_sql("mart_futures_curve"))
+        .pl()
         .filter((pl.col("symbol") == "DI1F27") & (pl.col("date") == date(2026, 6, 19)))
         .row(0, named=True)
     )
@@ -153,7 +229,8 @@ def test_futures_curve_joins_quote_oi_and_maturity(con):
 
 def test_open_interest_aggregates_by_asset(con):
     oi = (
-        con.execute(_model_sql("mart_open_interest")).pl()
+        con.execute(_model_sql("mart_open_interest"))
+        .pl()
         .filter((pl.col("asset") == "DI1") & (pl.col("date") == date(2026, 6, 19)))
         .row(0, named=True)
     )
@@ -164,7 +241,10 @@ def test_open_interest_aggregates_by_asset(con):
 
 def test_equity_daily_return_and_range(con):
     eq = (
-        con.execute(_model_sql("mart_equity_daily")).pl().filter(pl.col("symbol") == "PETR4").sort("date")
+        con.execute(_model_sql("mart_equity_daily"))
+        .pl()
+        .filter(pl.col("symbol") == "PETR4")
+        .sort("date")
     )
     # day 2: close 10.5 vs 10.0 -> +5%
     assert eq.row(1, named=True)["daily_return_pct"] == pytest.approx(5.0, abs=1e-9)
@@ -183,10 +263,10 @@ D2 = D1 + timedelta(days=1)
 D3 = D1 + timedelta(days=2)
 # symbol -> days to expiration counted from D1
 DI_DAYS = {
-    "DI1U26": 146,   # ~0.40y
-    "DI1F27": 256,   # ~0.70y
-    "DI1N27": 402,   # ~1.10y
-    "DI1N28": 767,   # ~2.10y
+    "DI1U26": 146,  # ~0.40y
+    "DI1F27": 256,  # ~0.70y
+    "DI1N27": 402,  # ~1.10y
+    "DI1N28": 767,  # ~2.10y
     "DI1N29": 1132,  # ~3.10y
     "DI1N31": 1827,  # ~5.00y
     "DI1F38": 4261,  # ~11.67y
@@ -194,16 +274,25 @@ DI_DAYS = {
 # (date, symbol, settlement_rate): D1 full upward-then-humped strip; D2 a short
 # 2-contract strip; D3 an inverted strip with no listings under ~1.1y.
 DI_QUOTES = [
-    (D1, "DI1U26", 14.9), (D1, "DI1F27", 14.5), (D1, "DI1N27", 14.0),
-    (D1, "DI1N28", 13.2), (D1, "DI1N29", 12.9), (D1, "DI1N31", 12.6),
+    (D1, "DI1U26", 14.9),
+    (D1, "DI1F27", 14.5),
+    (D1, "DI1N27", 14.0),
+    (D1, "DI1N28", 13.2),
+    (D1, "DI1N29", 12.9),
+    (D1, "DI1N31", 12.6),
     (D1, "DI1F38", 13.8),
-    (D2, "DI1U26", 14.9), (D2, "DI1N27", 14.0),
-    (D3, "DI1N27", 15.0), (D3, "DI1N28", 14.4), (D3, "DI1N31", 13.5),
+    (D2, "DI1U26", 14.9),
+    (D2, "DI1N27", 14.0),
+    (D3, "DI1N27", 15.0),
+    (D3, "DI1N28", 14.4),
+    (D3, "DI1N31", 13.5),
     (D3, "DI1F38", 13.2),
 ]
 
 
-def _interp(lower_days: int, lower_rate: float, upper_days: int, upper_rate: float, target_years: float) -> float:
+def _interp(
+    lower_days: int, lower_rate: float, upper_days: int, upper_rate: float, target_years: float
+) -> float:
     """The linear interpolation the mart implements, re-expressed in days."""
     w = (target_years * 365.25 - lower_days) / (upper_days - lower_days)
     return lower_rate + (upper_rate - lower_rate) * w
@@ -244,7 +333,8 @@ def di_con():
         {
             "symbol": [*DI_DAYS.keys(), "DOLF27"],
             "asset": ["DI1"] * len(DI_DAYS) + ["DOL"],
-            "expiration_date": [D1 + timedelta(days=n) for n in DI_DAYS.values()] + [D1 + timedelta(days=200)],
+            "expiration_date": [D1 + timedelta(days=n) for n in DI_DAYS.values()]
+            + [D1 + timedelta(days=200)],
             "contract_multiplier": [1.0] * (len(DI_DAYS) + 1),
             "trading_ccy": ["BRL"] * (len(DI_DAYS) + 1),
         }
@@ -293,7 +383,9 @@ def test_di_curve_points_never_extrapolate(di_con):
 
 def test_di_curve_points_open_interest_flag(di_con):
     execute_models(di_con, write=False, models=["mart_di_curve_points"])
-    d1 = di_con.execute("SELECT * FROM mart_di_curve_points").pl().filter(pl.col("trade_date") == D1)
+    d1 = (
+        di_con.execute("SELECT * FROM mart_di_curve_points").pl().filter(pl.col("trade_date") == D1)
+    )
     flags = {r["tenor_label"]: r["both_legs_have_open_interest"] for r in d1.iter_rows(named=True)}
     # DI1F27 (leg of 6m and 1y on D1) has no OI row -> coalesce(_, 0) > 0 is False.
     assert flags["6m"] is False

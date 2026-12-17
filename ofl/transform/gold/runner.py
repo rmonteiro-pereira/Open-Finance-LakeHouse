@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ofl.bond_identity import bond_family_table
 from ofl.config import get_settings
 from ofl.platform.io import delta_storage_options, gold_uri, silver_uri
 from ofl.platform.logging import get_logger
@@ -34,6 +35,8 @@ MODELS = [
     "mart_fx",
     "mart_macro_dashboard",
     "mart_yield_curve",
+    "mart_bond_secondary_daily",
+    "mart_treasury_flow_daily",
     "mart_equity_daily",
     "mart_futures_curve",
     "mart_open_interest",
@@ -57,13 +60,17 @@ CHECKS: dict[str, list[str]] = {
 class GoldCheckError(RuntimeError):
     """A post-build data check returned violating rows; the gold task must fail."""
 
+
 # Silver tables each mart depends on — used to skip marts whose inputs aren't ready.
-# `mart_equity_daily` reads `fact_security_price`; the derivatives marts read
+# `mart_bond_secondary_daily` reads `fact_bond_trade` and `mart_treasury_flow_daily` reads
+# `fact_treasury_flow`; `mart_equity_daily` reads `fact_security_price`; the derivatives marts read
 # `fact_derivatives_quote` / `fact_open_interest` joined to `dim_instrument`.
 _SILVER_TABLES = [
     "fact_observation",
     "dim_series",
     "fact_treasury",
+    "fact_treasury_flow",
+    "fact_bond_trade",
     "fact_security_price",
     "fact_open_interest",
     "fact_derivatives_quote",
@@ -101,8 +108,7 @@ def run_checks(con: "duckdb.DuckDBPyConnection", model: str) -> None:
                 sample=violations.slice(0, 5).to_pylist(),
             )
             raise GoldCheckError(
-                f"gold check '{check}' failed for {model}: "
-                f"{violations.num_rows} violating row(s)"
+                f"gold check '{check}' failed for {model}: {violations.num_rows} violating row(s)"
             )
         log.info("gold_check_passed", model=model, check=check)
 
@@ -147,6 +153,11 @@ def configure_minio(con: "duckdb.DuckDBPyConnection") -> None:
     con.execute(f"SET s3_use_ssl={use_ssl}")
 
 
+def register_bond_families(con: "duckdb.DuckDBPyConnection") -> None:
+    """Expose the Tesouro Direto product -> Selic acronym mapping as ``dim_bond_family``."""
+    con.register("dim_bond_family", bond_family_table().to_arrow())
+
+
 def register_silver(con: "duckdb.DuckDBPyConnection") -> None:
     """Expose silver Delta tables as DuckDB views the SQL models reference by name.
 
@@ -160,6 +171,7 @@ def register_silver(con: "duckdb.DuckDBPyConnection") -> None:
             )
         except Exception as exc:  # noqa: BLE001
             log.warning("silver_table_unavailable", table=table, error=str(exc))
+    register_bond_families(con)
 
 
 def execute_models(

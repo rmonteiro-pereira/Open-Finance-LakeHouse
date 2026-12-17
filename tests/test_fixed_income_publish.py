@@ -1,0 +1,80 @@
+"""Licence tiers of the bond marts: Tesouro flows may be published, BCB secondary trades may not."""
+
+import json
+
+import duckdb
+import pytest
+
+from ofl.attribution import ODBL
+from ofl.publish import MART_INPUTS, LocalTarget, mart_tier, publish
+from ofl.registry import load_registry
+
+FLOW_MART = "mart_treasury_flow_daily"
+TRADE_MART = "mart_bond_secondary_daily"
+
+
+@pytest.fixture
+def registry():
+    return load_registry("sources/registry.yml")
+
+
+@pytest.fixture
+def con():
+    con = duckdb.connect()
+    con.execute(
+        f"CREATE TABLE {FLOW_MART} AS SELECT * FROM (VALUES "
+        "(DATE '2026-12-15', 'LFT:2031-03-01', 10.0, 160000.0)) "
+        "t(date, bond_key, sale_quantity, sale_value)"
+    )
+    con.execute(
+        f"CREATE TABLE {TRADE_MART} AS SELECT * FROM (VALUES "
+        "(DATE '2026-11-03', 'LFT:2027-03-01', 988474, 1.0)) t(date, bond_key, quantity, value)"
+    )
+    yield con
+    con.close()
+
+
+def _publish(con, tmp_path, registry):
+    return publish(
+        con,
+        LocalTarget(tmp_path),
+        registry=registry,
+        relation=lambda _layer, table: table,
+        run_id="r1",
+    )
+
+
+def test_tiers_follow_the_source_licences(registry):
+    assert mart_tier(FLOW_MART, registry) == "open"
+    assert mart_tier(TRADE_MART, registry) == "private"
+    assert set(MART_INPUTS[FLOW_MART]) == {"tesouro_buybacks", "tesouro_sales"}
+
+
+def test_the_private_bcb_trades_stay_out_of_the_snapshot(con, tmp_path, registry):
+    manifest = _publish(con, tmp_path, registry)
+
+    assert TRADE_MART not in {mart["name"] for mart in manifest["marts"]}
+    assert {"name": TRADE_MART, "reason": "private"} in manifest["skipped"]
+    written = [path.name for path in tmp_path.rglob("*") if path.is_file()]
+    assert not any("bond_secondary" in name for name in written)
+    assert "bacen_demab_trades" not in str([m["inputs"] for m in manifest["marts"]])
+
+
+def test_the_tesouro_flows_are_published_with_their_licence_credit(con, tmp_path, registry):
+    manifest = _publish(con, tmp_path, registry)
+
+    flow = next(mart for mart in manifest["marts"] if mart["name"] == FLOW_MART)
+    assert flow["download"] is True
+    assert (tmp_path / flow["path"]).exists()
+    assert flow["attribution"]["tesouro_sales"]["license"] == ODBL
+    assert flow["attribution"]["tesouro_buybacks"]["license"] == ODBL
+
+
+def test_the_bcb_series_is_credited_without_a_licence_in_the_catalogue(con, tmp_path, registry):
+    manifest = _publish(con, tmp_path, registry)
+
+    catalogue = json.loads((tmp_path / manifest["catalog"]).read_text(encoding="utf-8"))
+    entry = next(s for s in catalogue["series"] if s["key"] == "bacen_demab_trades")
+    assert entry["redistribution"] == "private"
+    assert entry["attribution"]["license"] is None
+    assert "pending" in entry["attribution"]["condition"]
