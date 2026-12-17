@@ -5,7 +5,7 @@ DOMAINS = {"rates", "inflation", "fx", "fiscal", "credit", "market", "equities",
 
 def test_registry_loads_all_series():
     reg = load_registry("sources/registry.yml")
-    assert len(reg.series) == 51
+    assert len(reg.series) == 54
     assert set(reg.domains()) == DOMAINS
 
 
@@ -99,4 +99,6 @@ def test_active_excludes_planned():
     assert not {"anbima", "anbima_ima_b", "anbima_ima_b5", "anbima_irf_m"} & active
     # B3 derivatives portal: open interest, settlement quotes, instrument dim
     assert {"b3_oi", "b3_deriv_quotes", "b3_instruments"} <= active
-    assert len(active) == 47
+    # Federal bond flows from Tesouro and the BCB secondary-market trades
+    assert {"tesouro_buybacks", "tesouro_sales", "bacen_demab_trades"} <= active
+    assert len(active) == 50
