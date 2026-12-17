@@ -72,7 +72,7 @@ def test_database_deleted_is_final_and_requires_erasure(store, applicant):
         connection.execute("UPDATE users SET status = 'active' WHERE id = %s", (account.id,))
 
 
-def test_upgrade_from_existing_two_migrations(empty_store):
+def test_upgrade_from_existing_two_migrations(empty_store, audit_before_detail):
     store = empty_store
     with store.connect(migration=True) as connection:
         connection.execute(
@@ -97,12 +97,20 @@ def test_upgrade_from_existing_two_migrations(empty_store):
             store.settings,
             request_id=uuid4(),
         )
+    with store.connect(migration=True) as connection:
+        written_before = connection.execute("SELECT count(*) FROM audit_log").fetchone()[0]
+    assert written_before > 0
     assert migrate(store.migration_url, serving_role=store.serving_role) == [
         "003_admission.sql",
         "004_members.sql",
         "005_saved_items.sql",
+        "006_audit_detail.sql",
     ]
     assert migrate(store.migration_url, serving_role=store.serving_role) == []
+    with store.connect(migration=True) as connection:
+        rows = connection.execute("SELECT detail FROM audit_log").fetchall()
+        assert len(rows) >= written_before
+        assert all(detail is None for (detail,) in rows)
     with store.connect() as connection:
         assert (
             verify(connection, issued.credential.get_secret_value(), store.settings).owner_id

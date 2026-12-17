@@ -53,14 +53,22 @@ def _open_database(name: str, url: str) -> Attribution:
 
 
 _CENTRAL_BANK = "Banco Central do Brasil"
+_TESOURO_TRANSPARENTE = "Tesouro Transparente"
+_TESOURO_DATASETS = "https://www.tesourotransparente.gov.br/ckan/dataset/"
 _CENTRAL_BANK_PORTAL = "https://dadosabertos.bcb.gov.br/"
 _SOURCES = {
     "bacen_focus": _open_database(
         _CENTRAL_BANK, _CENTRAL_BANK_PORTAL + "dataset/expectativas-mercado"
     ),
     "tesouro_direto": _open_database(
-        "Tesouro Transparente",
+        _TESOURO_TRANSPARENTE,
         "https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto",
+    ),
+    # The licence of this file is waiting for a check on the portal page, so no licence is claimed yet.
+    "bacen_demab": Attribution(
+        name=_CENTRAL_BANK + ", Demab",
+        url=_CENTRAL_BANK_PORTAL + "dataset/negociacao-de-titulos-federais-no-mercado-secundario",
+        condition="Credit the source. The licence is pending a check: do not republish until it is confirmed.",
     ),
     "ipea": Attribution(name="Ipeadata", url="https://www.ipeadata.gov.br/"),
     "ibge": Attribution(name="IBGE", url="https://www.ibge.gov.br/"),
@@ -74,10 +82,21 @@ _SOURCES = {
 }
 
 
+# Buybacks and sales come from two Tesouro Transparente datasets that share one handler.
+_TESOURO_FLOW_DATASETS = {
+    "tesouro_buybacks": "f30db6e4-6123-416c-b094-be8dfc823601",
+    "tesouro_sales": "f0468ecc-ae97-4287-89c2-6d8139fb4343",
+}
+
+
 def attribution(source: str, series_key: str) -> Attribution:
     """Give the confirmed terms of a series, and never a licence its source did not declare."""
     if source == "bacen_sgs":
         if series_key in LICENSED_CENTRAL_BANK_SERIES:
             return _open_database(_CENTRAL_BANK, _CENTRAL_BANK_PORTAL)
         return Attribution(name=_CENTRAL_BANK, url="https://www.bcb.gov.br/")
+    if source == "tesouro_flows" and series_key in _TESOURO_FLOW_DATASETS:
+        return _open_database(
+            _TESOURO_TRANSPARENTE, _TESOURO_DATASETS + _TESOURO_FLOW_DATASETS[series_key]
+        )
     return _SOURCES.get(source) or Attribution(name=source, url="")

@@ -6,8 +6,8 @@
   Deliberately **small data**; no engine here is load-bearing for volume.
 - **Slogan:** *Polars extracts, Spark refines, DuckDB serves.* One engine per lane,
   everything driven by `sources/registry.yml`.
-- **Scale**, from the registry, never hand-counted: **10 handlers, 51 active series,
-  51 bronze assets, 13 DAGs** (10 ingest, `ofl_silver`, `ofl_gold`, `ofl_backfill`).
+- **Scale**, from the registry, never hand-counted: **12 handlers, 54 registered series,
+  54 bronze assets, 15 DAGs** (12 ingest, `ofl_silver`, `ofl_gold`, `ofl_backfill`).
 - **Where it runs:** as `KubernetesPodOperator` pods launched by Airflow 3 on a
   single-node Kubernetes cluster, writing Delta tables to S3. The cluster, Airflow
   values and secrets live in the private `Infra-lakehouse` repo, not here. This repo

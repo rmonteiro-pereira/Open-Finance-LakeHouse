@@ -5,8 +5,11 @@ local DuckDB database plus one parquet file per mart. It is a **read-only** cons
 of the lakehouse: it does not build the marts, and it never writes to the bucket.
 
 > TL;DR — `python tools/export_gold_duckdb.py` → `../_artifacts/ofl_gold.duckdb`
-> with the 8 `mart_*` tables inside. The artifact lives **outside the repo** and is
+> with the 12 `mart_*` tables inside. The artifact lives **outside the repo** and is
 > never committed.
+
+The artifact holds the private-tier marts too, including `mart_bond_secondary_daily` (BCB trades whose
+licence is still being checked), so it must not be shared or uploaded.
 
 ---
 
@@ -19,6 +22,7 @@ table, then writes the same rows to a parquet sibling:
 ```
 _artifacts/
 ├── ofl_gold.duckdb          # all marts as tables
+├── mart_bond_secondary_daily.parquet
 ├── mart_equity_daily.parquet
 ├── mart_futures_curve.parquet
 ├── mart_fx.parquet
@@ -26,6 +30,7 @@ _artifacts/
 ├── mart_macro_dashboard.parquet
 ├── mart_open_interest.parquet
 ├── mart_real_interest.parquet
+├── mart_treasury_flow_daily.parquet
 └── mart_yield_curve.parquet
 ```
 

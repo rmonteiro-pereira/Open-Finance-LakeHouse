@@ -1,13 +1,17 @@
 """Deterministic gold-mart checks: known inputs -> hand-calculated outputs."""
 
 from datetime import date, timedelta
+from pathlib import Path
 
 import duckdb
 import polars as pl
 import pytest
 
-from ofl.transform.gold.runner import GoldCheckError, _check_sql, _model_sql, execute_models
+from ofl.ingestion.bacen_demab import parse_negotiations
+from ofl.ingestion.tesouro_flows import BUYBACK, SALE, parse_flow
+from ofl.transform.gold.runner import GoldCheckError, _check_sql, _model_sql, execute_models, register_bond_families
 
+FIXED_INCOME_FIXTURES = Path(__file__).parent / "fixtures" / "fixed_income"
 MONTHS = [(2024, m) for m in range(1, 13)] + [(2025, 1)]  # 13 monthly points
 IPCA_12M = (1.01**12 - 1) * 100  # 12 months at 1% MoM
 
@@ -26,15 +30,23 @@ def con():
 
     treasury = pl.DataFrame(
         {
-            "bond": ["Tesouro IPCA+ 2029", "Tesouro Prefixado 2027"],
-            "maturity": [date(2029, 8, 15), date(2027, 1, 1)],
-            "date": [date(2024, 1, 2), date(2024, 1, 2)],
-            "buy_rate": [5.5, 10.5],
-            "sell_rate": [5.6, 10.6],
-            "buy_price": [1234.56, 900.0],
-            "sell_price": [1233.0, 899.0],
+            "bond": ["Tesouro IPCA+ 2029", "Tesouro Prefixado 2027", "Tesouro Prefixado"],
+            "maturity": [date(2029, 8, 15), date(2027, 1, 1), date(2027, 4, 1)],
+            "date": [date(2024, 1, 2), date(2024, 1, 2), date(2024, 1, 2)],
+            "buy_rate": [5.5, 10.5, 13.4],
+            "sell_rate": [5.6, 10.6, 13.5],
+            "buy_price": [1234.56, 900.0, 949.0],
+            "sell_price": [1233.0, 899.0, 948.0],
         }
     )
+
+    treasury_flow = pl.concat(
+        [
+            parse_flow((FIXED_INCOME_FIXTURES / "recompras_sample.csv").read_bytes(), BUYBACK),
+            parse_flow((FIXED_INCOME_FIXTURES / "vendas_sample.csv").read_bytes(), SALE),
+        ]
+    )
+    bond_trade = parse_negotiations((FIXED_INCOME_FIXTURES / "demab_negt_sample.csv").read_bytes())
 
     sec = pl.DataFrame(
         {
@@ -87,6 +99,9 @@ def con():
     c = duckdb.connect()
     c.register("fact_observation", fact.to_arrow())
     c.register("fact_treasury", treasury.to_arrow())
+    c.register("fact_treasury_flow", treasury_flow.to_arrow())
+    c.register("fact_bond_trade", bond_trade.to_arrow())
+    register_bond_families(c)
     c.register("fact_security_price", sec.to_arrow())
     c.register("fact_open_interest", oi.to_arrow())
     c.register("fact_derivatives_quote", dq.to_arrow())
@@ -103,6 +118,8 @@ def test_all_marts_execute(con):
         "mart_fx",
         "mart_macro_dashboard",
         "mart_yield_curve",
+        "mart_bond_secondary_daily",
+        "mart_treasury_flow_daily",
         "mart_equity_daily",
         "mart_futures_curve",
         "mart_open_interest",
@@ -117,6 +134,46 @@ def test_yield_curve_tenor(con):
     ipca = yc.filter(pl.col("bond_type") == "ipca_plus").row(0, named=True)
     assert ipca["yield"] == 5.6
     assert ipca["years_to_maturity"] == pytest.approx(5.62, abs=0.05)
+
+
+def test_bond_key_is_the_family_and_the_maturity(con):
+    trades = con.execute(_model_sql("mart_bond_secondary_daily")).pl()
+    flows = con.execute(_model_sql("mart_treasury_flow_daily")).pl()
+    quotes = con.execute(_model_sql("mart_yield_curve")).pl()
+    # The sample holds a LTN due 2027-04-01 in the secondary market; the quote file knows it as a Prefixado.
+    assert "LTN:2027-04-01" in set(trades["bond_key"])
+    assert "LTN:2027-04-01" in set(quotes["bond_key"])
+    # Buyback and sale samples share the Tesouro Selic due 2031-03-01, which is a LFT in Selic.
+    assert "LFT:2031-03-01" in set(flows["bond_key"])
+    assert set(quotes["bond_key"]) & set(trades["bond_key"]) == {"LTN:2027-04-01"}
+    assert {"NTN-B:2055-05-15", "NTN-B:2050-08-15"} <= set(flows["bond_key"])
+    assert quotes.filter(pl.col("bond") == "Tesouro IPCA+ 2029")["bond_key"].to_list() == [
+        "Tesouro IPCA+ 2029:2029-08-15"
+    ]
+
+
+def test_secondary_trades_mart_keeps_one_row_per_bond_and_day_with_a_derived_value(con):
+    trades = con.execute(_model_sql("mart_bond_secondary_daily")).pl()
+    assert trades.height == trades.select("date", "isin").unique().height
+    lft = trades.filter(pl.col("isin") == "BRSTNCLF1RG5").row(0, named=True)
+    assert lft["value_is_derived"] is True
+    assert lft["value"] == pytest.approx(988474 * 20212.06092)
+    assert trades.filter(pl.col("isin") == "BRSTNCNTF1Z7")["rate_avg"].null_count() == 1
+
+
+def test_flow_mart_puts_sales_and_buybacks_of_a_bond_side_by_side(con):
+    flows = con.execute(_model_sql("mart_treasury_flow_daily")).pl()
+    assert flows.height == flows.select("date", "bond_key").unique().height
+    selic_buyback = flows.filter(
+        pl.col("bond_key") == "LFT:2031-03-01", pl.col("date") == date(2025, 12, 5)
+    ).row(0, named=True)
+    assert selic_buyback["buyback_quantity"] == pytest.approx(1822.15)
+    assert selic_buyback["sale_quantity"] is None
+    selic_sale = flows.filter(
+        pl.col("bond_key") == "LFT:2031-03-01", pl.col("date") == date(2025, 6, 26)
+    ).row(0, named=True)
+    assert selic_sale["sale_unit_price"] == pytest.approx(16716.481874)
+    assert selic_sale["buyback_value"] is None
 
 
 def test_real_interest_matches_hand_calc(con):

@@ -9,12 +9,12 @@
 #
 # Schema (per series):
 #   domain     : rates | inflation | fx | fiscal | credit | market | equities
-#   handler    : bacen_sgs | bacen_focus | yahoo | tesouro_direto | ipea | b3 | b3_cotahist | ibge | anbima
+#   handler    : bacen_sgs | bacen_focus | bacen_demab | yahoo | tesouro_direto | tesouro_flows | ipea | b3 | b3_cotahist | ibge | anbima
 #   name       : human label (-> dim_series.name)
 #   category   : interest_rate | price_index | exchange_rate | fiscal | ...
 #   unit       : percent | percent_per_year | index | brl | brl_million | ...
 #   frequency  : daily | monthly | quarterly | annual
-#   fact       : observation | security_price | treasury  (target silver fact)
+#   fact       : observation | security_price | treasury | treasury_flow | bond_trade  (target silver fact)
 #   <handler-specific keys>:  sgs_id / symbols / dataset_id / ...
 #   max_value  : optional sanity bound used by quality contracts
 #   start_date : optional ISO floor for the backfill walk (per-series override of
@@ -50,6 +50,9 @@ defaults:
   ibge: { redistribution: open }
   ipea: { redistribution: open }
   tesouro_direto: { redistribution: open }
+  tesouro_flows: { redistribution: open }
+  # Private until the licence of the central bank's secondary-market file has been read on its portal page.
+  bacen_demab: { redistribution: private }
   # B3's terms forbid publishing its market data without permission, derived tables included.
   b3_arquivos: { redistribution: private }
   # Private as a source. By the owner's decision of 16 Dec 2026 the site shows the daily COTAHIST prices
@@ -470,14 +473,46 @@ series:
     fact: treasury
     dataset_id: "df56aa42-484a-4a59-8184-7676580c81e3"
     base_url: "https://www.tesourotransparente.gov.br/ckan/api/3/action"
-    bonds:
-      - { code: "Tesouro Prefixado 2027",  type: prefixado, maturity: "2027-01-01" }
-      - { code: "Tesouro Prefixado 2031",  type: prefixado, maturity: "2031-01-01" }
-      - { code: "Tesouro IPCA+ 2029",      type: ipca_plus, maturity: "2029-08-15" }
-      - { code: "Tesouro IPCA+ 2035",      type: ipca_plus, maturity: "2035-05-15" }
-      - { code: "Tesouro IPCA+ 2045",      type: ipca_plus, maturity: "2045-05-15" }
-      - { code: "Tesouro Selic 2027",      type: selic,     maturity: "2027-03-01" }
-      - { code: "Tesouro Selic 2029",      type: selic,     maturity: "2029-03-01" }
+    # Every bond in the dataset is kept: the handler applies no filter by bond.
+  # Treasury buybacks from investors and sales to investors, one row per bond product, maturity and day
+  # (the investor-level "Operações" dataset is not collected).
+  tesouro_buybacks:
+    domain: market
+    handler: tesouro_flows
+    name: "Tesouro Direto buybacks (quantity and value by bond and day)"
+    category: government_bond
+    unit: mixed
+    frequency: daily
+    fact: treasury_flow
+    freshness_sla: "5d"
+    dataset_id: "f30db6e4-6123-416c-b094-be8dfc823601"
+    resource_name: "Recompras"
+    flow: buyback
+  tesouro_sales:
+    domain: market
+    handler: tesouro_flows
+    name: "Tesouro Direto sales (quantity, value and unit price by bond and day)"
+    category: government_bond
+    unit: mixed
+    frequency: daily
+    fact: treasury_flow
+    freshness_sla: "5d"
+    dataset_id: "f0468ecc-ae97-4287-89c2-6d8139fb4343"
+    resource_name: "Vendas"
+    flow: sale
+  # Definitive secondary-market trades of federal bonds registered in Selic: one ZIP per month, one row per
+  # bond and day. The current month is rebuilt daily up to the previous business day, so every run re-reads
+  # the last `months_back` months. Set `from_month` ("2003-01" is the first file) to rebuild the history.
+  bacen_demab_trades:
+    domain: market
+    handler: bacen_demab
+    name: "BCB Demab federal bond trades in the secondary market (by bond and day)"
+    category: government_bond
+    unit: mixed
+    frequency: daily
+    fact: bond_trade
+    freshness_sla: "5d"
+    months_back: 1
   b3:
     domain: market
     handler: b3              # B3 index levels sourced via Yahoo (no free official B3 API)

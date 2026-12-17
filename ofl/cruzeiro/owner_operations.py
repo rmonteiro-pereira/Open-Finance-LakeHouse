@@ -73,7 +73,7 @@ def list_audit(
         require_owner(connection, actor_id)
         rows, continuation = owner_rows(
             connection,
-            "SELECT * FROM (SELECT id, actor_id, action, target_id, request_id, result, occurred_at, occurred_at AS created_at FROM audit_log) events WHERE true",
+            "SELECT * FROM (SELECT id, actor_id, action, target_id, request_id, result, detail, occurred_at, occurred_at AS created_at FROM audit_log) events WHERE true",
             cursor,
             limit,
             descending=True,

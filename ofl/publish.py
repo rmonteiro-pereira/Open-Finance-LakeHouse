@@ -71,6 +71,9 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
     # Reads all of fact_treasury, which also receives the ANBIMA sandbox rows. The mart
     # has no `source` column to filter on, so it stays private until it does.
     "mart_yield_curve": ("tesouro_direto", "anbima"),
+    # Tesouro Transparente is ODbL, so the flows are open; the central bank's trades wait for a licence check.
+    "mart_treasury_flow_daily": ("tesouro_buybacks", "tesouro_sales"),
+    "mart_bond_secondary_daily": ("bacen_demab_trades",),
     "mart_equity_daily": (
         "yahoo_etf",
         "yahoo_commodity",

@@ -19,6 +19,7 @@ async function verifySnapshotReader() {
   const original = globalThis.fetch;
   process.env.SNAPSHOT_URL = "http://localhost:8766";
   const paths = [];
+  let realInterestAvailable = false;
   globalThis.fetch = async (url) => {
     // A read before this would happen while the image is built, when the address is not known.
     assert.equal(requestArrived, true);
@@ -33,6 +34,7 @@ async function verifySnapshotReader() {
       });
     if (path === "/catalog.json") return Response.json({ series: [] });
     if (path === "/observations.parquet") return new Response(new ArrayBuffer(1));
+    if (path === "/mart_real_interest" && realInterestAvailable) return new Response(new ArrayBuffer(1));
     return new Response(null, { status: 503 });
   };
   try {
@@ -40,6 +42,10 @@ async function verifySnapshotReader() {
     assert.equal(snapshot.observations.ipca.length, 1);
     assert.equal(snapshot.tables.mart_real_interest, undefined);
     assert.equal(paths.includes("/mart_fx"), false);
+    // A failed optional table must not stay missing for the release: the next read asks for it again.
+    realInterestAvailable = true;
+    const retried = await getPublicSnapshot();
+    assert.deepEqual(retried.tables, { mart_real_interest: [] });
   } finally {
     globalThis.fetch = original;
   }
