@@ -20,7 +20,6 @@
 .account .quantity {
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 .account .quantity input {
   width: 100%;

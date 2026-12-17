@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { dateTimeText, type Failure } from "../domain/account";
-import { ageText, firstName, retryDate, type PendingRequest } from "../domain/admin";
+import { ageText, firstName, isLongName, retryDate, type PendingRequest } from "../domain/admin";
 import { approveRequest, listPendingRequests, refuseRequest } from "../domain/admin-client";
 import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen, PersonCell } from "./admin-parts";
@@ -113,7 +113,7 @@ export function RequestDecision({ item, decision, busy, failure, onConfirm }: { 
         onConfirm={onConfirm}
       >
         <p>
-          <strong>{item.name}</strong>
+          {isLongName(item.name) ? item.name : <strong>{item.name}</strong>}
           <br />
           {email}
           <br />

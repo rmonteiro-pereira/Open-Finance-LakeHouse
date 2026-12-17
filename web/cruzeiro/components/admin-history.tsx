@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { dateTimeText, type Failure } from "../domain/account";
 import { auditDirectory, auditSentence, worthListing, type AuditDirectory, type AuditEvent } from "../domain/admin";
 import { listAdminUsers, listAllKeys, listInvites, readAuditPage } from "../domain/admin-client";
@@ -43,6 +43,22 @@ function useAuditPages(enabled: boolean): { pages: Pages; loadMore: () => void; 
     setRound((value) => value + 1);
   }, []);
   return { pages, loadMore, retry };
+}
+
+/** "Ver mais" as the telas draw it: a details summary with the browser's own triangle. Opening it loads the next page and it closes again. */
+function MoreHistory({ loading, onOpen }: { loading: boolean; onOpen: () => void }) {
+  const details = useRef<HTMLDetailsElement>(null);
+  function toggled() {
+    const element = details.current;
+    if (!element?.open || loading) return;
+    onOpen();
+    element.open = false;
+  }
+  return (
+    <details ref={details} onToggle={toggled}>
+      <summary className="btn">{loading ? "Carregando mais" : "Ver mais"}</summary>
+    </details>
+  );
 }
 
 /** The recorded actions as sentences, newest first. */
@@ -90,11 +106,7 @@ export function HistoryScreen({
           </table>
         </article>
       )}
-      {canLoadMore ? (
-        <button type="button" className="btn" disabled={loadingMore} onClick={onLoadMore}>
-          <span aria-hidden="true">▸</span> {loadingMore ? "Carregando mais" : "Ver mais"}
-        </button>
-      ) : null}
+      {canLoadMore ? <MoreHistory loading={loadingMore} onOpen={onLoadMore} /> : null}
     </AdminFrame>
   );
 }

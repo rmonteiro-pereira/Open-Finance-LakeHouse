@@ -165,7 +165,7 @@ test("the history lists sentences newest first, hides identity refreshes and off
   expect(html).toContain("Ana aprovou o pedido de Bruno como Membro.");
   expect(html).toContain("Ana revogou o convite de daniel@example.org.");
   expect(html).toContain("Pessoa excluída criou uma chave.");
-  expect(html).toContain("▸");
+  expect(html).toContain('<summary class="btn">Ver mais</summary>');
   expect(html).toContain("12 de dezembro de 2026, às 10h15");
   expect(html).not.toContain("account.refresh");
   expect(html).toContain("Ver mais");
@@ -187,4 +187,12 @@ test("the administration key list keeps the limits in regular weight while the p
   const css = await Bun.file(new URL("../app/saved-items.css", import.meta.url)).text();
   expect(css).toMatch(/\.account\[data-account="chaves"\] td\.mono \{\s*font-weight: 600;/);
   expect(css).not.toMatch(/\.account td\.mono \{[^}]*font-weight/);
+});
+
+test("the approval screen bolds a short name and leaves a long one regular, and shows the reason as written", () => {
+  const short = render(RequestDecision, { item: requests[0], decision: "approve", busy: false, failure: null, onConfirm: noop });
+  expect(short).toContain("<strong>Bruno Almeida</strong>");
+  expect(short).toContain("Motivo: Quero acompanhar juros e inflação nos meus estudos.");
+  const long = render(RequestDecision, { item: requests[1], decision: "approve", busy: false, failure: null, onConfirm: noop });
+  expect(long).not.toContain("<strong>");
 });

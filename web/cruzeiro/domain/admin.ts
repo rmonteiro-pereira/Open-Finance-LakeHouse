@@ -79,6 +79,11 @@ export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? "";
 }
 
+/** The approved approval screens bold a short name and leave a long one in regular weight. */
+export function isLongName(name: string): boolean {
+  return name.length > 30;
+}
+
 /** The name shown for a person; an erased account has none. */
 export function displayName(name: string | undefined): string {
   return name && name.trim().length > 0 ? name : "Pessoa excluída";
