@@ -8,6 +8,9 @@ import { connectionFailure, failureFor, personSchema, problemSchema, type Failur
  */
 const ACCOUNT_API = "/account-api";
 
+/** How long a call may take before the person is told the service cannot be reached. */
+const REQUEST_DEADLINE_MS = 15_000;
+
 export type AccountFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** Who is asking: nobody signed in, a person, or an answer the site cannot use. */
@@ -27,6 +30,7 @@ async function send(fetcher: AccountFetch, path: string, init: SendInit): Promis
       credentials: "same-origin",
       cache: "no-store",
       redirect: "manual",
+      signal: AbortSignal.timeout(REQUEST_DEADLINE_MS),
       ...rest,
       headers: { ...headers, Accept: "application/json" },
     });

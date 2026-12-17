@@ -163,3 +163,16 @@ test("a write call sends Accept: application/json together with its own headers"
   expect(calls[0].init.headers.Accept).toBe("application/json");
   expect(calls[0].init.headers["Content-Type"]).toBe("application/json");
 });
+
+test("every call carries a timeout signal, and a timeout reads as a connection failure", async () => {
+  const { fetcher, calls } = recordingFetch(answer(200, people.member));
+  await readSession(fetcher);
+  expect(calls[0].init.signal).toBeInstanceOf(AbortSignal);
+  const timedOut = async () => {
+    throw new DOMException("The operation timed out.", "TimeoutError");
+  };
+  const read = await readSession(timedOut);
+  expect(read.kind === "failed" && read.failure.code).toBe("connection");
+  const sent = await requestAccess(timedOut, "Estudar");
+  expect(!sent.ok && sent.failure.code).toBe("connection");
+});
