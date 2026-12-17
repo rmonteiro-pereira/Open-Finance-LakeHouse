@@ -29,6 +29,7 @@ BASE_URL = "https://www4.bcb.gov.br/pom/demab/negociacoes/download"
 _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; ofl-lakehouse/1.0)"}
 FIRST_MONTH = (2003, 1)
 MONTHS_PER_YEAR = 12
+HTTP_NOT_FOUND = 404
 
 # Source column -> canonical name, in the order the file carries them.
 _TEXT_COLUMNS = {"SIGLA": "acronym", "CODIGO": "selic_code", "CODIGO ISIN": "isin"}
@@ -170,21 +171,37 @@ def _typed_trades(frame: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def _download(month_code: str) -> bytes:
+def _download(month_code: str, *, is_current_month: bool) -> bytes | None:
+    """Fetch one monthly ZIP and return its CSV, or None when the current month is not published yet.
+
+    The new month's file appears only after its first business day, so a 404 there is expected.
+    A 404 for any earlier month means a file went missing and must stop the run.
+    """
     url = f"{BASE_URL}/NegT{month_code}.ZIP"
     response = requests.get(url, headers=_HEADERS, timeout=120)
+    if response.status_code == HTTP_NOT_FOUND and is_current_month:
+        return None
     response.raise_for_status()
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
         return archive.read(archive.namelist()[0])
 
 
 def ingest_bacen_demab(series: Series) -> dict:
-    months = months_to_fetch(series.extra, date.today())
-    frames = [parse_negotiations(_download(code)) for code in months]
+    today = date.today()
+    current_month = f"{today.year:04d}{today.month:02d}"
+    frames = []
+    for code in months_to_fetch(series.extra, today):
+        csv_bytes = _download(code, is_current_month=code == current_month)
+        if csv_bytes is None:
+            log.warning("bacen_demab_month_not_published", series=series.key, month=code)
+            continue
+        frames.append(parse_negotiations(csv_bytes))
+    if not frames:
+        return {"series": series.key, "rows": 0, "skipped": True, "reason": "no_month_published"}
     df = pl.concat(frames)
     # A full rebuild replaces the table; a daily run appends and silver keeps the latest copy of each row.
     mode = "overwrite" if series.extra.get("from_month") else "append"
     log.info(
-        "bacen_demab_fetched", series=series.key, months=len(months), rows=df.height, mode=mode
+        "bacen_demab_fetched", series=series.key, months=len(frames), rows=df.height, mode=mode
     )
     return land_bronze(series, df, mode=mode)

@@ -5,9 +5,12 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+import requests
+from structlog.testing import capture_logs
 
 from ofl.attribution import attribution
 from ofl.bond_identity import bond_key, family_of_tesouro_product
+from ofl.ingestion import bacen_demab
 from ofl.ingestion.bacen_demab import (
     SOURCE_COLUMNS,
     TRADE_COLUMNS,
@@ -15,9 +18,11 @@ from ofl.ingestion.bacen_demab import (
     months_to_fetch,
     parse_negotiations,
 )
+from ofl.registry import load_registry
 
 SAMPLE = Path(__file__).parent / "fixtures" / "fixed_income" / "demab_negt_sample.csv"
 SAMPLE_ROWS = 4
+HTTP_ERROR_FLOOR = 400
 LFT_QUANTITY = 988474
 MONTHS_FROM_2003_01_TO_2004_02 = 14
 
@@ -161,3 +166,56 @@ def test_the_principal_strip_joins_the_retail_ipca_plus_product():
         bond_key(family_of_tesouro_product(pl.col("product")), pl.col("maturity"))
     ).item()
     assert retail_key == "NTN-B Principal:2035-05-15"
+
+
+class _StubResponse:
+    def __init__(self, status_code: int):
+        self.status_code = status_code
+
+    def raise_for_status(self):
+        if self.status_code >= HTTP_ERROR_FLOOR:
+            raise requests.HTTPError(f"{self.status_code} error")
+
+
+def _answer_with(monkeypatch, status_code: int):
+    monkeypatch.setattr(
+        bacen_demab.requests, "get", lambda *_args, **_kwargs: _StubResponse(status_code)
+    )
+
+
+def test_a_missing_file_for_the_current_month_is_skipped(monkeypatch):
+    _answer_with(monkeypatch, 404)
+    assert bacen_demab._download("202612", is_current_month=True) is None
+
+
+def test_a_missing_file_for_an_earlier_month_stops_the_run(monkeypatch):
+    _answer_with(monkeypatch, 404)
+    with pytest.raises(requests.HTTPError):
+        bacen_demab._download("202611", is_current_month=False)
+
+
+def test_a_server_error_for_the_current_month_still_raises(monkeypatch):
+    _answer_with(monkeypatch, 500)
+    with pytest.raises(requests.HTTPError):
+        bacen_demab._download("202612", is_current_month=True)
+
+
+def test_the_run_logs_and_skips_a_current_month_that_is_not_published(monkeypatch):
+    sample = SAMPLE.read_bytes()
+    today = date.today()
+    current = f"{today.year:04d}{today.month:02d}"
+    landed = []
+    monkeypatch.setattr(bacen_demab, "months_to_fetch", lambda _extra, _today: ["200301", current])
+    monkeypatch.setattr(
+        bacen_demab,
+        "_download",
+        lambda code, *, is_current_month: None if is_current_month else sample,
+    )
+    monkeypatch.setattr(
+        bacen_demab, "land_bronze", lambda series, df, mode: landed.append((df.height, mode)) or {}
+    )
+    series = load_registry().series["bacen_demab_trades"]
+    with capture_logs() as logs:
+        bacen_demab.ingest_bacen_demab(series)
+    assert landed == [(SAMPLE_ROWS, "append")]
+    assert any(entry["event"] == "bacen_demab_month_not_published" for entry in logs)
