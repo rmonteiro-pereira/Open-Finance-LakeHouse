@@ -160,3 +160,10 @@ test("the price axis shows whole labels only and the help button stays at the to
   const css = await Bun.file(new URL("../app/stocks.css", import.meta.url)).text();
   expect(css).toContain(".ofl .stock-header .stock-help-button");
 });
+
+test("the phone stock page puts the actions before the readout, and the name field outline keeps its room and square corners", async () => {
+  const stocks = await Bun.file(new URL("../app/stocks.css", import.meta.url)).text();
+  expect(stocks).toMatch(/@media \(max-width: 900px\) \{[^@]*\.stock-readout \{\s*order: 3;/);
+  const saved = await Bun.file(new URL("../app/saved-items.css", import.meta.url)).text();
+  expect(saved).toMatch(/\.saved-dialog textarea \{[^}]*border-radius: 0;[^}]*margin-bottom: 8px;/s);
+});

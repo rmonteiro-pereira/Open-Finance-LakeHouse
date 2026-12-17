@@ -135,9 +135,10 @@
   background: var(--d-surface);
   color: var(--d-text);
   border: 1px solid var(--d-strong);
-  border-radius: 12px;
+  border-radius: 0;
   font: inherit;
   resize: vertical;
+  margin-bottom: 8px;
   margin-top: 8px;
 }
 .saved-dialog .acts {

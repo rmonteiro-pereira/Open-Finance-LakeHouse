@@ -388,6 +388,10 @@
 }
 
 @media (max-width: 900px) {
+  /* On a phone the actions come before the high and low readout, as in the approved screen. */
+  .stock-readout {
+    order: 3;
+  }
   .stock-header {
     position: relative;
     gap: 4px 8px;
