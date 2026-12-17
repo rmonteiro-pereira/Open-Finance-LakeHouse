@@ -7,14 +7,19 @@ from uuid import UUID, uuid4
 from psycopg import Connection
 from psycopg.pq import TransactionStatus
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
 Role = Literal["member", "owner"]
 Availability = Literal["active", "suspended"]
 
 
 class AuditDetail(BaseModel):
-    """Ids and role or status names that say what an event changed, without any personal data."""
+    """Ids and role or status names that say what an event changed, without any personal data.
+
+    On an approval, `role` is the role the applicant holds once approved.
+    On an account change, `role_from`, `role_to`, `status_from` and `status_to` are the values before and after.
+    Unset fields are left out of the stored row and of the reply.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
     applicant_id: UUID | None = None
@@ -23,6 +28,11 @@ class AuditDetail(BaseModel):
     role_to: Role | None = None
     status_from: Availability | None = None
     status_to: Availability | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_unset(self, handler):
+        """Drop unset fields so a reply never carries empty keys."""
+        return {key: value for key, value in handler(self).items() if value is not None}
 
 
 class AuditEvent(BaseModel):
@@ -64,5 +74,3 @@ class AuditInfo(AuditEvent):
 
     id: UUID
     occurred_at: datetime
-    # Read back as stored: only the keys that were set, so a reply never carries empty fields.
-    detail: dict[str, str] | None = None
