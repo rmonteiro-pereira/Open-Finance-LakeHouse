@@ -7,21 +7,13 @@ import type { DisplaySeries } from "../domain/series";
 import { YEAR_END_NOTE, comparisonForecastNote, isYearEndForecast, show } from "../domain/series";
 import { change12, dateLabel, extremes, formatChange, monthlyChanges, monthlyBarChanges, monthlyRows, number, periodPoints, periodStart, yearTotal, type Period } from "../domain/numbers";
 import { field, type Query, type ParsedQuery } from "../domain/query";
-import { Chart, type ChartLine, type CycleMark } from "./chart";
+import { Chart, type CycleMark } from "./chart";
 import { QualityCard, NameRow } from "./series-facts";
 import { SourcePublication } from "./source-publication";
 import { PeriodControl, SeriesTabs, UrlChoice } from "./url-controls";
 import { ACCESS_PATH } from "../domain/account-routes";
+import { chartLine } from "../domain/chart-line";
 
-function chartLine(item: DisplaySeries, period: Period): ChartLine {
-  return {
-    key: item.key,
-    name: item.label,
-    unit: item.unit,
-    points: item.points.filter(([date]) => !periodStart(item.points, period) || date > periodStart(item.points, period)!),
-    stepped: item.key === "selic_meta",
-  };
-}
 function publicationText(date: string) {
   return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(date));
 }
