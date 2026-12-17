@@ -10,6 +10,7 @@ import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen, PersonCell } from "./admin-parts";
 import { browserFetch, useAdminList } from "./use-account-data";
 import { EmailText } from "./email-text";
+import { ADMIN_REQUESTS_PATH, PEOPLE_PATH, requestDecisionPath } from "../domain/account-routes";
 
 const TITLE = "Pedidos de acesso";
 
@@ -43,10 +44,10 @@ function RequestRow({ item, now }: { item: PendingRequest; now: Date }) {
       </td>
       <td>
         <div className="acts">
-          <Link className="btn primary" href={`/app/admin/pedidos/${encodeURIComponent(item.id)}/aprovar`}>
+          <Link className="btn primary" href={requestDecisionPath(item.id, "aprovar")}>
             Aprovar
           </Link>
-          <Link className="btn" href={`/app/admin/pedidos/${encodeURIComponent(item.id)}/recusar`}>
+          <Link className="btn" href={requestDecisionPath(item.id, "recusar")}>
             Recusar
           </Link>
         </div>
@@ -107,7 +108,7 @@ export function RequestDecision({ item, decision, busy, failure, onConfirm }: { 
         confirmLabel="Confirmar aprovação"
         busyLabel="Aprovando"
         keepLabel="Voltar"
-        keepHref="/app/admin/pedidos"
+        keepHref={ADMIN_REQUESTS_PATH}
         busy={busy}
         failure={failure}
         onConfirm={onConfirm}
@@ -135,7 +136,7 @@ export function RequestDecision({ item, decision, busy, failure, onConfirm }: { 
       busyLabel="Recusando"
       danger
       keepLabel="Manter pedido"
-      keepHref="/app/admin/pedidos"
+      keepHref={ADMIN_REQUESTS_PATH}
       keepPrimary
       busy={busy}
       failure={failure}
@@ -161,13 +162,13 @@ export function RequestDecisionFlow({ id, decision }: { id: string; decision: De
   if (admin.status === "loading" || list.status === "loading") return <AdminLoading tab="pedidos" title={TITLE} />;
   if (list.status === "failed") return <AdminError tab="pedidos" title={TITLE} onRetry={list.reload} />;
   const item = list.items.find((entry) => entry.id === id);
-  if (!item) return <AdminMissing tab="pedidos" title={TITLE} backHref="/app/admin/pedidos" backLabel="Ver pedidos" />;
+  if (!item) return <AdminMissing tab="pedidos" title={TITLE} backHref={ADMIN_REQUESTS_PATH} backLabel="Ver pedidos" />;
   async function confirm() {
     setBusy(true);
     setFailure(null);
     const outcome = decision === "approve" ? await approveRequest(browserFetch, id) : await refuseRequest(browserFetch, id);
     if (outcome.ok) {
-      router.push(decision === "approve" ? "/app/admin/pessoas" : "/app/admin/pedidos");
+      router.push(decision === "approve" ? PEOPLE_PATH : ADMIN_REQUESTS_PATH);
       return;
     }
     setBusy(false);

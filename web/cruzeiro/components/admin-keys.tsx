@@ -11,6 +11,7 @@ import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen, PersonCell } from "./admin-parts";
 import { browserFetch, useAdminList } from "./use-account-data";
 import { EmailText } from "./email-text";
+import { ADMIN_KEYS_PATH, adminKeyPath } from "../domain/account-routes";
 
 const TITLE = "Chaves de todas as pessoas";
 
@@ -29,7 +30,7 @@ function Chips({ labels }: { labels: string[] }) {
 function HeldKeyRow({ item }: { item: HeldKey }) {
   const limits = limitLines(item);
   const [until, used] = keyValidityAndUse(item);
-  const base = `/app/admin/chaves/${encodeURIComponent(item.id)}`;
+  const base = adminKeyPath(item.id);
   return (
     <tr>
       <td>
@@ -186,7 +187,7 @@ export function LimitsScreen({ item, busy, failure, onSave }: { item: HeldKey; b
             <button type="submit" className="btn primary" disabled={busy}>
               {busy ? "Salvando os limites" : "Salvar limites"}
             </button>
-            <Link className="btn" href="/app/admin/chaves">
+            <Link className="btn" href={ADMIN_KEYS_PATH}>
               Voltar
             </Link>
           </div>
@@ -211,13 +212,13 @@ export function KeyLimitsFlow({ id }: { id: string }) {
   if (admin.status === "failed") return <AdminError tab="chaves" title={TITLE} onRetry={admin.reload} />;
   if (admin.status === "loading" || list.status === "loading") return <AdminLoading tab="chaves" title={TITLE} />;
   if (list.status === "failed") return <AdminError tab="chaves" title={TITLE} onRetry={list.reload} />;
-  if (!item) return <AdminMissing tab="chaves" title={TITLE} backHref="/app/admin/chaves" backLabel="Ver chaves" />;
+  if (!item) return <AdminMissing tab="chaves" title={TITLE} backHref={ADMIN_KEYS_PATH} backLabel="Ver chaves" />;
   async function save(limits: KeyLimits) {
     setBusy(true);
     setFailure(null);
     const answer = await changeKeyLimits(browserFetch, id, limits);
     if (answer.ok) {
-      router.push("/app/admin/chaves");
+      router.push(ADMIN_KEYS_PATH);
       return;
     }
     setBusy(false);
@@ -235,13 +236,13 @@ export function CancelAnyKeyFlow({ id }: { id: string }) {
   if (admin.status === "failed") return <AdminError tab="chaves" title={TITLE} onRetry={admin.reload} />;
   if (admin.status === "loading" || list.status === "loading") return <AdminLoading tab="chaves" title={TITLE} />;
   if (list.status === "failed") return <AdminError tab="chaves" title={TITLE} onRetry={list.reload} />;
-  if (!item) return <AdminMissing tab="chaves" title={TITLE} backHref="/app/admin/chaves" backLabel="Ver chaves" />;
+  if (!item) return <AdminMissing tab="chaves" title={TITLE} backHref={ADMIN_KEYS_PATH} backLabel="Ver chaves" />;
   async function cancel() {
     setBusy(true);
     setFailure(null);
     const outcome = await cancelAnyKey(browserFetch, id);
     if (outcome.ok) {
-      router.push("/app/admin/chaves");
+      router.push(ADMIN_KEYS_PATH);
       return;
     }
     setBusy(false);
@@ -257,7 +258,7 @@ export function CancelAnyKeyFlow({ id }: { id: string }) {
       busyLabel="Cancelando"
       danger
       keepLabel="Manter chave"
-      keepHref="/app/admin/chaves"
+      keepHref={ADMIN_KEYS_PATH}
       keepPrimary
       busy={busy}
       failure={failure}

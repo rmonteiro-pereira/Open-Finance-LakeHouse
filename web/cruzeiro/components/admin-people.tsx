@@ -10,11 +10,12 @@ import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen, PersonCell } from "./admin-parts";
 import { browserFetch, useAdminList } from "./use-account-data";
 import { EmailText } from "./email-text";
+import { PEOPLE_PATH, personPath } from "../domain/account-routes";
 
 const TITLE = "Pessoas";
 
 function PersonActions({ user, users }: { user: AdminUser; users: AdminUser[] }) {
-  const base = `/app/admin/pessoas/${encodeURIComponent(user.id)}`;
+  const base = personPath(user.id);
   if (user.status === "suspended") {
     return (
       <Link className="btn" href={`${base}/reativar`}>
@@ -165,7 +166,7 @@ export function PersonChangeScreen({ change, user, busy, failure, onConfirm }: {
       busyLabel={text.busy}
       danger={text.danger}
       keepLabel={text.keep}
-      keepHref="/app/admin/pessoas"
+      keepHref={PEOPLE_PATH}
       keepPrimary={text.danger}
       busy={busy}
       failure={failure}
@@ -189,14 +190,14 @@ export function PersonChangeFlow({ id, change }: { id: string; change: PersonCha
   if (admin.status === "loading" || list.status === "loading") return <AdminLoading tab="pessoas" title={TITLE} />;
   if (list.status === "failed") return <AdminError tab="pessoas" title={TITLE} onRetry={list.reload} />;
   const user = list.items.find((entry) => entry.id === id);
-  if (!user || !changeApplies(change, user)) return <AdminMissing tab="pessoas" title={TITLE} backHref="/app/admin/pessoas" backLabel="Ver pessoas" />;
+  if (!user || !changeApplies(change, user)) return <AdminMissing tab="pessoas" title={TITLE} backHref={PEOPLE_PATH} backLabel="Ver pessoas" />;
   async function confirm() {
     if (!user) return;
     setBusy(true);
     setFailure(null);
     const answer = await changeUser(browserFetch, id, changeBody(change, user));
     if (answer.ok) {
-      router.push("/app/admin/pessoas");
+      router.push(PEOPLE_PATH);
       return;
     }
     setBusy(false);

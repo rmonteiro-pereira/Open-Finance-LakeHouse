@@ -11,6 +11,7 @@ import { Chart, type ChartLine, type CycleMark } from "./chart";
 import { QualityCard, NameRow } from "./series-facts";
 import { SourcePublication } from "./source-publication";
 import { PeriodControl, SeriesTabs, UrlChoice } from "./url-controls";
+import { ACCESS_PATH } from "../domain/account-routes";
 
 function chartLine(item: DisplaySeries, period: Period): ChartLine {
   return {
@@ -327,7 +328,7 @@ export function SeriesView({ item, series, period, query, generatedAt }: { item:
       <Link className="btn primary" href={`/comparar?selected=${item.key},selic_meta`}>
         Comparar
       </Link>
-      <Link className="btn" href="/app/acesso">
+      <Link className="btn" href={ACCESS_PATH}>
         Baixar os dados
       </Link>
       <FollowButton seriesKey={item.key} noun="série" />

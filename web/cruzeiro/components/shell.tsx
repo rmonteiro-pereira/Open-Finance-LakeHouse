@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Search } from "./global-search";
 import { ThemeToggle } from "../app/theme-toggle";
 import { Icon, Mark } from "./icons";
-import { ACCESS_PATH, ACCOUNT_PATH, ADMIN_PATH } from "../domain/account-routes";
+import { ACCESS_PATH, ACCOUNT_PATH, ADMIN_AREA_PATH, ADMIN_PATH, APP_PATH_PREFIX } from "../domain/account-routes";
 import { shellLinks } from "../domain/shell-links";
 import { OpenChoice, OverlayHost, Surface } from "./primitives";
 import { useSession, useSignedInHint } from "./use-session";
@@ -19,7 +19,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
   const pathname = usePathname();
   // The shell asks for the session inside the account area and, elsewhere, only in a browser that had a signed-in person, so visitors make no account request.
   const signedInBefore = useSignedInHint();
-  const { session } = useSession(pathname.startsWith("/app/") || signedInBefore);
+  const { session } = useSession(pathname.startsWith(APP_PATH_PREFIX) || signedInBefore);
   const links = shellLinks(session);
   const [openChoice, setOpenChoice] = useState<string | null>(null);
   const [phone, setPhone] = useState(false);
@@ -41,8 +41,8 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
     };
   }, []);
   function current(href: string) {
-    if (href === ACCESS_PATH || href === ACCOUNT_PATH) return pathname.startsWith("/app/") && !pathname.startsWith("/app/admin");
-    if (href === ADMIN_PATH) return pathname.startsWith("/app/admin");
+    if (href === ACCESS_PATH || href === ACCOUNT_PATH) return pathname.startsWith(APP_PATH_PREFIX) && !pathname.startsWith(ADMIN_AREA_PATH);
+    if (href === ADMIN_PATH) return pathname.startsWith(ADMIN_AREA_PATH);
     return href === "/" ? pathname === "/" : pathname.startsWith(href);
   }
   const mobileNavigation = (
@@ -55,7 +55,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
       ))}
       <Surface
         navigationTrigger
-        active={current("/conectar") || pathname.startsWith("/app/")}
+        active={current("/conectar") || pathname.startsWith(APP_PATH_PREFIX)}
         title="Menu"
         trigger={
           <>
@@ -102,7 +102,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
               <Search items={items} />
               <div className="right">
                 {latest && <span>Dados até {latest.replace(/\/(\d{2})(\d{2})$/, "/$2")}</span>}
-                <Link href="/app/acesso" className="plain" data-action="gate">
+                <Link href={ACCESS_PATH} className="plain" data-action="gate">
                   Baixar os dados
                 </Link>
                 <ThemeToggle />

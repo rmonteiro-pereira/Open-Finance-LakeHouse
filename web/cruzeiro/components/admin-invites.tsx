@@ -11,6 +11,7 @@ import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen } fro
 import { CopyButton } from "./copy-button";
 import { browserFetch, useAdmin, useAdminList } from "./use-account-data";
 import { EmailText } from "./email-text";
+import { ADMIN_INVITES_PATH, ADMIN_NEW_INVITE_PATH, revokeInvitePath } from "../domain/account-routes";
 
 const TITLE = "Convites";
 const chipClass: Record<InviteState["kind"], string> = { open: "positive", used: "positive", expired: "neutral", revoked: "danger" };
@@ -32,7 +33,7 @@ function InviteRow({ item, now }: { item: Invite; now: Date }) {
       </td>
       <td className={state.kind === "open" ? undefined : "empty-action"}>
         {state.kind === "open" ? (
-          <Link className="btn" href={`/app/admin/convites/${encodeURIComponent(item.id)}/revogar`}>
+          <Link className="btn" href={revokeInvitePath(item.id)}>
             Revogar
           </Link>
         ) : null}
@@ -43,7 +44,7 @@ function InviteRow({ item, now }: { item: Invite; now: Date }) {
 
 function CreateInviteLink() {
   return (
-    <Link className="btn primary" href="/app/admin/convites/novo">
+    <Link className="btn primary" href={ADMIN_NEW_INVITE_PATH}>
       Criar convite
     </Link>
   );
@@ -122,7 +123,7 @@ export function CreateInviteForm({ busy, failure, onCreate }: { busy: boolean; f
             <button type="submit" className="btn primary" disabled={busy}>
               {busy ? "Criando o convite" : "Criar convite"}
             </button>
-            <Link className="btn" href="/app/admin/convites">
+            <Link className="btn" href={ADMIN_INVITES_PATH}>
               Voltar
             </Link>
           </div>
@@ -141,7 +142,7 @@ function RevealedInvite({ issued }: { issued: IssuedInvite }) {
         title="Guarde o link do convite"
         subtitle="O link completo só aparece agora."
         action={
-          <Link className="btn primary" href="/app/admin/convites">
+          <Link className="btn primary" href={ADMIN_INVITES_PATH}>
             Já guardei o link
           </Link>
         }
@@ -189,13 +190,13 @@ export function RevokeInviteFlow({ id }: { id: string }) {
   if (admin.status === "loading" || list.status === "loading") return <AdminLoading tab="convites" title={TITLE} />;
   if (list.status === "failed") return <AdminError tab="convites" title={TITLE} onRetry={list.reload} />;
   const item = list.items.find((entry) => entry.id === id);
-  if (!item || inviteState(item, new Date()).kind !== "open") return <AdminMissing tab="convites" title="Revogar convite" backHref="/app/admin/convites" backLabel="Ver convites" />;
+  if (!item || inviteState(item, new Date()).kind !== "open") return <AdminMissing tab="convites" title="Revogar convite" backHref={ADMIN_INVITES_PATH} backLabel="Ver convites" />;
   async function revoke() {
     setBusy(true);
     setFailure(null);
     const outcome = await revokeInvite(browserFetch, id);
     if (outcome.ok) {
-      router.push("/app/admin/convites");
+      router.push(ADMIN_INVITES_PATH);
       return;
     }
     setBusy(false);
@@ -211,7 +212,7 @@ export function RevokeInviteFlow({ id }: { id: string }) {
       busyLabel="Revogando"
       danger
       keepLabel="Manter convite"
-      keepHref="/app/admin/convites"
+      keepHref={ADMIN_INVITES_PATH}
       keepPrimary
       busy={busy}
       failure={failure}

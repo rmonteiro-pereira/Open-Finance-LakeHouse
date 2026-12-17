@@ -1,13 +1,9 @@
 import { z } from "zod";
-import { ACCESS_PATH } from "./account-routes";
+import { ACCESS_PATH, APP_PATH_PREFIX } from "./account-routes";
 
 /** Where each answer of the account API is shaped for the screens: validation happens here, at the boundary. */
 
-const accessRequestSchema = z.object({
-  state: z.enum(["pending", "approved", "refused"]),
-  requested_at: z.string().nullable().optional(),
-  can_request_at: z.string().nullable(),
-});
+const accessRequestSchema = z.object({ state: z.enum(["pending", "approved", "refused"]), requested_at: z.string().nullable().optional(), can_request_at: z.string().nullable() });
 
 /** The two roles, shared by the account and the audit detail. */
 export const roleSchema = z.enum(["member", "owner"]);
@@ -20,22 +16,11 @@ export const availabilitySchema = z.enum(["active", "suspended"]);
 export const accountStatusSchema = z.enum(["pending", "active", "suspended", "refused", "deleted"]);
 
 /** The caller's account as `GET /account-api/me` returns it. Unknown fields are ignored. */
-export const personSchema = z.object({
-  id: z.string().min(1),
-  name: z.string(),
-  email: z.string(),
-  role: roleSchema,
-  status: accountStatusSchema,
-  access_request: accessRequestSchema.optional(),
-});
+export const personSchema = z.object({ id: z.string().min(1), name: z.string(), email: z.string(), role: roleSchema, status: accountStatusSchema, access_request: accessRequestSchema.optional() });
 export type Person = z.infer<typeof personSchema>;
 
 /** The error body of every account route (`application/problem+json`). */
-export const problemSchema = z.object({
-  code: z.string(),
-  status: z.number(),
-  detail: z.string().optional(),
-});
+export const problemSchema = z.object({ code: z.string(), status: z.number(), detail: z.string().optional() });
 
 /** What a person with this account sees on the access screen, or the account area when admitted. */
 export type AccessStage = "request" | "pending" | "refused" | "suspended" | "member" | "unavailable";
@@ -97,7 +82,7 @@ export function shortDate(iso: string | null | undefined): string {
 /** Only pages of the account area may be a sign-in destination, so the sign-in link cannot send people elsewhere. */
 export function signInDestination(requested: string | null | undefined): string {
   const fallback = ACCESS_PATH;
-  if (!requested || !requested.startsWith("/app/") || requested.startsWith("//") || requested.includes("\\") || /[\r\n]/.test(requested)) return fallback;
+  if (!requested || !requested.startsWith(APP_PATH_PREFIX) || requested.startsWith("//") || requested.includes("\\") || /[\r\n]/.test(requested)) return fallback;
   return requested;
 }
 
@@ -148,10 +133,7 @@ export function failureFor(code: string, texts: FailureTexts = {}): Failure {
 }
 
 /** The request never got an answer. */
-export const connectionFailure: Failure = {
-  code: "connection",
-  message: "Não foi possível falar com o serviço de conta. Confira sua conexão e tente de novo.",
-};
+export const connectionFailure: Failure = { code: "connection", message: "Não foi possível falar com o serviço de conta. Confira sua conexão e tente de novo." };
 
 /** Public: anyone holding the invitation link can read this; it does not use the invitation. */
 export const invitePreviewSchema = z.object({ inviter_name: z.string().min(1), role: roleSchema, expires_at: z.string() });

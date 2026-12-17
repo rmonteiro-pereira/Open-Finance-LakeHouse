@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { Failure } from "../domain/account";
 import { AccountFrame, AccountTitle } from "./account-screens";
 import { EmailText } from "./email-text";
+import { adminTabPath } from "../domain/account-routes";
 
 export type AdminTab = "pedidos" | "convites" | "pessoas" | "chaves" | "historico";
 
@@ -21,7 +22,7 @@ export function AdminTabs({ current }: { current: AdminTab }) {
   return (
     <nav className="tabs account-tabs" aria-label="Administração">
       {adminTabs.map(({ tab, label }) => (
-        <Link key={tab} href={`/app/admin/${tab}`} aria-current={tab === current ? "page" : undefined} data-on={tab === current ? "" : undefined}>
+        <Link key={tab} href={adminTabPath(tab)} aria-current={tab === current ? "page" : undefined} data-on={tab === current ? "" : undefined}>
           {label}
         </Link>
       ))}

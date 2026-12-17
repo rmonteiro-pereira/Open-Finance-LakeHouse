@@ -6,20 +6,21 @@ import { accessStage, failureFor, type Failure, type Person } from "../domain/ac
 import { isAdmin } from "../domain/admin";
 import { type ListRead } from "../domain/account-client";
 import { useSession } from "./use-session";
+import { ACCESS_PATH, ACCOUNT_PATH } from "../domain/account-routes";
 
 export const browserFetch = (input: string, init?: RequestInit) => fetch(input, init);
 
 /** Where the member stands: still being read, unreadable, or admitted. Anyone else is sent to the access page. */
 export type MemberState = { status: "loading" } | { status: "failed"; reload: () => void } | { status: "ready"; person: Person };
 
-/** Pages of the account area are for admitted members: a visitor or a person still waiting goes to /app/acesso. */
+/** Pages of the account area are for admitted members: a visitor or a person still waiting goes to the access page. */
 export function useAdmittedMember(): MemberState {
   const router = useRouter();
   const { session, reload } = useSession();
   const person = session?.kind === "person" && accessStage(session.person) === "member" ? session.person : null;
   const leaves = session !== null && session.kind !== "failed" && person === null;
   useEffect(() => {
-    if (leaves) router.replace("/app/acesso");
+    if (leaves) router.replace(ACCESS_PATH);
   }, [leaves, router]);
   if (session?.kind === "failed") return { status: "failed", reload };
   if (!session || leaves || !person) return { status: "loading" };
@@ -33,7 +34,7 @@ export function useAdmin(): MemberState {
   const allowed = member.status === "ready" && isAdmin(member.person);
   const turnedAway = member.status === "ready" && !allowed;
   useEffect(() => {
-    if (turnedAway) router.replace("/app/conta");
+    if (turnedAway) router.replace(ACCOUNT_PATH);
   }, [turnedAway, router]);
   if (member.status !== "ready") return member;
   return allowed ? member : { status: "loading" };

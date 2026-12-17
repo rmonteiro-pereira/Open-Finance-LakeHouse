@@ -7,6 +7,7 @@ import { activeKeys, MAX_ACTIVE_KEYS, type ApiKey, type IssuedKey } from "../dom
 import { cancelKey, createKey, listKeys, renewKey } from "../domain/keys-client";
 import { CancelKeyScreen, CreateKeyScreen, KeyMissingScreen, KeysAtLimit, KeysEmpty, KeysError, KeysList, KeysLoading, RenewKeyScreen, RevealedKeyScreen } from "./key-screens";
 import { browserFetch, useAccountList, useAdmittedMember } from "./use-account-data";
+import { KEYS_PATH } from "../domain/account-routes";
 
 function useKeys() {
   const member = useAdmittedMember();
@@ -90,7 +91,7 @@ export function CancelKeyFlow({ id }: { id: string }) {
     setFailure(null);
     const outcome = await cancelKey(browserFetch, id);
     if (outcome.ok) {
-      router.push("/app/chaves");
+      router.push(KEYS_PATH);
       return;
     }
     setBusy(false);

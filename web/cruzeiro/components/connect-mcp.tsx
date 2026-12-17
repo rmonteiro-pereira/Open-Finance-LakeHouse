@@ -1,4 +1,5 @@
 import { ConnectionAddress } from "./connection-address";
+import { ACCESS_PATH } from "../domain/account-routes";
 
 /** Public MCP documentation in the approved markup. */
 export function ConnectMcp({ origin }: { origin: string }) {
@@ -17,7 +18,7 @@ export function ConnectMcp({ origin }: { origin: string }) {
         <h6>{"Ligue um assistente de IA aos dados do Cruzeiro."}</h6>
         <ol>
           <li>
-            <a href="/app/acesso">{"Crie uma chave"}</a>
+            <a href={ACCESS_PATH}>{"Crie uma chave"}</a>
             {" e "}
             <span className="whole-word">{"guarde-a"}</span>
             {"."}

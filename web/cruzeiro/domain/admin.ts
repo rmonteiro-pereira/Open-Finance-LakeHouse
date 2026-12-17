@@ -1,26 +1,14 @@
 import { z } from "zod";
 import { accountStatusSchema, availabilitySchema, dateText, roleLabel, roleSchema, type Person } from "./account";
 import { keySchema, lastUseText, type ApiKey } from "./keys";
+import { INVITE_PATH } from "./account-routes";
 
 /** A person waiting for an answer, as `GET /account-api/admin/access-requests` lists them. */
-export const pendingRequestSchema = z.object({
-  id: z.string().min(1),
-  user_id: z.string().min(1),
-  name: z.string(),
-  email: z.string(),
-  reason: z.string(),
-  created_at: z.string(),
-});
+export const pendingRequestSchema = z.object({ id: z.string().min(1), user_id: z.string().min(1), name: z.string(), email: z.string(), reason: z.string(), created_at: z.string() });
 export type PendingRequest = z.infer<typeof pendingRequestSchema>;
 
 /** A person as `GET /account-api/admin/users` lists them. */
-export const adminUserSchema = z.object({
-  id: z.string().min(1),
-  name: z.string(),
-  email: z.string(),
-  role: roleSchema,
-  status: accountStatusSchema,
-});
+export const adminUserSchema = z.object({ id: z.string().min(1), name: z.string(), email: z.string(), role: roleSchema, status: accountStatusSchema });
 export type AdminUser = z.infer<typeof adminUserSchema>;
 
 /** An invitation as `GET /account-api/admin/invites` lists it. The secret is never part of it. */
@@ -158,7 +146,7 @@ export function inviteState(invite: Invite, now: Date): InviteState {
 
 /** The link the owner shares. The secret stays in the fragment so no server log keeps it. */
 export function inviteLink(origin: string, credential: string): string {
-  return `${origin}/app/acesso/convite#${credential}`;
+  return `${origin}${INVITE_PATH}#${credential}`;
 }
 
 export type KeyLimits = { requests_per_minute: number; requests_per_day: number; files_per_hour: number };

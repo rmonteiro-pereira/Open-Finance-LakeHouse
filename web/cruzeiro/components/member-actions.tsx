@@ -9,6 +9,7 @@ import { followSeries, listFollowedSeries, saveComparison, unfollowSeries } from
 import { OverlayHost } from "./primitives";
 import { browserFetch } from "./use-account-data";
 import { useSession } from "./use-session";
+import { ACCESS_PATH, COMPARISONS_PATH, SERIES_PATH } from "../domain/account-routes";
 
 /** True once the person is an admitted member. Everyone else, and the moment before the answer, keeps the link to the access page. */
 function useIsMember(): boolean {
@@ -42,7 +43,7 @@ export function FollowButton({ seriesKey, noun }: { seriesKey: string; noun: "s�
   }, [member, seriesKey]);
   if (!member) {
     return (
-      <Link className="btn" href="/app/acesso">
+      <Link className="btn" href={ACCESS_PATH}>
         Seguir a {noun}
       </Link>
     );
@@ -69,7 +70,7 @@ export function FollowButton({ seriesKey, noun }: { seriesKey: string; noun: "s�
       </button>
       {status === "unavailable" ? <span role="status">Não foi possível carregar suas séries seguidas. Recarregue a página para tentar de novo.</span> : null}
       <Message text={text} failure={failure} />
-      {text ? <Link href="/app/minhas-series">Ver Minhas séries</Link> : null}
+      {text ? <Link href={SERIES_PATH}>Ver Minhas séries</Link> : null}
     </>
   );
 }
@@ -87,7 +88,7 @@ export function SaveComparisonButton({ keys, period, mode }: { keys: string[]; p
   const [saved, setSaved] = useState(false);
   if (!member) {
     return (
-      <Link className="btn primary" href="/app/acesso">
+      <Link className="btn primary" href={ACCESS_PATH}>
         Salvar comparação
       </Link>
     );
@@ -150,7 +151,7 @@ export function SaveComparisonButton({ keys, period, mode }: { keys: string[]; p
       {keys.length === 0 ? <span role="status">Escolha ao menos uma série para salvar.</span> : null}
       {saved ? (
         <span role="status">
-          Comparação salva. <Link href="/app/minhas-comparacoes">Ver Minhas comparações</Link>
+          Comparação salva. <Link href={COMPARISONS_PATH}>Ver Minhas comparações</Link>
         </span>
       ) : null}
     </>

@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { Icon } from "./icons";
+import { ACCESS_PATH } from "../domain/account-routes";
 
 /** The approved entry search submits directly to the public catalog. */
 export function Entry({ count, sources, layers }: { count: number; sources: number; layers: number }) {
   const starts = [
     ["compare", "Comparar séries", "/comparar"],
     ["source", "Explorar por fonte", "/series"],
-    ["download", "Baixar os dados", "/app/acesso"],
+    ["download", "Baixar os dados", ACCESS_PATH],
     ["plug", "Conectar sua IA por MCP", "/conectar?tab=mcp"],
   ];
   return (

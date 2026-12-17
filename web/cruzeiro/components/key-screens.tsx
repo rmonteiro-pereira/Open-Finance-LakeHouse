@@ -25,6 +25,7 @@ import { KEYS_PATH } from "../domain/account-routes";
 import { AccountTabs } from "./account-tabs";
 import { AccountFrame, AccountTitle } from "./account-screens";
 import { CopyButton } from "./copy-button";
+import { NEW_KEY_PATH, keyStepPath } from "../domain/account-routes";
 
 function FailureLine({ failure }: { failure: Failure | null }) {
   return failure ? <p role="alert">{failure.message}</p> : null;
@@ -87,7 +88,7 @@ export function KeysEmpty() {
         <p>
           Crie uma chave, escolha suas permissões e <span className="whole-word">guarde-a</span> em um lugar seguro.
         </p>
-        <Link className="btn primary" href="/app/chaves/nova">
+        <Link className="btn primary" href={NEW_KEY_PATH}>
           Criar chave
         </Link>
       </article>
@@ -98,10 +99,10 @@ export function KeysEmpty() {
 function KeyActions({ id }: { id: string }) {
   return (
     <div className="acts">
-      <Link className="btn" href={`/app/chaves/${encodeURIComponent(id)}/renovar`}>
+      <Link className="btn" href={keyStepPath(id, "renovar")}>
         Renovar
       </Link>
-      <Link className="btn" href={`/app/chaves/${encodeURIComponent(id)}/cancelar`}>
+      <Link className="btn" href={keyStepPath(id, "cancelar")}>
         Cancelar
       </Link>
     </div>
@@ -172,7 +173,7 @@ export function KeysList({ keys }: { keys: ApiKey[] }) {
         title="Minhas chaves"
         subtitle={usageText(keys.length)}
         action={
-          <Link className="btn primary" href="/app/chaves/nova">
+          <Link className="btn primary" href={NEW_KEY_PATH}>
             Criar chave
           </Link>
         }
@@ -240,7 +241,7 @@ export function KeysAtLimit({ keys }: { keys: ApiKey[] }) {
                   {lastUseText(item.last_used_at)}
                 </td>
                 <td>
-                  <Link className="btn" href={`/app/chaves/${encodeURIComponent(item.id)}/cancelar`}>
+                  <Link className="btn" href={keyStepPath(item.id, "cancelar")}>
                     Cancelar
                   </Link>
                 </td>
