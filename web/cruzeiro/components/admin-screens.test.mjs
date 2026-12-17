@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fixture from "../domain/account-api-fixture.json";
-import { inviteSchema, pendingRequestSchema } from "../domain/admin";
+import { adminUserSchema, heldKeySchema, inviteSchema, pendingRequestSchema } from "../domain/admin";
 import { AdminError, AdminLoading, AdminMissing, ConfirmScreen } from "./admin-parts";
+import { AllKeysEmpty, AllKeysList, LimitsScreen } from "./admin-keys";
+import { PeopleList, PersonChangeScreen, changeBody, changeText } from "./admin-people";
 import { CreateInviteForm, InvitesEmpty, InvitesList } from "./admin-invites";
 import { RequestDecision, RequestsEmpty, RequestsList } from "./admin-requests";
 
@@ -91,4 +93,57 @@ test("the invitation form explains the e-mail rule", () => {
 test("administration keeps secrets out of storage and logs", async () => {
   const source = await Bun.file(new URL("./admin-invites.tsx", import.meta.url)).text();
   expect(source).not.toMatch(/localStorage|sessionStorage|document\.cookie|console\./);
+});
+
+const adminData = fixture.admin;
+const users = adminData.users.items.map((item) => adminUserSchema.parse(item));
+const heldKeys = adminData.keys.items.map((item) => heldKeySchema.parse(item));
+
+test("the people list shows roles, the last-owner rule and the right action for each status", () => {
+  const html = render(PeopleList, { users });
+  expect(html).toContain("Dono · ativa");
+  expect(html).toContain("Membro · suspensa");
+  expect(html).toContain("Ana é a última pessoa com papel de Dono.");
+  expect(html).toMatch(/<button[^>]*disabled[^>]*aria-describedby="last-owner-/);
+  expect(html).toContain("/papel");
+  expect(html).toContain("/suspender");
+  expect(html).toContain("/reativar");
+  expect(html).not.toContain("Carla");
+  expect(html).toContain("Maria Eduarda de Albuquerque Vasconcelos e Oliveira");
+});
+
+test("each change to a person says what it does, and the API gets role and status together", () => {
+  const [ana, bruno, maria] = users;
+  expect(changeText("role", bruno).title).toBe("Alterar o papel de Bruno");
+  expect(changeText("role", bruno).card).toBe("Tornar Bruno um Dono?");
+  expect(changeText("role", ana).confirm).toBe("Tornar Membro");
+  expect(changeText("suspend", bruno).subtitle).toBe("O acesso e todas as chaves de Bruno serão interrompidos.");
+  expect(changeText("reactivate", maria).title).toBe("Reativar o acesso de Maria Eduarda de Albuquerque Vasconcelos e Oliveira?");
+  expect(changeBody("role", bruno)).toEqual({ role: "owner", status: "active" });
+  expect(changeBody("role", ana)).toEqual({ role: "member", status: "active" });
+  expect(changeBody("suspend", bruno)).toEqual({ role: "member", status: "suspended" });
+  expect(changeBody("reactivate", maria)).toEqual({ role: "member", status: "active" });
+  const html = render(PersonChangeScreen, { change: "suspend", user: bruno, busy: false, failure: null, onConfirm: noop });
+  expect(html).toContain("Confirmar suspensão");
+  expect(html).toContain("Manter acesso");
+});
+
+test("all keys show holder, prefix, limits, validity and use, with the two actions", () => {
+  const html = render(AllKeysList, { keys: heldKeys });
+  expect(html).toContain("Bruno Almeida");
+  expect(html).toContain("cz_live_AbCdEfGh0001");
+  expect(html).toContain("60 por minuto");
+  expect(html).toContain("Até 12 de dezembro de 2027");
+  expect(html).toContain("Usada em 12 de dezembro de 2026, às 10h30");
+  expect(html).toContain("/limites");
+  expect(html).toContain("/cancelar");
+  expect(html).toContain('<td class="mono">');
+  expect(render(AllKeysEmpty)).toContain("Nenhuma chave ativa");
+});
+
+test("the limits form shows the current limits and the ceilings", () => {
+  const html = render(LimitsScreen, { item: heldKeys[0], busy: false, failure: null, onSave: noop });
+  expect(html).toContain("Alterar limites da chave Estudos");
+  expect(html).toContain('value="10.000"');
+  expect(html).toContain("até 600 consultas por minuto, 100.000 por dia e 300 arquivos por hora");
 });
