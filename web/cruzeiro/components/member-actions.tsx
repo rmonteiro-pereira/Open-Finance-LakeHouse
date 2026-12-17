@@ -7,7 +7,7 @@ import { accessStage, type Failure } from "../domain/account";
 import { MAX_COMPARISON_NAME, comparisonNameProblem, followButtonText, listFollowedSeriesKeys, storedDefinition, type FollowStatus } from "../domain/saved";
 import { followSeries, listFollowedSeries, saveComparison, unfollowSeries } from "../domain/saved-client";
 import { OverlayHost } from "./primitives";
-import { browserFetch } from "./use-account-data";
+import { browserFetch } from "../domain/account-client";
 import { useSession } from "./use-session";
 import { ACCESS_PATH, COMPARISONS_PATH, SERIES_PATH } from "../domain/account-routes";
 

@@ -13,6 +13,9 @@ const REQUEST_DEADLINE_MS = 15_000;
 
 export type AccountFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
+/** The browser's fetch, handed to every call of the account API so tests can hand in another. */
+export const browserFetch: AccountFetch = (input, init) => fetch(input, init);
+
 /** Who is asking: nobody signed in, a person, or an answer the site cannot use. */
 export type Session = { kind: "visitor" } | { kind: "person"; person: Person } | { kind: "failed"; failure: Failure };
 

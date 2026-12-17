@@ -6,7 +6,8 @@ import { auditDirectory, auditSentence, worthListing, type AuditDirectory, type 
 import { listAdminUsers, listAllKeys, listInvites, readAuditPage } from "../domain/admin-client";
 import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading } from "./admin-parts";
-import { browserFetch, useAccountList, useAdmin } from "./use-account-data";
+import { browserFetch } from "../domain/account-client";
+import { useAccountList, useAdmin } from "./use-account-data";
 
 const TITLE = "Histórico";
 const PAGE_SIZE = 20;

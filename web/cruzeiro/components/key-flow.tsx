@@ -6,7 +6,8 @@ import type { Failure } from "../domain/account";
 import { activeKeys, MAX_ACTIVE_KEYS, type ApiKey, type IssuedKey } from "../domain/keys";
 import { cancelKey, createKey, listKeys, renewKey } from "../domain/keys-client";
 import { CancelKeyScreen, CreateKeyScreen, KeyMissingScreen, KeysAtLimit, KeysEmpty, KeysError, KeysList, KeysLoading, RenewKeyScreen, RevealedKeyScreen } from "./key-screens";
-import { browserFetch, useAccountList, useAdmittedMember } from "./use-account-data";
+import { browserFetch } from "../domain/account-client";
+import { useAccountList, useAdmittedMember } from "./use-account-data";
 import { KEYS_PATH } from "../domain/account-routes";
 
 function useKeys() {

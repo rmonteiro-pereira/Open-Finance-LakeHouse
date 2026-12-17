@@ -8,7 +8,8 @@ import { ageText, firstName, retryDate, type PendingRequest } from "../domain/ad
 import { approveRequest, listPendingRequests, refuseRequest } from "../domain/admin-client";
 import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen, PersonCell } from "./admin-parts";
-import { browserFetch, useAdminList } from "./use-account-data";
+import { browserFetch } from "../domain/account-client";
+import { useAdminList } from "./use-account-data";
 import { EmailText } from "./email-text";
 import { ADMIN_REQUESTS_PATH, PEOPLE_PATH, requestDecisionPath } from "../domain/account-routes";
 

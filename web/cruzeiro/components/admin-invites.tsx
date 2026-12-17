@@ -9,7 +9,8 @@ import { createInvite, listInvites, revokeInvite } from "../domain/admin-client"
 import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen } from "./admin-parts";
 import { CopyButton } from "./copy-button";
-import { browserFetch, useAdmin, useAdminList } from "./use-account-data";
+import { browserFetch } from "../domain/account-client";
+import { useAdmin, useAdminList } from "./use-account-data";
 import { EmailText } from "./email-text";
 import { ADMIN_INVITES_PATH, ADMIN_NEW_INVITE_PATH, revokeInvitePath } from "../domain/account-routes";
 

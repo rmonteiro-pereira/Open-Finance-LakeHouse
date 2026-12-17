@@ -6,7 +6,8 @@ import { type SavedComparison } from "../domain/saved";
 import { deleteSavedComparison, followSeries, listFollowedSeries, listSavedComparisons, saveComparison, unfollowSeries } from "../domain/saved-client";
 import type { SeriesCard } from "../domain/saved-view";
 import { DeleteComparisonDialog, SavedComparisonList, SavedError, SavedLoading, SavedNotice, SavedSeriesList } from "./saved-screens";
-import { browserFetch, useAccountList, useAdmittedMember } from "./use-account-data";
+import { browserFetch } from "../domain/account-client";
+import { useAccountList, useAdmittedMember } from "./use-account-data";
 
 /** Minhas séries: follow state lives on the server; this page lists it, stops following and undoes. */
 export function SavedSeriesFlow({ cards }: { cards: Record<string, SeriesCard> }) {

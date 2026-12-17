@@ -8,8 +8,6 @@ import { type ListRead } from "../domain/account-client";
 import { useSession } from "./use-session";
 import { ACCESS_PATH, ACCOUNT_PATH } from "../domain/account-routes";
 
-export const browserFetch = (input: string, init?: RequestInit) => fetch(input, init);
-
 /** Where the member stands: still being read, unreadable, or admitted. Anyone else is sent to the access page. */
 export type MemberState = { status: "loading" } | { status: "failed"; reload: () => void } | { status: "ready"; person: Person };
 

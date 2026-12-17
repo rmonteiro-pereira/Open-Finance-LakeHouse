@@ -8,7 +8,8 @@ import { changeApplies, changeBody, firstName, isLastOwner, listedPeople, roleAn
 import { changeUser, listAdminUsers } from "../domain/admin-client";
 import { AccountTitle } from "./account-screens";
 import { AdminError, AdminFrame, AdminLoading, AdminMissing, ConfirmScreen, PersonCell } from "./admin-parts";
-import { browserFetch, useAdminList } from "./use-account-data";
+import { browserFetch } from "../domain/account-client";
+import { useAdminList } from "./use-account-data";
 import { EmailText } from "./email-text";
 import { PEOPLE_PATH, personPath } from "../domain/account-routes";
 

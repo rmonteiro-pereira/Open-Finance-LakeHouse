@@ -1,9 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { readSession, type Session } from "../domain/account-client";
+import { browserFetch, readSession, type Session } from "../domain/account-client";
 import { hasSignedInNote, rememberSignedIn } from "../domain/signed-in-note";
-import { browserFetch } from "./use-account-data";
 
 type SessionState = { session: Session | null; request: () => void; reload: () => void };
 

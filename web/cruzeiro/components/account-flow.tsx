@@ -19,7 +19,8 @@ import {
   SuspendedScreen,
   VisitorScreen,
 } from "./account-screens";
-import { browserFetch, useAdmittedMember } from "./use-account-data";
+import { browserFetch } from "../domain/account-client";
+import { useAdmittedMember } from "./use-account-data";
 import { noSubscription, useSession } from "./use-session";
 
 /** Access page: a visitor signs in, a new person asks for access, and an admitted member goes to the account. */
