@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chartLine } from "./chart-line";
+import { COMPACT_POINT_CAP, HISTORY_POINT_CAP, chartLine, thinPoints } from "./chart-line";
 
 function dailySeries(count) {
   const first = Date.UTC(2000, 0, 1);
@@ -37,4 +37,62 @@ test("the cutoff date is worked out once per line, not once per point", () => {
 test("only the Selic target is drawn as steps", () => {
   expect(chartLine({ ...dailySeries(3), key: "selic_meta" }, "Tudo").stepped).toBe(true);
   expect(chartLine(dailySeries(3), "Tudo").stepped).toBe(false);
+});
+
+function wave(count) {
+  return dailySeries(count).points.map(([date], index) => [date, Math.sin(index / 7) * 10]);
+}
+
+test("a line within the cap is passed through as the same array", () => {
+  const points = wave(100);
+  expect(thinPoints(points, 100, false)).toBe(points);
+  expect(thinPoints(points, 500, true)).toBe(points);
+});
+
+test("a thinned line keeps its first and last point and never exceeds the cap", () => {
+  const points = wave(8000);
+  const thinned = thinPoints(points, 2000, false);
+  expect(thinned.length).toBeLessThanOrEqual(2000);
+  expect(thinned.length).toBeGreaterThan(1000);
+  expect(thinned[0]).toBe(points[0]);
+  expect(thinned.at(-1)).toBe(points.at(-1));
+  const dates = thinned.map(([date]) => date);
+  expect(dates).toEqual([...dates].sort());
+});
+
+test("a single spike and a single dip survive thinning", () => {
+  const points = dailySeries(8000).points.map(([date]) => [date, 5]);
+  points[4321] = [points[4321][0], 99];
+  points[6001] = [points[6001][0], -40];
+  const thinned = thinPoints(points, 600, false);
+  expect(thinned).toContain(points[4321]);
+  expect(thinned).toContain(points[6001]);
+  expect(thinned.length).toBeLessThanOrEqual(600);
+});
+
+test("a stepped line keeps every change and stays evenly spread", () => {
+  const points = dailySeries(10_000).points.map(([date], index) => [date, Math.floor(index / 400)]);
+  const thinned = thinPoints(points, 2000, true);
+  expect(thinned.length).toBeLessThanOrEqual(2000);
+  const changes = points.filter((point, index) => index === 0 || point[1] !== points[index - 1][1]);
+  for (const change of changes) expect(thinned).toContain(change);
+  expect(thinned.at(-1)).toBe(points.at(-1));
+  const longestGap = Math.max(...thinned.slice(1).map(([date], index) => Date.parse(date) - Date.parse(thinned[index][0])));
+  expect(longestGap).toBeLessThanOrEqual(8 * 86_400_000);
+});
+
+test("a stepped line with more changes than the cap still ends within the cap", () => {
+  const points = dailySeries(5000).points.map(([date], index) => [date, index]);
+  const thinned = thinPoints(points, 800, true);
+  expect(thinned.length).toBeLessThanOrEqual(800);
+  expect(thinned[0]).toBe(points[0]);
+  expect(thinned.at(-1)).toBe(points.at(-1));
+});
+
+test("a long period line is capped and a short one is left alone", () => {
+  const series = dailySeries(8000);
+  expect(chartLine(series, "Tudo").points.length).toBeLessThanOrEqual(HISTORY_POINT_CAP);
+  expect(chartLine(series, "Tudo", COMPACT_POINT_CAP).points.length).toBeLessThanOrEqual(COMPACT_POINT_CAP);
+  expect(chartLine(series, "Tudo").points.at(-1)).toBe(series.points.at(-1));
+  expect(chartLine(series, "1A").points).toHaveLength(chartLine(series, "1A", 10_000).points.length);
 });

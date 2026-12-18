@@ -20,7 +20,7 @@ The public Next.js application in `web/cruzeiro` reads only published snapshots 
 `web/server/snapshot.ts`. Its raw readers pin catalog and observations to one manifest (`web/server/series-release.ts` caches the prepared series per release) and load only
 the optional real-interest mart; its failure affects only the sections that depend on it; the other web applications reuse the same module.
 `cruzeiro/domain/metadata.ts` supplies Portuguese presentation metadata, `numbers.ts` holds
-pure calendar and numeric rules and the `Intl` formatters, each built once because building one per value is slow (`number`, `publicationLabel`, `shortMonthLabel`), `chart-line.ts` turns a series into the line a chart draws (the period cutoff is worked out once per line, never per point), and `series.ts` prepares visibility, derived inflation and
+pure calendar and numeric rules and the `Intl` formatters, each built once because building one per value is slow (`number`, `publicationLabel`, `shortMonthLabel`), `chart-line.ts` turns a series into the line a chart draws (the period cutoff is worked out once per line, never per point, and a line longer than about two points per drawn pixel is thinned to its first and last point plus the lowest and highest point of each stretch, so only the chart gets fewer points while tables and printed figures keep the whole series), and `series.ts` prepares visibility, derived inflation and
 quality summaries. Server-rendered route components retain the full observations; client
 components receive only summaries and points drawn by their SVG charts. Source and licence
 conditions come from optional catalog attribution, preserving each calculated input separately.

@@ -12,7 +12,7 @@ import { QualityCard, NameRow } from "./series-facts";
 import { SourcePublication } from "./source-publication";
 import { PeriodControl, SeriesTabs, UrlChoice } from "./url-controls";
 import { ACCESS_PATH } from "../domain/account-routes";
-import { chartLine } from "../domain/chart-line";
+import { COMPACT_POINT_CAP, chartLine } from "../domain/chart-line";
 
 function monthText(date: string | null | undefined) {
   return date ? shortMonthLabel(date) : "sem dado";
@@ -207,7 +207,7 @@ function Related({ series, period }: { series: DisplaySeries[]; period: Period }
                   <b>{show(item, item.points.at(-1)![1])}</b>
                 </span>
               </div>
-              <Chart title={item.label} lines={[chartLine(item, period)]} compact />
+              <Chart title={item.label} lines={[chartLine(item, period, COMPACT_POINT_CAP)]} compact />
               {key.startsWith("focus_") && <p className="meta">Em janeiro, a previsão passa a se referir ao fim do novo ano.</p>}
             </div>
           </div>,
