@@ -6,7 +6,9 @@ import { drawLine, type RenderLine } from "./chart-rendering";
 import { formatValue, number, shiftMonths, type Point } from "../domain/numbers";
 
 /** One rendered series, with only the observations used in this chart. */
-export type ChartLine = { key: string; name: string; unit: string; points: Point[]; stepped?: boolean };
+export type ChartLine = { key: string; name: string; unit: string; points: Point[]; stepped?: boolean; source?: PointSource };
+/** Where the points of a thinned line sat in the full line, so the axis can label the same dates as the full line. */
+export type PointSource = { count: number; positions: number[] };
 /** A real change annotated on the history. */
 export type CycleMark = { date: string; value: number; title: string; detail: string };
 
@@ -51,6 +53,7 @@ export function Chart({
         name: shortNames[item.key] ?? item.name,
         rows: item.points,
         stepped: item.stepped,
+        source: item.source,
         color: index === 0 ? "var(--d-c1)" : "var(--d-neutral)",
         format: (value) => formatValue(item.unit, value),
       }));

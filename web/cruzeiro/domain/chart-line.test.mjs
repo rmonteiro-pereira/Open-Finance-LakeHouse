@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { COMPACT_POINT_CAP, HISTORY_POINT_CAP, chartLine, thinPoints } from "./chart-line";
+import { dateTickIndexes } from "../components/chart-axes";
 
 function dailySeries(count) {
   const first = Date.UTC(2000, 0, 1);
@@ -95,4 +96,22 @@ test("a long period line is capped and a short one is left alone", () => {
   expect(chartLine(series, "Tudo", COMPACT_POINT_CAP).points.length).toBeLessThanOrEqual(COMPACT_POINT_CAP);
   expect(chartLine(series, "Tudo").points.at(-1)).toBe(series.points.at(-1));
   expect(chartLine(series, "1A").points).toHaveLength(chartLine(series, "1A", 10_000).points.length);
+});
+
+test("the axis labels the same dates on a thinned line as on the full line, at every width", () => {
+  const series = { ...dailySeries(8082), key: "usd_brl" };
+  const full = series.points;
+  const line = chartLine(series, "Tudo");
+  expect(line.points.length).toBeLessThan(full.length);
+  for (let width = 176; width <= 1580; width += 37) {
+    const fullDates = dateTickIndexes(full.map(([date]) => date), width).map((index) => full[index][0]);
+    const thinnedDates = dateTickIndexes(line.points.map(([date]) => date), width, line.source).map((index) => line.points[index][0]);
+    expect(thinnedDates).toEqual(fullDates);
+  }
+});
+
+test("the points kept for the axis still leave the line within the cap", () => {
+  const stepped = { ...dailySeries(10_000), key: "selic_meta" };
+  expect(chartLine(stepped, "Tudo").points.length).toBeLessThanOrEqual(HISTORY_POINT_CAP);
+  expect(chartLine(dailySeries(10_000), "Tudo", COMPACT_POINT_CAP).points.length).toBeLessThanOrEqual(COMPACT_POINT_CAP);
 });
