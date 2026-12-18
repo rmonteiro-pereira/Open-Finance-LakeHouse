@@ -2,7 +2,11 @@ import type { Point } from "../domain/numbers";
 import type { CycleMark } from "./chart";
 import { axisTickIndexes, type ThinnedFrom } from "../domain/chart-line";
 import { node, label, monthText, type RenderLine, type Geometry } from "./chart-rendering";
-import { number } from "../domain/numbers";
+import { dateLabel, number } from "../domain/numbers";
+
+export type DateAxis = "observations" | "calendar" | "years";
+type DateTick = { date: string; text: string };
+const END_LABEL_LINE_HEIGHT = 18;
 
 type ScaleOptions = { baseline?: number; zero?: boolean; small?: boolean; nonnegative?: boolean; tickStep?: number };
 function percent(value: number) {
@@ -40,25 +44,78 @@ export function dateTickIndexes(dates: string[], width: number, thinnedFrom?: Th
   const indexes = axisTickIndexes(thinnedFrom.count, width).map((position) => thinnedFrom.positions.indexOf(position));
   return indexes.includes(-1) ? axisTickIndexes(dates.length, width) : indexes;
 }
-/** Approved chart geometry and axis placement. */
-export function drawEndLabels(svg: SVGElement, lines: RenderLine[], geometry: Geometry) {
-  const { xDate, y, top, bottom, right } = geometry;
-  const ends = lines.map((line) => ({ line, y: y(line.rows.at(-1)![1]), labelY: 0 })).sort((a, b) => a.y - b.y);
-  ends.forEach((end, index) => {
-    end.labelY = Math.max(top + 12, end.y, index ? ends[index - 1].labelY + 36 : top + 12);
+
+/** Daily histories retain the series tick positions while labelling each month only once. */
+export function dateAxisTicks(dates: string[], width: number, thinnedFrom?: ThinnedFrom, mode: DateAxis = "observations"): DateTick[] {
+  if (!dates.length) return [];
+  if (mode === "years") return annualDateTicks(dates);
+  const shortWindow = Date.parse(dates.at(-1)!) - Date.parse(dates[0]) < 62 * 86_400_000;
+  const seen = new Set<string>();
+  return dateTickIndexes(dates, width, thinnedFrom).flatMap((index) => {
+    const date = dates[index];
+    const text = mode === "calendar" && shortWindow ? dateLabel(date).slice(0, 5) : monthText(date);
+    if (mode === "calendar" && seen.has(text)) return [];
+    seen.add(text);
+    return [{ date, text }];
   });
-  const excess = Math.max(0, ends.at(-1)!.labelY + 12 - bottom);
-  ends.forEach((end) => {
-    const last = end.line.rows.at(-1)!;
-    const endX = xDate(last[0]);
-    const labelY = end.labelY - excess;
+}
+
+/** Calendar years are ticks, not synthetic quotes, including years with no maturity. */
+function annualDateTicks(dates: string[]): DateTick[] {
+  const firstYear = Number(dates[0].slice(0, 4));
+  const lastDate = dates.at(-1)!;
+  let lastYear = Number(lastDate.slice(0, 4));
+  if (!lastDate.endsWith("-01-01")) lastYear++;
+  return Array.from({ length: lastYear - firstYear + 1 }, (_, index) => {
+    const date = `${firstYear + index}-01-01`;
+    return { date, text: monthText(date) };
+  });
+}
+
+/** Stagger dense annual labels instead of hiding years or clipping their text. */
+export function drawDateAxis(svg: SVGElement, ticks: DateTick[], geometry: Geometry, rows = 1) {
+  ticks.forEach((tick, index) => {
+    let anchor = "middle";
+    if (index === 0) anchor = "start";
+    else if (index === ticks.length - 1) anchor = "end";
+    const labelY = geometry.bottom + 22 + (index % rows) * 16;
+    svg.append(label(geometry.xDate(tick.date), labelY, tick.text, { anchor }));
+  });
+}
+/** Approved chart geometry and axis placement. */
+export function endLabelPositions(ends: { text: string; y: number }[], top: number, bottom: number) {
+  const placements: { nameLines: string[]; labelY: number }[] = [];
+  ends.forEach((end, index) => {
     const nameLines = [""];
-    end.line.name.split(" ").forEach((word) => {
+    end.text.split(" ").forEach((word) => {
       const last = nameLines.length - 1;
       if ((nameLines[last] + " " + word).length > 19 && nameLines[last]) nameLines.push(word);
       else nameLines[last] += (nameLines[last] ? " " : "") + word;
     });
-    nameLines.forEach((text, index) => svg.append(label(right + 10, labelY - 9 - (nameLines.length - 1 - index) * 14, text, { sans: true, size: 12 })));
+    // Wrapped name rows sit above the anchor, so the next block needs their extra height.
+    const extraHeight = (nameLines.length - 1) * END_LABEL_LINE_HEIGHT;
+    const minimum = top + 12 + extraHeight;
+    const previous = index ? placements[index - 1].labelY + 36 + extraHeight : minimum;
+    placements.push({ nameLines, labelY: Math.max(minimum, end.y, previous) });
+  });
+  const excess = Math.max(0, (placements.at(-1)?.labelY ?? 0) + 12 - bottom);
+  return placements.map((placement) => ({ ...placement, labelY: placement.labelY - excess }));
+}
+
+/** Approved chart geometry and axis placement. */
+export function drawEndLabels(svg: SVGElement, lines: RenderLine[], geometry: Geometry) {
+  const { xDate, y, top, bottom, right } = geometry;
+  const ends = lines.map((line) => ({ line, y: y(line.rows.at(-1)![1]) })).sort((a, b) => a.y - b.y);
+  const placements = endLabelPositions(
+    ends.map((end) => ({ text: end.line.endLabel ?? end.line.name, y: end.y })),
+    top,
+    bottom,
+  );
+  ends.forEach((end, index) => {
+    const last = end.line.rows.at(-1)!;
+    const endX = xDate(last[0]);
+    const { labelY, nameLines } = placements[index];
+    nameLines.forEach((text, index) => svg.append(label(right + 10, labelY - 9 - (nameLines.length - 1 - index) * END_LABEL_LINE_HEIGHT, text, { sans: true, size: 12 })));
     svg.append(label(right + 10, labelY + 9, end.line.format(last[1]), { size: 13, strong: true }));
     svg.append(node("circle", { cx: endX, cy: end.y, r: 6, fill: "var(--d-surface)" }));
     svg.append(node("circle", { cx: endX, cy: end.y, r: 4, fill: end.line.color }));

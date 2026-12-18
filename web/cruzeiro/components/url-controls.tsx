@@ -6,6 +6,12 @@ import { queryHref, type ParsedQuery } from "../domain/query";
 import { Choice, TabNavigation } from "./primitives";
 
 const UrlContext = createContext<ParsedQuery>({});
+const periodNames: Record<string, string> = {
+  "6M": "Últimos 6 meses",
+  "1A": "Último ano",
+  "2A": "Últimos 2 anos",
+  Tudo: "Todo o histórico",
+};
 /** Share canonical server-parsed URL values with every interactive control. */
 export function UrlState({ query, children }: { query: ParsedQuery; children: ReactNode }) {
   return <UrlContext.Provider value={query}>{children}</UrlContext.Provider>;
@@ -36,6 +42,8 @@ export function PeriodControl({ value }: { value: string }) {
           role="button"
           tabIndex={0}
           data-period={period}
+          aria-label={periodNames[period]}
+          title={periodNames[period]}
           data-on={value === period ? "" : undefined}
           key={period}
           onKeyDown={(event) => {

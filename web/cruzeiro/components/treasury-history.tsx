@@ -18,6 +18,7 @@ function HistoryCard({
   period,
   valueScale = 1,
   valueSuffix = "",
+  showEndDates = false,
 }: {
   title: string;
   description: string;
@@ -25,12 +26,26 @@ function HistoryCard({
   period: Period;
   valueScale?: number;
   valueSuffix?: string;
+  showEndDates?: boolean;
 }) {
+  const shown = lines.map((line) => {
+    const capped = cappedChartLine(line, period);
+    if (showEndDates && capped.points.length) capped.endLabel = `${line.name} · ${dateLabel(capped.points.at(-1)![0])}`;
+    return capped;
+  });
   return (
     <section className="card treasury-chart">
       <h2>{title}</h2>
       <p className="meta">{description}</p>
-      <Chart title={`Histórico · ${title}`} lines={lines.map((line) => cappedChartLine(line, period))} valueScale={valueScale} valueSuffix={valueSuffix} />
+      <Chart
+        title={`Histórico · ${title}`}
+        lines={shown}
+        valueScale={valueScale}
+        valueSuffix={valueSuffix}
+        dateAxis="calendar"
+        currencyAxis={showEndDates && lines[0]?.unit === "brl"}
+        unavailableLabel="indisponível"
+      />
     </section>
   );
 }
@@ -44,12 +59,14 @@ export function TreasuryQuoteHistory({ quotes, period }: { quotes: QuoteHistoryP
         title="Preço de mercado"
         description="Preço de venda por unidade · R$. O snapshot não publica preço na curva; nenhuma estimativa é acrescentada."
         period={period}
+        showEndDates
         lines={[{ key: "treasury_price", name: "A mercado", unit: "brl", points: quotePoints(quotes, "sell_price") }]}
       />
       <HistoryCard
         title="Taxas de compra e venda"
         description="Taxas indicativas do Tesouro Direto · % a.a. Para títulos indexados, a taxa é o adicional ao indexador."
         period={period}
+        showEndDates
         lines={[
           { key: "treasury_sell_rate", name: "Taxa de venda", unit: "percent", points: quotePoints(quotes, "yield") },
           { key: "treasury_buy_rate", name: "Taxa de compra", unit: "percent", points: quotePoints(quotes, "buy_rate") },
@@ -73,9 +90,9 @@ export function TreasuryQuoteHistory({ quotes, period }: { quotes: QuoteHistoryP
               .map((quote) => (
                 <tr key={quote.date}>
                   <td>{dateLabel(quote.date)}</td>
-                  <td data-label="Compra">{formatValue("percent", quote.buy_rate)}</td>
-                  <td data-label="Venda">{formatValue("percent", quote.yield)}</td>
-                  <td data-label="Preço">{formatValue("brl", quote.sell_price)}</td>
+                  <td data-label="Compra">{quote.buy_rate === null ? "indisponível" : formatValue("percent", quote.buy_rate)}</td>
+                  <td data-label="Venda">{quote.yield === null ? "indisponível" : formatValue("percent", quote.yield)}</td>
+                  <td data-label="Preço">{quote.sell_price === null ? "indisponível" : formatValue("brl", quote.sell_price)}</td>
                 </tr>
               ))}
           </tbody>
@@ -117,8 +134,8 @@ export function TreasuryFlowHistory({ flows, bondKey, period }: { flows: Treasur
               .map((row) => (
                 <tr key={row.date}>
                   <td>{dateLabel(row.date)}</td>
-                  <td data-label="Vendas">{formatValue("brl", row.sale_value)}</td>
-                  <td data-label="Recompras">{formatValue("brl", row.buyback_value)}</td>
+                  <td data-label="Vendas">{row.sale_value === null ? "indisponível" : formatValue("brl", row.sale_value)}</td>
+                  <td data-label="Recompras">{row.buyback_value === null ? "indisponível" : formatValue("brl", row.buyback_value)}</td>
                 </tr>
               ))}
           </tbody>

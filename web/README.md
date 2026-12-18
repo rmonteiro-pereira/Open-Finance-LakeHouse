@@ -77,6 +77,10 @@ The public Tesouro Direto list combines a yield curve with quotes by maturity an
 
 The raw reader in `server/snapshot.ts` accepts `mart_yield_curve` only as the derived, non-downloadable site slice with `inputs: ["tesouro_direto"]`. It reads `date`, `bond`, `maturity`, `years_to_maturity`, `yield`, `buy_rate`, `sell_price`, `bond_type`, `bond_key`, `source`, and excludes rows whose source differs. The open, downloadable `mart_treasury_flow_daily` must have exactly the two inputs `tesouro_sales` and `tesouro_buybacks`; its columns are `date`, `bond_key`, `bond_family`, `bond_type`, `maturity`, `sale_quantity`, `sale_value`, `sale_unit_price`, `buyback_quantity`, `buyback_value`. No secondary-trade mart is read. Quotes are indicative, while flows are executed retail sales/buybacks; the two are not presented as interchangeable prices.
 
+Treasury histories use unique month labels (day/month for short windows), with R$ on the price axis and % on rate axes. End labels include the last displayed quote date. Periods count back from the
+last observation, including on matured titles, which state that anchor visibly. The maturity curve labels every calendar year, including years with no maturity; dense labels stagger rather than
+disappear. Missing numeric values read “indisponível”; “sem preço” remains the current-price state.
+
 Every fixed-income page credits Tesouro Transparente and links the ODbL in the existing footer. Expired bonds are omitted from the list but retain their addresses with a **vencido** note. Missing current prices show **sem preço**, never an old quote carried forward. Missing flows have their own empty state. An absent curve slice shows an unavailable curve; public flow history remains available. Data older than seven days uses the series quality wording. The published quote mart has no curve-valuation price, so no synthetic portfolio curve or simulation is drawn.
 
 ### Minha conta (`/app/acesso`, `/app/conta`)

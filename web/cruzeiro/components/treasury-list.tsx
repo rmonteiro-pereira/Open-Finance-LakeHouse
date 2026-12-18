@@ -13,7 +13,7 @@ export function TreasuryCurve({ curve, product, date }: { curve: Record<string, 
       <div className="titlebar">
         <div>
           <h2>Curva de juros</h2>
-          <p className="meta">Taxa de venda · % a.a. · vencimento no eixo horizontal · {dateLabel(date)}</p>
+          <p className="meta">Taxa de venda por vencimento · % a.a. · {dateLabel(date)}</p>
         </div>
         {Object.keys(curve).length > 0 && (
           <UrlChoice
@@ -27,7 +27,12 @@ export function TreasuryCurve({ curve, product, date }: { curve: Record<string, 
         )}
       </div>
       {quotes.length ? (
-        <Chart title="Curva de juros" lines={[{ key: "treasury_curve", name: "Taxa de venda", unit: "percent", points: quotes.map((quote) => [quote.maturity, quote.yield!]) }]} />
+        <Chart
+          title="Curva de juros"
+          lines={[{ key: "treasury_curve", name: "Taxa de venda", unit: "percent", points: quotes.map((quote) => [quote.maturity, quote.yield!]) }]}
+          dateAxis="years"
+          unavailableLabel="indisponível"
+        />
       ) : (
         <p className="notice">Curva indisponível nesta publicação.</p>
       )}
@@ -88,8 +93,8 @@ export function TreasuryBondList({ bonds, date }: { bonds: TreasuryBond[]; date:
                 </small>
               </td>
               <td data-label="Indexador">{bond.indexer}</td>
-              <td data-label="Taxa de compra">{formatValue("percent", bond.buyRate)} a.a.</td>
-              <td data-label="Taxa de venda">{formatValue("percent", bond.rate)} a.a.</td>
+              <td data-label="Taxa de compra">{bond.buyRate === null ? "indisponível" : `${formatValue("percent", bond.buyRate)} a.a.`}</td>
+              <td data-label="Taxa de venda">{bond.rate === null ? "indisponível" : `${formatValue("percent", bond.rate)} a.a.`}</td>
               <td data-label="Preço de venda" data-price={bond.price ?? ""}>
                 {bond.price === null ? <span className="treasury-no-price">sem preço</span> : formatValue("brl", bond.price)}
               </td>

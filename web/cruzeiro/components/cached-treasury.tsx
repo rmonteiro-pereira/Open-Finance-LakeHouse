@@ -78,6 +78,7 @@ export async function CachedTreasuryBond({ releasePath, today, bondKey, period }
             Título vencido em {dateLabel(bond.maturity)}. Este é o histórico das cotações e dos fluxos publicados.
           </p>
         )}
+        {matured && history.quotes.length > 0 && <p className="meta treasury-quote-note">Períodos contados a partir da última cotação: {dateLabel(history.quotes.at(-1)!.date)}.</p>}
         <TreasuryFreshness latestDate={release.latestDate} generatedAt={release.generatedAt} today={today} />
         <div className="card treasury-figures">
           <div>
@@ -87,20 +88,20 @@ export async function CachedTreasuryBond({ releasePath, today, bondKey, period }
           <div>
             <span>Taxa de compra</span>
             <b>
-              {formatValue("percent", bond.buyRate)}
+              {bond.buyRate === null ? "indisponível" : formatValue("percent", bond.buyRate)}
               {bond.buyRate !== null && " a.a."}
             </b>
           </div>
           <div>
             <span>Taxa de venda</span>
             <b>
-              {formatValue("percent", bond.rate)}
+              {bond.rate === null ? "indisponível" : formatValue("percent", bond.rate)}
               {bond.rate !== null && " a.a."}
             </b>
           </div>
         </div>
         {bond.price === null && (
-          <p className="meta">
+          <p className="meta treasury-quote-note">
             Sem preço em {dateLabel(release.latestDate)}. O último preço disponível não é repetido como cotação atual.
             {bond.quoteDate && ` Última cotação deste título: ${dateLabel(bond.quoteDate)}.`}
           </p>

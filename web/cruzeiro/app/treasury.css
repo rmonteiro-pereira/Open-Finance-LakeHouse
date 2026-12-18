@@ -68,6 +68,11 @@
 .treasury-no-price {
   color: var(--d-muted);
 }
+.treasury-quote-note {
+  color: var(--d-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
 .treasury-source {
   line-height: 1.7;
   overflow-wrap: anywhere;
