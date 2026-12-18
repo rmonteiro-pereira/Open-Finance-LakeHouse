@@ -101,7 +101,7 @@ function Formula({ item, publication }: { item: DisplaySeries; publication: stri
   return (
     <details className="formula-inline">
       <summary>Como este número é calculado</summary>
-      <p>{formulas[item.key] ?? "Valor publicado pela fonte, sem acumulação. No histórico, a linha conserva todas as observações publicadas no período."}</p>
+      <p>{formulas[item.key] ?? "Valor publicado pela fonte, sem acumulação. No histórico, no período Tudo, a linha mostra os pontos máximos e mínimos de cada trecho; a tabela e o download trazem todas as observações."}</p>
       <p className="meta">Publicação: {publication}</p>
     </details>
   );
