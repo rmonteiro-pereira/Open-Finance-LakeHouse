@@ -54,10 +54,17 @@ test("the least recently read entries are evicted when the byte budget is full, 
   expect(logged).toEqual([{ event: "evicted_fresh_entry", key: "second", bytes: 4, maxBytes: 10 }]);
 });
 
-test("evicting an entry already past its revalidate time is not logged", async () => {
+test("evicting an entry that nobody has read for a while is not logged, such as a page of a replaced release", async () => {
   const { cache, logged } = cacheWithLog(6);
-  await cache.set("stale", Promise.resolve(entryAged(700, LIVE, "aaaa")));
-  await cache.set("next", Promise.resolve(entryAged(0, LIVE, "bbbb")));
+  const realNow = Date.now;
+  await cache.set("replaced", Promise.resolve(entryAged(0, LIVE, "aaaa")));
+  Date.now = () => realNow() + 11 * 60 * 1000;
+  try {
+    await cache.set("next", Promise.resolve(entryAged(0, LIVE, "bbbb")));
+  } finally {
+    Date.now = realNow;
+  }
+  expect(await cache.get("replaced")).toBeUndefined();
   expect(logged).toEqual([]);
 });
 

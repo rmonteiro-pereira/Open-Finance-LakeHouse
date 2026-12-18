@@ -104,3 +104,8 @@ export function catalogSize(query: ParsedQuery, count: number): number {
   const size = query.size ?? "25";
   return size === "todas" ? Math.max(1, count) : Number(size);
 }
+
+/** Whether the catalog address carries no filter, search or selection, the only form that is drawn once per release and cached. */
+export function isPlainCatalogAddress(rawQuery: Query): boolean {
+  return Object.keys(rawQuery).length === 0;
+}
