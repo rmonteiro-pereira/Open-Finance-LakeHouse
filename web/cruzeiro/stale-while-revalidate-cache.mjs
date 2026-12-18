@@ -7,6 +7,8 @@
 import { positiveInteger } from "./positive-integer.mjs";
 
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
+// An entry evicted after being read this recently was still in use, so the budget is too small. Older ones belong to a release that was replaced and go quietly.
+const RECENTLY_READ_MS = 10 * 60 * 1000;
 
 function streamOf(bytes) {
   return new ReadableStream({
@@ -21,7 +23,7 @@ function logRefusal(event) {
   console.warn(JSON.stringify({ level: "warn", source: "stale-while-revalidate-cache", ...event }));
 }
 
-/** `log` receives one object per entry refused for size or evicted before its revalidate time, the two signs the budget is too small. */
+/** `log` receives one object per entry refused for size or evicted while still being read, the two signs the budget is too small. */
 export function createStaleWhileRevalidateCache(maxBytes, log = logRefusal) {
   // A Map iterates in insertion order, so the first key is the least recently used one.
   const entries = new Map();
@@ -43,7 +45,7 @@ export function createStaleWhileRevalidateCache(maxBytes, log = logRefusal) {
   function dropLeastRecentlyUsedUntilItFits(incomingBytes, now) {
     for (const [key, stored] of [...entries]) {
       if (totalBytes + incomingBytes <= maxBytes) return;
-      if (now < stored.timestamp + stored.revalidate * 1000) log({ event: "evicted_fresh_entry", key, bytes: stored.value.byteLength, maxBytes });
+      if (now - stored.lastReadAt < RECENTLY_READ_MS) log({ event: "evicted_fresh_entry", key, bytes: stored.value.byteLength, maxBytes });
       remove(key);
     }
   }
@@ -53,6 +55,7 @@ export function createStaleWhileRevalidateCache(maxBytes, log = logRefusal) {
       const stored = entries.get(cacheKey);
       if (!stored) return undefined;
       entries.delete(cacheKey);
+      stored.lastReadAt = Date.now();
       entries.set(cacheKey, stored);
       return { ...stored, value: streamOf(stored.value) };
     },
@@ -68,7 +71,7 @@ export function createStaleWhileRevalidateCache(maxBytes, log = logRefusal) {
       const now = Date.now();
       dropExpired(now);
       dropLeastRecentlyUsedUntilItFits(value.byteLength, now);
-      entries.set(cacheKey, { ...entry, value });
+      entries.set(cacheKey, { ...entry, value, lastReadAt: now });
       totalBytes += value.byteLength;
     },
 

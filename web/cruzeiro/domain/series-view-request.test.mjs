@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cacheableSeriesView, defaultComparison, defaultSecondLine, isPlainCatalogAddress } from "./series-view-request";
+import { cacheableSeriesView, tabShowsComparison, tabShowsSecondLine, defaultComparison, defaultSecondLine } from "./series-view-request";
 
 const YEAR = 2026;
 
@@ -35,7 +35,7 @@ test("the defaults follow the series that the page itself is", () => {
   expect(defaultSecondLine("ipca")).toBe("juro_real");
 });
 
-test("only a catalog address with no parameters is cached", () => {
-  expect(isPlainCatalogAddress({})).toBe(true);
-  expect(isPlainCatalogAddress({ family: "Juros" })).toBe(false);
+test("the tabs that draw the comparison and the second line are the ones the page checks", () => {
+  expect(["historico", "indicadores", "mes-a-mes", "qualidade-e-origem"].filter(tabShowsComparison)).toEqual(["historico"]);
+  expect(["historico", "indicadores", "mes-a-mes", "qualidade-e-origem"].filter(tabShowsSecondLine)).toEqual(["historico", "mes-a-mes"]);
 });

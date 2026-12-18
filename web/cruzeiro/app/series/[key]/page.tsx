@@ -1,7 +1,7 @@
 import { UrlState } from "../../../components/url-controls";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import { getPreparedRelease, getReleasePath, getSeriesKeys } from "../../../../server/series-release";
+import { getPreparedReleaseAt, getReleasePath, getSeriesKeys } from "../../../../server/series-release";
 import { withheldKeys } from "../../../domain/series";
 import { parsePeriod, type ParsedQuery, type Query } from "../../../domain/query";
 import type { Period } from "../../../domain/numbers";
@@ -28,14 +28,14 @@ export default async function SeriesPage({ params, searchParams }: { params: Pro
   return (
     <UrlState query={query}>
       <StateNotice query={query} path={`/series/${key}`} />
-      {cacheableRequest ? <CachedSeriesView releasePath={releasePath} request={cacheableRequest} /> : await drawSeriesView(key, period, query)}
+      {cacheableRequest ? <CachedSeriesView releasePath={releasePath} request={cacheableRequest} /> : await drawSeriesView(releasePath, key, period, query)}
     </UrlState>
   );
 }
 
 /** A page with a comparison or second line of the visitor's choosing is drawn for that request only. */
-async function drawSeriesView(key: string, period: Period, query: ParsedQuery) {
-  const { series, generatedAt } = await getPreparedRelease();
+async function drawSeriesView(releasePath: string, key: string, period: Period, query: ParsedQuery) {
+  const { series, generatedAt } = await getPreparedReleaseAt(releasePath);
   const item = series.find((entry) => entry.key === key);
   if (!item) notFound();
   return <SeriesView item={item} series={series} period={period} query={query} generatedAt={generatedAt} />;

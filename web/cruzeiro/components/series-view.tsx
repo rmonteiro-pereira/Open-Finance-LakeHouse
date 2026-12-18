@@ -13,7 +13,7 @@ import { SourcePublication } from "./source-publication";
 import { PeriodControl, SeriesTabs, UrlChoice } from "./url-controls";
 import { ACCESS_PATH } from "../domain/account-routes";
 import { COMPACT_POINT_CAP, chartLine } from "../domain/chart-line";
-import { defaultComparison, defaultSecondLine } from "../domain/series-view-request";
+import { defaultComparison, defaultSecondLine, tabShowsComparison, tabShowsSecondLine, type SeriesViewChoices } from "../domain/series-view-request";
 
 function monthText(date: string | null | undefined) {
   return date ? shortMonthLabel(date) : "sem dado";
@@ -107,7 +107,7 @@ function Formula({ item, publication }: { item: DisplaySeries; publication: stri
     </details>
   );
 }
-function HistoryCard({ item, series, period, query, publication }: { item: DisplaySeries; series: DisplaySeries[]; period: Period; query: Query; publication: string }) {
+function HistoryCard({ item, series, period, query, publication }: { item: DisplaySeries; series: DisplaySeries[]; period: Period; query: SeriesViewChoices; publication: string }) {
   const comparison = series.find((entry) => entry.key === field(query, "comparison", defaultComparison(item.key)));
   const lines = [chartLine(item, period)];
   if (comparison && comparison.key !== item.key) {
@@ -218,7 +218,7 @@ function Related({ series, period }: { series: DisplaySeries[]; period: Period }
   );
 }
 const months = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-function MonthlyTable({ item, series, query }: { item: DisplaySeries; series: DisplaySeries[]; query: Query }) {
+function MonthlyTable({ item, series, query }: { item: DisplaySeries; series: DisplaySeries[]; query: SeriesViewChoices }) {
   const second = series.find((entry) => entry.key === field(query, "second", defaultSecondLine(item.key)));
   const primaryMap = new Map(monthlyRows(item.points).map((point) => [point[0].slice(0, 7), point[1]]));
   const secondMap = new Map(monthlyRows(second?.points ?? []).map((point) => [point[0].slice(0, 7), point[1]]));
@@ -301,7 +301,7 @@ function MonthlyTable({ item, series, query }: { item: DisplaySeries; series: Di
   );
 }
 /** Series detail with four sections and calculations from the pinned public snapshot. */
-export function SeriesView({ item, series, period, query, generatedAt }: { item: DisplaySeries; series: DisplaySeries[]; period: Period; query: ParsedQuery; generatedAt: string }) {
+export function SeriesView({ item, series, period, query, generatedAt }: { item: DisplaySeries; series: DisplaySeries[]; period: Period; query: SeriesViewChoices; generatedAt: string }) {
   const publication = publicationLabel(generatedAt);
   const tab = query.tab ?? "historico";
   const marks = cycleMarks(item, period);
@@ -374,7 +374,7 @@ export function SeriesView({ item, series, period, query, generatedAt }: { item:
       {tab === "mes-a-mes" && <MonthlyTable item={item} series={series} query={query} />}
       {["historico", "indicadores"].includes(tab) && (
         <>
-          {tab === "historico" && (
+          {tabShowsComparison(tab) && (
             <div className="g">
               <div className="s8">
                 <HistoryCard item={item} series={series} query={query} period={period} publication={publication} />
@@ -418,7 +418,7 @@ export function SeriesView({ item, series, period, query, generatedAt }: { item:
             </div>
           )}
           <Related series={series} period={period} />
-          {tab === "historico" && <MonthlyTable item={item} series={series} query={query} />}
+          {tabShowsSecondLine(tab) && <MonthlyTable item={item} series={series} query={query} />}
         </>
       )}
     </>

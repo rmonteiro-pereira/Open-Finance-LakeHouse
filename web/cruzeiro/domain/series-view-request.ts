@@ -11,9 +11,17 @@ type SeriesTab = NonNullable<ParsedQuery["tab"]>;
  */
 export type SeriesViewRequest = { seriesKey: string; period: Period; tab: SeriesTab; year: number };
 
-/** The history tab draws the comparison line, and the history and month-by-month tabs draw the second line of the monthly table. */
-const TABS_WITH_COMPARISON: SeriesTab[] = ["historico"];
-const TABS_WITH_SECOND_LINE: SeriesTab[] = ["historico", "mes-a-mes"];
+/** The only parts of the address that `SeriesView` reads. The cache key is built from exactly these, so a new field must be added here and to the key. */
+export type SeriesViewChoices = Pick<ParsedQuery, "tab" | "comparison" | "second">;
+
+/** The history tab draws the comparison line, and the history and month-by-month tabs draw the second line of the monthly table. `SeriesView` uses the same rules to decide what to draw. */
+export function tabShowsComparison(tab: SeriesTab): boolean {
+  return tab === "historico";
+}
+
+export function tabShowsSecondLine(tab: SeriesTab): boolean {
+  return tab === "historico" || tab === "mes-a-mes";
+}
 
 /** The comparison a series shows when the address does not choose one. */
 export function defaultComparison(seriesKey: string): string {
@@ -36,13 +44,8 @@ function isDefaultChoice(shown: boolean, chosen: string | undefined, fallback: s
  */
 export function cacheableSeriesView(seriesKey: string, period: Period, query: ParsedQuery, year: number): SeriesViewRequest | null {
   const tab = query.tab ?? "historico";
-  const comparisonIsDefault = isDefaultChoice(TABS_WITH_COMPARISON.includes(tab), query.comparison, defaultComparison(seriesKey));
-  const secondIsDefault = isDefaultChoice(TABS_WITH_SECOND_LINE.includes(tab), query.second, defaultSecondLine(seriesKey));
+  const comparisonIsDefault = isDefaultChoice(tabShowsComparison(tab), query.comparison, defaultComparison(seriesKey));
+  const secondIsDefault = isDefaultChoice(tabShowsSecondLine(tab), query.second, defaultSecondLine(seriesKey));
   if (!comparisonIsDefault || !secondIsDefault) return null;
   return { seriesKey, period, tab, year };
-}
-
-/** Whether the catalog address carries no filter, search or selection, the only form that is drawn once per release. */
-export function isPlainCatalogAddress(rawQuery: Record<string, unknown>): boolean {
-  return Object.keys(rawQuery).length === 0;
 }
