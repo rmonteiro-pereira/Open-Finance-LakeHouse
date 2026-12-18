@@ -4,6 +4,12 @@ mock.module("next/cache", () => ({ cacheLife() {} }));
 mock.module("next/server", () => ({ connection: async () => {} }));
 let parquetReads = 0;
 mock.module("hyparquet", () => ({
+  asyncBufferFromUrl: async ({ url }) => {
+    await fetch(url);
+    return new ArrayBuffer(1);
+  },
+  cachedAsyncBuffer: (file) => file,
+  parquetMetadataAsync: async () => ({}),
   parquetScan: async () => {
     throw new Error("unexpected filtered scan");
   },

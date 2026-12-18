@@ -119,3 +119,79 @@ def test_only_tesouro_curve_columns_and_rows_are_released(con, tmp_path, registr
     assert rows.columns == list(SITE_SLICES["mart_yield_curve"].columns)
     assert rows.height == 1
     assert set(rows["source"]) == {"tesouro_direto"}
+
+
+def test_treasury_layout_sorts_rows_and_bounds_each_bond_to_two_groups(con, tmp_path, registry):
+    con.execute("""
+        CREATE TABLE mart_yield_curve AS SELECT
+            DATE '2004-01-01' + (row_number % 6144)::INTEGER AS date,
+            'Tesouro Prefixado' AS bond,
+            DATE '2030-01-01' AS maturity,
+            1.0 AS years_to_maturity,
+            13.5 AS yield, 13.4 AS buy_rate, 875.0 AS sell_price,
+            'prefixado' AS bond_type,
+            'LTN:' || (2030 + row_number // 6144)::VARCHAR || '-01-01' AS bond_key,
+            'tesouro_direto' AS source
+        FROM range(24576) rows(row_number)
+        ORDER BY date DESC, bond_key DESC
+    """)
+    con.execute(f"""
+        CREATE OR REPLACE TABLE {FLOW_MART} AS
+        SELECT date, bond_key, 10.0 AS sale_quantity, 100.0 AS sale_value
+        FROM mart_yield_curve ORDER BY date DESC, bond_key DESC
+    """)
+    manifest = _publish(con, tmp_path, registry)
+    for name in ["mart_yield_curve", FLOW_MART]:
+        entry = next(mart for mart in manifest["marts"] if mart["name"] == name)
+        path = str(tmp_path / entry["path"])
+        rows = con.execute("SELECT bond_key, date FROM read_parquet(?)", [path]).fetchall()
+        assert rows == sorted(rows)
+        metadata = con.execute(
+            "SELECT row_group_id, row_group_num_rows, path_in_schema, stats_min, stats_max "
+            "FROM parquet_metadata(?) WHERE path_in_schema IN ('bond_key', 'date') "
+            "ORDER BY row_group_id, path_in_schema",
+            [path],
+        ).fetchall()
+        assert len(metadata) == 6
+        bond_groups = {}
+        for group, count, column, low, high in metadata:
+            assert count == 8192
+            position = 0 if column == "bond_key" else 1
+            values = [row[position] for row in rows[group * 8192 : (group + 1) * 8192]]
+            assert low == str(min(values))
+            assert high == str(max(values))
+            if column == "bond_key":
+                for key in set(values):
+                    bond_groups.setdefault(key, []).append(group)
+        assert max(map(len, bond_groups.values())) <= 2
+
+
+def test_non_treasury_parquet_is_byte_identical_to_the_previous_writer(
+    con, tmp_path, registry, monkeypatch
+):
+    import ofl.publish as publisher
+
+    con.execute(
+        "CREATE TABLE mart_fx AS SELECT DATE '2026-12-15' AS date, 'usd_brl' AS series_id, 5.5 AS rate"
+    )
+    current = _publish(con, tmp_path / "current", registry)
+    original_write = publisher._write_parquet
+
+    def previous_layout(connection, select, path, credits):
+        previous_path = path.with_name("previous_" + path.name)
+        result = original_write(connection, select, previous_path, credits)
+        previous_path.rename(path)
+        return result
+
+    monkeypatch.setattr(publisher, "_write_parquet", previous_layout)
+    previous = _publish(con, tmp_path / "previous", registry)
+    unchanged = [
+        entry for entry in current["marts"] if entry["name"] not in {"mart_yield_curve", FLOW_MART}
+    ]
+    assert any(entry["name"] == "mart_fx" for entry in unchanged)
+    for entry in unchanged:
+        before = next(item for item in previous["marts"] if item["name"] == entry["name"])
+        assert entry == before
+        assert (tmp_path / "current" / entry["path"]).read_bytes() == (
+            tmp_path / "previous" / before["path"]
+        ).read_bytes()

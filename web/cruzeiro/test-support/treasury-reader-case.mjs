@@ -24,6 +24,12 @@ const rows = [
   { bond_key: "LFT:2030-03-01", date: new Date("2026-12-15"), source: "excluded_source" },
 ];
 mock.module("hyparquet", () => ({
+  asyncBufferFromUrl: async ({ url }) => {
+    await fetch(url);
+    return new ArrayBuffer(1);
+  },
+  cachedAsyncBuffer: (file) => file,
+  parquetMetadataAsync: async () => ({}),
   parquetRead() {},
   parquetScan: async ({ columns, pruningFilter }) => {
     columnsAsked.push(columns);

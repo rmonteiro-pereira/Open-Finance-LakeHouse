@@ -22,7 +22,7 @@ test("the warm-up asks for the heavy pages one at a time and reports ready only 
   expect(isWarm()).toBe(false);
   await warmSnapshotCaches();
   server.stop(true);
-  expect(asked).toEqual(["/", "/series", "/acoes"]);
+  expect(asked).toEqual(["/", "/series", "/acoes", "/renda-fixa"]);
   expect(mostAtOnce).toBe(1);
   expect(isWarm()).toBe(true);
 });
