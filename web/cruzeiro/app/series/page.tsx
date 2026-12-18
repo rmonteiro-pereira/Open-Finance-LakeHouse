@@ -4,6 +4,7 @@ import type { Query } from "../../domain/query";
 import { ScreenState, StateNotice } from "../../components/screen-state";
 import { field, parseQuery } from "../../domain/query";
 import { Catalog } from "../../components/catalog";
+import { publicationLabel } from "../../domain/numbers";
 
 /** Public live catalog with shareable filters and detail selection. */
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<Query> }) {
@@ -16,7 +17,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     series.map((item) => item.key),
     "catalog",
   );
-  const publication = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(generatedAt));
+  const publication = publicationLabel(generatedAt);
   return (
     <UrlState query={query}>
       <StateNotice query={query} path="/series" />

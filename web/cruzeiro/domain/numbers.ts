@@ -97,10 +97,30 @@ export function roundAxis(values: number[], count = 4) {
   while (digits < 12 && [step, minimum].some((value) => Math.abs(value * 10 ** digits - Math.round(value * 10 ** digits)) > 1e-8)) digits++;
   return { minimum, maximum, step, ticks, digits };
 }
+// Building an Intl formatter is far slower than using one, and a page formats hundreds of values, so each is built once.
+const numberFormats = new Map<number, Intl.NumberFormat>();
+function numberFormat(digits: number): Intl.NumberFormat {
+  let format = numberFormats.get(digits);
+  if (!format) {
+    format = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    numberFormats.set(digits, format);
+  }
+  return format;
+}
+const publicationFormat = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
+const shortMonthFormat = new Intl.DateTimeFormat("pt-BR", { month: "short", year: "2-digit", timeZone: "UTC" });
 /** Portuguese numeric text that preserves small nonzero changes. */
 export function number(value: number | null | undefined, digits = 2): string {
   if (value == null || !Number.isFinite(value)) return "sem dado";
-  return value.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return numberFormat(digits).format(value);
+}
+/** The moment a snapshot was published, in São Paulo time: "17/12/2026, 15:38". */
+export function publicationLabel(isoDate: string): string {
+  return publicationFormat.format(new Date(isoDate));
+}
+/** A month and two-digit year such as "dez/26", for monthly observation dates. */
+export function shortMonthLabel(date: string): string {
+  return shortMonthFormat.format(new Date(date)).replace(" de ", "/").replace(".", "");
 }
 /** Shared unit-aware formatter for published values. */
 export function formatValue(unit: string, value: number | null | undefined, digits = 2): string {

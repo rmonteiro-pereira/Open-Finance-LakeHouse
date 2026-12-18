@@ -193,3 +193,32 @@ describe("boundary values and Portuguese presentation", () => {
     expect(dateLabel(undefined)).toBe("sem data");
   });
 });
+
+describe("formatters built once give the same text as before", () => {
+  test("numbers use the Brazilian separators and the digits asked for", async () => {
+    const { number } = await import("./numbers");
+    expect(number(1234.5)).toBe("1.234,50");
+    expect(number(1234567.891, 3)).toBe("1.234.567,891");
+    expect(number(0.05, 1)).toBe("0,1");
+    expect(number(null)).toBe("sem dado");
+    expect(number(Number.NaN)).toBe("sem dado");
+  });
+
+  test("the same digits can be formatted repeatedly and different digits do not mix", async () => {
+    const { number } = await import("./numbers");
+    expect([number(1, 0), number(1, 2), number(1, 0), number(2.5, 2)]).toEqual(["1", "1,00", "1", "2,50"]);
+  });
+
+  test("the publication moment is shown in São Paulo time", async () => {
+    const { publicationLabel } = await import("./numbers");
+    expect(publicationLabel("2026-12-17T18:38:59+00:00")).toBe("17/12/2026, 15:38");
+    expect(publicationLabel("2026-01-02T02:30:00+00:00")).toBe("01/01/2026, 23:30");
+  });
+
+  test("a month is shown as a short name and two-digit year", async () => {
+    const { shortMonthLabel } = await import("./numbers");
+    expect(shortMonthLabel("2026-12-01")).toBe("dez/26");
+    expect(shortMonthLabel("2025-05-01")).toBe("mai/25");
+    expect(shortMonthLabel("2026-03-01")).toBe("mar/26");
+  });
+});
