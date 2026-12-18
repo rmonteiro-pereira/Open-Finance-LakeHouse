@@ -128,7 +128,7 @@ Build custom views from these. Grain and columns:
 
 ### `fact_treasury` — government bond prices & yields (Tesouro Direto + ANBIMA TPF)
 `bond STRING, maturity DATE, date DATE, buy_rate DOUBLE, sell_rate DOUBLE, buy_price DOUBLE, sell_price DOUBLE, source STRING, ingested_at TIMESTAMP, load_id STRING`
-- Grain: `(bond, date)`. `sell_rate` is the reference/indicative yield (use this for curves).
+- Grain: `(bond, maturity, date)`. `sell_rate` is the reference/indicative yield (use this for curves).
 
 ### `fact_treasury_flow` — Tesouro Direto buybacks and sales
 `bond_type STRING, maturity DATE, date DATE, bond_family STRING, bond_key STRING, flow STRING, quantity DOUBLE, value DOUBLE, unit_price DOUBLE, source STRING, ingested_at TIMESTAMP, load_id STRING`
@@ -173,7 +173,7 @@ Build custom views from these. Grain and columns:
 | **mart_real_interest** | month | `month, selic_target, ipca_accum_12m, real_interest_rate` | Ex-post real interest (Selic deflated by 12m IPCA). |
 | **mart_inflation_panel** | month | `month, ipca_mom, ipca15_mom, inpc_mom, igpm_mom, igpm_12m, igpdi_mom, ...` | All inflation indices side by side + 12m accumulation. |
 | **mart_fx** | symbol × date | `series_id, date, rate, daily_return_pct, vol_21d, mtd_return_pct` | USD/BRL & EUR/BRL levels, returns, 21d realized vol. |
-| **mart_yield_curve** | bond × date | `date, bond, maturity, years_to_maturity, yield, buy_rate, sell_price, bond_type, bond_key` | Treasury yield curve over time (`bond_type` ∈ ipca_plus/prefixado/selic). |
+| **mart_yield_curve** | bond × maturity × date | `date, bond, maturity, years_to_maturity, yield, buy_rate, sell_price, bond_type, bond_key, source` | Treasury yields. |
 | **mart_treasury_flow_daily** | bond × date | `date, bond_key, bond_family, bond_type, maturity, sale_quantity, sale_value, sale_unit_price, buyback_quantity, buyback_value` | Tesouro Direto sales to and buybacks from investors, side by side. Open (ODbL). |
 | **mart_bond_secondary_daily** | bond × date | `date, bond_key, bond_family, isin, maturity, trades, quantity, value, value_is_derived, price_min, price_avg, price_max, rate_min, rate_avg, rate_max, brokered_trades, brokered_quantity` | Secondary-market trades of federal bonds (BCB Demab). Private until its licence is checked: never published. |
 | **mart_equity_daily** | symbol × date | `symbol, date, source, open, high, low, close, volume, daily_return_pct, sma_21, vol_21d, high_52w, low_52w` | Per-security daily analytics for all equities/indices/FX/commodities. |

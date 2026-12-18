@@ -4,6 +4,10 @@ The package separates ingestion, lakehouse transformation, private research and 
 public Cruzeiro service. Source metadata in `sources/registry.yml` drives ingestion
 and the bronze-to-silver-to-gold pipeline; shared infrastructure belongs to `ofl/platform`.
 
+Treasury silver conformance keeps one row per `(bond, maturity, date)`, choosing the latest ingestion within that key. Maturity comparison in the Delta merge is null-safe, so quotes without a maturity
+remain idempotent. Replaying the full bronze snapshot updates existing keys and inserts previously collapsed maturities. Keys absent from bronze remain in silver; a corrected or removed maturity
+requires a one-off full rebuild from bronze to remove stale rows.
+
 | Module          | Responsibility                                                 | Boundary                                                                |
 | --------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `ofl/ingestion` | Source extraction and typed bronze landing                     | Public providers and Delta storage                                      |

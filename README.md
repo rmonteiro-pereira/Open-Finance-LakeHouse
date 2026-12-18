@@ -175,7 +175,7 @@ Heavy deps are **extras**, so the core install stays light:
 |---|---|---|
 | `fact_observation` | `(series_id, date)` | 40 single-value macro series, unioned into one canonical long table |
 | `fact_security_price` | `(symbol, date)` | 6 OHLCV sources (Yahoo families, Ibovespa, COTAHIST) |
-| `fact_treasury` | `(bond, date)` | Tesouro Direto + ANBIMA TPF |
+| `fact_treasury` | `(bond, maturity, date)` | Tesouro Direto + ANBIMA TPF |
 | `fact_treasury_flow` | `(bond_key, date, flow)` | Tesouro Direto buybacks and sales |
 | `fact_bond_trade` | `(selic_code, maturity, date)` | BCB Demab secondary-market trades |
 | `fact_open_interest` | `(symbol, date)` | B3 derivatives open positions |
