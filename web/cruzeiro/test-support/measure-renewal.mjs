@@ -7,6 +7,9 @@ import { spawn, spawnSync } from "node:child_process";
 const REAL_SNAPSHOT_URL = (process.argv[2] ?? "https://ofl.vanir.dev.br").replace(/\/+$/, "");
 // Pass `--fail-real-interest` to make the stub answer 503 for the optional real-interest table.
 const FAIL_REAL_INTEREST = process.argv.includes("--fail-real-interest");
+// In that mode the table comes back at this round and the release does not change, so the test shows only the renewal of pages prepared without it.
+const TABLE_RECOVERS_AT_ROUND = 8;
+let realInterestFails = FAIL_REAL_INTEREST;
 const PORT = 3937;
 const STUB_PORT = 3938;
 const SCOPE_NAME = "cruzeiro-renewal-measure";
@@ -37,7 +40,7 @@ function startSnapshotStub() {
         const generatedAt = path.startsWith(`/${SECOND_RELEASE}/`) ? new Date(Date.parse(manifest.generated_at) + 36 * 3600 * 1000).toISOString() : manifest.generated_at;
         return Response.json({ ...manifest, run_id: path.split("/")[1], generated_at: generatedAt });
       }
-      if (FAIL_REAL_INTEREST && path.includes("mart_real_interest")) return new Response(null, { status: 503 });
+      if (realInterestFails && path.includes("mart_real_interest")) return new Response(null, { status: 503 });
       const forwarded = await fetch(REAL_SNAPSHOT_URL + path);
       return new Response(await forwarded.arrayBuffer(), { status: forwarded.status, headers: { "content-type": forwarded.headers.get("content-type") ?? "" } });
     },
@@ -112,6 +115,17 @@ function servedRelease(connectPage) {
   return connectPage.body.includes(FIRST_RELEASE) ? FIRST_RELEASE : "unknown";
 }
 
+const REAL_INTEREST_MISSING_NOTE = "Juro real indisponível";
+let realInterestShownAtRound = null;
+
+/** The selic_meta page prints a note while the real-interest table is missing; the round in which the note first disappears is when the page renewed. */
+function noteRealInterest(round, pages) {
+  const selicPage = pages[PAGES_PRINTING_PUBLICATION.indexOf("/series/selic_meta")];
+  const missing = selicPage.body.includes(REAL_INTEREST_MISSING_NOTE);
+  console.log(`   selic_meta page ${missing ? "says the real interest is unavailable" : "shows the real interest"} (round ${round})`);
+  if (!missing && realInterestShownAtRound === null) realInterestShownAtRound = round;
+}
+
 const firstPublication = new Map();
 const changedAtRound = new Map();
 
@@ -132,7 +146,11 @@ async function runRounds() {
   console.log(`renewal every ${REVALIDATE_SECONDS}s; columns: /  /series  /acoes  /conectar (release shown)`);
   let slowestPage = 0;
   for (let round = 0; round < ROUNDS; round++) {
-    if (round === SWITCH_AT_ROUND) {
+    if (FAIL_REAL_INTEREST && round === TABLE_RECOVERS_AT_ROUND) {
+      realInterestFails = false;
+      console.log("-- the real-interest table is available again");
+    }
+    if (!FAIL_REAL_INTEREST && round === SWITCH_AT_ROUND) {
       currentRelease = SECOND_RELEASE;
       console.log("-- latest.json now names the second release");
     }
@@ -141,6 +159,7 @@ async function runRounds() {
     const seriesPages = [];
     for (const path of PAGES_PRINTING_PUBLICATION) seriesPages.push(await timeRequest(path));
     noteFirstChanges(round, seriesPages);
+    if (FAIL_REAL_INTEREST) noteRealInterest(round, seriesPages);
     slowestPage = Math.max(slowestPage, ...results.map((result) => result.seconds), ...seriesPages.map((result) => result.seconds));
     const elapsed = String(Math.round((Date.now() - startedAt) / 1000)).padStart(3);
     console.log(`t=${elapsed}s  ${results.slice(0, 3).map(describe).join("   ")}   ${describe(results[3])} ${servedRelease(results[3])}`);
@@ -148,6 +167,7 @@ async function runRounds() {
   }
   clearInterval(poller);
   for (const path of PAGES_PRINTING_PUBLICATION) console.log(`${path}: ${changedAtRound.has(path) ? `shows the second release from round ${changedAtRound.get(path)} (switch at round ${SWITCH_AT_ROUND})` : "never changed"}`);
+  if (FAIL_REAL_INTEREST) console.log(`real interest shown from round ${realInterestShownAtRound} (table back at round ${TABLE_RECOVERS_AT_ROUND}, snapshot period ${REVALIDATE_SECONDS}s)`);
   console.log(`slowest page ${slowestPage.toFixed(2)}s; /healthz ${healthSeconds.length} polls, slowest ${Math.max(...healthSeconds).toFixed(2)}s`);
   console.log(`memory peak of the scope: ${memoryPeakMiB().toFixed(0)} MiB of 256`);
 }
