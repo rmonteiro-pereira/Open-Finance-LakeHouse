@@ -73,3 +73,13 @@ export function treasuryIndexer(name: string): string {
   if (/IGPM/i.test(name)) return "IGP-M +";
   return "Outros";
 }
+
+/** Next route segments can retain percent encoding; decode once before validating the pipeline identity. */
+export function parseBondAddress(segment: string): BondIdentity | null {
+  try {
+    return parseBondKey(decodeURIComponent(segment));
+  } catch (error) {
+    if (error instanceof URIError) return null;
+    throw error;
+  }
+}

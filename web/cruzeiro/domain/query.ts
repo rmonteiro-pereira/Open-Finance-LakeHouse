@@ -51,6 +51,8 @@ const enumValues = {
 /** Validated URL state shared by all public controls. */
 export type ParsedQuery = Partial<{ [Name in keyof typeof enumValues]: (typeof enumValues)[Name][number] }> & {
   q?: string;
+  product?: string;
+  indexer?: string;
   page?: string;
   columns?: string[];
   selected?: string;

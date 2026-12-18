@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { aggregateBondFlows, parseBondKey } from "./treasury-bonds";
+import { aggregateBondFlows, parseBondKey, parseBondAddress, treasuryBondPath } from "./treasury-bonds";
 
 test("bond keys retain family, principal strips and exact maturity", () => {
   expect(parseBondKey("NTN-B Principal:2029-08-15")).toEqual({ key: "NTN-B Principal:2029-08-15", family: "NTN-B Principal", maturity: "2029-08-15" });
@@ -26,4 +26,12 @@ test("an absent flow is not reported as zero and dates are ordered", () => {
   const totals = aggregateBondFlows([sale, buyback], sale.bond_key);
   expect(totals[0]).toEqual({ date: buyback.date, sale_quantity: null, sale_value: null, sale_unit_price: null, buyback_quantity: 0, buyback_value: 0 });
   expect(aggregateBondFlows([], sale.bond_key)).toEqual([]);
+});
+
+test("encoded bond addresses round-trip to the exact snapshot identity", () => {
+  for (const key of ["LTN:2028-01-01", "NTN-B Principal:2029-08-15", "Tesouro Renda+ Aposentadoria Extra:2045-01-15"]) {
+    expect(parseBondAddress(treasuryBondPath(key).split("/").at(-1))?.key).toBe(key);
+  }
+  expect(parseBondAddress("%ZZ")).toBeNull();
+  expect(parseBondAddress("x%2Fy%3A2028-01-01")).toBeNull();
 });

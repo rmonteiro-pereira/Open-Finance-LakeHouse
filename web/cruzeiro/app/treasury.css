@@ -1,0 +1,112 @@
+.treasury-screen {
+  --d-c1: #0068dd;
+  --d-neutral: #50545b;
+  gap: 20px;
+}
+[data-t="dark"] .treasury-screen {
+  --d-c1: #69aafa;
+  --d-neutral: #b7c0cb;
+}
+.treasury-screen h1 {
+  font-size: 24px;
+  line-height: 1.35;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.treasury-screen h2 {
+  font-size: 16px;
+  line-height: 1.5;
+  margin: 0 0 8px;
+}
+.treasury-chart {
+  min-width: 0;
+}
+.treasury-screen .titlebar {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.treasury-screen .plot svg {
+  overflow: visible;
+}
+.treasury-table {
+  width: 100%;
+  table-layout: fixed;
+}
+.treasury-table th,
+.treasury-table td {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.treasury-table th:first-child,
+.treasury-table td:first-child {
+  width: 35%;
+}
+.treasury-table small {
+  display: block;
+  color: var(--d-muted);
+  margin-top: 4px;
+}
+.treasury-figures {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 20px;
+}
+.treasury-figures span,
+.treasury-figures b {
+  display: block;
+}
+.treasury-figures span {
+  color: var(--d-muted);
+  font-size: 12px;
+}
+.treasury-figures b {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.treasury-no-price {
+  color: var(--d-muted);
+}
+.treasury-source {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.treasury-screen summary {
+  cursor: pointer;
+  line-height: 1.7;
+}
+@media (max-width: 900px) {
+  .treasury-figures {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .treasury-table,
+  .treasury-table tbody,
+  .treasury-table tr,
+  .treasury-table td {
+    display: block;
+    width: auto;
+  }
+  .treasury-table thead {
+    display: none;
+  }
+  .treasury-table tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--d-border);
+  }
+  .treasury-table td {
+    border: 0;
+    padding: 5px 0;
+    text-align: left;
+  }
+  .treasury-table th:first-child,
+  .treasury-table td:first-child {
+    width: auto;
+  }
+  .treasury-table td[data-label]::before {
+    content: attr(data-label) " · ";
+    font-family: var(--font-sans);
+    color: var(--d-muted);
+  }
+}

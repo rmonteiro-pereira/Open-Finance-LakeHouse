@@ -20,7 +20,7 @@ const list = (await import("../app/renda-fixa/page")).default;
 const detail = (await import("../app/renda-fixa/[bond]/page")).default;
 const { CachedTreasuryList, CachedTreasuryBond } = await import("../components/cached-treasury");
 const routeList = await list({ searchParams: Promise.resolve({}) });
-const routeDetail = await detail({ params: Promise.resolve({ bond: bond.key }), searchParams: Promise.resolve({}) });
+const routeDetail = await detail({ params: Promise.resolve({ bond: encodeURIComponent(bond.key) }), searchParams: Promise.resolve({}) });
 for (const element of [await CachedTreasuryList(routeList.props), await CachedTreasuryBond(routeDetail.props)]) {
   const html = renderToStaticMarkup(createElement("main", null, element));
   expect(html).not.toMatch(/bcb|demab|bacen|anbima/i);

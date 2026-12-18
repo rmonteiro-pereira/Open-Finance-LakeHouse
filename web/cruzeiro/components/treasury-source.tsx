@@ -1,0 +1,29 @@
+import { dateLabel } from "../domain/numbers";
+import { StateBadge } from "./series-facts";
+
+/** Credits accompany every page that displays the public Tesouro database. */
+export function TreasurySource() {
+  return (
+    <div className="treasury-source meta">
+      Fonte: <a href="https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto">Tesouro Transparente</a>
+      {" · Licença "}
+      <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>
+      {" · "}
+      <a href="https://www.tesourotransparente.gov.br/ckan/dataset/f0468ecc-ae97-4287-89c2-6d8139fb4343">Vendas</a>
+      {" · "}
+      <a href="https://www.tesourotransparente.gov.br/ckan/dataset/f30db6e4-6123-416c-b094-be8dfc823601">Recompras</a>
+    </div>
+  );
+}
+
+/** Use the series quality wording for daily data more than seven days old. */
+export function TreasuryFreshness({ latestDate, today }: { latestDate: string; today: string }) {
+  if (!latestDate) return null;
+  const age = Math.floor((Date.parse(today) - Date.parse(latestDate)) / 86_400_000);
+  if (age <= 7) return null;
+  return (
+    <p className="notice" role="status">
+      <StateBadge ok={false} /> Atualização atrasada: {age} dias, prazo de 7. Última observação em {dateLabel(latestDate)}.
+    </p>
+  );
+}

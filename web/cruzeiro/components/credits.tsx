@@ -7,6 +7,13 @@ type Credit = { termsLabel?: string; name: string; use: string; licence: string;
 
 const credits: Credit[] = [
   {
+    name: "Tesouro Transparente",
+    use: "Cotações indicativas, vendas e recompras do Tesouro Direto nas páginas de renda fixa.",
+    licence: "Open Database License (ODbL) 1.0",
+    site: "https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto",
+    licenceFile: "https://opendatacommons.org/licenses/odbl/1-0/",
+  },
+  {
     name: "B3, arquivos COTAHIST",
     termsLabel: "Condição",
     use: "Preços diários das ações.",

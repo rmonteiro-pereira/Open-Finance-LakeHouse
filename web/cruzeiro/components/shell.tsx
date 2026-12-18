@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { TreasurySource } from "./treasury-source";
 import { Search } from "./global-search";
 import { ThemeToggle } from "../app/theme-toggle";
 import { Icon, Mark } from "./icons";
@@ -55,7 +56,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
       ))}
       <Surface
         navigationTrigger
-        active={current("/conectar") || pathname.startsWith(APP_PATH_PREFIX)}
+        active={current("/conectar") || current("/renda-fixa") || pathname.startsWith(APP_PATH_PREFIX)}
         title="Menu"
         trigger={
           <>
@@ -112,6 +113,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
               {children}
             </main>
             <footer className="site-footer">
+              {pathname.startsWith("/renda-fixa") && <TreasurySource />}
               <Link href="/creditos">Créditos e licenças</Link>
             </footer>
             {phone && mobileNavigation}
