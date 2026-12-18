@@ -60,3 +60,55 @@ test("treasury histories reuse the series cap, endpoints and extrema", () => {
   expect(line.points.at(-1)).toEqual(points.at(-1));
   expect(line.points).toContainEqual(points[4321]);
 });
+
+test("projected treasury indexes retain only the latest identity and flow presence", async () => {
+  const { latestTreasuryQuotes, treasuryFlowIdentities, matchingTreasuryRows } = await import("./treasury-rows");
+  const quoteColumns = {
+    bond_key: ["LTN:2028-01-01", "LTN:2028-01-01", "LTN:2028-01-01", "LFT:2030-03-01"],
+    date: [new Date("2026-12-16"), new Date("2020-01-01"), new Date("2026-12-17"), new Date("2026-12-18")],
+    bond: ["Tesouro Prefixado", "old name", "Tesouro Prefixado", "excluded"],
+    bond_type: ["prefixado", "prefixado", "prefixado", "selic"],
+    source: ["tesouro_direto", "tesouro_direto", "tesouro_direto", "excluded_source"],
+  };
+  const quotes = latestTreasuryQuotes(quoteColumns);
+  expect(quotes).toHaveLength(1);
+  expect(quotes[0].date).toBe("2026-12-17");
+  expect(quotes[0].bond).toBe("Tesouro Prefixado");
+  const flows = treasuryFlowIdentities({ bond_key: ["LTN:2028-01-01", "LTN:2028-01-01", "LFT:2030-03-01"], bond_type: ["Tesouro Prefixado", "Tesouro Prefixado", "Tesouro Selic"] });
+  expect(flows).toHaveLength(2);
+  expect(flows.map((flow) => flow.bond_key)).toEqual(["LTN:2028-01-01", "LFT:2030-03-01"]);
+  expect(matchingTreasuryRows(quoteColumns.bond_key, "LTN:2028-01-01")).toEqual([0, 1, 2]);
+  expect(matchingTreasuryRows(quoteColumns.date, new Date("2026-12-17"))).toEqual([2]);
+  expect(matchingTreasuryRows(quoteColumns.date, new Date("1990-01-01"))).toEqual([]);
+  expect(() => treasuryFlowIdentities({ bond_key: ["invalid"], bond_type: ["Tesouro"] })).toThrow();
+});
+
+test("projected summaries match full histories for current, stale, matured and flow-only bonds", async () => {
+  const { latestTreasuryQuotes, treasuryFlowIdentities } = await import("./treasury-rows");
+  const stale = { ...later, date: "2025-12-15" };
+  const matured = { ...quote, bond_key: "LTN:2026-01-01", maturity: "2026-01-01", date: "2025-12-30" };
+  const quotes = [{ ...quote, date: "2025-01-01" }, quote, stale, matured];
+  const flow = {
+    date: "2025-12-15",
+    bond_key: "LFT:2031-03-01",
+    bond_family: "LFT",
+    bond_type: "Tesouro Selic",
+    maturity: "2031-03-01",
+    sale_quantity: 2,
+    sale_value: 2000,
+    sale_unit_price: 1000,
+    buyback_quantity: null,
+    buyback_value: null,
+  };
+  const flows = [flow, { ...flow, date: "2026-01-15", sale_value: 2100 }];
+  const columns = Object.fromEntries(["date", "bond", "bond_type", "bond_key", "source"].map((name) => [name, quotes.map((row) => row[name])]));
+  const quoteIndex = latestTreasuryQuotes(columns);
+  const flowIndex = treasuryFlowIdentities({ bond_key: flows.map((row) => row.bond_key), bond_type: flows.map((row) => row.bond_type) });
+  const currentQuotes = quotes.filter((row) => row.date === quote.date);
+  const projected = treasuryBondSummaries([...quoteIndex, ...currentQuotes], flowIndex, quote.date);
+  expect(projected).toEqual(treasuryBondSummaries(quotes, flows, quote.date));
+  expect(projected).toHaveLength(4);
+  expect(projected.find((bond) => bond.key === stale.bond_key).price).toBeNull();
+  expect(projected.find((bond) => bond.key === matured.bond_key).quoteDate).toBe("2025-12-30");
+  expect(projected.find((bond) => bond.key === flow.bond_key).quoteDate).toBeNull();
+});

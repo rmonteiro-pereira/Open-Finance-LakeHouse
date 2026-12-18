@@ -14,6 +14,9 @@ mock.module("next/server", () => ({
   },
 }));
 mock.module("hyparquet", () => ({
+  parquetScan: async () => {
+    throw new Error("unexpected filtered scan");
+  },
   parquetRead: async ({ columns, onChunk }) => {
     const values = { series_id: ["ipca"], date: [new Date("2026-01-01")], value: [1] };
     for (const name of columns) onChunk({ columnName: name, columnData: values[name], rowStart: 0, rowEnd: 1 });

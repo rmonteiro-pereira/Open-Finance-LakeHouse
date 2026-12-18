@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { cacheLife } from "next/cache";
 import { notFound } from "next/navigation";
-import { getTreasuryReleaseAt, treasuryHistory } from "../../server/treasury-prices";
+import { getTreasuryReleaseAt, getTreasuryHistoryAt, treasuryHistory } from "../../server/treasury-prices";
 import { dateLabel, formatValue, publicationLabel, type Period } from "../domain/numbers";
 import { treasuryBondPath } from "../domain/treasury-bonds";
 import { TreasuryCurve, TreasuryBondList } from "./treasury-list";
@@ -51,7 +51,7 @@ export async function CachedTreasuryBond({ releasePath, today, bondKey, period }
   const release = await getTreasuryReleaseAt(releasePath);
   const bond = release.bonds.find((item) => item.key === bondKey);
   if (!bond) notFound();
-  const history = treasuryHistory(release.histories[bondKey], bondKey);
+  const history = treasuryHistory(await getTreasuryHistoryAt(releasePath, bondKey), bondKey);
   const matured = bond.maturity <= today;
   return (
     <UrlState query={{ period }}>

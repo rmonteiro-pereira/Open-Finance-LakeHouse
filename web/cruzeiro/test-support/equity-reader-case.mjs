@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 mock.module("next/cache", () => ({ cacheLife() {} }));
 let columnsAsked = [];
 mock.module("hyparquet", () => ({
+  parquetScan: async () => {
+    throw new Error("unexpected filtered scan");
+  },
   parquetReadObjects: async () => [],
   parquetRead: async ({ columns, onChunk }) => {
     columnsAsked = columns;

@@ -4,6 +4,9 @@ mock.module("next/cache", () => ({ cacheLife() {} }));
 mock.module("next/server", () => ({ connection: async () => {} }));
 let parquetReads = 0;
 mock.module("hyparquet", () => ({
+  parquetScan: async () => {
+    throw new Error("unexpected filtered scan");
+  },
   parquetRead: async () => {
     parquetReads++;
   },
