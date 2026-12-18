@@ -76,3 +76,73 @@ export function parseTreasuryFlows(rows: Record<string, unknown>[]): TreasuryFlo
     return flow;
   });
 }
+
+/** Equality predicate pushed into the Parquet scan before any row objects are built. */
+export type TreasuryRowFilter = { column: "date" | "bond_key"; value: string | Date };
+
+/** Physical matches within a projected column, including Parquet dates decoded as Date objects. */
+export function matchingTreasuryRows(values: ArrayLike<unknown>, expected: string | Date): number[] {
+  const indexes: number[] = [];
+  const target = expected instanceof Date ? expected.getTime() : expected;
+  for (let index = 0; index < values.length; index++) {
+    const value = values[index];
+    const comparable = value instanceof Date ? value.getTime() : value;
+    if (comparable === target) indexes.push(index);
+  }
+  return indexes;
+}
+
+/** Keep only the last quote identity per bond; numeric history columns are never read for this index. */
+export function latestTreasuryQuotes(columns: Record<string, unknown[]>): TreasuryQuote[] {
+  const latest = new Map<string, number>();
+  for (let index = 0; index < columns.bond_key.length; index++) {
+    if (columns.source[index] !== "tesouro_direto") continue;
+    const key = String(columns.bond_key[index]);
+    const previous = latest.get(key);
+    if (previous !== undefined && treasuryDateValue(columns.date[previous]) > treasuryDateValue(columns.date[index])) continue;
+    latest.set(key, index);
+  }
+  return parseTreasuryQuotes(
+    [...latest].map(([key, index]) => ({
+      date: columns.date[index],
+      bond: columns.bond[index],
+      bond_type: columns.bond_type[index],
+      bond_key: key,
+      maturity: parseBondKey(bondKey.parse(key))!.maturity,
+      source: "tesouro_direto",
+      years_to_maturity: 0,
+      yield: null,
+      buy_rate: null,
+      sell_price: null,
+    })),
+  );
+}
+
+/** One identity per bond with retail flows, without reading any flow measurements or dates. */
+export function treasuryFlowIdentities(columns: Record<string, unknown[]>): TreasuryFlowRow[] {
+  const identities = new Map<string, unknown>();
+  for (let index = 0; index < columns.bond_key.length; index++) {
+    identities.set(String(columns.bond_key[index]), columns.bond_type[index]);
+  }
+  return parseTreasuryFlows(
+    [...identities].map(([key, name]) => {
+      const identity = parseBondKey(bondKey.parse(key))!;
+      return {
+        date: identity.maturity,
+        bond_key: key,
+        bond_family: identity.family,
+        bond_type: name,
+        maturity: identity.maturity,
+        sale_quantity: null,
+        sale_value: null,
+        sale_unit_price: null,
+        buyback_quantity: null,
+        buyback_value: null,
+      };
+    }),
+  );
+}
+
+function treasuryDateValue(value: unknown): number {
+  return value instanceof Date ? value.getTime() : Date.parse(String(value));
+}

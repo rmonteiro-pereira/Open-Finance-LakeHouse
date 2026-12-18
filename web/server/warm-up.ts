@@ -1,14 +1,14 @@
 // Fills the snapshot caches once at server start by asking the server for its own heavy pages, one at a time.
 // A page is the only way to fill the caches: a cached read cannot run outside a request.
-// The reads run in sequence because on a small server (15% of a CPU) three cold reads at once starve the health check.
+// The reads run in sequence because on a small server (15% of a CPU) concurrent cold reads starve the health check.
 
 type WarmState = { ready: boolean };
 
 // The instrumentation hook and the route handlers are bundled apart, so the flag lives on globalThis to be shared.
 const state: WarmState = ((globalThis as { __cruzeiroWarm?: WarmState }).__cruzeiroWarm ??= { ready: false });
 
-// One page per cached read: the catalog (home), the observations (series), the prices (stock list).
-const WARM_PATHS = ["/", "/series", "/acoes"];
+// One page per cached read: the catalog (home), the observations (series), the prices (stock list), the treasury summary.
+const WARM_PATHS = ["/", "/series", "/acoes", "/renda-fixa"];
 const LISTEN_POLL_MS = 250;
 const LISTEN_GIVE_UP_MS = 60_000;
 const PAGE_DEADLINE_MS = 60_000;

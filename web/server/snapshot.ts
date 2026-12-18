@@ -1,12 +1,23 @@
 // The site's only data source: the snapshot `ofl publish` pushes after each gold run.
 // Nothing here talks to the cluster.
-import { parquetRead, parquetReadObjects } from "hyparquet";
+import { parquetRead, parquetReadObjects, parquetScan, asyncBufferFromUrl, cachedAsyncBuffer, parquetMetadataAsync, type AsyncBuffer } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 import { waitForOtherWork, type EquityColumns } from "../cruzeiro/domain/equity-rows";
 
-import { isTreasuryQuoteSlice, isTreasuryFlowMart, parseTreasuryQuotes, parseTreasuryFlows, TREASURY_QUOTE_COLUMNS, TREASURY_FLOW_COLUMNS } from "../cruzeiro/domain/treasury-rows";
+import {
+  isTreasuryQuoteSlice,
+  isTreasuryFlowMart,
+  parseTreasuryQuotes,
+  parseTreasuryFlows,
+  TREASURY_QUOTE_COLUMNS,
+  TREASURY_FLOW_COLUMNS,
+  latestTreasuryQuotes,
+  treasuryFlowIdentities,
+  matchingTreasuryRows,
+  type TreasuryRowFilter,
+} from "../cruzeiro/domain/treasury-rows";
 
 export type Tier = "open" | "derived" | "private";
 
@@ -72,10 +83,28 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-async function getRows(path: string, columns: string[]): Promise<Record<string, unknown>[]> {
-  const res = await fetch(`${baseUrl()}/${path}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
-  if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
-  return parquetReadObjects({ file: await res.arrayBuffer(), columns, compressors });
+async function getRows(path: string, columns: string[], filter?: TreasuryRowFilter, mart?: Mart): Promise<Record<string, unknown>[]> {
+  if (!filter || !mart) {
+    const res = await fetch(`${baseUrl()}/${path}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
+    if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
+    return parquetReadObjects({ file: await res.arrayBuffer(), columns, compressors });
+  }
+  const file = await treasuryFile(mart);
+  const metadata = await parquetMetadataAsync(file, { initialFetchSize: 8 });
+  const scan = await parquetScan({ file, metadata, columns, compressors, pruningFilter: { [filter.column]: { $eq: filter.value } } });
+  const rows: Record<string, unknown>[] = [];
+  for (const range of scan.ranges) {
+    const values = await scan.readColumn({ ...range, column: filter.column });
+    const indexes = matchingTreasuryRows(values, filter.value);
+    if (!indexes.length) continue;
+    const selected = indexes.map((): Record<string, unknown> => ({}));
+    for (const column of columns) {
+      const data = column === filter.column ? values : await scan.readColumn({ ...range, column });
+      for (let index = 0; index < indexes.length; index++) selected[index][column] = data[indexes[index]];
+    }
+    rows.push(...selected);
+  }
+  return rows;
 }
 
 function toLine(rows: Record<string, unknown>[], dateColumn: string, valueColumn: string): Line {
@@ -244,12 +273,20 @@ export async function readEquityRelease(manifestPath: string): Promise<EquityCol
 }
 
 /** Read the named columns of a Parquet file as parallel arrays, never building one object per row. */
-async function getColumnArrays(path: string, columns: string[]): Promise<Record<string, unknown[]>> {
-  const res = await fetch(`${baseUrl()}/${path}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
-  if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
+async function getColumnArrays(path: string, columns: string[], mart?: Mart): Promise<Record<string, unknown[]>> {
+  let file: AsyncBuffer;
+  if (mart) {
+    file = await treasuryFile(mart);
+  } else {
+    const res = await fetch(`${baseUrl()}/${path}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
+    if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
+    file = await res.arrayBuffer();
+  }
+  const metadata = mart ? await parquetMetadataAsync(file, { initialFetchSize: 8 }) : undefined;
   const chunks: Record<string, { rowStart: number; values: ArrayLike<unknown> }[]> = {};
   await parquetRead({
-    file: await res.arrayBuffer(),
+    file,
+    metadata,
     columns,
     compressors,
     onChunk: ({ columnName, columnData, rowStart }) => {
@@ -274,11 +311,34 @@ async function getColumns(path: string): Promise<EquityColumns> {
   };
 }
 
-/** The two Tesouro tables of one published release, read only under their explicit public contracts. */
-export async function readTreasuryRelease(manifestPath: string) {
+async function treasuryFile(mart: Mart): Promise<AsyncBuffer> {
+  const file = await asyncBufferFromUrl({
+    url: `${baseUrl()}/${mart.path}`,
+    byteLength: mart.bytes,
+    fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(30_000), redirect: "error" }),
+  });
+  return cachedAsyncBuffer(file, { minSize: 0 });
+}
+
+/** Read a small bond index and the current curve, without retaining quote or flow histories. */
+export async function readTreasurySummary(manifestPath: string) {
   const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
   const quotes = manifest.marts.find(isTreasuryQuoteSlice);
   const flows = manifest.marts.find(isTreasuryFlowMart);
-  const [quoteRows, flowRows] = await Promise.all([quotes ? getRows(quotes.path, TREASURY_QUOTE_COLUMNS) : [], flows ? getRows(flows.path, TREASURY_FLOW_COLUMNS) : []]);
-  return { generatedAt: manifest.generated_at, quotes: parseTreasuryQuotes(quoteRows), flows: parseTreasuryFlows(flowRows) };
+  const quoteIndex = quotes ? latestTreasuryQuotes(await getColumnArrays(quotes.path, ["date", "bond", "bond_type", "bond_key", "source"], quotes)) : [];
+  const latestDate = quoteIndex.reduce((latest, quote) => (quote.date > latest ? quote.date : latest), "");
+  const currentQuotes = quotes && latestDate ? parseTreasuryQuotes(await getRows(quotes.path, TREASURY_QUOTE_COLUMNS, { column: "date", value: new Date(latestDate) }, quotes)) : [];
+  const flowIndex = flows ? treasuryFlowIdentities(await getColumnArrays(flows.path, ["bond_key", "bond_type"], flows)) : [];
+  return { generatedAt: manifest.generated_at, latestDate, quotes: [...quoteIndex, ...currentQuotes], flows: flowIndex, currentQuotes };
+}
+
+/** Read only one bond's quotes and retail flows from an immutable release. */
+export async function readTreasuryRelease(manifestPath: string, bondKey: string) {
+  const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
+  const quotes = manifest.marts.find(isTreasuryQuoteSlice);
+  const flows = manifest.marts.find(isTreasuryFlowMart);
+  const filter: TreasuryRowFilter = { column: "bond_key", value: bondKey };
+  const quoteRows = quotes ? parseTreasuryQuotes(await getRows(quotes.path, TREASURY_QUOTE_COLUMNS, filter, quotes)) : [];
+  const flowRows = flows ? parseTreasuryFlows(await getRows(flows.path, TREASURY_FLOW_COLUMNS, filter, flows)) : [];
+  return { generatedAt: manifest.generated_at, quotes: quoteRows, flows: flowRows };
 }

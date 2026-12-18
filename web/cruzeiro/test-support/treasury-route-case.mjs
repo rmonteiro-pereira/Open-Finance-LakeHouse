@@ -21,7 +21,8 @@ const bond = { key: "LTN:2028-01-01", family: "LTN", maturity: "2028-01-01", nam
 const quotes = ["2023-06-01", "2024-01-02", "2025-01-02", "2025-07-01", "2025-12-30"].map((date) => ({ date, yield: 13.5, buy_rate: null, sell_price: 875 }));
 mock.module("../../server/treasury-prices", () => ({
   getTreasuryReleasePath: async () => "snapshots/public/manifest.json",
-  getTreasuryReleaseAt: async () => ({ bonds: [bond], curve: {}, latestDate: "2026-12-16", generatedAt: "2026-12-17T00:00:00Z", histories: { [bond.key]: JSON.stringify({ quotes, flows: [] }) } }),
+  getTreasuryReleaseAt: async () => ({ bonds: [bond], curve: {}, latestDate: "2026-12-16", generatedAt: "2026-12-17T00:00:00Z" }),
+  getTreasuryHistoryAt: async () => JSON.stringify({ quotes, flows: [] }),
   treasuryHistory: JSON.parse,
 }));
 const list = (await import("../app/renda-fixa/page")).default;

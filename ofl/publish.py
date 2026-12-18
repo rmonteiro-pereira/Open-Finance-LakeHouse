@@ -61,6 +61,9 @@ log = get_logger(__name__)
 
 SCHEMA_VERSION = 1
 
+# The largest published bond history has fewer than 8192 rows, so a bond spans at most two groups.
+TREASURY_ROW_GROUP_SIZE = 8192
+
 # The series each mart is computed from. It decides the mart's licence tier, so a mart
 # missing here is not published at all (and a test fails until it is declared).
 MART_INPUTS: dict[str, tuple[str, ...]] = {
@@ -266,10 +269,15 @@ def _credits(registry: Registry, inputs) -> dict:
 
 def _write_parquet(con: duckdb.DuckDBPyConnection, select: str, path: Path, credits: dict) -> dict:
     """Run ``select`` into a Parquet file and describe what landed."""
+    treasury_layout = path.stem in {"mart_yield_curve", "mart_treasury_flow_daily"}
+    row_groups = ""
+    if treasury_layout:
+        select = f"SELECT * FROM ({select}) ORDER BY bond_key, date"
+        row_groups = f", ROW_GROUP_SIZE {TREASURY_ROW_GROUP_SIZE}"
     credit_json = json.dumps(credits, ensure_ascii=False).replace("'", "''")
     con.execute(
         f"COPY ({select}) TO '{path.as_posix()}' "
-        f"(FORMAT PARQUET, COMPRESSION ZSTD, KV_METADATA {{attribution: '{credit_json}'}})"
+        f"(FORMAT PARQUET, COMPRESSION ZSTD, KV_METADATA {{attribution: '{credit_json}'}}{row_groups})"
     )
     scan = f"read_parquet('{path.as_posix()}')"
     columns = [

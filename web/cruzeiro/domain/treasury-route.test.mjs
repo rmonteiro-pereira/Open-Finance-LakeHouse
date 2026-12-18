@@ -21,3 +21,17 @@ test("disjoint retail-flow dates stay visible and stale flow-only releases are l
   expect(result.stderr.toString()).toBe("");
   expect(result.exitCode).toBe(0);
 });
+
+test("the cached list summary never reads or contains bond histories", () => {
+  const script = fileURLToPath(new URL("../test-support/treasury-summary-case.mjs", import.meta.url));
+  const result = Bun.spawnSync([process.execPath, script], { stdout: "pipe", stderr: "pipe" });
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});
+
+test("treasury reads old layouts through HTTP ranges and falls back when ranges are unsupported", () => {
+  const script = fileURLToPath(new URL("../test-support/treasury-range-case.mjs", import.meta.url));
+  const result = Bun.spawnSync([process.execPath, script], { stdout: "pipe", stderr: "pipe" });
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});

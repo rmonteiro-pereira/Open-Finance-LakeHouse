@@ -1,6 +1,6 @@
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
-import { readTreasuryRelease, getLatestManifestPath } from "./snapshot";
+import { readTreasuryRelease, readTreasurySummary, getLatestManifestPath } from "./snapshot";
 import { buildTreasuryCurve, treasuryBondSummaries } from "../cruzeiro/domain/treasury-curve";
 import type { TreasuryFlow } from "../cruzeiro/domain/treasury-bonds";
 import type { TreasuryQuote, TreasuryFlowRow } from "../cruzeiro/domain/treasury-rows";
@@ -19,26 +19,27 @@ export async function getTreasuryReleasePath(): Promise<string> {
   return currentTreasuryPath();
 }
 
-/** Prepare public bonds once per manifest; histories are packed so a page decodes only the bond it draws. */
+/** Cache only bond metadata and the latest curve for each immutable release. */
 export async function getTreasuryReleaseAt(manifestPath: string) {
   "use cache";
   cacheLife("max");
-  const release = await readTreasuryRelease(manifestPath);
-  const histories: Record<string, { quotes: TreasuryQuote[]; flows: TreasuryFlowRow[] }> = {};
-  let latestDate = "";
-  for (const quote of release.quotes) {
-    if (quote.date > latestDate) latestDate = quote.date;
-    (histories[quote.bond_key] ??= { quotes: [], flows: [] }).quotes.push(quote);
-  }
-  for (const flow of release.flows) (histories[flow.bond_key] ??= { quotes: [], flows: [] }).flows.push(flow);
-  for (const history of Object.values(histories)) history.quotes.sort((first, second) => first.date.localeCompare(second.date));
+  const release = await readTreasurySummary(manifestPath);
   return {
     generatedAt: release.generatedAt,
-    latestDate,
-    bonds: treasuryBondSummaries(release.quotes, release.flows, latestDate),
-    curve: buildTreasuryCurve(release.quotes, latestDate),
-    histories: Object.fromEntries(Object.entries(histories).map(([key, history]) => [key, packTreasuryHistory(history)])),
+    latestDate: release.latestDate,
+    bonds: treasuryBondSummaries(release.quotes, release.flows, release.latestDate),
+    curve: buildTreasuryCurve(release.currentQuotes, release.latestDate),
+    flowBondKeys: release.flows.map((flow) => flow.bond_key),
   };
+}
+
+/** Cache one bond's compact history independently so the list never loads any history. */
+export async function getTreasuryHistoryAt(manifestPath: string, bondKey: string): Promise<string> {
+  "use cache";
+  cacheLife("max");
+  const history = await readTreasuryRelease(manifestPath, bondKey);
+  history.quotes.sort((first, second) => first.date.localeCompare(second.date));
+  return packTreasuryHistory(history);
 }
 
 type QuoteHistoryPoint = Pick<TreasuryQuote, "date" | "yield" | "buy_rate" | "sell_price">;
