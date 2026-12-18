@@ -175,7 +175,7 @@ Heavy deps are **extras**, so the core install stays light:
 |---|---|---|
 | `fact_observation` | `(series_id, date)` | 40 single-value macro series, unioned into one canonical long table |
 | `fact_security_price` | `(symbol, date)` | 6 OHLCV sources (Yahoo families, Ibovespa, COTAHIST) |
-| `fact_treasury` | `(bond, date)` | Tesouro Direto + ANBIMA TPF |
+| `fact_treasury` | `(bond, maturity, date)` | Tesouro Direto + ANBIMA TPF |
 | `fact_treasury_flow` | `(bond_key, date, flow)` | Tesouro Direto buybacks and sales |
 | `fact_bond_trade` | `(selic_code, maturity, date)` | BCB Demab secondary-market trades |
 | `fact_open_interest` | `(symbol, date)` | B3 derivatives open positions |
@@ -929,6 +929,8 @@ each table and observations manifest entry carries the same map. Older snapshots
 `ofl/attribution.py` holds the terms; a new central bank series claims the ODbL only after it is added there.
 
 A aplicação web pública usa `CRUZEIRO_PUBLIC_ORIGIN` para mostrar os endereços de API e MCP (por exemplo, `https://cruzeiro.example.org`). Sem essa variável, mostra “endereço ainda não configurado”. `SNAPSHOT_URL` indica apenas a origem dos dados e não substitui o endereço público.
+
+A seção pública de renda fixa (`/renda-fixa` e `/renda-fixa/<bond>`) mostra curva de juros, cotações e fluxos de vendas/recompras do Tesouro Direto, com crédito Tesouro Transparente / ODbL. O mart completo `mart_yield_curve` continua privado; o publicador libera somente sua fatia `tesouro_direto`, com colunas fixas, como `mart_equity_daily`. A lista exclui títulos vencidos e mantém seus históricos acessíveis. Veja o [guia web](web/README.md) para os endereços, filtros, cache e estados de ausência de dados.
 
 Comparação visual local das telas públicas: [instruções de teste](web/cruzeiro/test-support/README.md). O snapshot de comparação nunca deve ser publicado ou usado em produção.
 

@@ -33,6 +33,7 @@ def con():
             "bond": ["Tesouro IPCA+ 2029", "Tesouro Prefixado 2027", "Tesouro Prefixado"],
             "maturity": [date(2029, 8, 15), date(2027, 1, 1), date(2027, 4, 1)],
             "date": [date(2024, 1, 2), date(2024, 1, 2), date(2024, 1, 2)],
+            "source": ["tesouro_direto"] * 3,
             "buy_rate": [5.5, 10.5, 13.4],
             "sell_rate": [5.6, 10.6, 13.5],
             "buy_price": [1234.56, 900.0, 949.0],
@@ -132,6 +133,11 @@ def test_all_marts_execute(con):
 def test_yield_curve_tenor(con):
     yc = con.execute(_model_sql("mart_yield_curve")).pl()
     ipca = yc.filter(pl.col("bond_type") == "ipca_plus").row(0, named=True)
+    assert yc.columns == [
+        "date", "bond", "maturity", "years_to_maturity", "yield", "buy_rate",
+        "sell_price", "bond_type", "bond_key", "source",
+    ]
+    assert set(yc["source"]) == {"tesouro_direto"}
     assert ipca["yield"] == 5.6
     assert ipca["years_to_maturity"] == pytest.approx(5.62, abs=0.05)
 

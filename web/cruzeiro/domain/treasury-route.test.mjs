@@ -1,0 +1,23 @@
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+
+test("public treasury routes contain only Tesouro data and retain matured detail addresses", () => {
+  const script = fileURLToPath(new URL("../test-support/treasury-route-case.mjs", import.meta.url));
+  const result = Bun.spawnSync([process.execPath, script], { stdout: "pipe", stderr: "pipe" });
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});
+
+test("the raw reader requests only the two authorised tables and their explicit columns", () => {
+  const script = fileURLToPath(new URL("../test-support/treasury-reader-case.mjs", import.meta.url));
+  const result = Bun.spawnSync([process.execPath, script], { stdout: "pipe", stderr: "pipe" });
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});
+
+test("disjoint retail-flow dates stay visible and stale flow-only releases are labelled", () => {
+  const script = fileURLToPath(new URL("../test-support/treasury-flow-case.mjs", import.meta.url));
+  const result = Bun.spawnSync([process.execPath, script], { stdout: "pipe", stderr: "pipe" });
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});

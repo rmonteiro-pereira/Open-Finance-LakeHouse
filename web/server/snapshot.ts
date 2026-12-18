@@ -6,6 +6,8 @@ import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 import { waitForOtherWork, type EquityColumns } from "../cruzeiro/domain/equity-rows";
 
+import { isTreasuryQuoteSlice, isTreasuryFlowMart, parseTreasuryQuotes, parseTreasuryFlows, TREASURY_QUOTE_COLUMNS, TREASURY_FLOW_COLUMNS } from "../cruzeiro/domain/treasury-rows";
+
 export type Tier = "open" | "derived" | "private";
 
 export type Mart = {
@@ -270,4 +272,13 @@ async function getColumns(path: string): Promise<EquityColumns> {
     close: numbers("close"),
     volume: numbers("volume"),
   };
+}
+
+/** The two Tesouro tables of one published release, read only under their explicit public contracts. */
+export async function readTreasuryRelease(manifestPath: string) {
+  const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
+  const quotes = manifest.marts.find(isTreasuryQuoteSlice);
+  const flows = manifest.marts.find(isTreasuryFlowMart);
+  const [quoteRows, flowRows] = await Promise.all([quotes ? getRows(quotes.path, TREASURY_QUOTE_COLUMNS) : [], flows ? getRows(flows.path, TREASURY_FLOW_COLUMNS) : []]);
+  return { generatedAt: manifest.generated_at, quotes: parseTreasuryQuotes(quoteRows), flows: parseTreasuryFlows(flowRows) };
 }

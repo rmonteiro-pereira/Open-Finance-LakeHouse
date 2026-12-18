@@ -2,10 +2,20 @@ import type { Point } from "../domain/numbers";
 import { number, dateLabel } from "../domain/numbers";
 import type { CycleMark } from "./chart";
 import type { ThinnedFrom } from "../domain/chart-line";
-import { niceScale, dateTickIndexes, clipRowsToDomain, valueAtDate, drawEndLabels, drawCycleMarks } from "./chart-axes";
+import { niceScale, dateAxisTicks, drawDateAxis, clipRowsToDomain, valueAtDate, drawEndLabels, drawCycleMarks, type DateAxis } from "./chart-axes";
 
 /** One line in the approved SVG renderer. */
-export type RenderLine = { key: string; name: string; rows: Point[]; color: string; format: (value: number) => string; precise?: (value: number) => string; stepped?: boolean; thinnedFrom?: ThinnedFrom };
+export type RenderLine = {
+  key: string;
+  name: string;
+  endLabel?: string;
+  rows: Point[];
+  color: string;
+  format: (value: number) => string;
+  precise?: (value: number) => string;
+  stepped?: boolean;
+  thinnedFrom?: ThinnedFrom;
+};
 /** Shared geometry for labels and cycle marks. */
 export type Geometry = { xDate: (date: string) => number; y: (value: number) => number; left: number; right: number; top: number; bottom: number; phone: boolean };
 type LabelSettings = { anchor?: string; size?: number; strong?: boolean; sans?: boolean };
@@ -21,6 +31,8 @@ type DrawOptions = {
   baseline?: number;
   band?: boolean;
   axis?: (value: number, digits: number) => string;
+  dateAxis?: DateAxis;
+  unavailableLabel?: string;
 };
 type TooltipText = { text: string; strong?: boolean; color?: string };
 type Inspector = { width: number; left: number; right: number; top: number; bottom: number; x: (index: number) => number; count: number; name: string; describe: (index: number) => TooltipText[] };
@@ -115,17 +127,19 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
   const width = plot.clientWidth;
   const phone = width < 500;
   const endLabels = !phone && lines.length <= 4;
-  const height = options.height || 280;
   const left = options.left || 44;
   const right = width - (endLabels ? 128 : 16);
   const top = options.marks?.length ? 40 : 14;
-  const bottom = height - 28;
   const domainStart = lines[0].rows[0][0];
   const domainEnd = lines[0].rows.at(-1)![0];
   lines = lines.map((line) => ({ ...line, rows: clipRowsToDomain(line.rows, domainStart, domainEnd, line.stepped) })).filter((line) => line.rows.length);
   const dates = lines[0].rows.map((row) => row[0]);
-  const firstTime = Date.parse(dates[0]);
-  const lastTime = Date.parse(dates.at(-1)!);
+  const ticks = dateAxisTicks(dates, right - left, lines[0].thinnedFrom, options.dateAxis);
+  const axisRows = options.dateAxis === "years" ? Math.max(1, Math.ceil(((ticks.length - 1) * 66) / (right - left))) : 1;
+  const height = (options.height || 280) + (axisRows - 1) * 16;
+  const bottom = height - 28 - (axisRows - 1) * 16;
+  const firstTime = Date.parse(options.dateAxis === "years" ? ticks[0].date : dates[0]);
+  const lastTime = Date.parse(options.dateAxis === "years" ? ticks.at(-1)!.date : dates.at(-1)!);
   const numeric = lines.flatMap((line) => line.rows.map((row) => row[1])).filter(Number.isFinite);
   const scale = niceScale(numeric, options);
   const low = scale.minimum;
@@ -140,10 +154,7 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
     svg.append(label(left - 6, y(value) + 4, options.axis ? options.axis(value, scale.digits) : number(value, scale.digits), { anchor: "end" }));
   });
   if (options.baseline !== undefined) svg.append(node("line", { x1: left, x2: right, y1: y(options.baseline), y2: y(options.baseline), stroke: "var(--d-axis)", "stroke-dasharray": "3 3" }));
-  dateTickIndexes(dates, right - left, lines[0].thinnedFrom).forEach((index) => {
-    const anchor = index === 0 ? "start" : index === dates.length - 1 ? "end" : "middle";
-    svg.append(label(x(index), height - 6, monthText(dates[index]), { anchor }));
-  });
+  drawDateAxis(svg, ticks, { xDate, y, left, right, top, bottom, phone }, axisRows);
   function pathFor(line: RenderLine) {
     return line.rows.map((row, index) => (index === 0 ? "M" : line.stepped ? "H" : "L") + xDate(row[0]) + (index && line.stepped ? "V" : " ") + y(row[1])).join("");
   }
@@ -191,7 +202,7 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
         { text: dateLabel(date), strong: true },
         ...lines.map((line) => {
           const row = line.rows.findLast((row) => row[0] <= date);
-          return { text: line.name + ": " + (row ? (line.precise || line.format)(row[1]) : "sem dado"), color: line.color };
+          return { text: line.name + ": " + (row ? (line.precise || line.format)(row[1]) : (options.unavailableLabel ?? "sem dado")), color: line.color };
         }),
       ];
     },

@@ -21,3 +21,10 @@ test("an owner also sees Administração", () => {
   const links = shellLinks({ kind: "person", person: fixture.me.owner });
   expect(links.map(([, label]) => label)).toEqual(expect.arrayContaining(["Conta", "Administração"]));
 });
+
+test("Renda fixa follows stocks and remains inside the phone Menu", () => {
+  const links = shellLinks(null);
+  const stockPosition = links.findIndex(([, , href]) => href === "/acoes");
+  expect(links[stockPosition + 1]).toEqual(["list", "Renda fixa", "/renda-fixa"]);
+  expect(links.slice(0, 4).some(([, , href]) => href === "/renda-fixa")).toBe(false);
+});

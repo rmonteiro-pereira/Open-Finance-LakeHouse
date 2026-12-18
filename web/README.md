@@ -69,6 +69,20 @@ The stock page sends the stock's full daily history to the browser, so changing 
 
 The chart is TradingView Lightweight Charts, pinned to 5.3.0 in `package.json` and imported only in the browser. The attribution logo is off; the notice and link live on the credits page. Period, chart type, grouping, average and table view are kept in the page's state, not in the URL.
 
+### Renda fixa (`/renda-fixa`, `/renda-fixa/<bond>`)
+
+The public Tesouro Direto list combines a yield curve with quotes by maturity and indexer. The curve selects one product at a common quote date, keeping coupon bonds separate from principal strips. `product` and `indexer` are URL filters. Bond addresses encode the pipeline's `family:YYYY-MM-DD` key, for example `/renda-fixa/LTN%3A2028-01-01`; invalid or absent keys return not found. Detail pages show price, buy/sell rates and actual retail sales/buybacks in separate charts with independent observed dates (so absent flows are never carried forward); `period` accepts `6M`, `1A`, `2A` and `Tudo`. They use the existing series SVG renderer, formatters and 2000-point history cap. Full histories stay on the server; only drawn points reach the chart. The two tables show the latest twenty dates.
+
+`server/treasury-prices.ts` prepares the release once under the manifest path (`use cache`, `max`), stores histories as compact packed rows and decodes only the requested bond. The current pointer uses the `snapshot` profile and prepares a new release before returning it, matching the stock and series readers. `components/cached-treasury.tsx` caches rendered views under the manifest path, validated filters and today's date. `domain/treasury-rows.ts` validates the boundary with zod and rejects the wrong manifest licence/source shape; `treasury-bonds.ts` owns key parsing and flow aggregation, and `treasury-curve.ts` owns product grouping and current-quote summaries.
+
+The raw reader in `server/snapshot.ts` accepts `mart_yield_curve` only as the derived, non-downloadable site slice with `inputs: ["tesouro_direto"]`. It reads `date`, `bond`, `maturity`, `years_to_maturity`, `yield`, `buy_rate`, `sell_price`, `bond_type`, `bond_key`, `source`, and excludes rows whose source differs. The open, downloadable `mart_treasury_flow_daily` must have exactly the two inputs `tesouro_sales` and `tesouro_buybacks`; its columns are `date`, `bond_key`, `bond_family`, `bond_type`, `maturity`, `sale_quantity`, `sale_value`, `sale_unit_price`, `buyback_quantity`, `buyback_value`. No secondary-trade mart is read. Quotes are indicative, while flows are executed retail sales/buybacks; the two are not presented as interchangeable prices.
+
+Treasury histories use unique month labels (day/month for short windows), with R$ on the price axis and % on rate axes. End labels include the last displayed quote date. Periods count back from the
+last observation, including on matured titles, which state that anchor visibly. The maturity curve labels every calendar year, including years with no maturity; dense labels stagger rather than
+disappear. Missing numeric values read “indisponível”; “sem preço” remains the current-price state.
+
+Every fixed-income page credits Tesouro Transparente and links the ODbL in the existing footer. Expired bonds are omitted from the list but retain their addresses with a **vencido** note. Missing current prices show **sem preço**, never an old quote carried forward. Missing flows have their own empty state. An absent curve slice shows an unavailable curve; public flow history remains available. Data older than seven days uses the series quality wording. The published quote mart has no curve-valuation price, so no synthetic portfolio curve or simulation is drawn.
+
 ### Minha conta (`/app/acesso`, `/app/conta`)
 
 The account area: access, the member's data, keys and saved items. Administration is described below.

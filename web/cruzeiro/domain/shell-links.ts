@@ -9,6 +9,7 @@ const publicLinks: ShellLink[] = [
   ["panel", "Painel", "/painel"],
   ["list", "Séries", "/series"],
   ["stocks", "Ações", "/acoes"],
+  ["list", "Renda fixa", "/renda-fixa"],
   ["compare", "Comparar", "/comparar"],
   ["plug", "Conectar", "/conectar"],
 ];

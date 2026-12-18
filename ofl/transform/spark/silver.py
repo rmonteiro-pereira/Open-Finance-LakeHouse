@@ -148,7 +148,7 @@ _FACT_TREASURY_DDL = (
 
 
 def conform_treasury(spark: "SparkSession", registry: Registry | None = None) -> dict:
-    """MERGE bronze treasury series into ``silver.fact_treasury`` (grain bond x date)."""
+    """MERGE bronze treasury series into ``silver.fact_treasury`` (grain bond x maturity x date)."""
     from delta.tables import DeltaTable
     from pyspark.sql import functions as F
     from pyspark.sql.utils import AnalysisException
@@ -173,7 +173,7 @@ def conform_treasury(spark: "SparkSession", registry: Registry | None = None) ->
     for f in frames[1:]:
         unioned = unioned.unionByName(f)
 
-    dedup = Window.partitionBy("bond", "date").orderBy(F.col("ingested_at").desc())
+    dedup = Window.partitionBy("bond", "maturity", "date").orderBy(F.col("ingested_at").desc())
     source = (
         unioned.withColumn("_rn", F.row_number().over(dedup))
         .filter(F.col("_rn") == 1)
@@ -190,7 +190,9 @@ def conform_treasury(spark: "SparkSession", registry: Registry | None = None) ->
     target = DeltaTable.forPath(spark, uri)
     (
         target.alias("t")
-        .merge(source.alias("s"), "t.bond = s.bond AND t.date = s.date")
+        .merge(
+            source.alias("s"), "t.bond = s.bond AND t.maturity <=> s.maturity AND t.date = s.date"
+        )
         .whenMatchedUpdateAll()
         .whenNotMatchedInsertAll()
         .execute()

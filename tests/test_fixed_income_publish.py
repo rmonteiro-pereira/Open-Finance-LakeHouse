@@ -93,3 +93,29 @@ def test_no_published_mart_or_site_slice_reads_the_bcb_trades(registry):
         assert registry.series[site_slice.source].handler != "bacen_demab", (
             f"{mart} slice: {pending}"
         )
+
+
+def test_only_tesouro_curve_columns_and_rows_are_released(con, tmp_path, registry):
+    con.execute("""
+        CREATE TABLE mart_yield_curve AS SELECT
+            DATE '2026-12-15' AS date, 'Tesouro Prefixado' AS bond,
+            DATE '2028-01-01' AS maturity, 1.04 AS years_to_maturity,
+            13.5 AS yield, 13.4 AS buy_rate, 875.0 AS sell_price,
+            'prefixado' AS bond_type, 'LTN:2028-01-01' AS bond_key,
+            'tesouro_direto' AS source, 999 AS internal_column
+    """)
+    # A metadata-only sentinel proves the source filter without copying sandbox market data.
+    con.execute(
+        "INSERT INTO mart_yield_curve SELECT date, bond, maturity, years_to_maturity, yield, buy_rate, sell_price, bond_type, bond_key, 'excluded_source', internal_column FROM mart_yield_curve"
+    )
+    manifest = _publish(con, tmp_path, registry)
+    entry = next(mart for mart in manifest["marts"] if mart["name"] == "mart_yield_curve")
+    assert mart_tier("mart_yield_curve", registry) == "private"
+    assert entry["inputs"] == ["tesouro_direto"]
+    assert entry["redistribution"] == "derived"
+    assert entry["download"] is False
+    assert entry["attribution"]["tesouro_direto"]["license"] == ODBL
+    rows = con.execute("SELECT * FROM read_parquet(?)", [str(tmp_path / entry["path"])]).pl()
+    assert rows.columns == list(SITE_SLICES["mart_yield_curve"].columns)
+    assert rows.height == 1
+    assert set(rows["source"]) == {"tesouro_direto"}

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { COMPACT_POINT_CAP, HISTORY_POINT_CAP, chartLine } from "./chart-line";
-import { dateTickIndexes } from "../components/chart-axes";
+import { COMPACT_POINT_CAP, HISTORY_POINT_CAP, chartLine, cappedChartLine } from "./chart-line";
+import { dateAxisTicks, dateTickIndexes, endLabelPositions } from "../components/chart-axes";
 
 function dailySeries(count) {
   const first = Date.UTC(2000, 0, 1);
@@ -112,8 +112,15 @@ test("the axis labels the same dates on a thinned line as on the full line, at e
   const line = chartLine(series, "Tudo");
   expect(line.points.length).toBeLessThan(full.length);
   for (let width = 176; width <= 2400; width += 37) {
-    const fullDates = dateTickIndexes(full.map(([date]) => date), width).map((index) => full[index][0]);
-    const thinnedDates = dateTickIndexes(line.points.map(([date]) => date), width, line.thinnedFrom).map((index) => line.points[index][0]);
+    const fullDates = dateTickIndexes(
+      full.map(([date]) => date),
+      width,
+    ).map((index) => full[index][0]);
+    const thinnedDates = dateTickIndexes(
+      line.points.map(([date]) => date),
+      width,
+      line.thinnedFrom,
+    ).map((index) => line.points[index][0]);
     expect(thinnedDates).toEqual(fullDates);
   }
 });
@@ -122,4 +129,73 @@ test("the points kept for the axis still leave the line within the cap", () => {
   const stepped = { ...dailySeries(10_000), key: "selic_meta" };
   expect(chartLine(stepped, "Tudo").points.length).toBeLessThanOrEqual(HISTORY_POINT_CAP);
   expect(chartLine(dailySeries(10_000), "Tudo", COMPACT_POINT_CAP).points.length).toBeLessThanOrEqual(COMPACT_POINT_CAP);
+});
+
+test("daily treasury ticks have unique labels in every period, including a thinned full history", () => {
+  const series = dailySeries(8082);
+  for (const period of ["6M", "1A", "2A", "Tudo"]) {
+    const line = cappedChartLine({ ...series, name: "A mercado" }, period);
+    for (const width of [180, 700, 1100]) {
+      const dates = line.points.map(([date]) => date);
+      const ticks = dateAxisTicks(dates, width, line.thinnedFrom, "calendar");
+      expect(new Set(ticks.map((tick) => tick.text)).size).toBe(ticks.length);
+      expect(ticks.length).toBeGreaterThan(1);
+      expect(ticks.every((tick) => dates.includes(tick.date))).toBe(true);
+    }
+  }
+});
+
+test("short daily windows show day/month without changing the existing series axis", () => {
+  const dates = dailySeries(15).points.map(([date]) => date);
+  const ticks = dateAxisTicks(dates, 700, undefined, "calendar");
+  expect(ticks[0].text).toBe("01/01");
+  expect(ticks.at(-1).text).toBe("15/01");
+  expect(new Set(ticks.map((tick) => tick.text)).size).toBe(ticks.length);
+  expect(dateAxisTicks(dates, 700).map((tick) => tick.date)).toEqual(dateTickIndexes(dates, 700).map((index) => dates[index]));
+  expect(dateAxisTicks([], 700, undefined, "calendar")).toEqual([]);
+});
+
+test("maturity ticks include every calendar year even without a bond quote in that year", () => {
+  const dates = ["2027-01-01", "2028-01-01", "2029-01-01", "2031-01-01", "2032-01-01"];
+  const ticks = dateAxisTicks(dates, 200, undefined, "years");
+  expect(ticks.map((tick) => tick.text)).toEqual(["jan/27", "jan/28", "jan/29", "jan/30", "jan/31", "jan/32"]);
+  expect(ticks.map((tick) => tick.date)).toEqual(Array.from({ length: 6 }, (_, index) => `${2027 + index}-01-01`));
+  expect(dateAxisTicks(["2027-05-15", "2029-08-15"], 700, undefined, "years").map((tick) => tick.date)).toEqual(["2027-01-01", "2028-01-01", "2029-01-01", "2030-01-01"]);
+});
+
+test("dated endpoint blocks leave room for every wrapped name row", () => {
+  const names = ["Taxa de venda · 16/12/2026", "Taxa de compra · 16/12/2026"];
+  const positions = endLabelPositions(
+    names.map((text) => ({ text, y: 100 })),
+    14,
+    352,
+  );
+  expect(positions.map((position) => position.nameLines.length)).toEqual([2, 2]);
+  expect(positions.map((position) => position.labelY)).toEqual([100, 154]);
+  const nearBottom = endLabelPositions(
+    names.map((text) => ({ text, y: 350 })),
+    14,
+    352,
+  );
+  expect(nearBottom[1].labelY + 12).toBe(352);
+  expect(nearBottom[1].labelY - nearBottom[0].labelY).toBe(54);
+  const nearTop = endLabelPositions(
+    names.map((text) => ({ text, y: 0 })),
+    14,
+    352,
+  );
+  expect(nearTop[0].labelY).toBe(44);
+});
+
+test("existing one-line endpoint geometry keeps its original spacing", () => {
+  const positions = endLabelPositions(
+    [
+      { text: "IPCA 12 meses", y: 100 },
+      { text: "Meta Selic", y: 101 },
+    ],
+    14,
+    352,
+  );
+  expect(positions.map((position) => position.labelY)).toEqual([100, 136]);
+  expect(endLabelPositions([], 14, 352)).toEqual([]);
 });

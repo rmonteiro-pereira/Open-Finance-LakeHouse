@@ -65,6 +65,53 @@ def _observations(spark, path, rows):
     _write(spark, path, records, silver._FACT_OBSERVATION_DDL)
 
 
+def _treasury_quote(maturity, rate, loaded_at):
+    return (
+        "Tesouro Prefixado",
+        maturity,
+        date(2026, 12, 16),
+        rate,
+        rate,
+        900.0,
+        890.0,
+        "tesouro_direto",
+        loaded_at,
+        loaded_at.isoformat(),
+    )
+
+
+@pytest.mark.parametrize("existing_maturity", [date(2028, 1, 1), None])
+def test_treasury_preserves_maturities_and_replays_null_maturity(spark, lake, existing_maturity):
+    key = "tesouro_direto"
+    target = lake / "silver/fact_treasury"
+    older = datetime(2026, 12, 16)
+    newer = datetime(2026, 12, 17)
+    _write(
+        spark,
+        target,
+        [_treasury_quote(existing_maturity, 9.0, older)],
+        silver._FACT_TREASURY_DDL,
+    )
+    quotes = [
+        _treasury_quote(date(2028, 1, 1), 10.0, older),
+        _treasury_quote(date(2028, 1, 1), 11.0, newer),
+        _treasury_quote(date(2032, 1, 1), 12.0, newer),
+        _treasury_quote(None, 13.0, older),
+        _treasury_quote(None, 14.0, newer),
+    ]
+    bronze_rows = [quote + (key, "renda_fixa") for quote in quotes]
+    schema = silver._FACT_TREASURY_DDL + ", series_id STRING, domain STRING"
+    _write(spark, lake / "bronze/treasury" / key, bronze_rows, schema)
+    expected_rates = {date(2028, 1, 1): 11.0, date(2032, 1, 1): 12.0, None: 14.0}
+
+    for _ in range(2):
+        result = silver.conform_treasury(spark, _registry(key))
+        actual = spark.read.format("delta").load(str(target)).collect()
+        assert result["merged"] == len(actual) == len(expected_rates)
+        assert {row.maturity: row.sell_rate for row in actual} == expected_rates
+        assert all(row.ingested_at == newer for row in actual)
+
+
 def test_reserves_reconcile_complete_daily_snapshot_and_retry(spark, lake):
     key = "reservas_internacionais"
     target = lake / "silver/fact_observation"

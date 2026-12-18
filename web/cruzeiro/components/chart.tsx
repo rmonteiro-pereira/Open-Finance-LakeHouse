@@ -3,11 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { drawBars } from "./chart-bars";
 import { drawLine, type RenderLine } from "./chart-rendering";
+import type { DateAxis } from "./chart-axes";
 import type { ThinnedFrom } from "../domain/chart-line";
 import { formatValue, number, shiftMonths, type Point } from "../domain/numbers";
 
 /** One rendered series, with only the observations used in this chart. */
-export type ChartLine = { key: string; name: string; unit: string; points: Point[]; stepped?: boolean; thinnedFrom?: ThinnedFrom };
+export type ChartLine = { key: string; name: string; endLabel?: string; unit: string; points: Point[]; stepped?: boolean; thinnedFrom?: ThinnedFrom };
 /** A real change annotated on the history. */
 export type CycleMark = { date: string; value: number; title: string; detail: string };
 
@@ -22,6 +23,11 @@ export function Chart({
   band = false,
   marks = [],
   compact = false,
+  valueScale = 1,
+  valueSuffix = "",
+  dateAxis = "observations",
+  currencyAxis = false,
+  unavailableLabel = "sem dado",
 }: {
   lines: ChartLine[];
   title: string;
@@ -29,6 +35,11 @@ export function Chart({
   band?: boolean;
   marks?: CycleMark[];
   compact?: boolean;
+  valueScale?: number;
+  valueSuffix?: string;
+  dateAxis?: DateAxis;
+  currencyAxis?: boolean;
+  unavailableLabel?: string;
 }) {
   const plot = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -50,23 +61,30 @@ export function Chart({
       const rendered: RenderLine[] = lines.map((item, index) => ({
         key: item.key,
         name: shortNames[item.key] ?? item.name,
+        endLabel: item.endLabel,
         rows: item.points,
         stepped: item.stepped,
         thinnedFrom: item.thinnedFrom,
         color: index === 0 ? "var(--d-c1)" : "var(--d-neutral)",
-        format: (value) => formatValue(item.unit, value),
+        format: (value) => (valueScale === 1 ? formatValue(item.unit, value) : `${number(value / valueScale, 2)} ${valueSuffix}`),
+        precise: valueScale === 1 ? undefined : (value) => formatValue(item.unit, value),
       }));
       let height = compact ? 150 : 230;
       if (title.startsWith("Histórico")) height = window.innerWidth < 600 ? 300 : 380;
+      let left = compact && lines[0]?.unit === "brl" ? 60 : 44;
+      if (currencyAxis) left = 94;
       drawLine(host, rendered, {
         height,
-        left: compact && lines[0]?.unit === "brl" ? 60 : 44,
+        left,
+        dateAxis,
+        unavailableLabel,
         small: compact,
         zero: lines[0]?.key === "selic_meta",
         band,
         marks,
         axis: (value, digits) => {
-          if (compact && lines[0]?.unit === "brl") return "R$ " + number(value, 2);
+          if (valueScale !== 1) return number(value / valueScale, 2);
+          if (currencyAxis || (compact && lines[0]?.unit === "brl")) return "R$ " + number(value, 2);
           return number(value, digits) + (lines[0]?.unit.startsWith("percent") ? "%" : "");
         },
       });
@@ -75,7 +93,7 @@ export function Chart({
     observer.observe(host);
     draw();
     return () => observer.disconnect();
-  }, [lines, title, bars, band, marks, compact]);
+  }, [lines, title, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, unavailableLabel]);
   return (
     <>
       {bars && (

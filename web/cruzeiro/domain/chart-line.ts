@@ -102,3 +102,11 @@ function steppedPositions(points: Point[], maxPoints: number): number[] {
   const stride = Math.ceil(points.length / fillerBudget);
   return points.flatMap((_, index) => (isChange(index) || index % stride === 0 || index === lastIndex ? [index] : []));
 }
+
+/** Apply the history chart's period and point cap to a public line outside the macro catalog. */
+export function cappedChartLine(line: ChartLine, period: Period): ChartLine {
+  const points = periodPoints(line.points, period);
+  const kept = keptPositions(points, HISTORY_POINT_CAP, line.stepped ?? false);
+  if (!kept) return { ...line, points };
+  return { ...line, points: kept.map((position) => points[position]), thinnedFrom: { count: points.length, positions: kept } };
+}
