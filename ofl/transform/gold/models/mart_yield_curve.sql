@@ -14,7 +14,8 @@ SELECT
         WHEN quote.bond ILIKE '%Selic%'     THEN 'selic'
         ELSE 'other'
     END AS bond_type,
-    COALESCE(family.bond_family, quote.bond) || ':' || strftime(quote.maturity, '%Y-%m-%d') AS bond_key
+    COALESCE(family.bond_family, quote.bond) || ':' || strftime(quote.maturity, '%Y-%m-%d') AS bond_key,
+    quote.source
 FROM fact_treasury AS quote
 LEFT JOIN dim_bond_family AS family ON family.tesouro_product = quote.bond
 WHERE quote.sell_rate IS NOT NULL

@@ -68,8 +68,7 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
     "mart_inflation_panel": ("ipca", "ipca_15", "inpc", "igp_m", "igp_di", "igp_10"),
     "mart_fx": ("usd_brl", "eur_brl"),
     "mart_macro_dashboard": ("selic_meta", "ipca", "usd_brl", "divida_pib"),
-    # Reads all of fact_treasury, which also receives the ANBIMA sandbox rows. The mart
-    # has no `source` column to filter on, so it stays private until it does.
+    # The full curve stays private; only Tesouro Direto rows are released as a site slice.
     "mart_yield_curve": ("tesouro_direto", "anbima"),
     # Tesouro Transparente is ODbL, so the flows are open; the central bank's trades wait for a licence check.
     "mart_treasury_flow_daily": ("tesouro_buybacks", "tesouro_sales"),
@@ -99,6 +98,21 @@ class SiteSlice(NamedTuple):
 # Owner's decision of 16 Dec 2026: the Cruzeiro site shows B3's official daily prices as
 # non-commercial distribution. Yahoo rows and the computed columns of the mart stay private.
 SITE_SLICES: dict[str, SiteSlice] = {
+    "mart_yield_curve": SiteSlice(
+        source="tesouro_direto",
+        columns=(
+            "date",
+            "bond",
+            "maturity",
+            "years_to_maturity",
+            "yield",
+            "buy_rate",
+            "sell_price",
+            "bond_type",
+            "bond_key",
+            "source",
+        ),
+    ),
     "mart_equity_daily": SiteSlice(
         source="b3_cotahist",
         columns=("symbol", "date", "open", "high", "low", "close", "volume"),
