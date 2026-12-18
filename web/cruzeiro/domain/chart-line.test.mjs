@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { COMPACT_POINT_CAP, HISTORY_POINT_CAP, chartLine, thinPoints } from "./chart-line";
+import { COMPACT_POINT_CAP, HISTORY_POINT_CAP, chartLine } from "./chart-line";
 import { dateTickIndexes } from "../components/chart-axes";
 
 function dailySeries(count) {
@@ -40,14 +40,22 @@ test("only the Selic target is drawn as steps", () => {
   expect(chartLine(dailySeries(3), "Tudo").stepped).toBe(false);
 });
 
+// Thins a bare list of points through the same entry the pages use.
+function thinPoints(points, maxPoints, stepped) {
+  const series = { key: stepped ? "selic_meta" : "usd_brl", label: "Série", unit: "BRL", points };
+  return chartLine(series, "Tudo", maxPoints).points;
+}
+
 function wave(count) {
   return dailySeries(count).points.map(([date], index) => [date, Math.sin(index / 7) * 10]);
 }
 
-test("a line within the cap is passed through as the same array", () => {
+test("a line within the cap is passed through unchanged", () => {
   const points = wave(100);
-  expect(thinPoints(points, 100, false)).toBe(points);
-  expect(thinPoints(points, 500, true)).toBe(points);
+  const series = { key: "usd_brl", label: "Série", unit: "BRL", points };
+  expect(chartLine(series, "Tudo", 100).points).toEqual(points);
+  expect(chartLine(series, "Tudo", 100).thinnedFrom).toBeUndefined();
+  expect(chartLine({ ...series, key: "selic_meta" }, "Tudo", 500).thinnedFrom).toBeUndefined();
 });
 
 test("a thinned line keeps its first and last point and never exceeds the cap", () => {
@@ -103,9 +111,9 @@ test("the axis labels the same dates on a thinned line as on the full line, at e
   const full = series.points;
   const line = chartLine(series, "Tudo");
   expect(line.points.length).toBeLessThan(full.length);
-  for (let width = 176; width <= 1580; width += 37) {
+  for (let width = 176; width <= 2400; width += 37) {
     const fullDates = dateTickIndexes(full.map(([date]) => date), width).map((index) => full[index][0]);
-    const thinnedDates = dateTickIndexes(line.points.map(([date]) => date), width, line.source).map((index) => line.points[index][0]);
+    const thinnedDates = dateTickIndexes(line.points.map(([date]) => date), width, line.thinnedFrom).map((index) => line.points[index][0]);
     expect(thinnedDates).toEqual(fullDates);
   }
 });

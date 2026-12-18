@@ -1,6 +1,6 @@
 import type { Point } from "../domain/numbers";
-import type { CycleMark, PointSource } from "./chart";
-import { axisTickIndexes } from "../domain/chart-line";
+import type { CycleMark } from "./chart";
+import { axisTickIndexes, type ThinnedFrom } from "../domain/chart-line";
 import { node, label, monthText, type RenderLine, type Geometry } from "./chart-rendering";
 import { number } from "../domain/numbers";
 
@@ -34,10 +34,11 @@ export function niceScale(values: number[], options: ScaleOptions = {}) {
   return { minimum, maximum, ticks, step, digits: Math.max(0, -Math.floor(Math.log10(step)) + (factor === 2.5 ? 1 : 0)) };
 }
 /** Approved chart geometry and axis placement. */
-export function dateTickIndexes(dates: string[], width: number, source?: PointSource) {
-  if (!source || source.positions.length !== dates.length) return axisTickIndexes(dates.length, width);
+export function dateTickIndexes(dates: string[], width: number, thinnedFrom?: ThinnedFrom) {
+  if (!thinnedFrom || thinnedFrom.positions.length !== dates.length) return axisTickIndexes(dates.length, width);
   // The labels are placed as on the full line, then moved to the kept point that sat at each position.
-  return axisTickIndexes(source.count, width).map((position) => Math.max(0, source.positions.indexOf(position)));
+  const indexes = axisTickIndexes(thinnedFrom.count, width).map((position) => thinnedFrom.positions.indexOf(position));
+  return indexes.includes(-1) ? axisTickIndexes(dates.length, width) : indexes;
 }
 /** Approved chart geometry and axis placement. */
 export function drawEndLabels(svg: SVGElement, lines: RenderLine[], geometry: Geometry) {

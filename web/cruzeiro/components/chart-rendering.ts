@@ -1,10 +1,11 @@
 import type { Point } from "../domain/numbers";
 import { number, dateLabel } from "../domain/numbers";
-import type { CycleMark, PointSource } from "./chart";
+import type { CycleMark } from "./chart";
+import type { ThinnedFrom } from "../domain/chart-line";
 import { niceScale, dateTickIndexes, clipRowsToDomain, valueAtDate, drawEndLabels, drawCycleMarks } from "./chart-axes";
 
 /** One line in the approved SVG renderer. */
-export type RenderLine = { key: string; name: string; rows: Point[]; color: string; format: (value: number) => string; precise?: (value: number) => string; stepped?: boolean; source?: PointSource };
+export type RenderLine = { key: string; name: string; rows: Point[]; color: string; format: (value: number) => string; precise?: (value: number) => string; stepped?: boolean; thinnedFrom?: ThinnedFrom };
 /** Shared geometry for labels and cycle marks. */
 export type Geometry = { xDate: (date: string) => number; y: (value: number) => number; left: number; right: number; top: number; bottom: number; phone: boolean };
 type LabelSettings = { anchor?: string; size?: number; strong?: boolean; sans?: boolean };
@@ -139,7 +140,7 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
     svg.append(label(left - 6, y(value) + 4, options.axis ? options.axis(value, scale.digits) : number(value, scale.digits), { anchor: "end" }));
   });
   if (options.baseline !== undefined) svg.append(node("line", { x1: left, x2: right, y1: y(options.baseline), y2: y(options.baseline), stroke: "var(--d-axis)", "stroke-dasharray": "3 3" }));
-  dateTickIndexes(dates, right - left, lines[0].source).forEach((index) => {
+  dateTickIndexes(dates, right - left, lines[0].thinnedFrom).forEach((index) => {
     const anchor = index === 0 ? "start" : index === dates.length - 1 ? "end" : "middle";
     svg.append(label(x(index), height - 6, monthText(dates[index]), { anchor }));
   });
