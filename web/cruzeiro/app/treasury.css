@@ -1,11 +1,11 @@
 .treasury-screen {
-  --d-c1: #0068dd;
-  --d-neutral: #50545b;
+  --d-c1: lab(41.1109% -5.95395 -59.3825);
+  --d-neutral: lab(32.7122% -0.853404 -2.84538);
   gap: 20px;
 }
 [data-t="dark"] .treasury-screen {
-  --d-c1: #69aafa;
-  --d-neutral: #b7c0cb;
+  --d-c1: lab(62.4648% -13.4279 -53.7612);
+  --d-neutral: lab(69.8361% -0.551105 -1.78801);
 }
 .treasury-screen h1 {
   font-size: 24px;
