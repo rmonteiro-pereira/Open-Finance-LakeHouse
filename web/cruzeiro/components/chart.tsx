@@ -3,10 +3,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { drawBars } from "./chart-bars";
 import { drawLine, type RenderLine } from "./chart-rendering";
+import type { ThinnedFrom } from "../domain/chart-line";
 import { formatValue, number, shiftMonths, type Point } from "../domain/numbers";
 
 /** One rendered series, with only the observations used in this chart. */
-export type ChartLine = { key: string; name: string; unit: string; points: Point[]; stepped?: boolean };
+export type ChartLine = { key: string; name: string; unit: string; points: Point[]; stepped?: boolean; thinnedFrom?: ThinnedFrom };
 /** A real change annotated on the history. */
 export type CycleMark = { date: string; value: number; title: string; detail: string };
 
@@ -51,6 +52,7 @@ export function Chart({
         name: shortNames[item.key] ?? item.name,
         rows: item.points,
         stepped: item.stepped,
+        thinnedFrom: item.thinnedFrom,
         color: index === 0 ? "var(--d-c1)" : "var(--d-neutral)",
         format: (value) => formatValue(item.unit, value),
       }));

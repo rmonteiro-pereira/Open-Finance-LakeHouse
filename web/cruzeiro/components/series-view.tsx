@@ -12,7 +12,7 @@ import { QualityCard, NameRow } from "./series-facts";
 import { SourcePublication } from "./source-publication";
 import { PeriodControl, SeriesTabs, UrlChoice } from "./url-controls";
 import { ACCESS_PATH } from "../domain/account-routes";
-import { chartLine } from "../domain/chart-line";
+import { COMPACT_POINT_CAP, chartLine } from "../domain/chart-line";
 
 function monthText(date: string | null | undefined) {
   return date ? shortMonthLabel(date) : "sem dado";
@@ -101,7 +101,7 @@ function Formula({ item, publication }: { item: DisplaySeries; publication: stri
   return (
     <details className="formula-inline">
       <summary>Como este número é calculado</summary>
-      <p>{formulas[item.key] ?? "Valor publicado pela fonte, sem acumulação. No histórico, a linha conserva todas as observações publicadas no período."}</p>
+      <p>{formulas[item.key] ?? "Valor publicado pela fonte, sem acumulação. No histórico, no período Tudo, a linha mostra os pontos máximos e mínimos de cada trecho; a tabela e o download trazem todas as observações."}</p>
       <p className="meta">Publicação: {publication}</p>
     </details>
   );
@@ -207,7 +207,7 @@ function Related({ series, period }: { series: DisplaySeries[]; period: Period }
                   <b>{show(item, item.points.at(-1)![1])}</b>
                 </span>
               </div>
-              <Chart title={item.label} lines={[chartLine(item, period)]} compact />
+              <Chart title={item.label} lines={[chartLine(item, period, COMPACT_POINT_CAP)]} compact />
               {key.startsWith("focus_") && <p className="meta">Em janeiro, a previsão passa a se referir ao fim do novo ano.</p>}
             </div>
           </div>,
