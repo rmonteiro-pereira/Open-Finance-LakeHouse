@@ -22,6 +22,7 @@ export function chartLine(item: DisplaySeries, period: Period, maxPoints = HISTO
 /**
  * Reduces a line to at most `maxPoints` while keeping its shape: the first and last point, and every local peak and trough.
  * A line already within the cap is returned as it is.
+ * The tooltip reads a thinned secondary line at the nearest kept point at or before the hovered date, which can be a few days earlier under the longest period.
  */
 export function thinPoints(points: Point[], maxPoints: number, stepped: boolean): Point[] {
   if (points.length <= maxPoints) return points;
@@ -60,6 +61,7 @@ function thinStepped(points: Point[], maxPoints: number): Point[] {
   const isChange = (index: number) => index === 0 || points[index][1] !== points[index - 1][1];
   const changeCount = points.reduce((count, _, index) => count + (isChange(index) ? 1 : 0), 0);
   const fillerBudget = maxPoints - changeCount - 1;
+  // Only reached when a stepped line changes more often than the chart can draw; then its overall shape matters more than exact step dates.
   if (fillerBudget < 1) return keepBucketExtremes(points.filter((_, index) => isChange(index) || index === lastIndex), maxPoints);
   const stride = Math.ceil(points.length / fillerBudget);
   return points.filter((_, index) => isChange(index) || index % stride === 0 || index === lastIndex);
