@@ -22,6 +22,8 @@ export function Chart({
   band = false,
   marks = [],
   compact = false,
+  valueScale = 1,
+  valueSuffix = "",
 }: {
   lines: ChartLine[];
   title: string;
@@ -29,6 +31,8 @@ export function Chart({
   band?: boolean;
   marks?: CycleMark[];
   compact?: boolean;
+  valueScale?: number;
+  valueSuffix?: string;
 }) {
   const plot = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -54,7 +58,8 @@ export function Chart({
         stepped: item.stepped,
         thinnedFrom: item.thinnedFrom,
         color: index === 0 ? "var(--d-c1)" : "var(--d-neutral)",
-        format: (value) => formatValue(item.unit, value),
+        format: (value) => (valueScale === 1 ? formatValue(item.unit, value) : `${number(value / valueScale, 2)} ${valueSuffix}`),
+        precise: valueScale === 1 ? undefined : (value) => formatValue(item.unit, value),
       }));
       let height = compact ? 150 : 230;
       if (title.startsWith("Histórico")) height = window.innerWidth < 600 ? 300 : 380;
@@ -66,6 +71,7 @@ export function Chart({
         band,
         marks,
         axis: (value, digits) => {
+          if (valueScale !== 1) return number(value / valueScale, 2);
           if (compact && lines[0]?.unit === "brl") return "R$ " + number(value, 2);
           return number(value, digits) + (lines[0]?.unit.startsWith("percent") ? "%" : "");
         },
@@ -75,7 +81,7 @@ export function Chart({
     observer.observe(host);
     draw();
     return () => observer.disconnect();
-  }, [lines, title, bars, band, marks, compact]);
+  }, [lines, title, bars, band, marks, compact, valueScale, valueSuffix]);
   return (
     <>
       {bars && (

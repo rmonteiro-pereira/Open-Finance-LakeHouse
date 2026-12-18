@@ -32,7 +32,7 @@ export async function CachedTreasuryList({ releasePath, today, product, indexer 
             </div>
           </div>
         </div>
-        <TreasuryFreshness latestDate={release.latestDate} today={today} />
+        <TreasuryFreshness latestDate={release.latestDate} generatedAt={release.generatedAt} today={today} />
         <TreasuryCurve curve={release.curve} product={selected} date={release.latestDate} />
         <div className="tools">
           <UrlChoice field="indexer" label="Indexador" value={chosenIndexer} options={[["Todos", "Todos"], ...indexers.map((name): [string, string] => [name, name])]} />
@@ -78,7 +78,7 @@ export async function CachedTreasuryBond({ releasePath, today, bondKey, period }
             Título vencido em {dateLabel(bond.maturity)}. Este é o histórico das cotações e dos fluxos publicados.
           </p>
         )}
-        <TreasuryFreshness latestDate={release.latestDate} today={today} />
+        <TreasuryFreshness latestDate={release.latestDate} generatedAt={release.generatedAt} today={today} />
         <div className="card treasury-figures">
           <div>
             <span>Preço de venda · {dateLabel(release.latestDate)}</span>

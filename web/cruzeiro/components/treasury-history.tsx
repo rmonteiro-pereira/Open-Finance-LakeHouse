@@ -11,12 +11,26 @@ function quotePoints(quotes: QuoteHistoryPoint[], field: QuoteField): Point[] {
   return quotes.flatMap((quote) => (quote[field] === null ? [] : [[quote.date, quote[field]!] as Point]));
 }
 
-function HistoryCard({ title, description, lines, period }: { title: string; description: string; lines: ChartLine[]; period: Period }) {
+function HistoryCard({
+  title,
+  description,
+  lines,
+  period,
+  valueScale = 1,
+  valueSuffix = "",
+}: {
+  title: string;
+  description: string;
+  lines: ChartLine[];
+  period: Period;
+  valueScale?: number;
+  valueSuffix?: string;
+}) {
   return (
     <section className="card treasury-chart">
       <h2>{title}</h2>
       <p className="meta">{description}</p>
-      <Chart title={`Histórico · ${title}`} lines={lines.map((line) => cappedChartLine(line, period))} />
+      <Chart title={`Histórico · ${title}`} lines={lines.map((line) => cappedChartLine(line, period))} valueScale={valueScale} valueSuffix={valueSuffix} />
     </section>
   );
 }
@@ -84,15 +98,8 @@ export function TreasuryFlowHistory({ flows, bondKey, period }: { flows: Treasur
   const points = (field: "sale_value" | "buyback_value"): Point[] => totals.flatMap((row) => (row[field] === null ? [] : [[row.date, row[field]!] as Point]));
   return (
     <>
-      <HistoryCard
-        title="Vendas e recompras"
-        description="Valores diários do Tesouro Direto · R$ · vendas a investidores e recompras pelo Tesouro. Ausência de registro não significa zero."
-        period={period}
-        lines={[
-          { key: "treasury_sales", name: "Vendas", unit: "brl", points: points("sale_value") },
-          { key: "treasury_buybacks", name: "Recompras", unit: "brl", points: points("buyback_value") },
-        ]}
-      />
+      <FlowCard title="Vendas a investidores" name="Vendas" seriesKey="treasury_sales" points={points("sale_value")} period={period} />
+      <FlowCard title="Recompras pelo Tesouro" name="Recompras" seriesKey="treasury_buybacks" points={points("buyback_value")} period={period} />
       <details className="card">
         <summary>Ver o fluxo · últimas 20 datas</summary>
         <table className="grid treasury-table">
@@ -118,5 +125,39 @@ export function TreasuryFlowHistory({ flows, bondKey, period }: { flows: Treasur
         </table>
       </details>
     </>
+  );
+}
+
+function FlowCard({ title, name, seriesKey, points, period }: { title: string; name: string; seriesKey: string; points: Point[]; period: Period }) {
+  if (!points.length)
+    return (
+      <section className="card">
+        <h2>{title}</h2>
+        <p>Sem fluxo publicado neste histórico.</p>
+      </section>
+    );
+  const maximum = Math.max(...points.map((point) => Math.abs(point[1])));
+  let scale = 1;
+  let suffix = "";
+  if (maximum >= 1_000_000_000) {
+    scale = 1_000_000_000;
+    suffix = "bi";
+  } else if (maximum >= 1_000_000) {
+    scale = 1_000_000;
+    suffix = "mi";
+  } else if (maximum >= 1_000) {
+    scale = 1_000;
+    suffix = "mil";
+  }
+  const unit = suffix ? `R$ ${suffix}` : "R$";
+  return (
+    <HistoryCard
+      title={title}
+      description={`Valores diários · eixo em ${unit}. Valores exatos no gráfico e na tabela. Ausência de registro não significa zero.`}
+      period={period}
+      valueScale={scale}
+      valueSuffix={suffix}
+      lines={[{ key: seriesKey, name, unit: "brl", points }]}
+    />
   );
 }

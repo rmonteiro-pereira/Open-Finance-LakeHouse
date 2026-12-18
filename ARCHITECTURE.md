@@ -106,8 +106,9 @@ The pinned snapshot retains its public catalog URL so download credits remain ac
 Publication filters runs before retention when `OFL_PUBLISH_FIRST_RUN` is set, preserving hidden objects.
 `SITE_SLICES` in `ofl/publish.py` lets a private mart release one source's rows and fixed columns for the site: today the
 daily B3 COTAHIST prices of `mart_equity_daily` (symbol, date, open, high, low, close, volume), published as non-commercial use by
-the owner's decision of 16 Dec 2026. The slice is uploaded for the site but listed as `derived` with `download: false`, so the API
-and MCP do not offer it; Yahoo rows and the computed columns stay private. `mcp.py` adapts those queries to five read-only tools using the official
+the owner's decision of 16 Dec 2026, and the Tesouro Direto quotes of `mart_yield_curve` under ODbL, filtered to `source = tesouro_direto`
+with explicit quote columns including source identity. Each slice is uploaded for the site but listed as `derived` with `download: false`, so the API
+and MCP do not offer it; Yahoo and ANBIMA rows and unpublished computed columns stay private. `mcp.py` adapts those queries to five read-only tools using the official
 stateless Streamable HTTP transport with JSON replies. It validates typed tool arguments
 and executes synchronous queries in the thread pool, returning exact representation text
 rather than parsing numbers again. `request_checks.py` owns common bounded JSON-body

@@ -14,3 +14,10 @@ test("the raw reader requests only the two authorised tables and their explicit 
   expect(result.stderr.toString()).toBe("");
   expect(result.exitCode).toBe(0);
 });
+
+test("disjoint retail-flow dates stay visible and stale flow-only releases are labelled", () => {
+  const script = fileURLToPath(new URL("../test-support/treasury-flow-case.mjs", import.meta.url));
+  const result = Bun.spawnSync([process.execPath, script], { stdout: "pipe", stderr: "pipe" });
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});

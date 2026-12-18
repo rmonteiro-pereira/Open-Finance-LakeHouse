@@ -17,13 +17,13 @@ export function TreasurySource() {
 }
 
 /** Use the series quality wording for daily data more than seven days old. */
-export function TreasuryFreshness({ latestDate, today }: { latestDate: string; today: string }) {
-  if (!latestDate) return null;
-  const age = Math.floor((Date.parse(today) - Date.parse(latestDate)) / 86_400_000);
+export function TreasuryFreshness({ latestDate, generatedAt, today }: { latestDate: string; generatedAt: string; today: string }) {
+  const date = latestDate || generatedAt.slice(0, 10);
+  const age = Math.floor((Date.parse(today) - Date.parse(date)) / 86_400_000);
   if (age <= 7) return null;
   return (
     <p className="notice" role="status">
-      <StateBadge ok={false} /> Atualização atrasada: {age} dias, prazo de 7. Última observação em {dateLabel(latestDate)}.
+      <StateBadge ok={false} /> Atualização atrasada: {age} dias, prazo de 7. {latestDate ? "Última observação" : "Publicação"} em {dateLabel(date)}.
     </p>
   );
 }
