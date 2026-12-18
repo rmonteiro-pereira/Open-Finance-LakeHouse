@@ -13,6 +13,7 @@ import { SourcePublication } from "./source-publication";
 import { PeriodControl, SeriesTabs, UrlChoice } from "./url-controls";
 import { ACCESS_PATH } from "../domain/account-routes";
 import { COMPACT_POINT_CAP, chartLine } from "../domain/chart-line";
+import { defaultComparison, defaultSecondLine } from "../domain/series-view-request";
 
 function monthText(date: string | null | undefined) {
   return date ? shortMonthLabel(date) : "sem dado";
@@ -107,7 +108,7 @@ function Formula({ item, publication }: { item: DisplaySeries; publication: stri
   );
 }
 function HistoryCard({ item, series, period, query, publication }: { item: DisplaySeries; series: DisplaySeries[]; period: Period; query: Query; publication: string }) {
-  const comparison = series.find((entry) => entry.key === field(query, "comparison", item.key === "ipca_12m" ? "selic_meta" : "ipca_12m"));
+  const comparison = series.find((entry) => entry.key === field(query, "comparison", defaultComparison(item.key)));
   const lines = [chartLine(item, period)];
   if (comparison && comparison.key !== item.key) {
     const line = chartLine(comparison, period);
@@ -218,7 +219,7 @@ function Related({ series, period }: { series: DisplaySeries[]; period: Period }
 }
 const months = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 function MonthlyTable({ item, series, query }: { item: DisplaySeries; series: DisplaySeries[]; query: Query }) {
-  const second = series.find((entry) => entry.key === field(query, "second", item.key === "juro_real" ? "ipca_12m" : "juro_real"));
+  const second = series.find((entry) => entry.key === field(query, "second", defaultSecondLine(item.key)));
   const primaryMap = new Map(monthlyRows(item.points).map((point) => [point[0].slice(0, 7), point[1]]));
   const secondMap = new Map(monthlyRows(second?.points ?? []).map((point) => [point[0].slice(0, 7), point[1]]));
   const latestYear = Number(item.points.at(-1)![0].slice(0, 4));

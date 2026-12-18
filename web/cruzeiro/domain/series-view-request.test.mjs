@@ -1,0 +1,41 @@
+import { expect, test } from "bun:test";
+import { cacheableSeriesView, defaultComparison, defaultSecondLine, isPlainCatalogAddress } from "./series-view-request";
+
+const YEAR = 2026;
+
+test("an address with no choices and one that names the defaults share a cache key", () => {
+  const plain = cacheableSeriesView("ipca", "2A", {}, YEAR);
+  const explicit = cacheableSeriesView("ipca", "2A", { tab: "historico", comparison: defaultComparison("ipca"), second: defaultSecondLine("ipca") }, YEAR);
+  expect(plain).toEqual({ seriesKey: "ipca", period: "2A", tab: "historico", year: YEAR });
+  expect(explicit).toEqual(plain);
+});
+
+test("period, tab, series and year each give a page of their own", () => {
+  const base = cacheableSeriesView("ipca", "2A", {}, YEAR);
+  expect(cacheableSeriesView("ipca", "Tudo", {}, YEAR)).not.toEqual(base);
+  expect(cacheableSeriesView("ipca", "2A", { tab: "mes-a-mes" }, YEAR)).not.toEqual(base);
+  expect(cacheableSeriesView("usd_brl", "2A", {}, YEAR)).not.toEqual(base);
+  expect(cacheableSeriesView("ipca", "2A", {}, YEAR + 1)).not.toEqual(base);
+});
+
+test("a comparison other than the default is drawn on demand where the tab shows it", () => {
+  expect(cacheableSeriesView("ipca", "2A", { comparison: "usd_brl" }, YEAR)).toBeNull();
+  expect(cacheableSeriesView("ipca", "2A", { tab: "indicadores", comparison: "usd_brl" }, YEAR)).not.toBeNull();
+});
+
+test("a second line other than the default is drawn on demand on the tabs that show it", () => {
+  expect(cacheableSeriesView("ipca", "2A", { tab: "mes-a-mes", second: "selic_meta" }, YEAR)).toBeNull();
+  expect(cacheableSeriesView("ipca", "2A", { tab: "qualidade-e-origem", second: "selic_meta" }, YEAR)).not.toBeNull();
+});
+
+test("the defaults follow the series that the page itself is", () => {
+  expect(defaultComparison("ipca_12m")).toBe("selic_meta");
+  expect(defaultComparison("selic_meta")).toBe("ipca_12m");
+  expect(defaultSecondLine("juro_real")).toBe("ipca_12m");
+  expect(defaultSecondLine("ipca")).toBe("juro_real");
+});
+
+test("only a catalog address with no parameters is cached", () => {
+  expect(isPlainCatalogAddress({})).toBe(true);
+  expect(isPlainCatalogAddress({ family: "Juros" })).toBe(false);
+});

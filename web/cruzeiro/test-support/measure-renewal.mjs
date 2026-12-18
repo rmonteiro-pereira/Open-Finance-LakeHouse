@@ -33,7 +33,9 @@ function startSnapshotStub() {
       if (path.endsWith("/manifest.json") && path.startsWith("/release-")) {
         const real = await (await fetch(`${REAL_SNAPSHOT_URL}/latest.json`)).json();
         const manifest = await (await fetch(`${REAL_SNAPSHOT_URL}/${real.manifest}`)).json();
-        return Response.json({ ...manifest, run_id: path.split("/")[1] });
+        // The second release is published a day and a half later, so the pages that print the publication date show which release they were drawn from.
+        const generatedAt = path.startsWith(`/${SECOND_RELEASE}/`) ? new Date(Date.parse(manifest.generated_at) + 36 * 3600 * 1000).toISOString() : manifest.generated_at;
+        return Response.json({ ...manifest, run_id: path.split("/")[1], generated_at: generatedAt });
       }
       if (FAIL_REAL_INTEREST && path.includes("mart_real_interest")) return new Response(null, { status: 503 });
       const forwarded = await fetch(REAL_SNAPSHOT_URL + path);
@@ -97,9 +99,30 @@ async function visitManyPages() {
   console.log(`visited ${paths.length} pages (${uniqueKeys.slice(0, SERIES_PAGES_TO_VISIT).length} series, ${STOCK_CODES.length} stocks, ${COMPARISONS_TO_VISIT} comparisons), slowest ${slowest.toFixed(2)}s, scope peak ${memoryPeakMiB().toFixed(0)} MiB`);
 }
 
+const PUBLICATION_PATTERN = /Publicação: (?:<!-- -->)?(\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2})/;
+const PAGES_PRINTING_PUBLICATION = ["/series", "/series/ipca", "/series/selic_meta", "/series/usd_brl"];
+
+/** The publication date a page printed, which names the release it was drawn from. */
+function publicationOf(page) {
+  return PUBLICATION_PATTERN.exec(page.body)?.[1] ?? "none";
+}
+
 function servedRelease(connectPage) {
   if (connectPage.body.includes(SECOND_RELEASE)) return SECOND_RELEASE;
   return connectPage.body.includes(FIRST_RELEASE) ? FIRST_RELEASE : "unknown";
+}
+
+const firstPublication = new Map();
+const changedAtRound = new Map();
+
+/** Remembers the publication each page showed first and the round in which it first showed another one. */
+function noteFirstChanges(round, pages) {
+  pages.forEach((page, index) => {
+    const path = PAGES_PRINTING_PUBLICATION[index];
+    const publication = publicationOf(page);
+    if (!firstPublication.has(path)) firstPublication.set(path, publication);
+    if (publication !== firstPublication.get(path) && !changedAtRound.has(path)) changedAtRound.set(path, round);
+  });
 }
 
 async function runRounds() {
@@ -115,12 +138,16 @@ async function runRounds() {
     }
     const results = [];
     for (const path of ["/", "/series", "/acoes", "/conectar"]) results.push(await timeRequest(path));
-    slowestPage = Math.max(slowestPage, ...results.map((result) => result.seconds));
+    const seriesPages = [];
+    for (const path of PAGES_PRINTING_PUBLICATION) seriesPages.push(await timeRequest(path));
+    noteFirstChanges(round, seriesPages);
+    slowestPage = Math.max(slowestPage, ...results.map((result) => result.seconds), ...seriesPages.map((result) => result.seconds));
     const elapsed = String(Math.round((Date.now() - startedAt) / 1000)).padStart(3);
     console.log(`t=${elapsed}s  ${results.slice(0, 3).map(describe).join("   ")}   ${describe(results[3])} ${servedRelease(results[3])}`);
     await new Promise((resolve) => setTimeout(resolve, ROUND_PAUSE_MS));
   }
   clearInterval(poller);
+  for (const path of PAGES_PRINTING_PUBLICATION) console.log(`${path}: ${changedAtRound.has(path) ? `shows the second release from round ${changedAtRound.get(path)} (switch at round ${SWITCH_AT_ROUND})` : "never changed"}`);
   console.log(`slowest page ${slowestPage.toFixed(2)}s; /healthz ${healthSeconds.length} polls, slowest ${Math.max(...healthSeconds).toFixed(2)}s`);
   console.log(`memory peak of the scope: ${memoryPeakMiB().toFixed(0)} MiB of 256`);
 }
