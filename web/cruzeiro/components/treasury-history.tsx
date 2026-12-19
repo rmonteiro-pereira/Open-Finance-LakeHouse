@@ -69,7 +69,7 @@ export function TreasuryQuoteHistory({ quotes, period }: { quotes: QuoteHistoryP
     <>
       <HistoryCard
         title="Preço de mercado"
-        description="Preço de venda por unidade · R$. O snapshot não publica preço na curva; nenhuma estimativa é acrescentada."
+        description="Preço de venda por unidade · R$. O Tesouro não publica preço na curva de juros; nenhuma estimativa é acrescentada."
         period={period}
         dateDomain={dateDomain}
         showEndDates

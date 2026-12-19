@@ -33,6 +33,7 @@ const routeDetail = await detail({ params: Promise.resolve({ bond: encodeURIComp
 for (const element of [await CachedTreasuryList(routeList.props), await CachedTreasuryBond(routeDetail.props)]) {
   const html = renderToStaticMarkup(createElement("main", null, element));
   expect(html).not.toMatch(/bcb|demab|bacen|anbima/i);
+  expect(html).not.toMatch(/snapshot|\bmart\b|parquet/i);
   expect(html).toContain("Tesouro");
 }
 expect(renderToStaticMarkup(await CachedTreasuryBond({ ...routeDetail.props, today: "2029-01-01" }))).toContain("Título vencido");
