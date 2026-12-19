@@ -1,3 +1,5 @@
+import { treasuryBondPath } from "../cruzeiro/domain/treasury-bonds";
+
 // Fills the snapshot caches once at server start by asking the server for its own heavy pages, one at a time.
 // A page is the only way to fill the caches: a cached read cannot run outside a request.
 // The reads run in sequence because on a small server (15% of a CPU) concurrent cold reads starve the health check.
@@ -43,4 +45,37 @@ export async function warmSnapshotCaches(): Promise<void> {
     }
   }
   state.ready = true;
+}
+
+let latestBondRelease: string | undefined;
+let pendingBonds: string[] = [];
+let warmingBonds = false;
+
+/** Renew the background queue when the snapshot cache discovers a new release. */
+export function scheduleBondWarmup(releasePath: string, bondKeys: string[]): void {
+  if (latestBondRelease === releasePath) return;
+  latestBondRelease = releasePath;
+  pendingBonds = [...new Set(bondKeys)];
+  if (!warmingBonds) void warmBondPages();
+}
+
+async function warmBondPages(): Promise<void> {
+  warmingBonds = true;
+  const origin = `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
+  try {
+    while (!isWarm()) await new Promise((resolve) => setTimeout(resolve, LISTEN_POLL_MS));
+    while (pendingBonds.length) {
+      const bondKey = pendingBonds.shift()!;
+      const path = treasuryBondPath(bondKey);
+      try {
+        const response = await fetch(`${origin}${path}`, { signal: AbortSignal.timeout(PAGE_DEADLINE_MS) });
+        await response.arrayBuffer();
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      } catch (error) {
+        console.error(`warm-up of ${path} failed`, error);
+      }
+    }
+  } finally {
+    warmingBonds = false;
+  }
 }

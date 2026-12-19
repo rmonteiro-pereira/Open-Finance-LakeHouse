@@ -26,3 +26,23 @@ test("the warm-up asks for the heavy pages one at a time and reports ready only 
   expect(mostAtOnce).toBe(1);
   expect(isWarm()).toBe(true);
 });
+
+test("bond warm-up follows releases sequentially after readiness", async () => {
+  const asked = [];
+  const server = Bun.serve({
+    port: 0,
+    fetch(request) {
+      asked.push(new URL(request.url).pathname);
+      return new Response("page");
+    },
+  });
+  process.env.PORT = String(server.port);
+  const { scheduleBondWarmup } = await import("../../server/warm-up");
+  scheduleBondWarmup("release-one", ["NTN-B:2045-05-15", "LTN:2027-01-01"]);
+  await Bun.sleep(100);
+  scheduleBondWarmup("release-one", ["NTN-B:2045-05-15"]);
+  scheduleBondWarmup("release-two", ["LTN:2029-01-01"]);
+  await Bun.sleep(100);
+  server.stop(true);
+  expect(asked).toEqual(["/renda-fixa/NTN-B%3A2045-05-15", "/renda-fixa/LTN%3A2027-01-01", "/renda-fixa/LTN%3A2029-01-01"]);
+});

@@ -1,3 +1,4 @@
+import { scheduleBondWarmup } from "./warm-up";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 import { readTreasuryRelease, readTreasurySummary, getLatestManifestPath } from "./snapshot";
@@ -16,7 +17,13 @@ async function currentTreasuryPath(): Promise<string> {
 /** Pin all quote, curve and flow reads to one immutable release, renewed in the background. */
 export async function getTreasuryReleasePath(): Promise<string> {
   await connection();
-  return currentTreasuryPath();
+  const path = await currentTreasuryPath();
+  const release = await getTreasuryReleaseAt(path);
+  scheduleBondWarmup(
+    path,
+    release.bonds.map((bond) => bond.key),
+  );
+  return path;
 }
 
 /** Cache only bond metadata and the latest curve for each immutable release. */
