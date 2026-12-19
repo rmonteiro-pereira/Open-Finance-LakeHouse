@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fixture from "../domain/account-api-fixture.json";
@@ -77,7 +77,10 @@ test("a failed decision shows its message", () => {
 });
 
 test("the invitations list gives each situation its chip and only open ones a Revogar button", () => {
+  // The fixture's open invitation expires on 19 December 2026, so the clock is fixed before that day.
+  setSystemTime(new Date("2026-12-15T12:00:00Z"));
   const html = render(InvitesList, { items: invites });
+  setSystemTime();
   expect(html).toContain("Usado em 12 de dezembro de 2026");
   expect(html).toContain("Expirado em 11 de dezembro de 2026");
   expect(html).toContain("Revogado em 10 de dezembro de 2026");

@@ -1,7 +1,7 @@
 import type { Point } from "../domain/numbers";
 import { number, dateLabel } from "../domain/numbers";
 import type { CycleMark } from "./chart";
-import type { ThinnedFrom } from "../domain/chart-line";
+import { nearestPointIndex, type ThinnedFrom } from "../domain/chart-line";
 import { niceScale, dateAxisTicks, drawDateAxis, clipRowsToDomain, valueAtDate, drawEndLabels, drawCycleMarks, type DateAxis } from "./chart-axes";
 
 /** One line in the approved SVG renderer. */
@@ -30,12 +30,25 @@ type DrawOptions = {
   nonnegative?: boolean;
   baseline?: number;
   band?: boolean;
-  axis?: (value: number, digits: number) => string;
+  axis?: (value: number, digits: number, step: number) => string;
   dateAxis?: DateAxis;
+  dateDomain?: [string, string];
+  endLabelGap?: number;
   unavailableLabel?: string;
 };
 type TooltipText = { text: string; strong?: boolean; color?: string };
-type Inspector = { width: number; left: number; right: number; top: number; bottom: number; x: (index: number) => number; count: number; name: string; describe: (index: number) => TooltipText[] };
+type Inspector = {
+  width: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  x: (index: number) => number;
+  count: number;
+  timePositioned?: boolean;
+  name: string;
+  describe: (index: number) => TooltipText[];
+};
 let gradientCount = 0;
 /** Portuguese month labels shared by the approved axes. */
 export function monthText(date: string) {
@@ -72,6 +85,7 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
   tip.className = "tip";
   tip.hidden = true;
   plot.append(tip);
+  const positions = config.timePositioned ? Array.from({ length: config.count }, (_, index) => config.x(index)) : null;
   let selected = config.count - 1;
   plot.tabIndex = 0;
   plot.setAttribute("role", "group");
@@ -104,7 +118,9 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
   }
   svg.addEventListener("pointermove", (event) => {
     const box = svg.getBoundingClientRect();
-    showAt(Math.round(((((event.clientX - box.left) / box.width) * config.width - config.left) / (config.right - config.left)) * (config.count - 1)));
+    const position = ((event.clientX - box.left) / box.width) * config.width;
+    const index = positions ? nearestPointIndex(positions, position) : Math.round(((position - config.left) / (config.right - config.left)) * (config.count - 1));
+    showAt(index);
   });
   svg.addEventListener("pointerleave", hide);
   plot.onfocus = () => showAt(selected);
@@ -130,16 +146,16 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
   const left = options.left || 44;
   const right = width - (endLabels ? 128 : 16);
   const top = options.marks?.length ? 40 : 14;
-  const domainStart = lines[0].rows[0][0];
-  const domainEnd = lines[0].rows.at(-1)![0];
+  const domainStart = options.dateDomain?.[0] ?? lines[0].rows[0][0];
+  const domainEnd = options.dateDomain?.[1] ?? lines[0].rows.at(-1)![0];
   lines = lines.map((line) => ({ ...line, rows: clipRowsToDomain(line.rows, domainStart, domainEnd, line.stepped) })).filter((line) => line.rows.length);
   const dates = lines[0].rows.map((row) => row[0]);
-  const ticks = dateAxisTicks(dates, right - left, lines[0].thinnedFrom, options.dateAxis);
+  const ticks = dateAxisTicks(options.dateDomain ?? dates, right - left, lines[0].thinnedFrom, options.dateAxis);
   const axisRows = options.dateAxis === "years" ? Math.max(1, Math.ceil(((ticks.length - 1) * 66) / (right - left))) : 1;
   const height = (options.height || 280) + (axisRows - 1) * 16;
   const bottom = height - 28 - (axisRows - 1) * 16;
-  const firstTime = Date.parse(options.dateAxis === "years" ? ticks[0].date : dates[0]);
-  const lastTime = Date.parse(options.dateAxis === "years" ? ticks.at(-1)!.date : dates.at(-1)!);
+  const firstTime = Date.parse(options.dateAxis === "years" ? ticks[0].date : domainStart);
+  const lastTime = Date.parse(options.dateAxis === "years" ? ticks.at(-1)!.date : domainEnd);
   const numeric = lines.flatMap((line) => line.rows.map((row) => row[1])).filter(Number.isFinite);
   const scale = niceScale(numeric, options);
   const low = scale.minimum;
@@ -151,7 +167,7 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
   const svg = node("svg", { width, height, viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": lines.map((line) => line.name).join(", ") });
   scale.ticks.forEach((value) => {
     svg.append(node("line", { x1: left, x2: right, y1: y(value), y2: y(value), stroke: value === low ? "var(--d-axis)" : "var(--d-grid)" }));
-    svg.append(label(left - 6, y(value) + 4, options.axis ? options.axis(value, scale.digits) : number(value, scale.digits), { anchor: "end" }));
+    svg.append(label(left - 6, y(value) + 4, options.axis ? options.axis(value, scale.digits, scale.step) : number(value, scale.digits), { anchor: "end" }));
   });
   if (options.baseline !== undefined) svg.append(node("line", { x1: left, x2: right, y1: y(options.baseline), y2: y(options.baseline), stroke: "var(--d-axis)", "stroke-dasharray": "3 3" }));
   drawDateAxis(svg, ticks, { xDate, y, left, right, top, bottom, phone }, axisRows);
@@ -184,7 +200,7 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
       const last = line.rows.at(-1)!;
       svg.append(node("circle", { cx: xDate(last[0]), cy: y(last[1]), r: 4, fill: color, stroke: "var(--d-surface)", "stroke-width": 2 }));
     });
-  if (endLabels) drawEndLabels(svg, lines, { xDate, y, left, right, top, bottom, phone });
+  if (endLabels) drawEndLabels(svg, lines, { xDate, y, left, right, top, bottom, phone }, options.endLabelGap);
   drawCycleMarks(svg, options.marks || [], lines[0], { xDate, y, left, right, top, bottom, phone });
   plot.append(svg);
   chartInspector(plot, svg, {
@@ -195,6 +211,7 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
     bottom,
     x,
     count: dates.length,
+    timePositioned: !!options.dateDomain,
     name: lines.map((line) => line.name).join(", "),
     describe: (index) => {
       const date = dates[index];

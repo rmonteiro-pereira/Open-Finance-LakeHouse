@@ -140,16 +140,21 @@ test("daily treasury ticks have unique labels in every period, including a thinn
       const ticks = dateAxisTicks(dates, width, line.thinnedFrom, "calendar");
       expect(new Set(ticks.map((tick) => tick.text)).size).toBe(ticks.length);
       expect(ticks.length).toBeGreaterThan(1);
-      expect(ticks.every((tick) => dates.includes(tick.date))).toBe(true);
+      expect(ticks.every((tick) => tick.date.endsWith("-01"))).toBe(true);
+      const span = Date.parse(dates.at(-1)) - Date.parse(dates[0]);
+      for (let index = 1; index < ticks.length; index++) {
+        const gap = ((Date.parse(ticks[index].date) - Date.parse(ticks[index - 1].date)) / span) * width;
+        expect(gap).toBeGreaterThanOrEqual(88);
+      }
     }
   }
 });
 
-test("short daily windows show day/month without changing the existing series axis", () => {
+test("short daily windows show a month start without changing the existing series axis", () => {
   const dates = dailySeries(15).points.map(([date]) => date);
   const ticks = dateAxisTicks(dates, 700, undefined, "calendar");
-  expect(ticks[0].text).toBe("01/01");
-  expect(ticks.at(-1).text).toBe("15/01");
+  expect(ticks[0].text).toBe("jan/00");
+  expect(ticks).toHaveLength(1);
   expect(new Set(ticks.map((tick) => tick.text)).size).toBe(ticks.length);
   expect(dateAxisTicks(dates, 700).map((tick) => tick.date)).toEqual(dateTickIndexes(dates, 700).map((index) => dates[index]));
   expect(dateAxisTicks([], 700, undefined, "calendar")).toEqual([]);
@@ -198,4 +203,15 @@ test("existing one-line endpoint geometry keeps its original spacing", () => {
   );
   expect(positions.map((position) => position.labelY)).toEqual([100, 136]);
   expect(endLabelPositions([], 14, 352)).toEqual([]);
+});
+
+test("pointer inspection uses true point positions inside an extended date window", async () => {
+  const { nearestPointIndex } = await import("./chart-line");
+  const positions = [20, 30, 40];
+  expect(nearestPointIndex(positions, 20)).toBe(0);
+  expect(nearestPointIndex(positions, 30)).toBe(1);
+  expect(nearestPointIndex(positions, 40)).toBe(2);
+  expect(nearestPointIndex(positions, 0)).toBe(0);
+  expect(nearestPointIndex(positions, 100)).toBe(2);
+  expect(nearestPointIndex(positions, 25)).toBe(0);
 });

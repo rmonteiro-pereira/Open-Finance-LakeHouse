@@ -12,6 +12,8 @@ const flows = Buffer.from(
 
 let ranges = [];
 let supportsRanges = true;
+let activeRequests = 0;
+let maximumActiveRequests = 0;
 const manifest = {
   generated_at: "2026-12-17T00:00:00Z",
   marts: [
@@ -21,12 +23,16 @@ const manifest = {
 };
 const server = Bun.serve({
   port: 0,
-  fetch(request) {
+  async fetch(request) {
     const path = new URL(request.url).pathname;
     if (path === "/manifest") return Response.json(manifest);
     const data = path === "/quotes" ? quotes : flows;
     const range = request.headers.get("range");
     ranges.push(range);
+    activeRequests++;
+    maximumActiveRequests = Math.max(maximumActiveRequests, activeRequests);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    activeRequests--;
     if (!supportsRanges) return new Response(data);
     const match = /^bytes=(\d+)-(\d+)$/.exec(range);
     if (!match) return new Response("range required", { status: 400 });
@@ -45,6 +51,7 @@ try {
     supportsRanges = supported;
     ranges = [];
     const release = await readTreasuryRelease("manifest", "LTN:2028-01-01");
+    expect(maximumActiveRequests).toBeGreaterThan(1);
     expect(release.quotes).toHaveLength(1);
     expect(release.flows).toHaveLength(1);
     expect(release.quotes[0].sell_price).toBe(875);

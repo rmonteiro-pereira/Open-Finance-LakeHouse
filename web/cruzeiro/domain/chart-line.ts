@@ -12,7 +12,7 @@ export const HISTORY_POINT_CAP = 2000;
 export const COMPACT_POINT_CAP = 1000;
 
 /** The date axis puts one label per this many pixels. */
-const DATE_LABEL_SPACING_PX = 88;
+export const DATE_LABEL_SPACING_PX = 88;
 /** Most date labels an axis shows, one per `DATE_LABEL_SPACING_PX` up to this many. The axis rule and the positions that thinning keeps both come from this one number. */
 const MOST_DATE_LABELS = 18;
 
@@ -109,4 +109,17 @@ export function cappedChartLine(line: ChartLine, period: Period): ChartLine {
   const kept = keptPositions(points, HISTORY_POINT_CAP, line.stepped ?? false);
   if (!kept) return { ...line, points };
   return { ...line, points: kept.map((position) => points[position]), thinnedFrom: { count: points.length, positions: kept } };
+}
+
+/** Locate the closest drawn point on an axis that also contains dates without observations. */
+export function nearestPointIndex(positions: number[], position: number): number {
+  let low = 0;
+  let high = positions.length - 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (positions[middle] < position) low = middle + 1;
+    else high = middle;
+  }
+  if (low > 0 && position - positions[low - 1] <= positions[low] - position) return low - 1;
+  return low;
 }

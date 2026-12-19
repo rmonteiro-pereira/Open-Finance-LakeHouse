@@ -222,3 +222,13 @@ describe("formatters built once give the same text as before", () => {
     expect(shortMonthLabel("2026-03-01")).toBe("mar/26");
   });
 });
+
+test("scaled flow ticks keep the currency unit and only the decimals needed by their step", async () => {
+  const { axisTickDigits, formatValue } = await import("./numbers");
+  expect(`${formatValue("brl", 30, axisTickDigits(30_000_000 / 1_000_000))} mi`).toBe("R$ 30 mi");
+  expect(`${formatValue("brl", 0.5, axisTickDigits(500_000 / 1_000_000))} mi`).toBe("R$ 0,5 mi");
+  expect(`${formatValue("brl", 2.5, axisTickDigits(2_500_000 / 1_000_000))} mi`).toBe("R$ 2,5 mi");
+  const digits = Math.min(axisTickDigits(2.5), axisTickDigits(5));
+  expect(`${formatValue("brl", 5, digits)} mi`).toBe("R$ 5 mi");
+  expect(formatValue("brl", 30, axisTickDigits(30))).toBe("R$ 30");
+});

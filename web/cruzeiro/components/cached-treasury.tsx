@@ -107,7 +107,7 @@ export async function CachedTreasuryBond({ releasePath, today, bondKey, period }
           </p>
         )}
         <TreasuryQuoteHistory quotes={history.quotes} period={period} />
-        <TreasuryFlowHistory flows={history.flows} bondKey={bondKey} period={period} />
+        <TreasuryFlowHistory flows={history.flows} bondKey={bondKey} period={period} quoteDates={history.quotes.map((quote) => quote.date)} />
         <p className="meta">
           Publicado em {publicationLabel(release.generatedAt)} · <Link href={treasuryBondPath(bond.key)}>Endereço deste título</Link>
         </p>
