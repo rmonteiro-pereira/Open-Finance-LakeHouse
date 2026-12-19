@@ -1,7 +1,7 @@
 import { Chart, type ChartLine } from "./chart";
 import { cappedChartLine } from "../domain/chart-line";
 import { aggregateBondFlows, type TreasuryFlow } from "../domain/treasury-bonds";
-import { dateLabel, formatValue, periodPoints, type Period, type Point } from "../domain/numbers";
+import { dateLabel, formatValue, periodStart, type Period, type Point } from "../domain/numbers";
 import type { TreasuryQuote } from "../domain/treasury-rows";
 
 type QuoteHistoryPoint = Pick<TreasuryQuote, "date" | "yield" | "buy_rate" | "sell_price">;
@@ -61,11 +61,10 @@ function HistoryCard({
 /** Published prices and rates use the series renderer and its exact per-line point cap. */
 export function TreasuryQuoteHistory({ quotes, period }: { quotes: QuoteHistoryPoint[]; period: Period }) {
   if (!quotes.length) return <p className="notice">Sem histórico de cotações nesta publicação.</p>;
-  const dates = periodPoints(
-    quotes.map((quote): Point => [quote.date, 0]),
-    period,
-  );
-  const dateDomain: [string, string] = [dates[0][0], dates.at(-1)![0]];
+  const reference = quotes.map((quote): Point => [quote.date, 0]);
+  const cutoff = periodStart(reference, period);
+  const dateDomain: [string, string] = [cutoff ?? reference[0][0], reference.at(-1)![0]];
+  const selectedQuotes = cutoff ? quotes.filter((quote) => quote.date > cutoff) : quotes;
   return (
     <>
       <HistoryCard
@@ -74,7 +73,7 @@ export function TreasuryQuoteHistory({ quotes, period }: { quotes: QuoteHistoryP
         period={period}
         dateDomain={dateDomain}
         showEndDates
-        lines={[{ key: "treasury_price", name: "Preço de mercado", unit: "brl", points: quotePoints(quotes, "sell_price") }]}
+        lines={[{ key: "treasury_price", name: "Preço de mercado", unit: "brl", points: quotePoints(selectedQuotes, "sell_price") }]}
       />
       <HistoryCard
         title="Taxas de compra e venda"
@@ -83,8 +82,8 @@ export function TreasuryQuoteHistory({ quotes, period }: { quotes: QuoteHistoryP
         dateDomain={dateDomain}
         showEndDates
         lines={[
-          { key: "treasury_sell_rate", name: "Taxa de venda", unit: "percent", points: quotePoints(quotes, "yield") },
-          { key: "treasury_buy_rate", name: "Taxa de compra", unit: "percent", points: quotePoints(quotes, "buy_rate") },
+          { key: "treasury_sell_rate", name: "Taxa de venda", unit: "percent", points: quotePoints(selectedQuotes, "yield") },
+          { key: "treasury_buy_rate", name: "Taxa de compra", unit: "percent", points: quotePoints(selectedQuotes, "buy_rate") },
         ]}
       />
       <details className="card">
@@ -128,16 +127,14 @@ export function TreasuryFlowHistory({ flows, bondKey, period, quoteDates }: { fl
       </section>
     );
   const reference = quoteDates.length ? quoteDates : totals.map((row) => row.date);
-  const selectedDates = periodPoints(
-    reference.map((date): Point => [date, 0]),
-    period,
-  );
-  const dateDomain: [string, string] = [selectedDates[0][0], selectedDates.at(-1)![0]];
+  const referencePoints = reference.map((date): Point => [date, 0]);
+  const cutoff = periodStart(referencePoints, period);
+  const dateDomain: [string, string] = [cutoff ?? reference[0], reference.at(-1)!];
   const points = (field: "sale_value" | "buyback_value"): Point[] => totals.flatMap((row) => (row[field] === null ? [] : [[row.date, row[field]!] as Point]));
   return (
     <>
-      <FlowCard title="Vendas a investidores" name="Vendas" seriesKey="treasury_sales" points={points("sale_value")} dateDomain={dateDomain} />
-      <FlowCard title="Recompras pelo Tesouro" name="Recompras" seriesKey="treasury_buybacks" points={points("buyback_value")} dateDomain={dateDomain} />
+      <FlowCard title="Vendas a investidores" name="Vendas" seriesKey="treasury_sales" points={points("sale_value")} dateDomain={dateDomain} cutoff={cutoff} />
+      <FlowCard title="Recompras pelo Tesouro" name="Recompras" seriesKey="treasury_buybacks" points={points("buyback_value")} dateDomain={dateDomain} cutoff={cutoff} />
       <details className="card">
         <summary>Ver o fluxo · últimas 20 datas</summary>
         <table className="grid treasury-table">
@@ -166,9 +163,9 @@ export function TreasuryFlowHistory({ flows, bondKey, period, quoteDates }: { fl
   );
 }
 
-function FlowCard({ title, name, seriesKey, points, dateDomain }: { title: string; name: string; seriesKey: string; points: Point[]; dateDomain: [string, string] }) {
-  const inPeriod = points.filter(([date]) => date >= dateDomain[0] && date <= dateDomain[1]);
-  const previous = points.findLast(([date]) => date < dateDomain[0]);
+function FlowCard({ title, name, seriesKey, points, dateDomain, cutoff }: { title: string; name: string; seriesKey: string; points: Point[]; dateDomain: [string, string]; cutoff: string | null }) {
+  const inPeriod = points.filter(([date]) => (cutoff ? date > cutoff : date >= dateDomain[0]) && date <= dateDomain[1]);
+  const previous = points.findLast(([date]) => (cutoff ? date <= cutoff : date < dateDomain[0]));
   const subject = name === "Vendas" ? "vendas a investidores" : "recompras";
   if (!inPeriod.length)
     return (
@@ -200,6 +197,7 @@ function FlowCard({ title, name, seriesKey, points, dateDomain }: { title: strin
       valueScale={scale}
       valueSuffix={suffix}
       trimAxisDecimals
+      showEndDates
       lines={[{ key: seriesKey, name, unit: "brl", points: inPeriod }]}
     />
   );

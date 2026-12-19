@@ -68,3 +68,33 @@ expect(charts.map((chart) => chart.dateDomain)).toEqual([
   ["2025-01-02", "2026-12-18"],
   ["2025-01-02", "2026-12-18"],
 ]);
+
+charts.length = 0;
+renderToStaticMarkup(
+  createElement(TreasuryFlowHistory, {
+    flows: [
+      { ...base, date: "2026-06-18", sale_value: 100 },
+      { ...base, date: "2026-06-19", sale_value: 200, buyback_value: 300 },
+    ],
+    bondKey,
+    period: "6M",
+    quoteDates: ["2026-06-22", "2026-12-18"],
+  }),
+);
+expect(charts).toHaveLength(2);
+expect(charts[0].dateDomain).toEqual(["2026-06-18", "2026-12-18"]);
+expect(charts[0].lines[0].points).toEqual([["2026-06-19", 200]]);
+expect(charts[1].lines[0].points).toEqual([["2026-06-19", 300]]);
+expect(charts[0].lines[0].endLabel).toBe("Vendas · 19/06/2026");
+expect(charts[1].lines[0].endLabel).toBe("Recompras · 19/06/2026");
+
+const cutoffOnly = renderToStaticMarkup(
+  createElement(TreasuryFlowHistory, {
+    flows: [{ ...base, date: "2026-06-18", sale_value: 100, buyback_value: 200 }],
+    bondKey,
+    period: "6M",
+    quoteDates: ["2026-06-22", "2026-12-18"],
+  }),
+);
+expect(cutoffOnly).toContain("Sem vendas a investidores desde 18/06/2026.");
+expect(cutoffOnly).toContain("Sem recompras desde 18/06/2026.");
