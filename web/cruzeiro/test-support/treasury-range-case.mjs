@@ -51,13 +51,14 @@ try {
     supportsRanges = supported;
     ranges = [];
     const release = await readTreasuryRelease("manifest", "LTN:2028-01-01");
-    expect(maximumActiveRequests).toBeGreaterThan(1);
+    expect(maximumActiveRequests).toBeLessThanOrEqual(6);
     expect(release.quotes).toHaveLength(1);
     expect(release.flows).toHaveLength(1);
     expect(release.quotes[0].sell_price).toBe(875);
     expect(release.flows[0].sale_value).toBe(1750);
     expect(ranges.every((range) => range !== null)).toBe(true);
     if (supported) {
+      expect(ranges).toHaveLength(6);
       ranged = release;
       expect(ranges).toContain(`bytes=${quotes.length - 8}-${quotes.length - 1}`);
     } else {

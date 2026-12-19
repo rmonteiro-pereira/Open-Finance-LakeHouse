@@ -1,6 +1,7 @@
 // The site's only data source: the snapshot `ofl publish` pushes after each gold run.
 // Nothing here talks to the cluster.
-import { parquetRead, parquetReadObjects, parquetScan, asyncBufferFromUrl, cachedAsyncBuffer, parquetMetadataAsync, type AsyncBuffer } from "hyparquet";
+import { parquetRead, parquetReadObjects, parquetScan, parquetMetadataAsync, type FileMetaData, type AsyncBuffer } from "hyparquet";
+import { requestSnapshot, snapshotRangeBuffer } from "./snapshot-http";
 import { compressors } from "hyparquet-compressors";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
@@ -78,20 +79,18 @@ function baseUrl(): string {
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${baseUrl()}/${path}`, { signal: signal ?? AbortSignal.timeout(30_000), redirect: "error" });
-  if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
-  return res.json() as Promise<T>;
+  const { bytes } = await requestSnapshot(`${baseUrl()}/${path}`, undefined, signal);
+  return JSON.parse(new TextDecoder().decode(bytes)) as T;
 }
 
 async function getRows(path: string, columns: string[], filter?: TreasuryRowFilter, mart?: Mart): Promise<Record<string, unknown>[]> {
   if (!filter || !mart) {
-    const res = await fetch(`${baseUrl()}/${path}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
-    if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
-    return parquetReadObjects({ file: await res.arrayBuffer(), columns, compressors });
+    const { bytes } = await requestSnapshot(`${baseUrl()}/${path}`);
+    return parquetReadObjects({ file: bytes, columns, compressors });
   }
   const file = await treasuryFile(mart);
   const metadata = await parquetMetadataAsync(file, { initialFetchSize: 8 });
-  const scan = await parquetScan({ file, metadata, columns, compressors, pruningFilter: { [filter.column]: { $eq: filter.value } } });
+  const scan = await parquetScan({ file: coalescedTreasuryFile(file, metadata, columns), metadata, columns, compressors, pruningFilter: { [filter.column]: { $eq: filter.value } } });
   const rows: Record<string, unknown>[] = [];
   for (const range of scan.ranges) {
     const values = await scan.readColumn({ ...range, column: filter.column });
@@ -281,14 +280,13 @@ async function getColumnArrays(path: string, columns: string[], mart?: Mart): Pr
   if (mart) {
     file = await treasuryFile(mart);
   } else {
-    const res = await fetch(`${baseUrl()}/${path}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
-    if (!res.ok) throw new Error(`snapshot: ${path} answered ${res.status}`);
-    file = await res.arrayBuffer();
+    const { bytes } = await requestSnapshot(`${baseUrl()}/${path}`);
+    file = bytes;
   }
   const metadata = mart ? await parquetMetadataAsync(file, { initialFetchSize: 8 }) : undefined;
   const chunks: Record<string, { rowStart: number; values: ArrayLike<unknown> }[]> = {};
   await parquetRead({
-    file,
+    file: metadata ? coalescedTreasuryFile(file, metadata, columns) : file,
     metadata,
     columns,
     compressors,
@@ -315,12 +313,28 @@ async function getColumns(path: string): Promise<EquityColumns> {
 }
 
 async function treasuryFile(mart: Mart): Promise<AsyncBuffer> {
-  const file = await asyncBufferFromUrl({
-    url: `${baseUrl()}/${mart.path}`,
-    byteLength: mart.bytes,
-    fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(30_000), redirect: "error" }),
+  return snapshotRangeBuffer(`${baseUrl()}/${mart.path}`, mart.bytes);
+}
+
+function coalescedTreasuryFile(file: AsyncBuffer, metadata: FileMetaData, columns: string[]): AsyncBuffer {
+  const spans = metadata.row_groups.map((group) => {
+    const chunks = group.columns.flatMap(({ meta_data: column }) => {
+      if (!column || !columns.includes(column.path_in_schema[0])) return [];
+      const start = Number(column.dictionary_page_offset ?? column.data_page_offset);
+      return [{ start, end: start + Number(column.total_compressed_size) }];
+    });
+    return { start: Math.min(...chunks.map((chunk) => chunk.start)), end: Math.max(...chunks.map((chunk) => chunk.end)) };
   });
-  return cachedAsyncBuffer(file, { minSize: 0 });
+  return {
+    byteLength: file.byteLength,
+    async slice(start, end = file.byteLength) {
+      const span = spans.find((span) => start >= span.start && end <= span.end);
+      if (!span) return file.slice(start, end);
+      // One request covers the selected column chunks of this group; sibling columns reuse it.
+      const bytes = await file.slice(span.start, span.end);
+      return bytes.slice(start - span.start, end - span.start);
+    },
+  };
 }
 
 /** Read a small bond index and the current curve, without retaining quote or flow histories. */

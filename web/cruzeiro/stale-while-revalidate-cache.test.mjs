@@ -101,3 +101,19 @@ test("tag invalidation is refused loudly", async () => {
   const { cache } = cacheWithLog(BIG_BUDGET);
   await expect(cache.updateTags(["tag"])).rejects.toThrow("tag invalidation not supported");
 });
+
+test("rejected fills and errored use-cache streams are not stored and a later fill succeeds", async () => {
+  const { cache } = cacheWithLog(BIG_BUDGET);
+  await expect(cache.set("failed", Promise.reject(new Error("snapshot unavailable")))).rejects.toThrow("snapshot unavailable");
+  expect(await cache.get("failed")).toBeUndefined();
+  const broken = entryAged(0, LIVE);
+  broken.value = new ReadableStream({
+    start(controller) {
+      controller.error(new Error("snapshot unavailable"));
+    },
+  });
+  await expect(cache.set("failed", Promise.resolve(broken))).rejects.toThrow("snapshot unavailable");
+  expect(await cache.get("failed")).toBeUndefined();
+  await cache.set("failed", Promise.resolve(entryAged(0, LIVE, "recovered")));
+  expect(await textOf(await cache.get("failed"))).toBe("recovered");
+});

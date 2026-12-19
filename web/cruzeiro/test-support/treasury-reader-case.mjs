@@ -24,12 +24,10 @@ const rows = [
   { bond_key: "LFT:2030-03-01", date: new Date("2026-12-15"), source: "excluded_source" },
 ];
 mock.module("hyparquet", () => ({
-  asyncBufferFromUrl: async ({ url }) => {
-    await fetch(url);
-    return new ArrayBuffer(1);
+  parquetMetadataAsync: async (file) => {
+    await file.slice(0, 1);
+    return { row_groups: [] };
   },
-  cachedAsyncBuffer: (file) => file,
-  parquetMetadataAsync: async () => ({}),
   parquetRead() {},
   parquetScan: async ({ columns, pruningFilter }) => {
     columnsAsked.push(columns);
@@ -47,8 +45,8 @@ mock.module("hyparquet", () => ({
   },
 }));
 const { readTreasuryRelease } = await import("../../server/snapshot");
-const curve = { name: "mart_yield_curve", path: "curve.parquet", redistribution: "derived", download: false, inputs: ["tesouro_direto"] };
-const flow = { name: "mart_treasury_flow_daily", path: "flow.parquet", redistribution: "open", download: true, inputs: ["tesouro_sales", "tesouro_buybacks"] };
+const curve = { name: "mart_yield_curve", path: "curve.parquet", bytes: 1, redistribution: "derived", download: false, inputs: ["tesouro_direto"] };
+const flow = { name: "mart_treasury_flow_daily", path: "flow.parquet", bytes: 1, redistribution: "open", download: true, inputs: ["tesouro_sales", "tesouro_buybacks"] };
 const originalFetch = globalThis.fetch;
 process.env.SNAPSHOT_URL = "http://localhost:8766";
 async function readWith(marts) {
