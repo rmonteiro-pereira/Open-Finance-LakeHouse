@@ -6,7 +6,7 @@ export function TreasurySource() {
   return (
     <div className="treasury-source meta">
       Fonte: <a href="https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto">Tesouro Transparente</a>
-      {" · Licença "}
+      {" · Licença\u00a0"}
       <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>
       {" · "}
       <a href="https://www.tesourotransparente.gov.br/ckan/dataset/f0468ecc-ae97-4287-89c2-6d8139fb4343">Vendas</a>

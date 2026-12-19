@@ -98,10 +98,13 @@ async function getRows(path: string, columns: string[], filter?: TreasuryRowFilt
     const indexes = matchingTreasuryRows(values, filter.value);
     if (!indexes.length) continue;
     const selected = indexes.map((): Record<string, unknown> => ({}));
-    for (const column of columns) {
-      const data = column === filter.column ? values : await scan.readColumn({ ...range, column });
-      for (let index = 0; index < indexes.length; index++) selected[index][column] = data[indexes[index]];
-    }
+    // Keep one row group in flight while independent columns share the network wait.
+    await Promise.all(
+      columns.map(async (column) => {
+        const data = column === filter.column ? values : await scan.readColumn({ ...range, column });
+        for (let index = 0; index < indexes.length; index++) selected[index][column] = data[indexes[index]];
+      }),
+    );
     rows.push(...selected);
   }
   return rows;
@@ -338,7 +341,9 @@ export async function readTreasuryRelease(manifestPath: string, bondKey: string)
   const quotes = manifest.marts.find(isTreasuryQuoteSlice);
   const flows = manifest.marts.find(isTreasuryFlowMart);
   const filter: TreasuryRowFilter = { column: "bond_key", value: bondKey };
-  const quoteRows = quotes ? parseTreasuryQuotes(await getRows(quotes.path, TREASURY_QUOTE_COLUMNS, filter, quotes)) : [];
-  const flowRows = flows ? parseTreasuryFlows(await getRows(flows.path, TREASURY_FLOW_COLUMNS, filter, flows)) : [];
+  const [quoteRows, flowRows] = await Promise.all([
+    quotes ? getRows(quotes.path, TREASURY_QUOTE_COLUMNS, filter, quotes).then(parseTreasuryQuotes) : [],
+    flows ? getRows(flows.path, TREASURY_FLOW_COLUMNS, filter, flows).then(parseTreasuryFlows) : [],
+  ]);
   return { generatedAt: manifest.generated_at, quotes: quoteRows, flows: flowRows };
 }

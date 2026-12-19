@@ -55,7 +55,7 @@ for (const [period, count] of [
   const price = chartRenders.find((chart) => chart.lines[0].key === "treasury_price");
   expect(price.currencyAxis).toBe(true);
   expect(price.dateAxis).toBe("calendar");
-  expect(price.lines[0].endLabel).toBe("A mercado · 30/12/2025");
+  expect(price.lines[0].endLabel).toBe("Preço de mercado · 30/12/2025");
   expect(price.lines[0].points).toHaveLength(count);
 }
 await expect(detail({ params: Promise.resolve({ bond: "LTN:2028-02-30" }), searchParams: Promise.resolve({}) })).rejects.toThrow("not found");

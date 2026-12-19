@@ -142,3 +142,10 @@ export function formatChange(value: number | null, points = true): string {
 export function dateLabel(date: string | null | undefined): string {
   return date ? date.slice(0, 10).split("-").reverse().join("/") : "sem data";
 }
+
+/** Decimal places needed to distinguish ticks after a unit scale, without trailing zeros. */
+export function axisTickDigits(step: number): number {
+  let digits = 0;
+  while (digits < 12 && Math.abs(step * 10 ** digits - Math.round(step * 10 ** digits)) > 1e-8) digits++;
+  return digits;
+}

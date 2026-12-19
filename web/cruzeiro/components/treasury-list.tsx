@@ -71,6 +71,7 @@ export function TreasuryBondList({ bonds, date }: { bonds: TreasuryBond[]; date:
         {bonds.length} títulos não vencidos · cotações em {dateLabel(date)}. Sem preço indica ausência de cotação nessa data.
       </p>
       {!bonds.length && <p className="notice">Nenhum título não vencido nesta publicação.</p>}
+      <p className="treasury-phone-key meta">C: taxa de compra · V: taxa de venda · taxas em % a.a.</p>
       <table className="grid treasury-table">
         <thead>
           <tr>
@@ -86,15 +87,34 @@ export function TreasuryBondList({ bonds, date }: { bonds: TreasuryBond[]; date:
             <tr key={bond.key} data-bond={bond.key}>
               <td>
                 <Link href={treasuryBondPath(bond.key)}>
-                  {bond.name} · {bond.maturity.slice(0, 4)}
+                  {bond.name} · <span className="treasury-desktop-maturity">{bond.maturity.slice(0, 4)}</span>
+                  <span className="treasury-phone-maturity">{dateLabel(bond.maturity)}</span>
                 </Link>
                 <small>
                   {bond.family} · {dateLabel(bond.maturity)}
                 </small>
               </td>
               <td data-label="Indexador">{bond.indexer}</td>
-              <td data-label="Taxa de compra">{bond.buyRate === null ? "indisponível" : `${formatValue("percent", bond.buyRate)} a.a.`}</td>
-              <td data-label="Taxa de venda">{bond.rate === null ? "indisponível" : `${formatValue("percent", bond.rate)} a.a.`}</td>
+              <td data-label="Taxa de compra">
+                {bond.buyRate === null ? (
+                  "indisponível"
+                ) : (
+                  <>
+                    {formatValue("percent", bond.buyRate)}
+                    <span className="treasury-rate-unit"> a.a.</span>
+                  </>
+                )}
+              </td>
+              <td data-label="Taxa de venda">
+                {bond.rate === null ? (
+                  "indisponível"
+                ) : (
+                  <>
+                    {formatValue("percent", bond.rate)}
+                    <span className="treasury-rate-unit"> a.a.</span>
+                  </>
+                )}
+              </td>
               <td data-label="Preço de venda" data-price={bond.price ?? ""}>
                 {bond.price === null ? <span className="treasury-no-price">sem preço</span> : formatValue("brl", bond.price)}
               </td>

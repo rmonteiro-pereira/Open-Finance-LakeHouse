@@ -115,3 +115,55 @@
     color: var(--d-muted);
   }
 }
+
+.treasury-phone-maturity,
+.treasury-phone-key {
+  display: none;
+}
+.site-footer[data-treasury] {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+@media (max-width: 900px) {
+  .site-footer[data-treasury] {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .treasury-list .treasury-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 10px 0;
+  }
+  .treasury-list table.treasury-table td {
+    border: 0;
+    padding: 0;
+    font-size: 12px;
+  }
+  .treasury-list .treasury-table td:first-child {
+    flex: 1 0 100%;
+  }
+  .treasury-phone-maturity {
+    display: inline;
+  }
+  .treasury-phone-key {
+    display: block;
+  }
+  .treasury-list .treasury-table td:nth-child(2),
+  .treasury-list .treasury-rate-unit,
+  .treasury-list .treasury-desktop-maturity,
+  .treasury-list .treasury-table small {
+    display: none;
+  }
+  .treasury-list .treasury-table td:nth-child(3)::before {
+    content: "C · ";
+  }
+  .treasury-list .treasury-table td:nth-child(4)::before {
+    content: "V · ";
+  }
+  .treasury-list .treasury-table td:nth-child(5)::before {
+    content: "";
+  }
+}

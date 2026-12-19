@@ -112,7 +112,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
             <main className="content" id="conteudo">
               {children}
             </main>
-            <footer className="site-footer">
+            <footer className="site-footer" data-treasury={pathname.startsWith("/renda-fixa") || undefined}>
               {pathname.startsWith("/renda-fixa") && <TreasurySource />}
               <Link href="/creditos">Créditos e licenças</Link>
             </footer>

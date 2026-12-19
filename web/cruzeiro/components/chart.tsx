@@ -5,7 +5,7 @@ import { drawBars } from "./chart-bars";
 import { drawLine, type RenderLine } from "./chart-rendering";
 import type { DateAxis } from "./chart-axes";
 import type { ThinnedFrom } from "../domain/chart-line";
-import { formatValue, number, shiftMonths, type Point } from "../domain/numbers";
+import { axisTickDigits, formatValue, number, shiftMonths, type Point } from "../domain/numbers";
 
 /** One rendered series, with only the observations used in this chart. */
 export type ChartLine = { key: string; name: string; endLabel?: string; unit: string; points: Point[]; stepped?: boolean; thinnedFrom?: ThinnedFrom };
@@ -27,6 +27,9 @@ export function Chart({
   valueSuffix = "",
   dateAxis = "observations",
   currencyAxis = false,
+  trimAxisDecimals = false,
+  dateDomain,
+  endLabelGap,
   unavailableLabel = "sem dado",
 }: {
   lines: ChartLine[];
@@ -39,6 +42,9 @@ export function Chart({
   valueSuffix?: string;
   dateAxis?: DateAxis;
   currencyAxis?: boolean;
+  trimAxisDecimals?: boolean;
+  dateDomain?: [string, string];
+  endLabelGap?: number;
   unavailableLabel?: string;
 }) {
   const plot = useRef<HTMLDivElement>(null);
@@ -77,14 +83,19 @@ export function Chart({
         height,
         left,
         dateAxis,
+        dateDomain,
+        endLabelGap,
         unavailableLabel,
         small: compact,
         zero: lines[0]?.key === "selic_meta",
         band,
         marks,
-        axis: (value, digits) => {
-          if (valueScale !== 1) return number(value / valueScale, 2);
-          if (currencyAxis || (compact && lines[0]?.unit === "brl")) return "R$ " + number(value, 2);
+        axis: (value, digits, step) => {
+          if (valueScale !== 1) {
+            const scaledDigits = Math.min(axisTickDigits(step / valueScale), axisTickDigits(value / valueScale));
+            return `${formatValue(lines[0].unit, value / valueScale, scaledDigits)} ${valueSuffix}`;
+          }
+          if (currencyAxis || (compact && lines[0]?.unit === "brl")) return "R$ " + number(value, trimAxisDecimals ? axisTickDigits(value) : 2);
           return number(value, digits) + (lines[0]?.unit.startsWith("percent") ? "%" : "");
         },
       });
@@ -93,7 +104,7 @@ export function Chart({
     observer.observe(host);
     draw();
     return () => observer.disconnect();
-  }, [lines, title, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, unavailableLabel]);
+  }, [lines, title, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel]);
   return (
     <>
       {bars && (

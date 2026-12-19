@@ -1,8 +1,8 @@
 import type { Point } from "../domain/numbers";
 import type { CycleMark } from "./chart";
-import { axisTickIndexes, type ThinnedFrom } from "../domain/chart-line";
+import { axisTickIndexes, DATE_LABEL_SPACING_PX, type ThinnedFrom } from "../domain/chart-line";
 import { node, label, monthText, type RenderLine, type Geometry } from "./chart-rendering";
-import { dateLabel, number } from "../domain/numbers";
+import { number } from "../domain/numbers";
 
 export type DateAxis = "observations" | "calendar" | "years";
 type DateTick = { date: string; text: string };
@@ -45,17 +45,36 @@ export function dateTickIndexes(dates: string[], width: number, thinnedFrom?: Th
   return indexes.includes(-1) ? axisTickIndexes(dates.length, width) : indexes;
 }
 
-/** Daily histories retain the series tick positions while labelling each month only once. */
+/** Month starts follow elapsed time and retain the series chart's minimum label spacing. */
+function calendarDateTicks(dates: string[], width: number): DateTick[] {
+  const first = Date.parse(dates[0]);
+  const last = Date.parse(dates.at(-1)!);
+  const cursor = new Date(dates[0]);
+  cursor.setUTCDate(1);
+  if (cursor.getTime() < first) cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+  const ticks: DateTick[] = [];
+  let previousX = -Infinity;
+  while (cursor.getTime() <= last) {
+    const position = ((cursor.getTime() - first) / (last - first || 1)) * width;
+    if (position - previousX >= DATE_LABEL_SPACING_PX) {
+      const date = cursor.toISOString().slice(0, 10);
+      ticks.push({ date, text: monthText(date) });
+      previousX = position;
+    }
+    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+  }
+  return ticks;
+}
+
+/** Observation axes keep their approved labels; daily histories use calendar months. */
 export function dateAxisTicks(dates: string[], width: number, thinnedFrom?: ThinnedFrom, mode: DateAxis = "observations"): DateTick[] {
   if (!dates.length) return [];
   if (mode === "years") return annualDateTicks(dates);
-  const shortWindow = Date.parse(dates.at(-1)!) - Date.parse(dates[0]) < 62 * 86_400_000;
-  const seen = new Set<string>();
+  if (mode === "calendar") return calendarDateTicks(dates, width);
+
   return dateTickIndexes(dates, width, thinnedFrom).flatMap((index) => {
     const date = dates[index];
-    const text = mode === "calendar" && shortWindow ? dateLabel(date).slice(0, 5) : monthText(date);
-    if (mode === "calendar" && seen.has(text)) return [];
-    seen.add(text);
+    const text = monthText(date);
     return [{ date, text }];
   });
 }
@@ -83,7 +102,7 @@ export function drawDateAxis(svg: SVGElement, ticks: DateTick[], geometry: Geome
   });
 }
 /** Approved chart geometry and axis placement. */
-export function endLabelPositions(ends: { text: string; y: number }[], top: number, bottom: number) {
+export function endLabelPositions(ends: { text: string; y: number }[], top: number, bottom: number, gap = 36) {
   const placements: { nameLines: string[]; labelY: number }[] = [];
   ends.forEach((end, index) => {
     const nameLines = [""];
@@ -95,7 +114,7 @@ export function endLabelPositions(ends: { text: string; y: number }[], top: numb
     // Wrapped name rows sit above the anchor, so the next block needs their extra height.
     const extraHeight = (nameLines.length - 1) * END_LABEL_LINE_HEIGHT;
     const minimum = top + 12 + extraHeight;
-    const previous = index ? placements[index - 1].labelY + 36 + extraHeight : minimum;
+    const previous = index ? placements[index - 1].labelY + gap + extraHeight : minimum;
     placements.push({ nameLines, labelY: Math.max(minimum, end.y, previous) });
   });
   const excess = Math.max(0, (placements.at(-1)?.labelY ?? 0) + 12 - bottom);
@@ -103,13 +122,14 @@ export function endLabelPositions(ends: { text: string; y: number }[], top: numb
 }
 
 /** Approved chart geometry and axis placement. */
-export function drawEndLabels(svg: SVGElement, lines: RenderLine[], geometry: Geometry) {
+export function drawEndLabels(svg: SVGElement, lines: RenderLine[], geometry: Geometry, gap = 36) {
   const { xDate, y, top, bottom, right } = geometry;
   const ends = lines.map((line) => ({ line, y: y(line.rows.at(-1)![1]) })).sort((a, b) => a.y - b.y);
   const placements = endLabelPositions(
     ends.map((end) => ({ text: end.line.endLabel ?? end.line.name, y: end.y })),
     top,
     bottom,
+    gap,
   );
   ends.forEach((end, index) => {
     const last = end.line.rows.at(-1)!;
