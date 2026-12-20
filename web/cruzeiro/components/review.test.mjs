@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Sparkline } from "./chart";
 import { chartInspector } from "./chart-rendering";
 import { Connect } from "./connect";
 import { Icon } from "./icons";
@@ -88,4 +89,18 @@ test("an incomplete annual table total says dados insuficientes", async () => {
   });
   const html = renderToStaticMarkup(createElement(SeriesView, { item: series[0], series, period: "Tudo", query: { tab: "mes-a-mes" }, generatedAt: "2026-12-14T00:00:00Z" }));
   expect(html).toContain("dados insuficientes");
+});
+
+test("catalog sparkline reserves its SVG geometry on the server", () => {
+  const markup = renderToStaticMarkup(
+    createElement(Sparkline, {
+      points: [
+        ["2026-01-01", 1],
+        ["2026-02-01", 2],
+      ],
+      label: "Série",
+    }),
+  );
+  expect(markup).toContain('width="150" height="30"');
+  expect(markup).toContain("visibility:hidden");
 });

@@ -171,18 +171,17 @@ export function Sparkline({ points, label, change = null, large = false, seriesK
   const ink = `var(--spark, ${colour})`;
   return (
     <div className={large ? "plot drawer-spark" : undefined} data-spark={seriesKey} ref={host}>
-      {mounted && (
-        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Tendência de ${label}`}>
-          <defs>
-            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" style={{ stopColor: ink, stopOpacity: 0.42 }} />
-              <stop offset="100%" style={{ stopColor: ink, stopOpacity: 0 }} />
-            </linearGradient>
-          </defs>
-          <path className="sa" d={path + "L" + (width - 2) + " " + height + "L2 " + height + "Z"} fill={`url(#${gradientId})`} />
-          <path d={path} fill="none" style={{ stroke: ink }} strokeWidth="1.75" strokeLinejoin="round" />
-        </svg>
-      )}
+      {/* The hidden SVG reserves the same geometry before hydration. */}
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ visibility: mounted ? undefined : "hidden" }} role="img" aria-label={`Tendência de ${label}`}>
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style={{ stopColor: ink, stopOpacity: 0.42 }} />
+            <stop offset="100%" style={{ stopColor: ink, stopOpacity: 0 }} />
+          </linearGradient>
+        </defs>
+        <path className="sa" d={path + "L" + (width - 2) + " " + height + "L2 " + height + "Z"} fill={`url(#${gradientId})`} />
+        <path d={path} fill="none" style={{ stroke: ink }} strokeWidth="1.75" strokeLinejoin="round" />
+      </svg>
     </div>
   );
 }
