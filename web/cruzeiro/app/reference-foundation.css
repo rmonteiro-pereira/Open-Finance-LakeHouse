@@ -9,8 +9,6 @@
   --muted: #44555b;
   --accent: #007077;
   --accent-soft: rgba(0, 149, 140, 0.13);
-  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {

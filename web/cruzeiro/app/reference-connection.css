@@ -1,51 +1,69 @@
-.phone .account .email {
-  font-size: 12px;
+@media (max-width: 900px) {
+  .ofl .account .email {
+    font-size: 12px;
+  }
 }
 @media (min-width: 601px) and (max-width: 1100px) {
   .picked {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-.phone .windows .tw {
-  overflow: visible;
+@media (max-width: 900px) {
+  .ofl .windows .tw {
+    overflow: visible;
+  }
 }
-.phone .windows table,
-.phone .windows tbody,
-.phone .windows tr,
-.phone .windows td {
-  display: block;
-  width: 100%;
-  min-width: 0;
+@media (max-width: 900px) {
+  .ofl .windows table,
+  .ofl .windows tbody,
+  .ofl .windows tr,
+  .ofl .windows td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
 }
-.phone .windows thead {
-  display: none;
+@media (max-width: 900px) {
+  .ofl .windows thead {
+    display: none;
+  }
 }
-.phone .windows tr {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding: 12px 0;
+@media (max-width: 900px) {
+  .ofl .windows tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 12px 0;
+  }
 }
-.phone .windows td {
-  text-align: left;
-  border: 0;
-  padding: 0;
+@media (max-width: 900px) {
+  .ofl .windows td {
+    text-align: left;
+    border: 0;
+    padding: 0;
+  }
 }
-.phone .windows td:first-child {
-  grid-column: 1 / -1;
-  font-weight: 700;
+@media (max-width: 900px) {
+  .ofl .windows td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 700;
+  }
 }
-.phone .windows td[data-label]::before {
-  content: attr(data-label);
-  display: block;
-  color: var(--d-muted);
-  font-size: 11px;
+@media (max-width: 900px) {
+  .ofl .windows td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--d-muted);
+    font-size: 11px;
+  }
 }
 .account .permissions-under-name {
   display: none;
 }
-.phone .account .permissions-under-name {
-  display: flex;
+@media (max-width: 900px) {
+  .ofl .account .permissions-under-name {
+    display: flex;
+  }
 }
 .account .check input {
   flex: none;
@@ -94,43 +112,61 @@
     display: flex;
   }
 }
-.phone .account table {
-  table-layout: auto;
+@media (max-width: 900px) {
+  .ofl .account table {
+    table-layout: auto;
+  }
 }
 .start {
   color: var(--d-text);
 }
-.phone .windows table {
-  display: table;
-  width: 100%;
-  min-width: 0;
-  table-layout: fixed;
+@media (max-width: 900px) {
+  .ofl .windows table {
+    display: table;
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+  }
 }
-.phone .windows thead {
-  display: table-header-group;
+@media (max-width: 900px) {
+  .ofl .windows thead {
+    display: table-header-group;
+  }
 }
-.phone .windows tbody {
-  display: table-row-group;
+@media (max-width: 900px) {
+  .ofl .windows tbody {
+    display: table-row-group;
+  }
 }
-.phone .windows tr {
-  display: table-row;
+@media (max-width: 900px) {
+  .ofl .windows tr {
+    display: table-row;
+  }
 }
-.phone .windows td {
-  display: table-cell;
-  width: auto;
-  text-align: right;
-  padding: 8px 3px;
-  border-bottom: 1px solid var(--d-border);
+@media (max-width: 900px) {
+  .ofl .windows td {
+    display: table-cell;
+    width: auto;
+    text-align: right;
+    padding: 8px 3px;
+    border-bottom: 1px solid var(--d-border);
+  }
 }
-.phone .windows th {
-  font-size: 10px;
-  padding: 8px 3px;
+@media (max-width: 900px) {
+  .ofl .windows th {
+    font-size: 10px;
+    padding: 8px 3px;
+  }
 }
-.phone .windows td:first-child {
-  font-weight: 500;
+@media (max-width: 900px) {
+  .ofl .windows td:first-child {
+    font-weight: 500;
+  }
 }
-.phone .windows td[data-label]::before {
-  display: none;
+@media (max-width: 900px) {
+  .ofl .windows td[data-label]::before {
+    display: none;
+  }
 }
 .hero-line {
   max-width: none;
@@ -187,16 +223,22 @@ table.grid .same {
   flex: none;
   margin-right: 0;
 }
-.phone .windows table.grid {
-  font-size: 10px;
+@media (max-width: 900px) {
+  .ofl .windows table.grid {
+    font-size: 10px;
+  }
 }
-.phone .windows table.grid th,
-.phone .windows table.grid td {
-  padding: 8px 2px;
+@media (max-width: 900px) {
+  .ofl .windows table.grid th,
+  .ofl .windows table.grid td {
+    padding: 8px 2px;
+  }
 }
-.phone .windows table.grid th:first-child,
-.phone .windows table.grid td:first-child {
-  width: 52px;
+@media (max-width: 900px) {
+  .ofl .windows table.grid th:first-child,
+  .ofl .windows table.grid td:first-child {
+    width: 52px;
+  }
 }
 .account table.grid {
   font-family: var(--font-sans);
@@ -217,11 +259,13 @@ table.grid .same {
 .account textarea {
   font-family: var(--font-sans);
 }
-.account .acts,
-.phone .account .acts {
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 8px;
+@media (max-width: 900px) {
+  .account .acts,
+  .ofl .account .acts {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 }
 .account .acts > * {
   flex: none;
@@ -240,11 +284,15 @@ table.grid .same {
   color: var(--d-text);
   border-image: linear-gradient(90deg, var(--d-accent), var(--d-c5)) 1;
 }
-.phone .account-tabs {
-  gap: 12px;
+@media (max-width: 900px) {
+  .ofl .account-tabs {
+    gap: 12px;
+  }
 }
-.phone .account-tabs a {
-  font-size: 12.5px;
+@media (max-width: 900px) {
+  .ofl .account-tabs a {
+    font-size: 12.5px;
+  }
 }
 .formula-inline summary {
   list-style: none;
@@ -281,11 +329,15 @@ table.grid .same {
   white-space: nowrap;
 }
 @media (max-width: 599px) {
-  .phone .windows table.grid {
-    table-layout: auto;
+  @media (max-width: 900px) {
+    .ofl .windows table.grid {
+      table-layout: auto;
+    }
   }
-  .phone .windows .series-name {
-    margin-right: 4px;
+  @media (max-width: 900px) {
+    .ofl .windows .series-name {
+      margin-right: 4px;
+    }
   }
 }
 .account .cell-label {
@@ -307,8 +359,10 @@ table.grid .same {
   width: 100%;
 }
 @media (max-width: 599px) {
-  .phone .windows table.grid td + td {
-    padding-left: 10px;
+  @media (max-width: 900px) {
+    .ofl .windows table.grid td + td {
+      padding-left: 10px;
+    }
   }
 }
 @media (min-width: 1101px) {

@@ -13,7 +13,13 @@ import { OpenChoice, OverlayHost, Surface } from "./primitives";
 import { useSession, useSignedInHint } from "./use-session";
 
 /** Searchable public catalog identity, without observation data. */
-export type SearchItem = { key: string; label: string; code: string; sourceLabel: string; href?: string };
+export type SearchItem = {
+  key: string;
+  label: string;
+  code: string;
+  sourceLabel: string;
+  href?: string;
+};
 
 /** Responsive rail, top bar, global search and mobile navigation. */
 export function Shell({ children, items = [], latest }: { children: ReactNode; items?: SearchItem[]; latest?: string }) {
@@ -23,22 +29,20 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
   const { session } = useSession(pathname.startsWith(APP_PATH_PREFIX) || signedInBefore);
   const links = shellLinks(session);
   const [openChoice, setOpenChoice] = useState<string | null>(null);
-  const [phone, setPhone] = useState(false);
   const [theme, setTheme] = useState("light");
   const [overlayHost, setOverlayHost] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    const viewport = window.matchMedia("(max-width: 900px)");
     function synchronize() {
-      setPhone(viewport.matches);
       setTheme(document.documentElement.dataset.theme ?? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
     }
     const observer = new MutationObserver(synchronize);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    viewport.addEventListener("change", synchronize);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
     synchronize();
     return () => {
       observer.disconnect();
-      viewport.removeEventListener("change", synchronize);
     };
   }, []);
   function current(href: string) {
@@ -79,23 +83,23 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
   return (
     <OverlayHost.Provider value={overlayHost}>
       <OpenChoice.Provider value={{ label: openChoice, change: setOpenChoice }}>
-        <div className={`ofl ${phone ? "phone" : "desk"}`} data-t={theme} data-look="v5">
-          {!phone && (
-            <aside className="rail">
-              <Link href="/" aria-label="Cruzeiro, início">
-                <Mark />
+        <div className="ofl" data-t={theme} data-look="v5">
+          <aside className="rail">
+            <Link href="/" aria-label="Cruzeiro, início">
+              <Mark />
+            </Link>
+            {links.map(([image, name, target]) => (
+              <Link key={target} href={target} title={name} aria-label={name} data-on={current(target) ? "" : undefined}>
+                <Icon name={image} />
+                <span className="rail-label">{name}</span>
               </Link>
-              {links.map(([image, name, target]) => (
-                <Link key={target} href={target} title={name} aria-label={name} data-on={current(target) ? "" : undefined}>
-                  <Icon name={image} />
-                  <span className="rail-label">{name}</span>
-                </Link>
-              ))}
-            </aside>
-          )}
+            ))}
+          </aside>
           <div className="main">
             <header className="topbar">
-              {phone && <Mark size={24} />}
+              <span className="phone-only">
+                <Mark size={24} />
+              </span>
               <Link href="/" className="brand">
                 <b>Cruzeiro</b>
                 <small>open lakehouse financeiro</small>
@@ -116,7 +120,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
               {pathname.startsWith("/renda-fixa") && <TreasurySource />}
               <Link href="/creditos">Créditos e licenças</Link>
             </footer>
-            {phone && mobileNavigation}
+            {mobileNavigation}
           </div>
           <div className="overlay-host" ref={setOverlayHost} />
         </div>

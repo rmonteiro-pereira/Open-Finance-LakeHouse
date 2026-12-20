@@ -207,6 +207,13 @@ export function Catalog({ series, query, publication }: { series: DisplaySeries[
   // The desktop table highlights the series the drawer shows, which may be a fallback when the default is filtered out.
   const tableQuery = { ...query, selected: selected?.key ?? "none" };
   const pagination = <Pagination query={query} page={page} size={size} count={filtered.length} />;
+  const compactQuery = { ...cardQuery, size: query.size ?? "5" };
+  const compactSize = catalogSize(compactQuery, filtered.length);
+  const compactPage = catalogPage(field(query, "page"), filtered.length, compactSize);
+  const compactRows = filtered.slice(compactPage * compactSize, (compactPage + 1) * compactSize).map(catalogRow);
+  let compactSelected = series.find((item) => item.key === wanted && compactRows.some((row) => row.key === item.key));
+  if (!compactSelected && wanted !== "none") compactSelected = series.find((item) => item.key === compactRows[0]?.key);
+  const compactPagination = <Pagination query={compactQuery} page={compactPage} size={compactSize} count={filtered.length} />;
   return (
     <>
       <div className="titlebar">
@@ -236,15 +243,18 @@ export function Catalog({ series, query, publication }: { series: DisplaySeries[
         <EmptyCatalog query={query} />
       ) : (
         <CatalogLayout
-          query={query}
           selected={!!selected}
           rows={rows}
           columns={columns}
           tableQuery={tableQuery}
           cardQuery={cardQuery}
           publication={publication}
-          drawer={selected && <CatalogDrawer item={selected} query={query} publication={publication} />}
+          drawer={selected && <CatalogDrawer item={selected} query={query} publication={publication} compact={false} />}
           pagination={pagination}
+          compactPagination={compactPagination}
+          compactQuery={compactQuery}
+          compactRows={compactRows}
+          compactDrawer={compactSelected && <CatalogDrawer item={compactSelected} query={compactQuery} publication={publication} />}
         />
       )}
     </>

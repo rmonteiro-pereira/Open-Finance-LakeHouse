@@ -30,12 +30,12 @@ function FactRows({ rows }: { rows: [string, string][] }) {
 }
 
 /** Catalog detail retains the approved facts, trend, quality and action markup. */
-export function CatalogDrawer({ item, publication, query }: { item: DisplaySeries; publication: string; query: Query }) {
+export function CatalogDrawer({ item, publication, query, compact = true }: { item: DisplaySeries; publication: string; query: Query; compact?: boolean }) {
   const bounds = extremes(periodPoints(item.points, "2A"));
   const row = catalogRow(item);
   const focus = item.key.startsWith("focus_") && item.key.endsWith("fim_ano");
   return (
-    <CatalogDetail title={item.label} query={query}>
+    <CatalogDetail title={item.label} query={query} compact={compact}>
       <div className="drawer-head">
         <NameRow title={item.label} subtitle={`${item.code} · ${item.sourceLabel}`} />
         <CatalogButton className="x" data-action="close-drawer" aria-label="Fechar detalhe" query={query} updates={{ selected: "none" }}>

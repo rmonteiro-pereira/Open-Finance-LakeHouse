@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
-import { STACKED_LAYOUT_MAX_WIDTH } from "../domain/stock-candles";
+import { useState } from "react";
 import { dateLabel, number } from "../domain/numbers";
 import { dayChange, filterStocks, formatShareVolume, stockSectors, type StockSortField } from "../domain/stock-figures";
 import { stockPath } from "../domain/stock-path";
@@ -11,18 +10,6 @@ import type { StockSummary } from "../domain/stock-types";
 import { StockChange } from "./stock-change";
 import { StockMiniChart } from "./stock-mini-chart";
 import { StockSourceNote } from "./stock-source-note";
-
-const PHONE_QUERY = `(max-width: ${STACKED_LAYOUT_MAX_WIDTH}px)`;
-
-function watchPhoneWidth(notify: () => void): () => void {
-  const viewport = window.matchMedia(PHONE_QUERY);
-  viewport.addEventListener("change", notify);
-  return () => viewport.removeEventListener("change", notify);
-}
-
-function isPhoneWidth(): boolean {
-  return window.matchMedia(PHONE_QUERY).matches;
-}
 
 const COLUMNS: [StockSortField, string][] = [
   ["name", "Ação"],
@@ -104,15 +91,20 @@ function PhoneRow({ item }: { item: StockSummary }) {
 
 /** Searchable, sortable list of the stocks the release carries, with a small candle chart per row. */
 export function StockList({ summaries }: { summaries: StockSummary[] }) {
-  const phone = useSyncExternalStore(watchPhoneWidth, isPhoneWidth, () => false);
   const [query, setQuery] = useState("");
   const [sector, setSector] = useState("Todos");
-  const [sorting, setSorting] = useState<Sorting>({ field: "name", descending: false });
+  const [sorting, setSorting] = useState<Sorting>({
+    field: "name",
+    descending: false,
+  });
   const shown = filterStocks(summaries, query, sector, sorting.field, sorting.descending);
   const total = summaries.length;
   const lastDate = summaries.reduce((latest, item) => (item.last.date > latest ? item.last.date : latest), "");
   function sortBy(field: StockSortField) {
-    setSorting({ field, descending: field === sorting.field ? !sorting.descending : false });
+    setSorting({
+      field,
+      descending: field === sorting.field ? !sorting.descending : false,
+    });
   }
   function clearFilters() {
     setQuery("");
@@ -127,7 +119,7 @@ export function StockList({ summaries }: { summaries: StockSummary[] }) {
       </button>
     </div>
   );
-  if (shown.length && phone) {
+  if (shown.length) {
     content = (
       <div className="card stock-list-card stock-phone-list">
         {shown.map((item) => (
@@ -136,28 +128,31 @@ export function StockList({ summaries }: { summaries: StockSummary[] }) {
       </div>
     );
   }
-  if (shown.length && !phone) {
+  if (shown.length) {
     content = (
-      <div className="card stock-list-card">
-        <table className="grid stocks-table">
-          <thead>
-            <tr>
-              {COLUMNS.slice(0, 3).map(([field, label]) => (
-                <SortHeading key={field} field={field} label={label} sorting={sorting} onSort={sortBy} />
+      <>
+        {content}
+        <div className="card stock-list-card stock-desktop-list">
+          <table className="grid stocks-table">
+            <thead>
+              <tr>
+                {COLUMNS.slice(0, 3).map(([field, label]) => (
+                  <SortHeading key={field} field={field} label={label} sorting={sorting} onSort={sortBy} />
+                ))}
+                <th scope="col">Últimos 20 dias</th>
+                {COLUMNS.slice(3).map(([field, label]) => (
+                  <SortHeading key={field} field={field} label={label} sorting={sorting} onSort={sortBy} />
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((item) => (
+                <DesktopRow key={item.company.code} item={item} />
               ))}
-              <th scope="col">Últimos 20 dias</th>
-              {COLUMNS.slice(3).map(([field, label]) => (
-                <SortHeading key={field} field={field} label={label} sorting={sorting} onSort={sortBy} />
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((item) => (
-              <DesktopRow key={item.company.code} item={item} />
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </tbody>
+          </table>
+        </div>
+      </>
     );
   }
   return (

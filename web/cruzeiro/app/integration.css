@@ -29,11 +29,15 @@
 .monthly-phone {
   display: none;
 }
-.phone .monthly-desktop {
-  display: none;
+@media (max-width: 900px) {
+  .ofl .monthly-desktop {
+    display: none;
+  }
 }
-.phone .monthly-phone {
-  display: block;
+@media (max-width: 900px) {
+  .ofl .monthly-phone {
+    display: block;
+  }
 }
 
 a.plain {
@@ -211,9 +215,11 @@ button.select {
   width: 100%;
   color: var(--d-text);
 }
-.phone .mobile-drawer.modal {
-  position: fixed;
-  z-index: 71;
+@media (max-width: 900px) {
+  .ofl .mobile-drawer.modal {
+    position: fixed;
+    z-index: 71;
+  }
 }
 
 /* A portal host must not create a second grid row and shorten the rail. */
@@ -225,21 +231,139 @@ button.select {
 .acts > :is([role="status"], [role="alert"]) {
   align-self: center;
 }
+@media (max-width: 900px) {
+  /* On a phone the "Comparar com" choice takes the full width, with its label above the chosen value. */
+  .ofl .card-head > .tools {
+    width: 100%;
+  }
+}
+@media (max-width: 900px) {
+  .ofl .card-head .tools button.select {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+@media (max-width: 900px) {
+  .ofl .card-head .tools button.select .select-text {
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+}
+@media (max-width: 900px) {
+  .ofl .card-head .tools button.select .select-text small {
+    margin-left: 0;
+  }
+}
 
-/* On a phone the "Comparar com" choice takes the full width, with its label above the chosen value. */
-.phone .card-head > .tools {
-  width: 100%;
+@media (max-width: 900px) {
+  .rail,
+  .desktop-only {
+    display: none;
+  }
 }
-.phone .card-head .tools button.select {
-  width: 100%;
-  justify-content: space-between;
+@media (min-width: 901px) {
+  .tabbar,
+  .phone-only {
+    display: none;
+  }
 }
-.phone .card-head .tools button.select .select-text {
-  flex: 1 1 auto;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+
+@media (max-width: 900px) {
+  .series-layout {
+    display: contents;
+  }
+  .series-layout > * {
+    display: contents;
+  }
 }
-.phone .card-head .tools button.select .select-text small {
-  margin-left: 0;
+
+@media (max-width: 1100px) {
+  .catalog-wide {
+    display: none;
+  }
+  .catalog-compact {
+    display: contents;
+  }
+}
+@media (min-width: 1101px) {
+  .catalog-compact {
+    display: none;
+  }
+  .catalog-wide {
+    display: contents;
+  }
+}
+@media (max-width: 900px) {
+  .stock-desktop-list {
+    display: none;
+  }
+}
+@media (min-width: 901px) {
+  .stock-phone-list {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .panel-mobile {
+    display: contents;
+  }
+}
+@media (max-width: 599px) {
+  .comparison-wide {
+    display: none;
+  }
+  .comparison-compact {
+    display: contents;
+  }
+}
+@media (min-width: 600px) {
+  .comparison-compact {
+    display: none;
+  }
+  .comparison-wide {
+    display: contents;
+  }
+}
+
+@media (max-width: 900px) {
+  .catalog-phone {
+    display: contents;
+  }
+}
+@media (min-width: 901px) {
+  .catalog-tablet {
+    display: contents;
+  }
+}
+
+@media (max-width: 900px) {
+  .topbar > .phone-only {
+    display: flex;
+  }
+}
+
+/* The SVG is drawn after hydration, so its existing height is reserved by the server markup. */
+.plot[data-reserve] {
+  min-height: 230px;
+}
+.plot[data-reserve][data-chart="mini"] {
+  min-height: 150px;
+}
+.plot[data-reserve][data-history] {
+  min-height: 380px;
+}
+@media (max-width: 599px) {
+  .plot[data-reserve][data-history] {
+    min-height: 300px;
+  }
+}
+
+@media (max-width: 900px) {
+  /* Keep the footer below the first viewport while streamed data replaces the short loading state. */
+  .ofl .content:has([aria-label="Carregando"]) {
+    min-height: 100svh;
+  }
 }

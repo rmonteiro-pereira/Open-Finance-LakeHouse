@@ -61,8 +61,10 @@ button.chip {
   max-width: 320px;
   background: var(--d-surface);
 }
-.phone .filters .search {
-  max-width: none;
+@media (max-width: 900px) {
+  .ofl .filters .search {
+    max-width: none;
+  }
 }
 .split {
   display: grid;
@@ -80,11 +82,13 @@ button.chip {
   gap: 12px;
   min-width: 0;
 }
-.phone .drawer {
-  border-radius: 18px 18px 0 0;
-  border-bottom: 0;
-  margin: 0 -16px -18px;
-  padding: 10px 16px 18px;
+@media (max-width: 900px) {
+  .ofl .drawer {
+    border-radius: 18px 18px 0 0;
+    border-bottom: 0;
+    margin: 0 -16px -18px;
+    padding: 10px 16px 18px;
+  }
 }
 .handle {
   align-self: center;

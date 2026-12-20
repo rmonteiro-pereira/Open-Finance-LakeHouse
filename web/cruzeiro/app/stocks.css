@@ -366,9 +366,11 @@
   color: inherit;
   text-decoration: underline;
 }
-.phone .site-footer {
-  justify-content: flex-start;
-  padding: 4px 16px 8px;
+@media (max-width: 900px) {
+  .ofl .site-footer {
+    justify-content: flex-start;
+    padding: 4px 16px 8px;
+  }
 }
 .credits-list {
   display: grid;

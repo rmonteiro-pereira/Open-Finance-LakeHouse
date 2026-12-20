@@ -132,7 +132,14 @@ export function Chart({
           ))}
         </div>
       )}
-      <div className="plot" ref={plot} data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"} data-key={lines[0]?.key} />
+      <div
+        className="plot"
+        ref={plot}
+        data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"}
+        data-key={lines[0]?.key}
+        data-reserve={lines.some((line) => line.points.length) || undefined}
+        data-history={title.startsWith("Histórico") || undefined}
+      />
     </>
   );
 }
