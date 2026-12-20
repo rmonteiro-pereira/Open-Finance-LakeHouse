@@ -197,3 +197,6 @@ export const unitNames: Record<string, string> = { percent: "%", percent_per_yea
 export const frequencyNames: Record<string, string> = { daily: "diária", weekly: "semanal", monthly: "mensal", annual: "anual", quarterly: "trimestral" };
 /** Catalog families. */
 export const familyNames: Record<string, string> = { rates: "Juros", inflation: "Inflação", fx: "Câmbio", fiscal: "Fiscal", credit: "Crédito", activity: "Atividade", market: "Trabalho" };
+
+/** The approved optional catalog columns in their original order. */
+export const columnLabels: Record<string, string> = { source: "Fonte", family: "Família", value: "Último valor", change: "12\u00a0meses", trend: "Tendência", seen: "Publicação", status: "Estado" };

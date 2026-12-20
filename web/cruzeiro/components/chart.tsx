@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { drawBars } from "./chart-bars";
 import { drawLine, type RenderLine } from "./chart-rendering";
 import type { DateAxis } from "./chart-axes";
@@ -11,6 +11,10 @@ import { axisTickDigits, formatValue, number, shiftMonths, type Point } from "..
 export type ChartLine = { key: string; name: string; endLabel?: string; endLabelAtPoint?: boolean; unit: string; points: Point[]; stepped?: boolean; thinnedFrom?: ThinnedFrom };
 /** A real change annotated on the history. */
 export type CycleMark = { date: string; value: number; title: string; detail: string };
+
+function subscribeToHydration() {
+  return () => {};
+}
 
 /** Approved SVG geometry, with public observations supplied by the route. */
 /** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
@@ -137,6 +141,11 @@ export function Chart({
 export function Sparkline({ points, label, change = null, large = false, seriesKey = "" }: { points: Point[]; label: string; change?: number | null; large?: boolean; seriesKey?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(150);
+  const mounted = useSyncExternalStore(
+    subscribeToHydration,
+    () => true,
+    () => false,
+  );
   const gradientId = useId();
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(Math.round(host.current?.clientWidth ?? entry.contentRect.width) || 150));
@@ -163,7 +172,8 @@ export function Sparkline({ points, label, change = null, large = false, seriesK
   const ink = `var(--spark, ${colour})`;
   return (
     <div className={large ? "plot drawer-spark" : undefined} data-spark={seriesKey} ref={host}>
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Tendência de ${label}`}>
+      {/* The hidden SVG reserves the same geometry before hydration. */}
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ visibility: mounted ? undefined : "hidden" }} role="img" aria-label={`Tendência de ${label}`}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" style={{ stopColor: ink, stopOpacity: 0.42 }} />

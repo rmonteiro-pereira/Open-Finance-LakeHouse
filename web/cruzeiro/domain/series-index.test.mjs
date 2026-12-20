@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { homeFigures, indexSeries, latestSelicDate, prepareSeries } from "./series";
+import { catalogRow, homeFigures, indexSeries, latestSelicDate, prepareSeries } from "./series";
 
 function series(key, source, rows, overrides = {}) {
   return { key, name: key, domain: "rates", source, unit: "percent", frequency: "monthly", redistribution: "open", rows, first_date: "2025-01-01", last_date: "2026-12-01", ...overrides };
@@ -50,4 +50,15 @@ describe("header search entries from the catalog alone", () => {
     expect(homeFigures({ catalog, generatedAt: "2026-12-16T00:00:00Z", hasRealInterest: true })).toEqual(expected);
     expect(expected.series).toBeGreaterThan(0);
   });
+});
+
+test("catalog rows retain displayed facts without full histories or unused metadata", () => {
+  const item = prepareSeries(snapshot)[0];
+  const row = catalogRow(item);
+  expect(row.latest).toEqual(item.points.at(-1));
+  expect(row.label).toBe(item.label);
+  expect(row.trend.length).toBeGreaterThan(0);
+  expect(row).not.toHaveProperty("points");
+  expect(row).not.toHaveProperty("attributions");
+  expect(row).not.toHaveProperty("rows");
 });
