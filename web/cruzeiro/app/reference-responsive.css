@@ -1,11 +1,17 @@
-.phone .pcard > .val:last-child {
-  grid-column: 2;
+@media (max-width: 900px) {
+  .ofl .pcard > .val:last-child {
+    grid-column: 2;
+  }
 }
-.phone .marks li {
-  grid-template-columns: 24px minmax(0, 1fr) auto;
+@media (max-width: 900px) {
+  .ofl .marks li {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+  }
 }
-.phone .marks li > span {
-  grid-column: auto;
+@media (max-width: 900px) {
+  .ofl .marks li > span {
+    grid-column: auto;
+  }
 }
 @media (max-width: 900px) {
 }

@@ -1,23 +1,25 @@
 "use client";
 
-import { Fragment, useSyncExternalStore } from "react";
+import { Fragment } from "react";
 import type { DisplaySeries } from "../domain/series";
 import { monthlyRows, number, yearTotal } from "../domain/numbers";
 import { monthText } from "./chart-rendering";
 
-function subscribe(listener: () => void) {
-  const viewport = window.matchMedia("(max-width: 900px)");
-  viewport.addEventListener("change", listener);
-  return () => viewport.removeEventListener("change", listener);
-}
-
 /** Approved calendar orientation follows the available viewport. */
 export function PanelCalendar({ series }: { series: DisplaySeries }) {
-  const phone = useSyncExternalStore(
-    subscribe,
-    () => window.innerWidth <= 900,
-    () => false,
+  return (
+    <>
+      <div className="phone-only">
+        <CalendarView series={series} phone />
+      </div>
+      <div className="desktop-only">
+        <CalendarView series={series} phone={false} />
+      </div>
+    </>
   );
+}
+
+function CalendarView({ series, phone }: { series: DisplaySeries; phone: boolean }) {
   const rows = monthlyRows(series.points);
   const latestYear = Number(rows.at(-1)![0].slice(0, 4));
   const years = [latestYear - 2, latestYear - 1, latestYear];
@@ -88,32 +90,29 @@ export function PanelCalendar({ series }: { series: DisplaySeries }) {
   );
 }
 
-/** Keep the approved phone order without duplicating chart or table content. */
+/** Keep the approved phone order available in the server markup. */
 export function PanelLayout({ calendar, ranking, band, sources }: { calendar: React.ReactNode; ranking: React.ReactNode; band: React.ReactNode; sources: React.ReactNode }) {
-  const phone = useSyncExternalStore(
-    subscribe,
-    () => window.innerWidth <= 900,
-    () => false,
+  const mobile = (
+    <>
+      {calendar}
+      {ranking}
+      {band}
+      {sources}
+    </>
   );
-  if (phone)
-    return (
-      <>
-        {calendar}
-        {ranking}
-        {band}
-        {sources}
-      </>
-    );
   return (
-    <div className="g">
-      <div className="s7 col">
-        {calendar}
-        {band}
+    <>
+      <div className="phone-only panel-mobile">{mobile}</div>
+      <div className="g desktop-only">
+        <div className="s7 col">
+          {calendar}
+          {band}
+        </div>
+        <div className="s5 col">
+          {ranking}
+          {sources}
+        </div>
       </div>
-      <div className="s5 col">
-        {ranking}
-        {sources}
-      </div>
-    </div>
+    </>
   );
 }

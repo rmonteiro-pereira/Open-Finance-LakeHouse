@@ -1,6 +1,5 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import { correlation, type ComparedSeries } from "../domain/comparison";
 import { formatChange, number } from "../domain/numbers";
 import { ChangeLabel } from "./change-label";
@@ -8,11 +7,6 @@ import { monthText } from "./chart-rendering";
 import { UrlChoice } from "./url-controls";
 import type { CSSProperties } from "react";
 
-function subscribe(listener: () => void) {
-  const viewport = window.matchMedia("(max-width: 599px)");
-  viewport.addEventListener("change", listener);
-  return () => viewport.removeEventListener("change", listener);
-}
 /** Colored series identity shared by the comparison tables. */
 export function ComparisonName({ item }: { item: ComparedSeries }) {
   return (
@@ -67,11 +61,19 @@ export function ComparisonSummary({ items, noun }: { items: ComparedSeries[]; no
 }
 /** Calendar return windows retain full-history baselines as in the approved calculation. */
 export function ComparisonWindows({ items, noun, window }: { items: ComparedSeries[]; noun: string; window: string }) {
-  const compact = useSyncExternalStore(
-    subscribe,
-    () => innerWidth < 600,
-    () => false,
+  return (
+    <>
+      <div className="comparison-compact">
+        <WindowsView items={items} noun={noun} window={window} compact />
+      </div>
+      <div className="comparison-wide">
+        <WindowsView items={items} noun={noun} window={window} compact={false} />
+      </div>
+    </>
   );
+}
+
+function WindowsView({ items, noun, window, compact }: { items: ComparedSeries[]; noun: string; window: string; compact: boolean }) {
   const windows = compact ? [Number(window)] : [1, 3, 6, 12, 24];
   const reference = items.find((item) => item.key === "selic_meta");
   function difference(item: ComparedSeries) {

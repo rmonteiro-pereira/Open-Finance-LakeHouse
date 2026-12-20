@@ -16,7 +16,7 @@ function subscribe(callback: () => void) {
  * The desktop keeps the aside. On the phone the approved screen shows the default series docked under the list,
  * and a series the reader taps opens as a modal drawer with dismissal and scroll locking.
  */
-export function CatalogDetail({ children, title, query }: { children: ReactNode; title: string; query: Query }) {
+export function CatalogDetail({ children, title, query, compact = true }: { children: ReactNode; title: string; query: Query; compact?: boolean }) {
   const phone = useSyncExternalStore(
     subscribe,
     () => window.innerWidth <= 900,
@@ -30,10 +30,10 @@ export function CatalogDetail({ children, title, query }: { children: ReactNode;
   }
   const label = `Detalhe de ${title}`;
   const tapped = selected !== "" && selected !== "none";
-  if (!phone || !tapped)
+  if (!compact || !phone || !tapped)
     return (
       <aside className="drawer" aria-label={label}>
-        {phone && <span className="handle" />}
+        <span className="handle phone-only" />
         {children}
       </aside>
     );

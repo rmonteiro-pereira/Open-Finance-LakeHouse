@@ -30,9 +30,11 @@ table.grid td i.bar {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
-.phone .picked {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+@media (max-width: 900px) {
+  .ofl .picked {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
 }
 .pick {
   border: 1px solid var(--d-border);
@@ -76,8 +78,10 @@ table.grid td i.bar {
   text-wrap: balance;
   text-align: center;
 }
-.phone .hero-line {
-  font-size: 24px;
+@media (max-width: 900px) {
+  .ofl .hero-line {
+    font-size: 24px;
+  }
 }
 .hero-sub {
   color: var(--d-muted);
@@ -97,8 +101,10 @@ table.grid td i.bar {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
-.phone .starts {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 900px) {
+  .ofl .starts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .start {
   border: 1px solid var(--d-border);
@@ -283,58 +289,88 @@ dialog input {
 .account dd {
   margin: 0;
 }
-.phone .account .titlebar {
-  flex-wrap: wrap;
+@media (max-width: 900px) {
+  .ofl .account .titlebar {
+    flex-wrap: wrap;
+  }
 }
-.phone .entry {
-  margin-top: 16px;
+@media (max-width: 900px) {
+  .ofl .entry {
+    margin-top: 16px;
+  }
 }
-.phone .entry .hero-sub {
-  max-width: 100%;
+@media (max-width: 900px) {
+  .ofl .entry .hero-sub {
+    max-width: 100%;
+  }
 }
-.phone .windows table {
-  table-layout: auto;
-  min-width: 780px;
+@media (max-width: 900px) {
+  .ofl .windows table {
+    table-layout: auto;
+    min-width: 780px;
+  }
 }
-.phone .account table,
-.phone .account tbody,
-.phone .account tr,
-.phone .account td {
-  display: block;
-  width: 100%;
+@media (max-width: 900px) {
+  .ofl .account table,
+  .ofl .account tbody,
+  .ofl .account tr,
+  .ofl .account td {
+    display: block;
+    width: 100%;
+  }
 }
-.phone .account thead {
-  display: none;
+@media (max-width: 900px) {
+  .ofl .account thead {
+    display: none;
+  }
 }
-.phone .account .cell-label {
-  display: block;
-  font: 12px var(--font-sans);
-  color: var(--d-muted);
-  margin-bottom: 4px;
+@media (max-width: 900px) {
+  .ofl .account .cell-label {
+    display: block;
+    font: 12px var(--font-sans);
+    color: var(--d-muted);
+    margin-bottom: 4px;
+  }
 }
-.phone .account td {
-  text-align: left;
-  padding: 12px 0;
+@media (max-width: 900px) {
+  .ofl .account td {
+    text-align: left;
+    padding: 12px 0;
+  }
 }
-.phone .account .permission-column {
-  display: none;
+@media (max-width: 900px) {
+  .ofl .account .permission-column {
+    display: none;
+  }
 }
-.phone .account code {
-  font-size: 11px;
+@media (max-width: 900px) {
+  .ofl .account code {
+    font-size: 11px;
+  }
 }
-.phone .account .acts {
-  flex-direction: column;
+@media (max-width: 900px) {
+  .ofl .account .acts {
+    flex-direction: column;
+  }
 }
-.phone .api-address {
-  font-size: 10px;
+@media (max-width: 900px) {
+  .ofl .api-address {
+    font-size: 10px;
+  }
 }
-.phone .account pre {
-  padding: 8px;
-  font-size: 10px;
+@media (max-width: 900px) {
+  .ofl .account pre {
+    padding: 8px;
+    font-size: 10px;
+  }
 }
-.phone .account dl {
-  grid-template-columns: 1fr;
+@media (max-width: 900px) {
+  .ofl .account dl {
+    grid-template-columns: 1fr;
+  }
 }
-.phone .account dd {
-  margin-bottom: 8px;
+@media (max-width: 900px) {
+  .ofl .account dd {
+    margin-bottom: 8px;
+  }
 }

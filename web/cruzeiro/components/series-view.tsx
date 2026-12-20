@@ -2,7 +2,7 @@ import { alignHistory, comparisonUnavailable } from "../domain/comparison";
 import Link from "next/link";
 import { ChangeLabel } from "./change-label";
 import { FollowButton } from "./member-actions";
-import { SeriesLayout, DesktopActions } from "./series-layout";
+import { SeriesLayout } from "./series-layout";
 import type { DisplaySeries } from "../domain/series";
 import { YEAR_END_NOTE, comparisonForecastNote, isYearEndForecast, show } from "../domain/series";
 import { change12, dateLabel, extremes, formatChange, monthlyChanges, monthlyBarChanges, monthlyRows, number, periodPoints, periodStart, publicationLabel, shortMonthLabel, yearTotal, type Period } from "../domain/numbers";
@@ -332,11 +332,8 @@ export function SeriesView({ item, series, period, query, generatedAt }: { item:
         <span>›</span>
         <span>{item.label}</span>
       </div>
-      <div className="titlebar">
-        <NameRow title={item.label} subtitle={`${item.code} · ${item.sourceLabel} · ${item.frequencyLabel} · ${item.unitLabel}`} />
-        <DesktopActions>{actions}</DesktopActions>
-      </div>
       <SeriesLayout
+        title={<NameRow title={item.label} subtitle={`${item.code} · ${item.sourceLabel} · ${item.frequencyLabel} · ${item.unitLabel}`} />}
         actions={actions}
         summary={<Summary item={item} series={series} period={period} />}
         hero={

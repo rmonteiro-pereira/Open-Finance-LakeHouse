@@ -932,6 +932,8 @@ A aplicação web pública usa `CRUZEIRO_PUBLIC_ORIGIN` para mostrar os endereç
 
 A seção pública de renda fixa (`/renda-fixa` e `/renda-fixa/<bond>`) mostra curva de juros, cotações e fluxos de vendas/recompras do Tesouro Direto, com crédito Tesouro Transparente / ODbL. O mart completo `mart_yield_curve` continua privado; o publicador libera somente sua fatia `tesouro_direto`, com colunas fixas, como `mart_equity_daily`. A lista exclui títulos vencidos e mantém seus históricos acessíveis. Veja o [guia web](web/README.md) para os endereços, filtros, cache e estados de ausência de dados.
 
+Cruzeiro uses responsive CSS for the shell and public page layouts, so phone navigation and content geometry are available on the first paint, before JavaScript hydration. Series actions mount once and move through CSS grid ordering, preserving follow state across the 900px breakpoint. Repeated selectors coordinate portals by instance identity; catalog phone and desktop pages clamp the original requested page independently.
+
 Comparação visual local das telas públicas: [instruções de teste](web/cruzeiro/test-support/README.md). O snapshot de comparação nunca deve ser publicado ou usado em produção.
 
 ## Documents lane: manager letters

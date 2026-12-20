@@ -3,13 +3,13 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Select } from "@base-ui/react/select";
 import { Tabs } from "@base-ui/react/tabs";
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useRef, useState, type ReactNode } from "react";
 
 /** Portal target preserves the shell theme and typography. */
 export const OverlayHost = createContext<HTMLElement | null>(null);
 
 /** Coordinate filters so a new list dismisses the previous one. */
-export const OpenChoice = createContext<{ label: string | null; change: (label: string | null) => void }>({ label: null, change: () => {} });
+export const OpenChoice = createContext<{ identity: string | null; change: (identity: string | null) => void }>({ identity: null, change: () => {} });
 
 /** One-value filter with shared open state and keyboard navigation. */
 export function Choice({
@@ -28,6 +28,8 @@ export function Choice({
 }) {
   const host = useContext(OverlayHost);
   const open = useContext(OpenChoice);
+  // Labels can repeat across responsive copies; only the activated instance owns the portal.
+  const identity = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const [canOpenBelow, setCanOpenBelow] = useState(true);
   function changeOpen(next: boolean) {
@@ -35,11 +37,11 @@ export function Choice({
     // Leave room for readable options when the trigger is near the viewport edge.
     if (next && window.innerHeight - bottom < 336) trigger.current?.scrollIntoView({ block: "center" });
     if (next) setCanOpenBelow(window.innerHeight - (trigger.current?.getBoundingClientRect().bottom ?? 0) >= 160);
-    if (next || open.label === label) open.change(next ? label : null);
+    if (next || open.identity === identity) open.change(next ? identity : null);
   }
   const current = options.find(([key]) => key === value)?.[1] ?? "Todas";
   return (
-    <Select.Root open={open.label === label} onOpenChange={changeOpen} value={value} onValueChange={(next) => onChange(String(next ?? ""))} modal={false}>
+    <Select.Root open={open.identity === identity} onOpenChange={changeOpen} value={value} onValueChange={(next) => onChange(String(next ?? ""))} modal={false}>
       <Select.Trigger ref={trigger} className="select" data-filter={label} aria-label={triggerText ? `${label}: ${triggerText}` : undefined}>
         <span className="select-text">
           {triggerText ?? (

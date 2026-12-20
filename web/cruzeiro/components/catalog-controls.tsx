@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { CatalogCards, CatalogTable } from "./catalog-table";
 import type { CatalogRow } from "../domain/series";
 import { queryHref, type Query } from "../domain/query";
@@ -22,7 +22,9 @@ export function CatalogButton({
   const router = useRouter();
   function activate(event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
-    router.push(href ?? queryHref("/series", query, updates ?? {}), { scroll: false });
+    router.push(href ?? queryHref("/series", query, updates ?? {}), {
+      scroll: false,
+    });
   }
   return (
     <button {...attributes} type="button" onClick={activate}>
@@ -35,14 +37,22 @@ export function CatalogButton({
 export function CatalogPick({ children, seriesKey, query, card = false, selected }: { children: ReactNode; seriesKey: string; query: Query; card?: boolean; selected: boolean }) {
   const router = useRouter();
   function activate() {
-    router.push(queryHref("/series", query, { selected: seriesKey }), { scroll: false });
+    router.push(queryHref("/series", query, { selected: seriesKey }), {
+      scroll: false,
+    });
   }
   function activateKeyboard(event: KeyboardEvent<HTMLElement>) {
     if (event.target !== event.currentTarget || !["Enter", " "].includes(event.key)) return;
     event.preventDefault();
     activate();
   }
-  const attributes = { "data-pick": seriesKey, "data-on": selected ? "" : undefined, tabIndex: 0, onClick: activate, onKeyDown: activateKeyboard };
+  const attributes = {
+    "data-pick": seriesKey,
+    "data-on": selected ? "" : undefined,
+    tabIndex: 0,
+    onClick: activate,
+    onKeyDown: activateKeyboard,
+  };
   if (card)
     return (
       <div className="pcard" {...attributes}>
@@ -70,13 +80,7 @@ export function CatalogSearch({ value, query }: { value: string; query: Query })
   );
 }
 
-function subscribe(callback: () => void) {
-  const viewport = window.matchMedia("(max-width: 1100px)");
-  viewport.addEventListener("change", callback);
-  return () => viewport.removeEventListener("change", callback);
-}
-
-/** Render the catalog's approved table or compact cards without hidden duplicate markup. */
+/** Render the catalog's approved table or compact cards with CSS selecting the initial layout. */
 export function CatalogLayout({
   rows,
   columns,
@@ -85,10 +89,12 @@ export function CatalogLayout({
   publication,
   drawer,
   pagination,
+  compactPagination,
+  compactQuery,
+  compactRows,
+  compactDrawer,
   selected,
-  query,
 }: {
-  query: Query;
   rows: CatalogRow[];
   columns: string[];
   tableQuery: Query;
@@ -96,34 +102,33 @@ export function CatalogLayout({
   publication: string;
   drawer: ReactNode;
   pagination: ReactNode;
+  compactPagination: ReactNode;
+  compactQuery: Query;
+  compactRows: CatalogRow[];
+  compactDrawer: ReactNode;
   selected: boolean;
 }) {
-  const phone = useSyncExternalStore(
-    subscribe,
-    () => window.innerWidth <= 1100,
-    () => false,
-  );
-  const router = useRouter();
-  useEffect(() => {
-    if (query.size) return;
-    const size = window.innerWidth <= 900 ? "5" : "25";
-    router.replace(queryHref("/series", query, { size }), { scroll: false });
-  }, [router, query]);
-  if (phone)
-    return (
-      <>
-        <CatalogCards rows={rows} query={cardQuery} />
-        {pagination}
-        {drawer}
-      </>
-    );
   return (
     <>
-      <div className={selected ? "split" : "col"}>
-        <CatalogTable rows={rows} columns={columns} query={tableQuery} publication={publication} />
-        {drawer}
+      <div className="catalog-compact">
+        <div className="phone-only catalog-phone">
+          <CatalogCards rows={compactRows} query={compactQuery} />
+          {compactPagination}
+          {compactDrawer}
+        </div>
+        <div className="desktop-only catalog-tablet">
+          <CatalogCards rows={rows} query={cardQuery} />
+          {pagination}
+          {drawer}
+        </div>
       </div>
-      {pagination}
+      <div className="catalog-wide">
+        <div className={selected ? "split" : "col"}>
+          <CatalogTable rows={rows} columns={columns} query={tableQuery} publication={publication} />
+          {drawer}
+        </div>
+        {pagination}
+      </div>
     </>
   );
 }
