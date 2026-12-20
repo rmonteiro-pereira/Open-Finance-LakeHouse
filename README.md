@@ -977,3 +977,5 @@ Cada push na branch `main` cria sozinho uma tag SemVer `vX.Y.Z` e uma Release no
 - O incremento vem das mensagens dos commits desde a última tag. Commits `feat:` sobem a versão minor, `tipo!:` ou `BREAKING CHANGE:` sobem a major, e qualquer outra mensagem sobe a patch.
 - Para forçar minor ou major sem seguir Conventional Commits, escreva `[minor]` ou `[major]` na mensagem de algum commit do push.
 - O workflow só cria a tag e a Release. Não altera arquivos de versão do projeto.
+
+Treasury flow chart end labels follow the last published observation when the quote window extends beyond it. Other charts retain their right-margin labels.
