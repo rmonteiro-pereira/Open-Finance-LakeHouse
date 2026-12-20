@@ -122,6 +122,12 @@ export function endLabelPositions(ends: { text: string; y: number }[], top: numb
 }
 
 /** Approved chart geometry and axis placement. */
+export function endLabelHorizontalPosition(endX: number, right: number, textWidth: number, atPoint = false) {
+  if (!atPoint || right - endX < 24) return { x: right + 10, anchor: "start" };
+  if (endX + 10 + textWidth <= right) return { x: endX + 10, anchor: "start" };
+  return { x: endX - 10, anchor: "end" };
+}
+
 export function drawEndLabels(svg: SVGElement, lines: RenderLine[], geometry: Geometry, gap = 36) {
   const { xDate, y, top, bottom, right } = geometry;
   const ends = lines.map((line) => ({ line, y: y(line.rows.at(-1)![1]) })).sort((a, b) => a.y - b.y);
@@ -135,8 +141,11 @@ export function drawEndLabels(svg: SVGElement, lines: RenderLine[], geometry: Ge
     const last = end.line.rows.at(-1)!;
     const endX = xDate(last[0]);
     const { labelY, nameLines } = placements[index];
-    nameLines.forEach((text, index) => svg.append(label(right + 10, labelY - 9 - (nameLines.length - 1 - index) * END_LABEL_LINE_HEIGHT, text, { sans: true, size: 12 })));
-    svg.append(label(right + 10, labelY + 9, end.line.format(last[1]), { size: 13, strong: true }));
+    const valueText = end.line.format(last[1]);
+    const textWidth = Math.max(...nameLines.map((text) => text.length * 7.2), valueText.length * 8);
+    const { x, anchor } = endLabelHorizontalPosition(endX, right, textWidth, end.line.endLabelAtPoint);
+    nameLines.forEach((text, index) => svg.append(label(x, labelY - 9 - (nameLines.length - 1 - index) * END_LABEL_LINE_HEIGHT, text, { sans: true, size: 12, anchor })));
+    svg.append(label(x, labelY + 9, valueText, { size: 13, strong: true, anchor }));
     svg.append(node("circle", { cx: endX, cy: end.y, r: 6, fill: "var(--d-surface)" }));
     svg.append(node("circle", { cx: endX, cy: end.y, r: 4, fill: end.line.color }));
   });

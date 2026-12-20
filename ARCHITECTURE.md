@@ -148,3 +148,5 @@ configuration and test commands are in the README's Cruzeiro section.
 The medallion design is detailed in [the lakehouse design](docs/architecture/redesign.md).
 Private research usage and boundaries are described in [the research guide](docs/RESEARCH.md).
 
+
+Treasury flow chart end labels follow the last published observation when the quote window extends beyond it. Other charts retain their right-margin labels.
