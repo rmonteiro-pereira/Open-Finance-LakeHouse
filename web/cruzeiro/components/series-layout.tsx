@@ -1,17 +1,15 @@
 import { type ReactNode } from "react";
 
-/** Keep the approved desktop grid and phone element order before hydration. */
-export function SeriesLayout({ hero, actions, summary }: { hero: ReactNode; actions: ReactNode; summary: ReactNode }) {
+/** One actions instance keeps mutations and follow state when CSS changes the element order. */
+export function SeriesLayout({ title, hero, actions, summary }: { title: ReactNode; hero: ReactNode; actions: ReactNode; summary: ReactNode }) {
   return (
     <div className="g series-layout">
-      <div className="s4">{hero}</div>
-      <div className="phone-only">{actions}</div>
-      <div className="s8">{summary}</div>
+      <div className="titlebar">
+        {title}
+        <div className="series-actions">{actions}</div>
+      </div>
+      <div className="s4 series-hero">{hero}</div>
+      <div className="s8 series-summary">{summary}</div>
     </div>
   );
-}
-
-/** Place series actions in the desktop title bar only. */
-export function DesktopActions({ children }: { children: ReactNode }) {
-  return <div className="desktop-only">{children}</div>;
 }

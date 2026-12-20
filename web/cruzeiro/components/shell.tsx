@@ -82,7 +82,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
   );
   return (
     <OverlayHost.Provider value={overlayHost}>
-      <OpenChoice.Provider value={{ label: openChoice, change: setOpenChoice }}>
+      <OpenChoice.Provider value={{ identity: openChoice, change: setOpenChoice }}>
         <div className="ofl" data-t={theme} data-look="v5">
           <aside className="rail">
             <Link href="/" aria-label="Cruzeiro, início">

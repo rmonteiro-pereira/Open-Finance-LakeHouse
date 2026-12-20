@@ -191,9 +191,11 @@ function EmptyCatalog({ query }: { query: Query }) {
 
 /** Filtered and paginated public catalog with the approved table, cards and drawer. */
 export function Catalog({ series, query, publication }: { series: DisplaySeries[]; query: ParsedQuery; publication: string }) {
+  const requestedQuery = query;
+  const requestedPage = field(query, "page");
   const filtered = selectRows(series, query);
   const size = catalogSize(query, filtered.length);
-  const page = catalogPage(field(query, "page"), filtered.length, size);
+  const page = catalogPage(requestedPage, filtered.length, size);
   query = { ...query, page: String(page) };
   const rows = filtered.slice(page * size, (page + 1) * size).map(catalogRow);
   const wanted = field(query, "selected", "selic_meta");
@@ -207,9 +209,10 @@ export function Catalog({ series, query, publication }: { series: DisplaySeries[
   // The desktop table highlights the series the drawer shows, which may be a fallback when the default is filtered out.
   const tableQuery = { ...query, selected: selected?.key ?? "none" };
   const pagination = <Pagination query={query} page={page} size={size} count={filtered.length} />;
-  const compactQuery = { ...cardQuery, size: query.size ?? "5" };
-  const compactSize = catalogSize(compactQuery, filtered.length);
-  const compactPage = catalogPage(field(query, "page"), filtered.length, compactSize);
+  const compactSizeQuery = { ...requestedQuery, size: requestedQuery.size ?? "5" };
+  const compactSize = catalogSize(compactSizeQuery, filtered.length);
+  const compactPage = catalogPage(requestedPage, filtered.length, compactSize);
+  const compactQuery = { ...compactSizeQuery, page: String(compactPage) };
   const compactRows = filtered.slice(compactPage * compactSize, (compactPage + 1) * compactSize).map(catalogRow);
   let compactSelected = series.find((item) => item.key === wanted && compactRows.some((row) => row.key === item.key));
   if (!compactSelected && wanted !== "none") compactSelected = series.find((item) => item.key === compactRows[0]?.key);

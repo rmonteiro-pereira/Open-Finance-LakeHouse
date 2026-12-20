@@ -270,12 +270,27 @@ button.select {
   }
 }
 
+.series-layout > .titlebar {
+  grid-column: 1 / -1;
+}
 @media (max-width: 900px) {
-  .series-layout {
+  .ofl .series-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .series-layout > .titlebar {
     display: contents;
   }
-  .series-layout > * {
-    display: contents;
+  .series-layout .name-row {
+    grid-row: 1;
+  }
+  .series-layout .series-hero {
+    grid-row: 2;
+  }
+  .series-layout .series-actions {
+    grid-row: 3;
+  }
+  .series-layout .series-summary {
+    grid-row: 4;
   }
 }
 
