@@ -148,3 +148,5 @@ configuration and test commands are in the README's Cruzeiro section.
 The medallion design is detailed in [the lakehouse design](docs/architecture/redesign.md).
 Private research usage and boundaries are described in [the research guide](docs/RESEARCH.md).
 
+
+Cruzeiro catalog presentation lives in `catalog-controls.tsx` and `catalog-table.tsx`: the server selects rows once and the responsive client renders the active presentation. Comparison search crosses the client boundary with searchable metadata only; comparison calculations remain on the server.

@@ -1,3 +1,5 @@
+"use client";
+
 import { field, type Query } from "../domain/query";
 import { type CatalogRow, show } from "../domain/series";
 import { formatChange } from "../domain/numbers";
@@ -6,8 +8,7 @@ import { ChangeLabel } from "./change-label";
 import { CatalogButton, CatalogPick } from "./catalog-controls";
 import { StateBadge } from "./series-facts";
 
-/** The approved optional catalog columns in their original order. */
-export const columnLabels: Record<string, string> = { source: "Fonte", family: "Família", value: "Último valor", change: "12\u00a0meses", trend: "Tendência", seen: "Publicação", status: "Estado" };
+import { columnLabels } from "../domain/metadata";
 
 type TableProps = { rows: CatalogRow[]; columns: string[]; query: Query; publication: string };
 

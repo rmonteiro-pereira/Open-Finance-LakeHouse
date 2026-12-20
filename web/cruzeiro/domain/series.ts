@@ -21,7 +21,11 @@ export type DisplaySeries = PublicSeries & {
   onTime: boolean;
 };
 /** Catalog row sent to the browser, without the observation history. */
-export type CatalogRow = Omit<DisplaySeries, "points"> & { latest: Point; annualChange: number | null; trend: Point[] };
+export type CatalogRow = Pick<DisplaySeries, "key" | "label" | "code" | "source" | "sourceLabel" | "family" | "frequencyLabel" | "last_date" | "onTime" | "unit"> & {
+  latest: Point;
+  annualChange: number | null;
+  trend: Point[];
+};
 /** Keys withheld until source permission and public values exist. */
 export const withheldKeys = new Set(["cdi", "cdi_anual", "igp_m", "igp_di", "igp_10", "ipc_fipe", "igpm_12m"]);
 
@@ -189,9 +193,18 @@ export function show(item: Pick<DisplaySeries, "key" | "unit">, value: number | 
 }
 /** Small chart points are exactly the monthly closes rendered by the catalog. */
 export function catalogRow(item: DisplaySeries): CatalogRow {
-  const { points, ...metadata } = item;
+  const { points, key, label, code, source, sourceLabel, family, frequencyLabel, last_date, onTime, unit } = item;
   return {
-    ...metadata,
+    key,
+    label,
+    code,
+    source,
+    sourceLabel,
+    family,
+    frequencyLabel,
+    last_date,
+    onTime,
+    unit,
     latest: points[points.length - 1],
     annualChange: item.key.startsWith("focus_") && item.key.endsWith("fim_ano") ? null : change12(points, item.unit.startsWith("percent")),
     trend: periodPoints(points, "1A"),

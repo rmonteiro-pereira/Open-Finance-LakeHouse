@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { CatalogCards, CatalogTable } from "./catalog-table";
+import type { CatalogRow } from "../domain/series";
 import { queryHref, type Query } from "../domain/query";
 
 /** A catalog action retains its shareable URL while using the approved button markup. */
@@ -76,16 +78,22 @@ function subscribe(callback: () => void) {
 
 /** Render the catalog's approved table or compact cards without hidden duplicate markup. */
 export function CatalogLayout({
-  table,
-  cards,
+  rows,
+  columns,
+  tableQuery,
+  cardQuery,
+  publication,
   drawer,
   pagination,
   selected,
   query,
 }: {
   query: Query;
-  table: ReactNode;
-  cards: ReactNode;
+  rows: CatalogRow[];
+  columns: string[];
+  tableQuery: Query;
+  cardQuery: Query;
+  publication: string;
   drawer: ReactNode;
   pagination: ReactNode;
   selected: boolean;
@@ -104,7 +112,7 @@ export function CatalogLayout({
   if (phone)
     return (
       <>
-        {cards}
+        <CatalogCards rows={rows} query={cardQuery} />
         {pagination}
         {drawer}
       </>
@@ -112,7 +120,7 @@ export function CatalogLayout({
   return (
     <>
       <div className={selected ? "split" : "col"}>
-        {table}
+        <CatalogTable rows={rows} columns={columns} query={tableQuery} publication={publication} />
         {drawer}
       </div>
       {pagination}

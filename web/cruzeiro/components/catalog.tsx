@@ -6,7 +6,7 @@ import { UrlChoice } from "./url-controls";
 import { NameRow } from "./series-facts";
 import { CatalogButton, CatalogLayout, CatalogSearch } from "./catalog-controls";
 import { CatalogDrawer } from "./catalog-drawer";
-import { CatalogTable, CatalogCards, columnLabels } from "./catalog-table";
+import { columnLabels } from "../domain/metadata";
 import { ACCESS_PATH } from "../domain/account-routes";
 
 const allColumns = Object.keys(columnLabels);
@@ -238,8 +238,11 @@ export function Catalog({ series, query, publication }: { series: DisplaySeries[
         <CatalogLayout
           query={query}
           selected={!!selected}
-          table={<CatalogTable rows={rows} columns={columns} query={tableQuery} publication={publication} />}
-          cards={<CatalogCards rows={rows} query={cardQuery} />}
+          rows={rows}
+          columns={columns}
+          tableQuery={tableQuery}
+          cardQuery={cardQuery}
+          publication={publication}
           drawer={selected && <CatalogDrawer item={selected} query={query} publication={publication} />}
           pagination={pagination}
         />
