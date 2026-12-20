@@ -198,7 +198,7 @@ function FlowCard({ title, name, seriesKey, points, dateDomain, cutoff }: { titl
       valueSuffix={suffix}
       trimAxisDecimals
       showEndDates
-      lines={[{ key: seriesKey, name, unit: "brl", points: inPeriod }]}
+      lines={[{ key: seriesKey, name, endLabelAtPoint: true, unit: "brl", points: inPeriod }]}
     />
   );
 }

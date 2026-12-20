@@ -8,7 +8,7 @@ import type { ThinnedFrom } from "../domain/chart-line";
 import { axisTickDigits, formatValue, number, shiftMonths, type Point } from "../domain/numbers";
 
 /** One rendered series, with only the observations used in this chart. */
-export type ChartLine = { key: string; name: string; endLabel?: string; unit: string; points: Point[]; stepped?: boolean; thinnedFrom?: ThinnedFrom };
+export type ChartLine = { key: string; name: string; endLabel?: string; endLabelAtPoint?: boolean; unit: string; points: Point[]; stepped?: boolean; thinnedFrom?: ThinnedFrom };
 /** A real change annotated on the history. */
 export type CycleMark = { date: string; value: number; title: string; detail: string };
 
@@ -72,6 +72,7 @@ export function Chart({
         key: item.key,
         name: shortNames[item.key] ?? item.name,
         endLabel: item.endLabel,
+        endLabelAtPoint: item.endLabelAtPoint,
         rows: item.points,
         stepped: item.stepped,
         thinnedFrom: item.thinnedFrom,

@@ -9,6 +9,7 @@ export type RenderLine = {
   key: string;
   name: string;
   endLabel?: string;
+  endLabelAtPoint?: boolean;
   rows: Point[];
   color: string;
   format: (value: number) => string;

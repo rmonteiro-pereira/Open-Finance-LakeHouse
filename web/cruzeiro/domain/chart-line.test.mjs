@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { COMPACT_POINT_CAP, HISTORY_POINT_CAP, chartLine, cappedChartLine } from "./chart-line";
-import { dateAxisTicks, dateTickIndexes, endLabelPositions } from "../components/chart-axes";
+import { dateAxisTicks, dateTickIndexes, endLabelPositions, endLabelHorizontalPosition } from "../components/chart-axes";
 
 function dailySeries(count) {
   const first = Date.UTC(2000, 0, 1);
@@ -214,4 +214,11 @@ test("pointer inspection uses true point positions inside an extended date windo
   expect(nearestPointIndex(positions, 0)).toBe(0);
   expect(nearestPointIndex(positions, 100)).toBe(2);
   expect(nearestPointIndex(positions, 25)).toBe(0);
+});
+
+test("flow end labels fit beside the last point and other labels keep the margin", () => {
+  expect(endLabelHorizontalPosition(300, 800, 130, true)).toEqual({ x: 310, anchor: "start" });
+  expect(endLabelHorizontalPosition(700, 800, 130, true)).toEqual({ x: 690, anchor: "end" });
+  expect(endLabelHorizontalPosition(800, 800, 130, true)).toEqual({ x: 810, anchor: "start" });
+  expect(endLabelHorizontalPosition(300, 800, 130)).toEqual({ x: 810, anchor: "start" });
 });
