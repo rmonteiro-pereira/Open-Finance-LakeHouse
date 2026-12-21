@@ -1,0 +1,72 @@
+"use client";
+
+import { useEffect, useRef, type HTMLAttributes } from "react";
+
+type Paint = () => void;
+type Draw = (element: HTMLDivElement) => Paint | void;
+type Load = () => Promise<Draw>;
+
+const pendingPaints = new Set<Paint>();
+let frame: number | null = null;
+
+function schedulePaint(paint: Paint) {
+  pendingPaints.add(paint);
+  if (frame === null) frame = requestAnimationFrame(paintNext);
+}
+
+function paintNext() {
+  frame = null;
+  const paint = pendingPaints.values().next().value;
+  if (!paint) return;
+  pendingPaints.delete(paint);
+  // A new frame gives the browser a chance to paint and handle input between charts.
+  if (pendingPaints.size) frame = requestAnimationFrame(paintNext);
+  paint();
+}
+
+/** Start charts near the viewport and skip the copy hidden by responsive CSS. */
+export function useVisiblePlot(load: Load, redrawOnResize = true) {
+  const plot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!plot.current) return;
+    const element = plot.current;
+    let active = true;
+    let draw: Draw | undefined;
+    let dispose: Paint | void;
+    let drawnWidth = 0;
+    function paint() {
+      const width = element.clientWidth;
+      if (!draw || width === 0 || width === drawnWidth) return;
+      dispose?.();
+      dispose = draw(element);
+      drawnWidth = width;
+      if (!redrawOnResize) resize.disconnect();
+    }
+    const resize = new ResizeObserver(() => schedulePaint(paint));
+    const visibility = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || !entry.intersectionRect.width) return;
+      visibility.disconnect();
+      void load().then((loaded) => {
+        if (!active) return;
+        draw = loaded;
+        resize.observe(element);
+        schedulePaint(paint);
+      });
+    }, { rootMargin: "160px 0px" });
+    visibility.observe(element);
+    return () => {
+      active = false;
+      visibility.disconnect();
+      resize.disconnect();
+      pendingPaints.delete(paint);
+      dispose?.();
+    };
+  }, [load, redrawOnResize]);
+  return plot;
+}
+
+/** The server emits the plot box while the browser loads the renderer. */
+export function ChartPlot({ load, ...attributes }: HTMLAttributes<HTMLDivElement> & { load: Load }) {
+  const plot = useVisiblePlot(load);
+  return <div {...attributes} ref={plot} />;
+}

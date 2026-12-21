@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { accessStage, failureFor, type Failure, type Person } from "../domain/account";
-import { isAdmin } from "../domain/admin";
+import { isAdmin } from "../domain/account-routes";
 import { type ListRead } from "../domain/account-client";
 import { useSession } from "./use-session";
 import { ACCESS_PATH, ACCOUNT_PATH } from "../domain/account-routes";

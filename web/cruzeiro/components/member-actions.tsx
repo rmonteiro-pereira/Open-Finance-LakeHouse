@@ -3,34 +3,25 @@
 import { Dialog } from "@base-ui/react/dialog";
 import Link from "next/link";
 import { useContext, useEffect, useRef, useState } from "react";
-import { accessStage, type Failure } from "../domain/account";
+import type { Failure } from "../domain/account";
 import { MAX_COMPARISON_NAME, comparisonNameProblem, followButtonText, listFollowedSeriesKeys, storedDefinition, type FollowStatus } from "../domain/saved";
 import { followSeries, listFollowedSeries, saveComparison, unfollowSeries } from "../domain/saved-client";
 import { OverlayHost } from "./primitives";
 import { browserFetch } from "../domain/account-client";
-import { useSession } from "./use-session";
-import { ACCESS_PATH, COMPARISONS_PATH, SERIES_PATH } from "../domain/account-routes";
-
-/** True once the person is an admitted member. Everyone else, and the moment before the answer, keeps the link to the access page. */
-function useIsMember(): boolean {
-  const { session } = useSession();
-  return session?.kind === "person" && accessStage(session.person) === "member";
-}
+import { COMPARISONS_PATH, SERIES_PATH } from "../domain/account-routes";
 
 function Message({ text, failure }: { text: string; failure: Failure | null }) {
   if (failure) return <span role="alert">{failure.message}</span>;
   return text ? <span role="status">{text}</span> : null;
 }
 
-/** "Seguir a série" and "Seguir a ação". Visitors go to the access page; members follow and stop following in place. */
-export function FollowButton({ seriesKey, noun }: { seriesKey: string; noun: "série" | "ação" }) {
-  const member = useIsMember();
+/** "Seguir a série" and "Seguir a ação". Members follow and stop following in place. */
+export function MemberFollowButton({ seriesKey, noun }: { seriesKey: string; noun: "série" | "ação" }) {
   const [status, setStatus] = useState<FollowStatus>("unknown");
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const [failure, setFailure] = useState<Failure | null>(null);
   useEffect(() => {
-    if (!member) return;
     let current = true;
     listFollowedSeries(browserFetch).then((read) => {
       if (!current) return;
@@ -40,14 +31,7 @@ export function FollowButton({ seriesKey, noun }: { seriesKey: string; noun: "s�
     return () => {
       current = false;
     };
-  }, [member, seriesKey]);
-  if (!member) {
-    return (
-      <Link className="btn" href={ACCESS_PATH}>
-        Seguir a {noun}
-      </Link>
-    );
-  }
+  }, [seriesKey]);
   async function toggle() {
     const wasFollowing = status === "following";
     setBusy(true);
@@ -70,14 +54,13 @@ export function FollowButton({ seriesKey, noun }: { seriesKey: string; noun: "s�
       </button>
       {status === "unavailable" ? <span role="status">Não foi possível carregar suas séries seguidas. Recarregue a página para tentar de novo.</span> : null}
       <Message text={text} failure={failure} />
-      {text ? <Link href={SERIES_PATH}>Ver Minhas séries</Link> : null}
+      {text ? <Link prefetch={false} href={SERIES_PATH}>Ver Minhas séries</Link> : null}
     </>
   );
 }
 
-/** "Salvar comparação": visitors go to the access page; members name the comparison in a dialog. */
-export function SaveComparisonButton({ keys, period, mode }: { keys: string[]; period: string; mode: string }) {
-  const member = useIsMember();
+/** "Salvar comparação": members name the comparison in a dialog. */
+export function MemberSaveComparisonButton({ keys, period, mode }: { keys: string[]; period: string; mode: string }) {
   const host = useContext(OverlayHost);
   const nameField = useRef<HTMLTextAreaElement>(null);
   const [open, setOpen] = useState(false);
@@ -86,13 +69,6 @@ export function SaveComparisonButton({ keys, period, mode }: { keys: string[]; p
   const [problem, setProblem] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [saved, setSaved] = useState(false);
-  if (!member) {
-    return (
-      <Link className="btn primary" href={ACCESS_PATH}>
-        Salvar comparação
-      </Link>
-    );
-  }
   async function submit() {
     const found = comparisonNameProblem(name);
     setProblem(found);
@@ -151,7 +127,7 @@ export function SaveComparisonButton({ keys, period, mode }: { keys: string[]; p
       {keys.length === 0 ? <span role="status">Escolha ao menos uma série para salvar.</span> : null}
       {saved ? (
         <span role="status">
-          Comparação salva. <Link href={COMPARISONS_PATH}>Ver Minhas comparações</Link>
+          Comparação salva. <Link prefetch={false} href={COMPARISONS_PATH}>Ver Minhas comparações</Link>
         </span>
       ) : null}
     </>

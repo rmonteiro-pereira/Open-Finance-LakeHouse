@@ -1,12 +1,12 @@
 import { alignHistory, comparisonUnavailable } from "../domain/comparison";
 import Link from "next/link";
 import { ChangeLabel } from "./change-label";
-import { FollowButton } from "./member-actions";
+import { FollowButton } from "./member-controls";
 import { SeriesLayout } from "./series-layout";
 import type { DisplaySeries } from "../domain/series";
 import { YEAR_END_NOTE, comparisonForecastNote, isYearEndForecast, show } from "../domain/series";
 import { change12, dateLabel, extremes, formatChange, monthlyChanges, monthlyBarChanges, monthlyRows, number, periodPoints, periodStart, publicationLabel, shortMonthLabel, yearTotal, type Period } from "../domain/numbers";
-import { field, type Query, type ParsedQuery } from "../domain/query";
+import { field } from "../domain/query";
 import { Chart, type CycleMark } from "./chart";
 import { QualityCard, NameRow } from "./series-facts";
 import { SourcePublication } from "./source-publication";
@@ -314,10 +314,10 @@ export function SeriesView({ item, series, period, query, generatedAt }: { item:
   const latestDecision = decisions(item).at(-1);
   const actions = (
     <div className="acts">
-      <Link className="btn primary" href={`/comparar?selected=${item.key},selic_meta`}>
+      <Link prefetch={false} className="btn primary" href={`/comparar?selected=${item.key},selic_meta`}>
         Comparar
       </Link>
-      <Link className="btn" href={ACCESS_PATH}>
+      <Link prefetch={false} className="btn" href={ACCESS_PATH}>
         Baixar os dados
       </Link>
       <FollowButton seriesKey={item.key} noun="série" />
@@ -326,9 +326,9 @@ export function SeriesView({ item, series, period, query, generatedAt }: { item:
   return (
     <>
       <div className="crumbs">
-        <Link href="/">Início</Link>
+        <Link prefetch={false} href="/">Início</Link>
         <span>›</span>
-        <Link href="/series">Séries</Link>
+        <Link prefetch={false} href="/series">Séries</Link>
         <span>›</span>
         <span>{item.label}</span>
       </div>

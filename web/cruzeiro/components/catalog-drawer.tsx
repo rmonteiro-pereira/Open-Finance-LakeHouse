@@ -81,11 +81,11 @@ export function CatalogDrawer({ item, publication, query, compact = true }: { it
         ))}
       </ul>
       <span className="meta">Publicação: {publication}</span>
-      <Link className="more" href={`/series/${item.key}?tab=qualidade-e-origem`}>
+      <Link prefetch={false} className="more" href={`/series/${item.key}?tab=qualidade-e-origem`}>
         Ver origem e testes
       </Link>
       <div className="acts">
-        <Link className="btn primary" href={`/series/${item.key}`}>
+        <Link prefetch={false} className="btn primary" href={`/series/${item.key}`}>
           Abrir a série
         </Link>
         <CatalogButton className="btn" data-compare={item.key} query={query} href={`/comparar?selected=${item.key},selic_meta`}>

@@ -99,3 +99,99 @@ browserTest("follow state and mutations survive both directions across 900px", a
     await page.context().close();
   }
 }, 30000);
+
+browserTest("the phone menu loads on first keyboard use and returns focus after Escape", async () => {
+  const page = await openPage(390);
+  try {
+    await page.goto(origin, { waitUntil: "networkidle" });
+    const menu = page.locator(".tabbar").getByRole("button", { name: "Menu" });
+    const dialog = page.getByRole("dialog", { name: "Menu" });
+    expect(await dialog.count()).toBe(0);
+    await menu.press("Enter");
+    await dialog.getByRole("link", { name: "Renda fixa" }).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Menu");
+  } finally {
+    await page.context().close();
+  }
+}, 30000);
+
+browserTest("global search keeps the typed term and focuses the dialog input on first use", async () => {
+  const page = await openPage(1440);
+  try {
+    await page.goto(origin, { waitUntil: "networkidle" });
+    await page.keyboard.press("/");
+    const search = page.getByRole("textbox", { name: "Buscar série, ação ou código" });
+    const dialog = page.getByRole("dialog", { name: "Buscar séries e ações" });
+    await search.fill("PETR4");
+    const field = dialog.getByRole("textbox", { name: "Pesquisar no catálogo" });
+    await field.waitFor();
+    expect(await field.inputValue()).toBe("PETR4");
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Pesquisar no catálogo");
+    await dialog.getByRole("link", { name: "Petrobras PN · PETR4" }).click();
+    await page.waitForURL(`${origin}/acoes/petr4`);
+  } finally {
+    await page.context().close();
+  }
+}, 30000);
+
+browserTest("the comparison keeps a reserved risk plot and draws it when scrolled into view", async () => {
+  const page = await openPage(390);
+  try {
+    await page.goto(`${origin}/comparar`, { waitUntil: "networkidle" });
+    const chart = page.locator('[data-chart="comparison"]');
+    const risk = page.locator('[data-chart="risk"]');
+    expect((await chart.boundingBox()).height).toBe(280);
+    expect((await risk.boundingBox()).height).toBe(300);
+    expect(await risk.locator("svg").count()).toBe(0);
+    await chart.locator("svg").waitFor();
+    await risk.scrollIntoViewIfNeeded();
+    await risk.locator("svg").waitFor();
+    expect((await risk.boundingBox()).height).toBe(300);
+  } finally {
+    await page.context().close();
+  }
+}, 30000);
+
+browserTest("changing a stock period and sort order still updates the screen", async () => {
+  const page = await openPage(1440);
+  try {
+    await page.goto(`${origin}/acoes`, { waitUntil: "networkidle" });
+    const sort = page.getByRole("button", { name: "Ordenar por Último preço" });
+    await sort.click();
+    expect(await sort.locator("..").getAttribute("aria-sort")).toBe("ascending");
+    await sort.click();
+    expect(await sort.locator("..").getAttribute("aria-sort")).toBe("descending");
+    await page.goto(`${origin}/acoes/petr4`, { waitUntil: "networkidle" });
+    const period = page.getByRole("group", { name: "Período" }).getByRole("button", { name: "1M", exact: true });
+    await period.click();
+    expect(await period.getAttribute("aria-pressed")).toBe("true");
+    await page.locator('.stock-canvas[aria-label*="período 1M"] canvas').first().waitFor();
+  } finally {
+    await page.context().close();
+  }
+}, 30000);
+
+browserTest("the stock sector filters keep their phone rows while the font loads", async () => {
+  const page = await openPage(390);
+  let releaseFonts;
+  const fontGate = new Promise((resolve) => { releaseFonts = resolve; });
+  await page.route("**/*.ttf", async (route) => {
+    await fontGate;
+    await route.continue();
+  });
+  try {
+    await page.goto(`${origin}/acoes`, { waitUntil: "domcontentloaded" });
+    const chips = page.locator(".stocks-sectors .chip");
+    await chips.first().waitFor();
+    const rows = () => chips.evaluateAll((buttons) => buttons.map((button) => button.offsetTop - buttons[0].offsetTop));
+    const before = await rows();
+    releaseFonts();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await rows()).toEqual(before);
+  } finally {
+    releaseFonts();
+    await page.context().close();
+  }
+}, 30000);

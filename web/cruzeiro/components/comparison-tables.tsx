@@ -1,5 +1,3 @@
-"use client";
-
 import { correlation, type ComparedSeries } from "../domain/comparison";
 import { formatChange, number } from "../domain/numbers";
 import { ChangeLabel } from "./change-label";

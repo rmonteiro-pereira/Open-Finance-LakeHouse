@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import fixture from "../domain/account-api-fixture.json";
 import { keySchema } from "../domain/keys";
 import { CancelKeyScreen, CreateKeyScreen, KeyMissingScreen, KeysAtLimit, KeysEmpty, KeysError, KeysList, KeysLoading, RenewKeyScreen, RevealedKeyScreen } from "./key-screens";
-import { FollowButton, SaveComparisonButton } from "./member-actions";
+import { FollowButton, SaveComparisonButton } from "./member-controls";
 import { DeleteComparisonDialog, SavedComparisonList, SavedError, SavedLoading, SavedNotice, SavedSeriesList } from "./saved-screens";
 
 const noop = () => {};

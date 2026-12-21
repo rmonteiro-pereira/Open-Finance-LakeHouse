@@ -382,3 +382,15 @@ button.select {
     min-height: 100svh;
   }
 }
+
+.plot[data-reserve][data-chart="comparison"] {
+  min-height: 380px;
+}
+.plot[data-reserve][data-chart="risk"] {
+  min-height: 300px;
+}
+@media (max-width: 599px) {
+  .plot[data-reserve][data-chart="comparison"] {
+    min-height: 280px;
+  }
+}

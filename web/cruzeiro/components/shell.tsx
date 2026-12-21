@@ -53,7 +53,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
   const mobileNavigation = (
     <nav className="tabbar" aria-label="Navegação principal">
       {links.slice(0, 4).map(([image, name, target]) => (
-        <Link key={target} href={target} data-on={current(target) ? "" : undefined}>
+        <Link prefetch={false} key={target} href={target} data-on={current(target) ? "" : undefined}>
           <Icon name={image} />
           {name}
         </Link>
@@ -72,7 +72,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
       >
         <nav className="menu-links">
           {links.map(([, label, href]) => (
-            <Link key={href} href={href}>
+            <Link prefetch={false} key={href} href={href}>
               {label}
             </Link>
           ))}
@@ -85,11 +85,11 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
       <OpenChoice.Provider value={{ identity: openChoice, change: setOpenChoice }}>
         <div className="ofl" data-t={theme} data-look="v5">
           <aside className="rail">
-            <Link href="/" aria-label="Cruzeiro, início">
+            <Link prefetch={false} href="/" aria-label="Cruzeiro, início">
               <Mark />
             </Link>
             {links.map(([image, name, target]) => (
-              <Link key={target} href={target} title={name} aria-label={name} data-on={current(target) ? "" : undefined}>
+              <Link prefetch={false} key={target} href={target} title={name} aria-label={name} data-on={current(target) ? "" : undefined}>
                 <Icon name={image} />
                 <span className="rail-label">{name}</span>
               </Link>
@@ -100,14 +100,14 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
               <span className="phone-only">
                 <Mark size={24} />
               </span>
-              <Link href="/" className="brand">
+              <Link prefetch={false} href="/" className="brand">
                 <b>Cruzeiro</b>
                 <small>open lakehouse financeiro</small>
               </Link>
               <Search items={items} />
               <div className="right">
                 {latest && <span>Dados até {latest.replace(/\/(\d{2})(\d{2})$/, "/$2")}</span>}
-                <Link href={ACCESS_PATH} className="plain" data-action="gate">
+                <Link prefetch={false} href={ACCESS_PATH} className="plain" data-action="gate">
                   Baixar os dados
                 </Link>
                 <ThemeToggle />
@@ -118,7 +118,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
             </main>
             <footer className="site-footer" data-treasury={pathname.startsWith("/renda-fixa") || undefined}>
               {pathname.startsWith("/renda-fixa") && <TreasurySource />}
-              <Link href="/creditos">Créditos e licenças</Link>
+              <Link prefetch={false} href="/creditos">Créditos e licenças</Link>
             </footer>
             {mobileNavigation}
           </div>

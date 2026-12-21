@@ -3,7 +3,8 @@
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
 import { queryHref, type ParsedQuery } from "../domain/query";
-import { Choice, TabNavigation } from "./primitives";
+import { Tabs } from "@base-ui/react/tabs";
+import { Choice } from "./choice";
 
 const UrlContext = createContext<ParsedQuery>({});
 const periodNames: Record<string, string> = {
@@ -71,5 +72,18 @@ export function SeriesTabs({ value }: { value: string }) {
       ]}
       onChange={(next) => update("tab", next)}
     />
+  );
+}
+
+/** Accessible tabs keep selection synchronized with a shareable URL. */
+function TabNavigation({ value, options, onChange }: { value: string; options: [string, string][]; onChange: (value: string) => void }) {
+  return (
+    <Tabs.Root value={value} onValueChange={(next) => onChange(String(next))} render={<Tabs.List className="tabs" aria-label="Seções da série" />}>
+      {options.map(([key, label]) => (
+        <Tabs.Tab key={key} value={key} nativeButton={false} render={<span data-tab={label} data-on={value === key ? "" : undefined} />}>
+          {label}
+        </Tabs.Tab>
+      ))}
+    </Tabs.Root>
   );
 }

@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { matchesSearch, type SearchableEntry } from "../domain/search-match";
+import type { ComparedSeries } from "../domain/comparison";
+import { ChartPlot } from "./chart-plot";
 import { useUrlField } from "./url-controls";
 
 /** Comparison search and removal update the selected keys in the URL. */
@@ -80,4 +82,24 @@ export function HighlightComparison({ seriesKey, active, children }: { seriesKey
       {children}
     </div>
   );
+}
+
+/** Keep a fixed plot box until the selected comparison can be drawn. */
+export function ComparisonChart({ items, mode, highlight }: { items: ComparedSeries[]; mode: string; highlight: string }) {
+  const load = useCallback(async () => {
+    const { drawComparison } = await import("./comparison-chart");
+    return (host: HTMLDivElement) => drawComparison(host, items, mode, highlight);
+  }, [items, mode, highlight]);
+  return <ChartPlot className="plot" data-chart="comparison" data-reserve load={load} />;
+}
+
+export function ComparisonRisk({ items }: { items: ComparedSeries[] }) {
+  const load = useCallback(async () => {
+    const { drawComparisonRisk } = await import("./comparison-chart");
+    return (host: HTMLDivElement) => drawComparisonRisk(host, items);
+  }, [items]);
+  if (!items.some((item) => item.total !== null && item.volatility !== null)) {
+    return <div className="plot" data-chart="risk">dados insuficientes</div>;
+  }
+  return <ChartPlot className="plot" data-chart="risk" data-reserve load={load} />;
 }

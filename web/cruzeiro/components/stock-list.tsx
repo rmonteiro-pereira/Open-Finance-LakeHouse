@@ -49,7 +49,7 @@ function DesktopRow({ item }: { item: StockSummary }) {
   return (
     <tr onClick={() => router.push(stockPath(company.code))}>
       <td className="l">
-        <Link className="stock-list-name" href={stockPath(company.code)}>
+        <Link prefetch={false} className="stock-list-name" href={stockPath(company.code)}>
           {company.name}
         </Link>
         <small>
@@ -74,7 +74,7 @@ function DesktopRow({ item }: { item: StockSummary }) {
 function PhoneRow({ item }: { item: StockSummary }) {
   const { company, last } = item;
   return (
-    <Link className="stock-phone-row" href={stockPath(company.code)}>
+    <Link prefetch={false} className="stock-phone-row" href={stockPath(company.code)}>
       <div className="stock-phone-name">
         <b>{company.name}</b>
         <small>{company.code}</small>

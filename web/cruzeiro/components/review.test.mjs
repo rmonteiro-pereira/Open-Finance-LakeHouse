@@ -102,5 +102,6 @@ test("catalog sparkline reserves its SVG geometry on the server", () => {
     }),
   );
   expect(markup).toContain('width="150" height="30"');
-  expect(markup).toContain("visibility:hidden");
+  expect(markup).toContain('aria-hidden="true"');
+  expect(markup).not.toContain("<path");
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Choice } from "./primitives";
+import { Choice } from "./choice";
 import { stockPeriods, type Grouping, type StockPeriod } from "../domain/stock-types";
 import type { PriceStyle } from "./stock-chart";
 

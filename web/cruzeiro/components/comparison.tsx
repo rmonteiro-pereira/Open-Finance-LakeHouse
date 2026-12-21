@@ -5,11 +5,10 @@ import type { DisplaySeries } from "../domain/series";
 import { field, type ParsedQuery } from "../domain/query";
 import { STOCK_SOURCE_LINE, stockCodeFromKey } from "../domain/stock-series";
 import { monthText } from "./chart-rendering";
-import { ComparisonChart, ComparisonRisk } from "./comparison-chart";
 import { ComparisonMatrix, ComparisonSummary, ComparisonWindows } from "./comparison-tables";
-import { ComparisonMode, ComparisonSearch, RemoveComparison, HighlightComparison } from "./comparison-controls";
+import { ComparisonChart, ComparisonMode, ComparisonRisk, ComparisonSearch, RemoveComparison, HighlightComparison } from "./comparison-controls";
 import { PeriodControl } from "./url-controls";
-import { SaveComparisonButton } from "./member-actions";
+import { SaveComparisonButton } from "./member-controls";
 import { ACCESS_PATH } from "../domain/account-routes";
 
 const shortNames: Record<string, string> = { selic_meta: "Meta Selic", eur_brl: "Euro", usd_brl: "Dólar", ipca: "IPCA", inpc: "INPC", selic: "Selic" };
@@ -42,7 +41,7 @@ export function Comparison({ series, query }: { series: DisplaySeries[]; query: 
         </div>
         <div className="acts">
           <SaveComparisonButton keys={items.map((item) => item.key)} period={period} mode={mode} />
-          <Link className="btn" href={ACCESS_PATH}>
+          <Link prefetch={false} className="btn" href={ACCESS_PATH}>
             Baixar a tabela
           </Link>
         </div>

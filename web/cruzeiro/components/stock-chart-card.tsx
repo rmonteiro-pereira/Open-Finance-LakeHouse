@@ -1,26 +1,44 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { aggregateCandles, periodWindow, visibleStartIndex } from "../domain/stock-candles";
-import type { DailyPrice, StockCompany } from "../domain/stock-types";
-import { StockChart } from "./stock-chart";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { aggregateCandles, autoGrouping, periodWindow, STACKED_LAYOUT_MAX_WIDTH, visibleStartIndex } from "../domain/stock-candles";
+import type { DailyPrice, Grouping, StockPeriod } from "../domain/stock-types";
+import { StockChart, type PriceStyle } from "./stock-chart";
 import { StockTable } from "./stock-table";
-import { StockToolbar, type ChartSettings } from "./stock-toolbar";
+import { StockToolbar } from "./stock-toolbar";
+
+import { noSubscription } from "./use-session";
+
+/** Width assumed on the server. The real width replaces it as soon as the page is in the browser. */
+const SERVER_VIEWPORT_WIDTH = 1366;
+const SIDE_SPACE_WIDE = 160;
+const SIDE_SPACE_NARROW = 64;
+const PRICE_AXIS_WIDTH = 72;
+
+function readViewportWidth(): number {
+  return window.innerWidth;
+}
 
 const GROUPING_WORDS = { day: "dia", week: "semana", month: "mês" };
 
 /** The chart card: toolbar, the chart or its table, and the caption with the table switch. */
-export function StockChartCard({
-  company,
-  history,
-  settings,
-  onChange,
-}: {
-  company: StockCompany;
-  history: DailyPrice[];
-  settings: ChartSettings;
-  onChange: (changes: Partial<ChartSettings>) => void;
-}) {
+export function StockChartCard({ name, code, history }: { name: string; code: string; history: DailyPrice[] }) {
+  const viewportWidth = useSyncExternalStore(noSubscription, readViewportWidth, () => SERVER_VIEWPORT_WIDTH);
+  const [period, setPeriod] = useState<StockPeriod>("6M");
+  const [style, setStyle] = useState<PriceStyle>("Velas");
+  const [chosenGrouping, setChosenGrouping] = useState<Grouping | null>(null);
+  const [showAverage, setShowAverage] = useState(false);
+  const plotWidth = (viewportWidth > STACKED_LAYOUT_MAX_WIDTH ? viewportWidth - SIDE_SPACE_WIDE : viewportWidth - SIDE_SPACE_NARROW) - PRICE_AXIS_WIDTH;
+  const grouping = chosenGrouping ?? autoGrouping(periodWindow(history, period), plotWidth, viewportWidth);
+  function change(changes: Partial<{ period: StockPeriod; style: PriceStyle; grouping: Grouping; showAverage: boolean }>) {
+    if (changes.period) {
+      setPeriod(changes.period);
+      setChosenGrouping(null);
+    }
+    if (changes.style) setStyle(changes.style);
+    if (changes.grouping) setChosenGrouping(changes.grouping);
+    if (changes.showAverage !== undefined) setShowAverage(changes.showAverage);
+  }
   const [showTable, setShowTable] = useState(false);
   const [tablePage, setTablePage] = useState(0);
   const captionRef = useRef<HTMLTableCaptionElement>(null);
@@ -28,26 +46,25 @@ export function StockChartCard({
   useEffect(() => {
     if (showTable) captionRef.current?.focus();
   }, [showTable]);
-  const { period, grouping } = settings;
   const chartCandles = useMemo(() => aggregateCandles(history, grouping), [history, grouping]);
   const windowCandles = useMemo(() => aggregateCandles(periodWindow(history, period), grouping), [history, period, grouping]);
   const visibleStart = useMemo(() => visibleStartIndex(history, chartCandles, period), [history, chartCandles, period]);
   return (
     <section className="card stock-chart-card" aria-label="Histórico de preços">
-      <StockToolbar settings={settings} onChange={onChange} />
+      <StockToolbar settings={{ period, style, grouping, showAverage }} onChange={change} />
       {showTable ? (
         <StockTable candles={windowCandles} page={tablePage} onPage={setTablePage} captionRef={captionRef} />
       ) : (
         <StockChart
-          name={company.name}
-          code={company.code}
+          name={name}
+          code={code}
           period={period}
           candles={chartCandles}
           allDays={history}
           visibleStart={visibleStart}
           grouping={grouping}
-          style={settings.style}
-          showAverage={settings.showAverage}
+          style={style}
+          showAverage={showAverage}
         />
       )}
       <div className="stock-chart-caption">

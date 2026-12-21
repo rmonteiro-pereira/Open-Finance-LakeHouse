@@ -1,46 +1,31 @@
-"use client";
-
-import { useEffect, useRef } from "react";
 import type { ComparedSeries } from "../domain/comparison";
 import { number } from "../domain/numbers";
 import { chartInspector, drawLine, label, node } from "./chart-rendering";
 import { niceScale } from "./chart-axes";
 
 /** Approved comparison line geometry with a common normalized monthly base. */
-export function ComparisonChart({ items, mode, highlight }: { items: ComparedSeries[]; mode: string; highlight: string }) {
-  const host = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!host.current) return;
-    const plot = host.current;
-    function draw() {
-      const variation = mode === "Variação %";
-      drawLine(
-        plot,
-        items.map((item) => ({
-          key: item.key,
-          name: item.name,
-          color: item.color,
-          rows: item.points.map(([date, value]) => [date, variation ? value - 100 : value]),
-          format: (value) => number(value) + (variation ? "%" : ""),
-        })),
-        {
-          height: window.innerWidth < 600 ? 280 : 380,
-          focus: highlight,
-          baseline: variation ? 0 : 100,
-          nonnegative: !variation,
-          tickStep: !variation && items.every((item) => Math.max(...item.points.map((point) => point[1])) - Math.min(...item.points.map((point) => point[1])) < 80) ? 20 : undefined,
-        },
-      );
-    }
-    const observer = new ResizeObserver(draw);
-    observer.observe(plot);
-    draw();
-    return () => observer.disconnect();
-  }, [items, mode, highlight]);
-  return <div className="plot" ref={host} data-chart="comparison" />;
+export function drawComparison(plot: HTMLElement, items: ComparedSeries[], mode: string, highlight: string) {
+  const variation = mode === "Variação %";
+  drawLine(
+    plot,
+    items.map((item) => ({
+      key: item.key,
+      name: item.name,
+      color: item.color,
+      rows: item.points.map(([date, value]) => [date, variation ? value - 100 : value]),
+      format: (value) => number(value) + (variation ? "%" : ""),
+    })),
+    {
+      height: window.innerWidth < 600 ? 280 : 380,
+      focus: highlight,
+      baseline: variation ? 0 : 100,
+      nonnegative: !variation,
+      tickStep: !variation && items.every((item) => Math.max(...item.points.map((point) => point[1])) - Math.min(...item.points.map((point) => point[1])) < 80) ? 20 : undefined,
+    },
+  );
 }
 
-function riskPlot(plot: HTMLElement, candidates: ComparedSeries[]) {
+export function drawComparisonRisk(plot: HTMLElement, candidates: ComparedSeries[]) {
   const items = candidates.filter((item): item is ComparedSeries & { total: number; volatility: number } => item.total !== null && item.volatility !== null);
   if (!items.length) {
     plot.textContent = "dados insuficientes";
@@ -172,18 +157,4 @@ function riskMarks(
     svg.append(node("circle", { cx: pointX, cy: pointY, r: 8, fill: "var(--d-surface)" }));
     svg.append(node("circle", { cx: pointX, cy: pointY, r: 6, fill: item.color }));
   });
-}
-
-/** Approved risk marks computed from the displayed comparison period. */
-export function ComparisonRisk({ items }: { items: ComparedSeries[] }) {
-  const host = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!host.current) return;
-    const plot = host.current;
-    const observer = new ResizeObserver(() => riskPlot(plot, items));
-    observer.observe(plot);
-    riskPlot(plot, items);
-    return () => observer.disconnect();
-  }, [items]);
-  return <div className="plot" ref={host} data-chart="risk" />;
 }
