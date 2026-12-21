@@ -13,18 +13,20 @@ import "./globals.css";
 import { APPLY_SAVED_THEME_SCRIPT } from "./theme-script";
 
 const manrope = localFont({
-  src: "./fonts/Manrope.ttf",
+  src: "./fonts/Manrope.woff2",
   variable: "--font-manrope",
   weight: "400 800",
   display: "swap",
   adjustFontFallback: false,
+  // Keep normal and nonbreaking spaces on the system font, as in the reference layout.
   declarations: [{ prop: "unicode-range", value: "U+0000-001F, U+0021-009F, U+00A1-10FFFF" }],
 });
 const geistMono = localFont({
-  src: "./fonts/GeistMono.ttf",
+  src: "./fonts/GeistMono.woff2",
   variable: "--font-geist-mono",
   weight: "400 600",
   display: "swap",
+  preload: false,
   adjustFontFallback: false,
 });
 
