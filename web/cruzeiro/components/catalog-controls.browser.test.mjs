@@ -99,3 +99,49 @@ browserTest("follow state and mutations survive both directions across 900px", a
     await page.context().close();
   }
 }, 30000);
+
+browserTest("only the displayed stock layout draws candles across the breakpoint", async () => {
+  const page = await openPage(1440);
+  try {
+    await page.goto(`${origin}/acoes`, { waitUntil: "networkidle" });
+    const desktop = page.locator(".stock-desktop-list");
+    const phone = page.locator(".stock-phone-list");
+    await desktop.locator("canvas").first().waitFor();
+    expect(await phone.locator("canvas").count()).toBe(0);
+    await page.getByRole("button", { name: "Ordenar por Último preço" }).click();
+    expect(await desktop.locator('th[aria-sort="ascending"]').innerText()).toContain("Último preço");
+
+    await page.setViewportSize({ width: 390, height: 900 });
+    await phone.locator("canvas").first().waitFor();
+    expect(await desktop.locator("canvas").count()).toBe(0);
+    await page.getByRole("textbox", { name: "Buscar ação por nome ou código" }).fill("PETR4");
+    expect(await phone.locator(".stock-phone-row").count()).toBe(1);
+    expect(await phone.locator(".stock-phone-row").innerText()).toContain("Petrobras");
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await desktop.locator("canvas").first().waitFor();
+    expect(await phone.locator("canvas").count()).toBe(0);
+  } finally {
+    await page.context().close();
+  }
+}, 30000);
+
+browserTest("phone menu, global search and series period remain interactive", async () => {
+  const page = await openPage(390);
+  try {
+    await page.goto(`${origin}/series/ipca`, { waitUntil: "networkidle" });
+    await page.locator(".tabbar").getByText("Menu", { exact: true }).click();
+    await page.getByRole("dialog", { name: "Menu" }).waitFor();
+    await page.keyboard.press("Escape");
+
+    await page.locator('[data-period="6M"]:visible').click();
+    await page.waitForURL(url => url.searchParams.get("period") === "6M");
+
+    await page.getByRole("textbox", { name: "Buscar série, ação ou código" }).fill("PETR4");
+    const search = page.getByRole("dialog", { name: "Buscar séries e ações" });
+    await search.getByRole("link", { name: /Petrobras.*PETR4/ }).click();
+    await page.waitForURL("**/acoes/petr4");
+  } finally {
+    await page.context().close();
+  }
+}, 30000);

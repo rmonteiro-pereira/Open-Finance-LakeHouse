@@ -13,15 +13,18 @@ import "./globals.css";
 import { APPLY_SAVED_THEME_SCRIPT } from "./theme-script";
 
 const manrope = localFont({
-  src: "./fonts/Manrope.ttf",
+  src: "./fonts/ManropeLatin.woff2",
   variable: "--font-manrope",
   weight: "400 800",
   display: "swap",
   adjustFontFallback: false,
-  declarations: [{ prop: "unicode-range", value: "U+0000-001F, U+0021-009F, U+00A1-10FFFF" }],
+  declarations: [{
+    prop: "unicode-range",
+    value: "U+0021-007E, U+00A1-00FF, U+2011, U+2013-2014, U+2018-201A, U+201C-2022, U+2026, U+2030, U+2039-203A, U+2044, U+2060, U+20AC, U+2190-2193, U+2212, U+25CA",
+  }],
 });
 const geistMono = localFont({
-  src: "./fonts/GeistMono.ttf",
+  src: "./fonts/GeistMono.woff2",
   variable: "--font-geist-mono",
   weight: "400 600",
   display: "swap",

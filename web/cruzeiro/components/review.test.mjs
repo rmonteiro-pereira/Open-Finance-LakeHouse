@@ -102,5 +102,6 @@ test("catalog sparkline reserves its SVG geometry on the server", () => {
     }),
   );
   expect(markup).toContain('width="150" height="30"');
-  expect(markup).toContain("visibility:hidden");
+  expect(markup).toContain('aria-label="Tendência de Série"></svg>');
+  expect(markup).not.toContain("<path");
 });

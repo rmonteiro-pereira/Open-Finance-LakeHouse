@@ -1,4 +1,24 @@
+/* The preloaded subset covers Portuguese. Load the remaining glyphs on demand
+   and keep spaces in the same system face used by the original font rules. */
+@font-face {
+  font-family: "Manrope Extended";
+  src: url("./fonts/Manrope.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range:
+    U+0000-001F, U+0100-0113, U+0116-012B, U+012E-0131, U+0134-0137,
+    U+0139-013E, U+0141-0148, U+014A-014D, U+0150-017E, U+0192,
+    U+01A0-01A1, U+01AF-01B0, U+0218-021B, U+0259, U+02C6-02C7,
+    U+02D8-02DD, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1,
+    U+03A3-03CE, U+0400-045F, U+0490-0491, U+04AE-04AF, U+04BA-04BB,
+    U+04E8-04E9, U+1E80-1E85, U+1E9E, U+1EA0-1EF9, U+2070, U+2074-2079,
+    U+2080-2089, U+20A3, U+20A9-20AB, U+20AE, U+20B1, U+20B4, U+20B9-20BA,
+    U+20BD, U+20BF, U+2116, U+2122, U+21B5, U+2202, U+2205, U+220F, U+2211,
+    U+2215, U+221A, U+221E, U+222B, U+2248, U+2260, U+2264-2265, U+E001-E003,
+    U+E007-E009, U+FB01-FB02;
+}
+
 :root {
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-sans: var(--font-manrope), "Manrope Extended", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
