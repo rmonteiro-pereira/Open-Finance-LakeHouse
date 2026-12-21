@@ -42,4 +42,4 @@ jobs:
         run: bunx next typegen && bunx tsc --noEmit
 
       - name: Unit tests
-        run: bun test app cruzeiro
+        run: bun test app cruzeiro server

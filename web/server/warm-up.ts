@@ -15,6 +15,10 @@ const LISTEN_POLL_MS = 250;
 const LISTEN_GIVE_UP_MS = 60_000;
 const PAGE_DEADLINE_MS = 60_000;
 
+// Limit overlapping cold renders and give visitors CPU time between them on a small pod.
+const BOND_WARMUP_CONCURRENCY = 1;
+const BOND_WARMUP_PAUSE_MS = 1_000;
+
 /** Whether the first reads finished, or gave up: a failed read is retried by the first page that needs it. */
 export function isWarm(): boolean {
   return state.ready;
@@ -65,17 +69,23 @@ async function warmBondPages(): Promise<void> {
   try {
     while (!isWarm()) await new Promise((resolve) => setTimeout(resolve, LISTEN_POLL_MS));
     while (pendingBonds.length) {
-      const bondKey = pendingBonds.shift()!;
-      const path = treasuryBondPath(bondKey);
-      try {
-        const response = await fetch(`${origin}${path}`, { signal: AbortSignal.timeout(PAGE_DEADLINE_MS) });
-        await response.arrayBuffer();
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      } catch (error) {
-        console.error(`warm-up of ${path} failed`, error);
-      }
+      const batch = pendingBonds.splice(0, BOND_WARMUP_CONCURRENCY);
+      await Promise.all(batch.map((bondKey) => warmBondPage(origin, bondKey)));
+      // Keep the pause after the last request too, in case a new release is queued immediately.
+      await new Promise((resolve) => setTimeout(resolve, BOND_WARMUP_PAUSE_MS));
     }
   } finally {
     warmingBonds = false;
+  }
+}
+
+async function warmBondPage(origin: string, bondKey: string): Promise<void> {
+  const path = treasuryBondPath(bondKey);
+  try {
+    const response = await fetch(`${origin}${path}`, { signal: AbortSignal.timeout(PAGE_DEADLINE_MS) });
+    await response.arrayBuffer();
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (error) {
+    console.error(`warm-up of ${path} failed`, error);
   }
 }
