@@ -17,7 +17,7 @@ const manrope = localFont({
   variable: "--font-manrope",
   weight: "400 800",
   display: "swap",
-  adjustFontFallback: false,
+  adjustFontFallback: "Arial",
   // Keep normal and nonbreaking spaces on the system font, as in the reference layout.
   declarations: [{ prop: "unicode-range", value: "U+0000-001F, U+0021-009F, U+00A1-10FFFF" }],
 });

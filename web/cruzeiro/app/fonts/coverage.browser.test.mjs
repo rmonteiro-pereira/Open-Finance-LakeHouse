@@ -78,7 +78,7 @@ async function checkRoutes(page, charmaps, width, missing) {
     expect(response?.status()).toBe(200);
     await page.evaluate(() => document.fonts.ready);
     const preloads = await page.locator('link[rel="preload"][as="font"]').evaluateAll((links) => links.map((link) => link.href));
-    expect(preloads).toEqual([expect.stringMatching(/\/Manrope\.[\w.-]+\.woff2$/)]);
+    expect(preloads).toEqual([expect.stringMatching(/\/Manrope[.-][\w.-]+\.woff2$/)]);
     const usage = await page.evaluate(renderedCharacters);
     for (const [name, characters] of Object.entries(usage)) {
       expect(characters.length).toBeGreaterThan(0);
@@ -90,28 +90,32 @@ async function checkRoutes(page, charmaps, width, missing) {
   }
 }
 
-test.skipIf(!origin)("the eight public routes keep their rendered characters in the font subsets", async () => {
-  const require = createRequire(import.meta.url);
-  const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright-core");
-  const charmaps = readCharmaps();
-  for (const map of Object.values(charmaps)) {
-    for (const character of "R$%·–—←↑→↓≤≥0123456789") expect(map).toContain(character);
-  }
-
-  const missing = [];
-  const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_BINARY,
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-background-networking"],
-  });
-  try {
-    for (const width of widths) {
-      const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
-      const page = await context.newPage();
-      await checkRoutes(page, charmaps, width, missing);
-      await context.close();
+test.skipIf(!origin)(
+  "the eight public routes keep their rendered characters in the font subsets",
+  async () => {
+    const require = createRequire(import.meta.url);
+    const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright-core");
+    const charmaps = readCharmaps();
+    for (const map of Object.values(charmaps)) {
+      for (const character of "R$%·–—←↑→↓≤≥0123456789") expect(map).toContain(character);
     }
-  } finally {
-    await browser.close();
-  }
-  expect(missing).toEqual([]);
-}, 90_000);
+
+    const missing = [];
+    const browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM_BINARY,
+      args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-background-networking"],
+    });
+    try {
+      for (const width of widths) {
+        const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+        const page = await context.newPage();
+        await checkRoutes(page, charmaps, width, missing);
+        await context.close();
+      }
+    } finally {
+      await browser.close();
+    }
+    expect(missing).toEqual([]);
+  },
+  90_000,
+);

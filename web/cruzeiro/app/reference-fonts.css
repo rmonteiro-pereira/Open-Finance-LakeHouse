@@ -1,11 +1,11 @@
-/* Courier uses the same 0.6em advance for digits. Match Geist Mono's line metrics while it loads. */
+/* Normalize Courier's fractional advance to Geist Mono's 0.6em so numeric labels stay in place. */
 @font-face {
   font-family: "Geist Mono Fallback";
   src: local("Courier New"), local("Liberation Mono");
-  ascent-override: 100.5%;
-  descent-override: 29.5%;
+  size-adjust: 99.983727%;
+  ascent-override: 100.516357%;
+  descent-override: 29.504801%;
   line-gap-override: 0%;
-  unicode-range: U+0020-007E, U+00A0-00FF;
 }
 
 :root {

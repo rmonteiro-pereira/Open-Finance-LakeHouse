@@ -2,10 +2,23 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import Link from "next/link";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useDeferredValue, useEffect, useRef, useState } from "react";
 import { matchesSearch } from "../domain/search-match";
 import { OverlayHost } from "./primitives";
 import type { SearchItem } from "./shell";
+
+function SearchResults({ items, query, dismiss }: { items: SearchItem[]; query: string; dismiss: () => void }) {
+  // Let the dialog open and focus its field before rendering a broad first result list.
+  const resultQuery = useDeferredValue<string | null>(query, null);
+  if (resultQuery === null) return null;
+  const found = items.filter((item) => matchesSearch(item, resultQuery));
+  if (!found.length) return <p>Nenhuma série ou ação encontrada.</p>;
+  return found.map((item) => (
+    <Link className="btn" key={item.key} href={item.href ?? `/series/${item.key}`} onClick={dismiss}>
+      {item.label} · {item.code}
+    </Link>
+  ));
+}
 
 /** Search the public catalog in a dismissible, themed modal. */
 export function Search({ items }: { items: SearchItem[] }) {
@@ -35,7 +48,6 @@ export function Search({ items }: { items: SearchItem[] }) {
   function changeOpen(open: boolean) {
     if (!open) dismiss();
   }
-  const found = items.filter((item) => matchesSearch(item, query));
   return (
     <>
       <label className="search">
@@ -60,12 +72,7 @@ export function Search({ items }: { items: SearchItem[] }) {
               </Dialog.Close>
             </div>
             <input ref={dialogInput} aria-label="Pesquisar no catálogo" className="search" value={query} onChange={(event) => setQuery(event.target.value)} />
-            {found.length === 0 && <p>Nenhuma série ou ação encontrada.</p>}
-            {found.map((item) => (
-              <Link className="btn" key={item.key} href={item.href ?? `/series/${item.key}`} onClick={dismiss}>
-                {item.label} · {item.code}
-              </Link>
-            ))}
+            <SearchResults items={items} query={query} dismiss={dismiss} />
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
