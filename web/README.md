@@ -142,9 +142,7 @@ Domain rules (who is an admin, the last owner, invitation situations, limits par
 
 ### Warm-up and probes
 
-After readiness, the current snapshot’s bond pages are visited sequentially in the background. Each newly observed release replaces the pending queue. All reads retain the shared HTTP limiter and the cache byte budget is unchanged.
-
-After readiness, bond detail pages from the current treasury snapshot are visited sequentially in the background. A newly observed release replaces the pending queue. Snapshot reads use the shared HTTP limiter and the cache byte budget is unchanged.
+After readiness, the server visits every bond detail page in the current snapshot in the background. It warms one bond at a time and waits one second after each response body finishes or the request fails, giving visitors CPU time between cold renders. A newly observed release replaces the pending queue.
 
 When the server starts, `instrumentation.ts` calls `server/warm-up.ts`, which waits for the server to listen and then asks it for `/`, `/series`, `/acoes` and `/renda-fixa`, one after the other. That fills the catalog, observation, stock price and treasury summary caches and loads the route code, so the first visitors do not pay for a cold read (under 15% of a CPU, a cold `/series` alone takes about 5 s). It uses `PORT` (default 3000) to find itself.
 
