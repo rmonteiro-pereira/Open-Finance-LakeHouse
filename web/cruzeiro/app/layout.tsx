@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, type CSSProperties } from "react";
 import localFont from "next/font/local";
 import { getCatalogIndex } from "../../server/snapshot";
 import { indexSeries, latestSelicDate } from "../domain/series";
@@ -13,18 +13,20 @@ import "./globals.css";
 import { APPLY_SAVED_THEME_SCRIPT } from "./theme-script";
 
 const manrope = localFont({
-  src: "./fonts/Manrope.ttf",
+  src: "./fonts/Manrope.woff2",
   variable: "--font-manrope",
   weight: "400 800",
   display: "swap",
-  adjustFontFallback: false,
+  adjustFontFallback: "Arial",
+  // Keep normal and nonbreaking spaces on the system font, as in the reference layout.
   declarations: [{ prop: "unicode-range", value: "U+0000-001F, U+0021-009F, U+00A1-10FFFF" }],
 });
 const geistMono = localFont({
-  src: "./fonts/GeistMono.ttf",
+  src: "./fonts/GeistMono.woff2",
   variable: "--font-geist-mono",
   weight: "400 600",
   display: "swap",
+  preload: false,
   adjustFontFallback: false,
 });
 
@@ -37,7 +39,7 @@ export const metadata: Metadata = {
 /** Apply the shared fonts and saved theme to every Cruzeiro page. */
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${manrope.variable} ${geistMono.variable}`} suppressHydrationWarning>
+    <html lang="pt-BR" className={`${manrope.variable} ${geistMono.variable}`} style={{ "--font-manrope-primary": manrope.style.fontFamily.split(",")[0] } as CSSProperties} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPLY_SAVED_THEME_SCRIPT }} />
       </head>

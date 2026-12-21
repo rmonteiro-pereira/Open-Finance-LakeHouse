@@ -11,7 +11,7 @@ let frame: number | null = null;
 
 function schedulePaint(paint: Paint) {
   pendingPaints.add(paint);
-  if (frame === null) frame = requestAnimationFrame(paintNext);
+  if (frame === null) frame = window.setTimeout(paintNext, 0);
 }
 
 function paintNext() {
@@ -19,8 +19,8 @@ function paintNext() {
   const paint = pendingPaints.values().next().value;
   if (!paint) return;
   pendingPaints.delete(paint);
-  // A new frame gives the browser a chance to paint and handle input between charts.
-  if (pendingPaints.size) frame = requestAnimationFrame(paintNext);
+  // Separate tasks let input run between charts instead of inside one animation frame.
+  if (pendingPaints.size) frame = window.setTimeout(paintNext, 0);
   paint();
 }
 
@@ -36,23 +36,33 @@ export function useVisiblePlot(load: Load, redrawOnResize = true) {
     let drawnWidth = 0;
     function paint() {
       const width = element.clientWidth;
-      if (!draw || width === 0 || width === drawnWidth) return;
+      if (width === 0) {
+        dispose?.();
+        dispose = undefined;
+        drawnWidth = 0;
+        return;
+      }
+      if (!draw || width === drawnWidth) return;
       dispose?.();
       dispose = draw(element);
       drawnWidth = width;
-      if (!redrawOnResize) resize.disconnect();
     }
-    const resize = new ResizeObserver(() => schedulePaint(paint));
-    const visibility = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting || !entry.intersectionRect.width) return;
-      visibility.disconnect();
-      void load().then((loaded) => {
-        if (!active) return;
-        draw = loaded;
-        resize.observe(element);
-        schedulePaint(paint);
-      });
-    }, { rootMargin: "160px 0px" });
+    const resize = new ResizeObserver(() => {
+      if (redrawOnResize || !element.clientWidth || !drawnWidth) schedulePaint(paint);
+    });
+    const visibility = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting || !entry.intersectionRect.width) return;
+        visibility.disconnect();
+        void load().then((loaded) => {
+          if (!active) return;
+          draw = loaded;
+          resize.observe(element);
+          schedulePaint(paint);
+        });
+      },
+      { rootMargin: "160px 0px" },
+    );
     visibility.observe(element);
     return () => {
       active = false;

@@ -58,10 +58,22 @@ export function Chart({
       return (host: HTMLDivElement) => drawBars(host, lines[0].key, lines[0].points);
     }
     const { drawSeriesChart } = await import("./chart-rendering");
-    return (host: HTMLDivElement) => drawSeriesChart(host, {
-      lines, history, band, marks, compact, valueScale, valueSuffix, dateAxis,
-      currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel,
-    });
+    return (host: HTMLDivElement) =>
+      drawSeriesChart(host, {
+        lines,
+        history,
+        band,
+        marks,
+        compact,
+        valueScale,
+        valueSuffix,
+        dateAxis,
+        currencyAxis,
+        trimAxisDecimals,
+        dateDomain,
+        endLabelGap,
+        unavailableLabel,
+      });
   }, [lines, history, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel]);
   return (
     <>
@@ -88,14 +100,7 @@ export function Chart({
       {!hasPoints && !bars ? (
         <div className="plot">Não há valores neste período. Escolha outro período.</div>
       ) : (
-        <ChartPlot
-          className="plot"
-          load={load}
-          data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"}
-          data-key={lines[0]?.key}
-          data-reserve
-          data-history={history || undefined}
-        />
+        <ChartPlot className="plot" load={load} data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"} data-key={lines[0]?.key} data-reserve data-history={history || undefined} />
       )}
     </>
   );
@@ -104,31 +109,24 @@ export function Chart({
 /** Approved catalog sparkline at the measured width of its plot. */
 export function Sparkline({ points, label, change = null, large = false, seriesKey = "" }: { points: Point[]; label: string; change?: number | null; large?: boolean; seriesKey?: string }) {
   const [width, setWidth] = useState(0);
-  const load = useCallback(async () => (element: HTMLDivElement) => {
-    setWidth(element.clientWidth);
-  }, []);
+  const load = useCallback(
+    async () => (element: HTMLDivElement) => {
+      setWidth(element.clientWidth);
+      return () => setWidth(0);
+    },
+    [],
+  );
   const host = useVisiblePlot(load);
   const gradientId = useId();
   if (!points.length) return null;
   return (
     <div className={large ? "plot drawer-spark" : undefined} data-spark={seriesKey} ref={host}>
-      {width ? (
-        <SparklineSvg {...{ width, points, label, gradientId, large, change }} />
-      ) : (
-        <svg width={150} height={30} aria-hidden="true" />
-      )}
+      {width ? <SparklineSvg {...{ width, points, label, gradientId, large, change }} /> : <svg width={150} height={30} aria-hidden="true" />}
     </div>
   );
 }
 
-function SparklineSvg({ width, points, label, gradientId, large, change }: {
-  width: number;
-  points: Point[];
-  label: string;
-  gradientId: string;
-  large: boolean;
-  change: number | null;
-}) {
+function SparklineSvg({ width, points, label, gradientId, large, change }: { width: number; points: Point[]; label: string; gradientId: string; large: boolean; change: number | null }) {
   const cutoff = shiftMonths(points.at(-1)![0], large ? -24 : -12);
   const drawnPoints = points.filter(([date]) => date > cutoff);
   const height = 30;

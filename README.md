@@ -938,6 +938,8 @@ Cruzeiro uses responsive CSS for the shell and public page layouts, so phone nav
 
 Comparação visual local das telas públicas: [instruções de teste](web/cruzeiro/test-support/README.md). O snapshot de comparação nunca deve ser publicado ou usado em produção.
 
+Cruzeiro serve Manrope e Geist Mono em WOFF2 com subconjuntos latinos e carrega antecipadamente só Manrope. As [instruções do frontend](web/README.md) mostram como regenerar os arquivos e testar os caracteres nas telas públicas.
+
 ## Documents lane: manager letters
 
 Separate from the series pipeline: an archive of the letters and management reports that
