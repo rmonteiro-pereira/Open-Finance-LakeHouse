@@ -1,3 +1,5 @@
+import type { Person } from "./account";
+
 /** Every address of the account area in one place, so a route changes once. */
 export const APP_PATH_PREFIX = "/app/";
 
@@ -47,4 +49,9 @@ export function personPath(userId: string): string {
 /** The base of the pages that change one key as an administrator. */
 export function adminKeyPath(keyId: string): string {
   return `${ADMIN_KEYS_PATH}/${encodeURIComponent(keyId)}`;
+}
+
+/** Who may open the administration screens: an owner whose account is active. */
+export function isAdmin(person: Person): boolean {
+  return person.role === "owner" && person.status === "active";
 }

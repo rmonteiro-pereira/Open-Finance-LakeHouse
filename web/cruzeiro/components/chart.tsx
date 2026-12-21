@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { drawBars } from "./chart-bars";
-import { drawLine, type RenderLine } from "./chart-rendering";
+import { useCallback, useId, useState } from "react";
+import { ChartPlot, useVisiblePlot } from "./chart-plot";
 import type { DateAxis } from "./chart-axes";
 import type { ThinnedFrom } from "../domain/chart-line";
-import { axisTickDigits, formatValue, number, shiftMonths, type Point } from "../domain/numbers";
+import { shiftMonths, type Point } from "../domain/numbers";
 
 /** One rendered series, with only the observations used in this chart. */
 export type ChartLine = { key: string; name: string; endLabel?: string; endLabelAtPoint?: boolean; unit: string; points: Point[]; stepped?: boolean; thinnedFrom?: ThinnedFrom };
@@ -16,22 +15,7 @@ export type CycleMark = { date: string; value: number; title: string; detail: st
 /** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
 const legendNames: Record<string, string> = { selic_meta: "Meta Selic" };
 
-export function Chart({
-  lines,
-  title,
-  bars = false,
-  band = false,
-  marks = [],
-  compact = false,
-  valueScale = 1,
-  valueSuffix = "",
-  dateAxis = "observations",
-  currencyAxis = false,
-  trimAxisDecimals = false,
-  dateDomain,
-  endLabelGap,
-  unavailableLabel = "sem dado",
-}: {
+export type SeriesChartProps = {
   lines: ChartLine[];
   title: string;
   bars?: boolean;
@@ -46,66 +30,51 @@ export function Chart({
   dateDomain?: [string, string];
   endLabelGap?: number;
   unavailableLabel?: string;
-}) {
-  const plot = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!plot.current) return;
-    const host = plot.current;
-    function draw() {
-      if (bars) {
-        drawBars(host, lines[0].key, lines[0].points);
-        return;
-      }
-      const shortNames: Record<string, string> = {
-        selic_meta: "Meta Selic",
-        ipca_12m: "IPCA 12 meses",
-        usd_brl: "Dólar",
-        juro_real: "Juro real",
-        ibge: "Desemprego",
-        focus_selic_fim_ano: "Selic esperada",
-      };
-      const rendered: RenderLine[] = lines.map((item, index) => ({
-        key: item.key,
-        name: shortNames[item.key] ?? item.name,
-        endLabel: item.endLabel,
-        endLabelAtPoint: item.endLabelAtPoint,
-        rows: item.points,
-        stepped: item.stepped,
-        thinnedFrom: item.thinnedFrom,
-        color: index === 0 ? "var(--d-c1)" : "var(--d-neutral)",
-        format: (value) => (valueScale === 1 ? formatValue(item.unit, value) : `${number(value / valueScale, 2)} ${valueSuffix}`),
-        precise: valueScale === 1 ? undefined : (value) => formatValue(item.unit, value),
-      }));
-      let height = compact ? 150 : 230;
-      if (title.startsWith("Histórico")) height = window.innerWidth < 600 ? 300 : 380;
-      let left = compact && lines[0]?.unit === "brl" ? 60 : 44;
-      if (currencyAxis) left = 94;
-      drawLine(host, rendered, {
-        height,
-        left,
+};
+
+const noMarks: CycleMark[] = [];
+
+export function Chart({
+  lines,
+  title,
+  bars = false,
+  band = false,
+  marks = noMarks,
+  compact = false,
+  valueScale = 1,
+  valueSuffix = "",
+  dateAxis = "observations",
+  currencyAxis = false,
+  trimAxisDecimals = false,
+  dateDomain,
+  endLabelGap,
+  unavailableLabel = "sem dado",
+}: SeriesChartProps) {
+  const hasPoints = lines.some((line) => line.points.length);
+  const history = title.startsWith("Histórico");
+  const load = useCallback(async () => {
+    if (bars) {
+      const { drawBars } = await import("./chart-bars");
+      return (host: HTMLDivElement) => drawBars(host, lines[0].key, lines[0].points);
+    }
+    const { drawSeriesChart } = await import("./chart-rendering");
+    return (host: HTMLDivElement) =>
+      drawSeriesChart(host, {
+        lines,
+        history,
+        band,
+        marks,
+        compact,
+        valueScale,
+        valueSuffix,
         dateAxis,
+        currencyAxis,
+        trimAxisDecimals,
         dateDomain,
         endLabelGap,
         unavailableLabel,
-        small: compact,
-        zero: lines[0]?.key === "selic_meta",
-        band,
-        marks,
-        axis: (value, digits, step) => {
-          if (valueScale !== 1) {
-            const scaledDigits = Math.min(axisTickDigits(step / valueScale), axisTickDigits(value / valueScale));
-            return `${formatValue(lines[0].unit, value / valueScale, scaledDigits)} ${valueSuffix}`;
-          }
-          if (currencyAxis || (compact && lines[0]?.unit === "brl")) return "R$ " + number(value, trimAxisDecimals ? axisTickDigits(value) : 2);
-          return number(value, digits) + (lines[0]?.unit.startsWith("percent") ? "%" : "");
-        },
       });
-    }
-    const observer = new ResizeObserver(draw);
-    observer.observe(host);
-    draw();
-    return () => observer.disconnect();
-  }, [lines, title, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel]);
+  }, [lines, history, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel]);
   return (
     <>
       {bars && (
@@ -128,46 +97,39 @@ export function Chart({
           ))}
         </div>
       )}
-      <div
-        className="plot"
-        ref={plot}
-        data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"}
-        data-key={lines[0]?.key}
-        data-reserve={lines.some((line) => line.points.length) || undefined}
-        data-history={title.startsWith("Histórico") || undefined}
-      />
+      {!hasPoints && !bars ? (
+        <div className="plot">Não há valores neste período. Escolha outro período.</div>
+      ) : (
+        <ChartPlot className="plot" load={load} data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"} data-key={lines[0]?.key} data-reserve data-history={history || undefined} />
+      )}
     </>
   );
 }
 
 /** Approved catalog sparkline at the measured width of its plot. */
 export function Sparkline({ points, label, change = null, large = false, seriesKey = "" }: { points: Point[]; label: string; change?: number | null; large?: boolean; seriesKey?: string }) {
-  const host = useRef<HTMLDivElement>(null);
-  const [measuredWidth, setMeasuredWidth] = useState(0);
-  useEffect(() => {
-    const element = host.current;
-    if (!element) return;
-    const observer = new ResizeObserver(() => setMeasuredWidth(element.clientWidth));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [points.length]);
+  const [width, setWidth] = useState(0);
+  const load = useCallback(
+    async () => (element: HTMLDivElement) => {
+      setWidth(element.clientWidth);
+      return () => setWidth(0);
+    },
+    [],
+  );
+  const host = useVisiblePlot(load);
+  const gradientId = useId();
   if (!points.length) return null;
-  const width = measuredWidth || 150;
   return (
     <div className={large ? "plot drawer-spark" : undefined} data-spark={seriesKey} ref={host}>
-      {/* Reserve the original size without generating paths for hidden layouts. */}
-      <svg width={width} height={30} viewBox={`0 0 ${width} 30`} role="img" aria-label={`Tendência de ${label}`}>
-        {measuredWidth > 0 && <SparklinePaths points={points} width={width} change={change} large={large} />}
-      </svg>
+      {width ? <SparklineSvg {...{ width, points, label, gradientId, large, change }} /> : <svg width={150} height={30} aria-hidden="true" />}
     </div>
   );
 }
 
-function SparklinePaths({ points, width, change, large }: { points: Point[]; width: number; change: number | null; large: boolean }) {
-  const gradientId = useId();
-  const height = 30;
+function SparklineSvg({ width, points, label, gradientId, large, change }: { width: number; points: Point[]; label: string; gradientId: string; large: boolean; change: number | null }) {
   const cutoff = shiftMonths(points.at(-1)![0], large ? -24 : -12);
   const drawnPoints = points.filter(([date]) => date > cutoff);
+  const height = 30;
   const values = drawnPoints.map((point) => point[1]);
   const minimum = Math.min(...values);
   const span = Math.max(...values) - minimum || 1;
@@ -183,7 +145,7 @@ function SparklinePaths({ points, width, change, large }: { points: Point[]; wid
   if (large) colour = "var(--d-c1)";
   const ink = `var(--spark, ${colour})`;
   return (
-    <>
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Tendência de ${label}`}>
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" style={{ stopColor: ink, stopOpacity: 0.42 }} />
@@ -192,6 +154,6 @@ function SparklinePaths({ points, width, change, large }: { points: Point[]; wid
       </defs>
       <path className="sa" d={path + "L" + (width - 2) + " " + height + "L2 " + height + "Z"} fill={`url(#${gradientId})`} />
       <path d={path} fill="none" style={{ stroke: ink }} strokeWidth="1.75" strokeLinejoin="round" />
-    </>
+    </svg>
   );
 }

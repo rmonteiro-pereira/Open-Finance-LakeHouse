@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { IChartApi, ISeriesApi, SeriesType } from "lightweight-charts";
 import { dateLabel, number } from "../domain/numbers";
 import { axisLabels } from "../domain/stock-axis";
 import { PHONE_MAX_WIDTH, twentyDayAverage } from "../domain/stock-candles";
 import type { Candle, DailyPrice, Grouping } from "../domain/stock-types";
+import { useVisiblePlot } from "./chart-plot";
 import { StockLegend } from "./stock-legend";
 import { calendarDaysPerBar, candleOptions, mainChartOptions, readPalette, volumeData, watchTheme, type ChartLibrary, type ChartPalette } from "./stock-chart-options";
 
@@ -73,21 +74,16 @@ function describeChart(name: string, code: string, period: string, last: Candle)
 
 /** The price chart: candles or a line, volume underneath, an optional 20-day average and a legend that follows the crosshair. */
 export function StockChart({ name, code, period, ...input }: ChartInput & { name: string; code: string; period: string }) {
-  const container = useRef<HTMLDivElement>(null);
   const [hoveredTime, setHoveredTime] = useState<string | null>(null);
   const { candles, allDays, visibleStart, grouping, style, showAverage } = input;
   const candlesByStart = useMemo(() => new Map(candles.map((candle) => [candle.start, candle])), [candles]);
   const last = candles[candles.length - 1];
 
-  useEffect(() => {
-    const element = container.current;
-    if (!element) return;
-    let cancelled = false;
-    let chart: IChartApi | null = null;
-    let stopWatching = () => {};
-    import("lightweight-charts").then((library) => {
-      if (cancelled) return;
+  const load = useCallback(async () => {
+    const library = await import("lightweight-charts");
+    return (element: HTMLDivElement) => {
       const compact = window.innerWidth <= PHONE_MAX_WIDTH;
+      let chart: IChartApi | null = null;
       const visibleCalendarDays = () => {
         const range = chart?.timeScale().getVisibleLogicalRange();
         return range ? (range.to - range.from) * calendarDaysPerBar(grouping) : Infinity;
@@ -96,23 +92,22 @@ export function StockChart({ name, code, period, ...input }: ChartInput & { name
       const created = library.createChart(element, mainChartOptions(library, palette, compact, visibleCalendarDays));
       chart = created;
       const series = addSeries(library, created, { candles, allDays, visibleStart, grouping, style, showAverage }, palette);
-      // The last-price tag is drawn over the axis, so a tick label under it is left out instead of being half covered.
+      // Leave room for the last-price tag when laying out the tick labels.
       created.applyOptions({
-        localization: { tickmarksPriceFormatter: (prices: readonly number[]) => axisLabels(prices, candles[candles.length - 1].close, (price) => series.price.priceToCoordinate(price), number) },
+        localization: { tickmarksPriceFormatter: (prices: readonly number[]) => axisLabels(prices, last.close, (price) => series.price.priceToCoordinate(price), number) },
       });
-      // The library applies its first layout after creation and would overwrite an earlier range, so the period is set on the next frame.
-      requestAnimationFrame(() => {
-        if (!cancelled) showPeriod(created, candles.length, visibleStart, compact);
-      });
+      // The library applies the first layout before it can accept a visible range.
+      const rangeFrame = requestAnimationFrame(() => showPeriod(created, candles.length, visibleStart, compact));
       created.subscribeCrosshairMove((point) => setHoveredTime(typeof point.time === "string" ? point.time : null));
-      stopWatching = watchTheme(() => applyPalette(created, series, candles, style));
-    });
-    return () => {
-      cancelled = true;
-      stopWatching();
-      chart?.remove();
+      const stopWatching = watchTheme(() => applyPalette(created, series, candles, style));
+      return () => {
+        cancelAnimationFrame(rangeFrame);
+        stopWatching();
+        created.remove();
+      };
     };
-  }, [candles, allDays, visibleStart, grouping, style, showAverage]);
+  }, [candles, last.close, allDays, visibleStart, grouping, style, showAverage]);
+  const container = useVisiblePlot(load, false);
 
   const shown = (hoveredTime && candlesByStart.get(hoveredTime)) || last;
   return (

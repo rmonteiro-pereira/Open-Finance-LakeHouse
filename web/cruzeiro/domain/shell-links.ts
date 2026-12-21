@@ -1,6 +1,5 @@
 import type { Session } from "./account-client";
-import { ACCESS_PATH, ACCOUNT_PATH, ADMIN_PATH } from "./account-routes";
-import { isAdmin } from "./admin";
+import { ACCESS_PATH, ACCOUNT_PATH, ADMIN_PATH, isAdmin } from "./account-routes";
 
 export type ShellLink = readonly [icon: string, label: string, href: string];
 

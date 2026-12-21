@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, type CSSProperties } from "react";
 import localFont from "next/font/local";
 import { getCatalogIndex } from "../../server/snapshot";
 import { indexSeries, latestSelicDate } from "../domain/series";
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
 /** Apply the shared fonts and saved theme to every Cruzeiro page. */
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${manrope.variable} ${geistMono.variable}`} suppressHydrationWarning>
+    <html lang="pt-BR" className={`${manrope.variable} ${geistMono.variable}`} style={{ "--font-manrope-primary": manrope.style.fontFamily.split(",")[0] } as CSSProperties} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPLY_SAVED_THEME_SCRIPT }} />
       </head>

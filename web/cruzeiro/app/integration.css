@@ -376,9 +376,19 @@ button.select {
   }
 }
 
-@media (max-width: 900px) {
-  /* Keep the footer below the first viewport while streamed data replaces the short loading state. */
-  .ofl .content:has([aria-label="Carregando"]) {
-    min-height: 100svh;
+/* Keep the footer below the first viewport while streamed data replaces the short loading state. */
+.ofl .content:has([aria-label="Carregando"]) {
+  min-height: 100svh;
+}
+
+.plot[data-reserve][data-chart="comparison"] {
+  min-height: 380px;
+}
+.plot[data-reserve][data-chart="risk"] {
+  min-height: 300px;
+}
+@media (max-width: 599px) {
+  .plot[data-reserve][data-chart="comparison"] {
+    min-height: 280px;
   }
 }

@@ -1,6 +1,6 @@
 import type { Point } from "../domain/numbers";
-import { number, dateLabel } from "../domain/numbers";
-import type { CycleMark } from "./chart";
+import { axisTickDigits, formatValue, number, dateLabel } from "../domain/numbers";
+import type { CycleMark, SeriesChartProps } from "./chart";
 import { nearestPointIndex, type ThinnedFrom } from "../domain/chart-line";
 import { niceScale, dateAxisTicks, drawDateAxis, clipRowsToDomain, valueAtDate, drawEndLabels, drawCycleMarks, type DateAxis } from "./chart-axes";
 
@@ -223,6 +223,57 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
           return { text: line.name + ": " + (row ? (line.precise || line.format)(row[1]) : (options.unavailableLabel ?? "sem dado")), color: line.color };
         }),
       ];
+    },
+  });
+}
+
+/** Set up the approved axes and labels once the plot has a visible width. */
+export function drawSeriesChart(host: HTMLElement, {
+  lines, history, band, marks, compact, valueScale, valueSuffix, dateAxis,
+  currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel,
+}: Required<Omit<SeriesChartProps, "title" | "bars" | "dateDomain" | "endLabelGap">> & Pick<SeriesChartProps, "dateDomain" | "endLabelGap"> & { history: boolean }) {
+  const shortNames: Record<string, string> = {
+    selic_meta: "Meta Selic",
+    ipca_12m: "IPCA 12 meses",
+    usd_brl: "Dólar",
+    juro_real: "Juro real",
+    ibge: "Desemprego",
+    focus_selic_fim_ano: "Selic esperada",
+  };
+  const rendered: RenderLine[] = lines.map((item, index) => ({
+    key: item.key,
+    name: shortNames[item.key] ?? item.name,
+    endLabel: item.endLabel,
+    endLabelAtPoint: item.endLabelAtPoint,
+    rows: item.points,
+    stepped: item.stepped,
+    thinnedFrom: item.thinnedFrom,
+    color: index === 0 ? "var(--d-c1)" : "var(--d-neutral)",
+    format: (value) => (valueScale === 1 ? formatValue(item.unit, value) : `${number(value / valueScale, 2)} ${valueSuffix}`),
+    precise: valueScale === 1 ? undefined : (value) => formatValue(item.unit, value),
+  }));
+  let height = compact ? 150 : 230;
+  if (history) height = window.innerWidth < 600 ? 300 : 380;
+  let left = compact && lines[0]?.unit === "brl" ? 60 : 44;
+  if (currencyAxis) left = 94;
+  drawLine(host, rendered, {
+    height,
+    left,
+    dateAxis,
+    dateDomain,
+    endLabelGap,
+    unavailableLabel,
+    small: compact,
+    zero: lines[0]?.key === "selic_meta",
+    band,
+    marks,
+    axis: (value, digits, step) => {
+      if (valueScale !== 1) {
+        const scaledDigits = Math.min(axisTickDigits(step / valueScale), axisTickDigits(value / valueScale));
+        return `${formatValue(lines[0].unit, value / valueScale, scaledDigits)} ${valueSuffix}`;
+      }
+      if (currencyAxis || (compact && lines[0]?.unit === "brl")) return "R$ " + number(value, trimAxisDecimals ? axisTickDigits(value) : 2);
+      return number(value, digits) + (lines[0]?.unit.startsWith("percent") ? "%" : "");
     },
   });
 }

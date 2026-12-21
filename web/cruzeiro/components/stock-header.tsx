@@ -7,7 +7,8 @@ import { number } from "../domain/numbers";
 import { dayChange } from "../domain/stock-figures";
 import { stockPath } from "../domain/stock-path";
 import type { DailyPrice, StockCompany } from "../domain/stock-types";
-import { OverlayHost, Choice } from "./primitives";
+import { OverlayHost } from "./primitives";
+import { Choice } from "./choice";
 import { StockChange } from "./stock-change";
 import { StockSourceNote } from "./stock-source-note";
 

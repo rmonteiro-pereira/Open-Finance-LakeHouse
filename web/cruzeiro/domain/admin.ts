@@ -1,7 +1,9 @@
 import { z } from "zod";
-import { accountStatusSchema, availabilitySchema, dateText, roleLabel, roleSchema, type Person } from "./account";
+import { accountStatusSchema, availabilitySchema, dateText, roleLabel, roleSchema } from "./account";
 import { keySchema, lastUseText, type ApiKey } from "./keys";
 import { INVITE_PATH } from "./account-routes";
+
+export { isAdmin } from "./account-routes";
 
 /** A person waiting for an answer, as `GET /account-api/admin/access-requests` lists them. */
 export const pendingRequestSchema = z.object({ id: z.string().min(1), user_id: z.string().min(1), name: z.string(), email: z.string(), reason: z.string(), created_at: z.string() });
@@ -57,11 +59,6 @@ export const auditEventSchema = z.object({
   detail: auditDetailSchema.nullable().optional().catch(null),
 });
 export type AuditEvent = z.infer<typeof auditEventSchema>;
-
-/** Who may open the administration screens: an owner whose account is active. */
-export function isAdmin(person: Person): boolean {
-  return person.role === "owner" && person.status === "active";
-}
 
 /** The first name, which is how the approved screens address a person in titles. */
 export function firstName(name: string): string {

@@ -86,7 +86,7 @@ export function TreasuryBondList({ bonds, date }: { bonds: TreasuryBond[]; date:
           {bonds.map((bond) => (
             <tr key={bond.key} data-bond={bond.key}>
               <td>
-                <Link href={treasuryBondPath(bond.key)}>
+                <Link prefetch={false} href={treasuryBondPath(bond.key)}>
                   {bond.name} · <span className="treasury-desktop-maturity">{bond.maturity.slice(0, 4)}</span>
                   <span className="treasury-phone-maturity">{dateLabel(bond.maturity)}</span>
                 </Link>

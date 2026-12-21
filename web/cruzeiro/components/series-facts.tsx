@@ -62,7 +62,7 @@ export function QualityCard({ item, publication, compact = false }: { item: Disp
           <span className="meta">Publicação: {publication}</span>
         </>
       )}
-      <Link className="more" href={`/series/${item.key}?tab=qualidade-e-origem`}>
+      <Link prefetch={false} className="more" href={`/series/${item.key}?tab=qualidade-e-origem`}>
         Ver origem e testes
       </Link>
     </div>

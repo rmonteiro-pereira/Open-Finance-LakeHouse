@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { browserFetch, readSession, type Session } from "../domain/account-client";
+import type { Session } from "../domain/account-client";
 import { hasSignedInNote, rememberSignedIn } from "../domain/signed-in-note";
 
 type SessionState = { session: Session | null; request: () => void; reload: () => void };
@@ -32,10 +32,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!wanted) return;
     let current = true;
-    readSession(browserFetch).then((result) => {
-      if (!current) return;
+    import("../domain/account-client").then(({ browserFetch, readSession }) => {
+      if (!current) return null;
+      return readSession(browserFetch);
+    }).then((result) => {
+      if (!current || !result) return;
       rememberSignedIn(() => localStorage, result);
       setSession(result);
+    }).catch(() => {
+      // A failed script request leaves the visitor state in place until the next session read.
     });
     return () => {
       current = false;

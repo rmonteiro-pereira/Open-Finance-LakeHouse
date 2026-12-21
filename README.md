@@ -276,6 +276,8 @@ uv run ruff check .            # configured, not gated — currently exits non-z
 
 ---
 
+The [Cruzeiro web guide](web/README.md) covers local production builds, the public snapshot and browser checks.
+
 ## Cruzeiro public API and API keys
 
 `ofl.cruzeiro` provides the separate PostgreSQL schema, key lifecycle, structured audit,

@@ -25,7 +25,7 @@ export function Entry({ count, sources, layers }: { count: number; sources: numb
       </span>
       <div className="starts">
         {starts.map(([image, title, target]) => (
-          <Link className="start" href={target} key={target}>
+          <Link prefetch={false} className="start" href={target} key={target}>
             <Icon name={image} />
             <b>{title}</b>
           </Link>
