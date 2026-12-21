@@ -1,4 +1,14 @@
+/* Courier uses the same 0.6em advance for digits. Match Geist Mono's line metrics while it loads. */
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Courier New"), local("Liberation Mono");
+  ascent-override: 100.5%;
+  descent-override: 29.5%;
+  line-gap-override: 0%;
+  unicode-range: U+0020-007E, U+00A0-00FF;
+}
+
 :root {
   --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-mono: var(--font-geist-mono), "Geist Mono Fallback", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
