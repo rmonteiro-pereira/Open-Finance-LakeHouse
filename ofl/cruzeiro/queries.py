@@ -11,7 +11,10 @@ from ofl.attribution import attribution
 from .pagination import Cursor, decode_cursor, encode_cursor
 from .problems import Problem
 from .representations import credit_links, data_response, observation_response
+from .snapshot import TREASURY_KEY
 from .snapshot_contract import series_usage_kind, table_usage_kind
+
+TREASURY_OBSERVATIONS_PATH = f"/api/v1/series/{TREASURY_KEY}/observations"
 
 
 def acquire_version(request: Request, scope: str | None = None):
@@ -61,9 +64,19 @@ def require_followable_series(version, key):
 
 
 def _series_metadata(version, metadata):
-    available = metadata.redistribution == "open" and bool(
-        version.observations(metadata.key, limit=1)
-    )
+    observation_metadata = {}
+    available = False
+    if metadata.redistribution == "open":
+        if metadata.key == TREASURY_KEY:
+            bond_keys = version.treasury_bond_keys
+            available = bool(bond_keys)
+            observation_metadata = {
+                "observations_url": TREASURY_OBSERVATIONS_PATH,
+                "bond_keys": bond_keys,
+                "observation_unit": "percent_per_year",
+            }
+        else:
+            available = bool(version.observations(metadata.key, limit=1))
     reason = None
     if metadata.redistribution == "derived":
         reason = "not_redistributable"
@@ -71,6 +84,7 @@ def _series_metadata(version, metadata):
         reason = "no_observations"
     return {
         **metadata.model_dump(),
+        **observation_metadata,
         "available": available,
         "reason": reason,
         "attribution": attribution(metadata.source, metadata.key),
@@ -178,6 +192,7 @@ def observations(
     request: Request,
     key: str,
     *,
+    bond: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
     limit: int = 1000,
@@ -191,11 +206,22 @@ def observations(
     request.state.usage_kind = series_usage_kind(metadata)
     if metadata.redistribution != "open":
         raise Problem(403, "not_redistributable", "Redistribution is not permitted")
+    if key == TREASURY_KEY:
+        if bond is None:
+            raise Problem(
+                400,
+                "bond_required",
+                "Pass bond from bond_keys in the tesouro_direto series metadata",
+            )
+        if bond not in version.treasury_bond_keys:
+            raise Problem(404, "not_found", "Tesouro Direto bond not found")
+    elif bond is not None:
+        raise Problem(400, "invalid_request", "The bond parameter is only for tesouro_direto")
     if date_from and date_to and date_from > date_to:
         raise Problem(400, "invalid_request", "Date interval is reversed")
     state = Cursor(
         snapshot=version.fingerprint,
-        series=key,
+        series=f"{key}:{bond}" if bond is not None else key,
         date_from=date_from.isoformat() if date_from else None,
         date_to=date_to.isoformat() if date_to else None,
         format=format,
@@ -205,10 +231,10 @@ def observations(
     secret = request.app.state.settings.key_pepper.get_secret_value().encode()
     offset = decode_cursor(cursor, state, secret) if cursor is not None else 0
     rows = version.observations(
-        key, date_from=date_from, date_to=date_to, offset=offset, limit=limit
+        key, bond=bond, date_from=date_from, date_to=date_to, offset=offset, limit=limit
     )
     following = version.observations(
-        key, date_from=date_from, date_to=date_to, offset=offset + len(rows), limit=1
+        key, bond=bond, date_from=date_from, date_to=date_to, offset=offset + len(rows), limit=1
     )
     continuation = (
         encode_cursor(state.model_copy(update={"offset": offset + len(rows)}), secret)

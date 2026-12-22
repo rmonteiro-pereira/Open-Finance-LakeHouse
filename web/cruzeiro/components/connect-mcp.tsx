@@ -44,6 +44,19 @@ export function ConnectMcp({ origin }: { origin: string }) {
           <li>{"get_status — Ver a situação dos dados"}</li>
         </ul>
         <p>{"get_observations lê até 500 valores por página. A conexão só lê os dados. Ela usa os limites e as permissões da sua chave."}</p>
+        <p>
+          {"Para ler a taxa indicativa de venda do Tesouro Direto, consulte "}
+          <code>{"get_series"}</code>
+          {" com a chave "}
+          <code>{"tesouro_direto"}</code>
+          {" e passe um dos "}
+          <code>{"bond_keys"}</code>
+          {" como "}
+          <code>{"bond"}</code>
+          {" em "}
+          <code>{"get_observations"}</code>
+          {"."}
+        </p>
         <p>{"Programas que só conectam por login ainda não funcionam."}</p>
       </article>
     </>
