@@ -61,8 +61,6 @@ export function drawComparisonRisk(plot: HTMLElement, candidates: ComparedSeries
   riskMarks(svg, items, { x, y, left, right, bottom });
   chartInspector(plot, svg, {
     width,
-    left,
-    right,
     top,
     bottom,
     x: (index) => x(items[index].volatility),

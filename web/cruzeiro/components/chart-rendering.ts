@@ -40,8 +40,6 @@ type DrawOptions = {
 type TooltipText = { text: string; strong?: boolean; color?: string };
 type Inspector = {
   width: number;
-  left: number;
-  right: number;
   top: number;
   bottom: number;
   x: (index: number) => number;
@@ -121,13 +119,13 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
   }
   svg.addEventListener("pointermove", (event) => {
     const box = svg.getBoundingClientRect();
-    const position = ((event.clientX - box.left) / box.width) * config.width;
+    const pointerX = ((event.clientX - box.left) / box.width) * config.width;
     if (config.dots) {
-      const height = ((event.clientY - box.top) / box.width) * config.width;
-      showAt(nearestDotIndex(config.dots, position, height));
+      const pointerY = ((event.clientY - box.top) / box.width) * config.width;
+      showAt(nearestDotIndex(config.dots, pointerX, pointerY));
       return;
     }
-    showAt(nearestPointIndex(positions, position));
+    showAt(nearestPointIndex(positions, pointerX));
   });
   svg.addEventListener("pointerleave", hide);
   plot.onfocus = () => showAt(selected);
@@ -212,8 +210,6 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
   plot.append(svg);
   chartInspector(plot, svg, {
     width,
-    left,
-    right,
     top,
     bottom,
     x,

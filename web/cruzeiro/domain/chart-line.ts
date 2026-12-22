@@ -90,7 +90,7 @@ function bucketExtremePositions(points: Point[], maxPoints: number, candidates?:
 
 /**
  * A stepped line only changes at the rows whose value differs from the row before, so those rows are all kept and the rows between them are spread evenly.
- * Spreading them keeps the points evenly spaced in time, which the hover reading relies on.
+ * Spreading them leaves values to inspect along the flat stretches between changes.
  */
 function steppedPositions(points: Point[], maxPoints: number): number[] {
   const lastIndex = points.length - 1;
