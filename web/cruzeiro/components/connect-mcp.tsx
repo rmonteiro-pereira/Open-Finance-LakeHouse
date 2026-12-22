@@ -1,5 +1,8 @@
 import { ConnectionAddress } from "./connection-address";
 import { ACCESS_PATH } from "../domain/account-routes";
+import { claudeCodeCommand, claudeDesktopConfig } from "../domain/connect-examples";
+import { CodeTokens } from "./code-tokens";
+import { CopyButton } from "./copy-button";
 
 /** Public MCP documentation in the approved markup. */
 export function ConnectMcp({ origin }: { origin: string }) {
@@ -34,6 +37,7 @@ export function ConnectMcp({ origin }: { origin: string }) {
         </ol>
         <p>{"A chave vai depois de Bearer, separada por um espaço."}</p>
       </article>
+      <McpSetup origin={origin} />
       <article className="card">
         <h6>{"O que o assistente pode fazer"}</h6>
         <ul>
@@ -57,8 +61,31 @@ export function ConnectMcp({ origin }: { origin: string }) {
           <code>{"get_observations"}</code>
           {"."}
         </p>
-        <p>{"Programas que só conectam por login ainda não funcionam."}</p>
+        <p>{"Programas que só conectam por login ainda não funcionam. É o caso dos conectores do ChatGPT e do Claude no navegador."}</p>
       </article>
     </>
+  );
+}
+
+function McpSetup({ origin }: { origin: string }) {
+  return (
+    <article className="card">
+      <h6>{"Configuração pronta para o Claude"}</h6>
+      <p>{"No Claude Code, rode este comando no terminal:"}</p>
+      <pre className="code" id="mcp-claude-code">
+        <CodeTokens text={claudeCodeCommand(origin)} />
+      </pre>
+      <CopyButton target="mcp-claude-code" label="Copiar comando" />
+      <p>
+        {"No Claude Desktop, abra Configurações > Desenvolvedor > Editar configuração e acrescente o bloco abaixo em "}
+        <code>{"claude_desktop_config.json"}</code>
+        {". Ele precisa do Node.js instalado."}
+      </p>
+      <pre className="code" id="mcp-claude-desktop">
+        <CodeTokens text={claudeDesktopConfig(origin)} />
+      </pre>
+      <CopyButton target="mcp-claude-desktop" label="Copiar configuração" />
+      <p className="meta">{"As respostas trazem a fonte e a condição de uso de cada série. Peça ao assistente para citar a fonte quando usar os dados."}</p>
+    </article>
   );
 }
