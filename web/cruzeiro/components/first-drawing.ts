@@ -72,8 +72,8 @@ function stretchedShape(item: Shape, left: number, right: number, height: number
   return markup(item.tag, attributes, escaped(item.text ?? ""));
 }
 
-function stretchedDrawing({ svg, inspector }: LineDrawing, size: "phone" | "wide"): string {
-  const { left, right, width } = inspector;
+function stretchedDrawing({ svg, left, right, inspector }: LineDrawing, size: "phone" | "wide"): string {
+  const { width } = inspector;
   const height = Number(svg.attributes.height);
   const content = svg.children.map((item) => stretchedShape(item, left, right, height)).join("");
   const style = `margin-left:${left}px;width:calc(100% - ${left + width - right}px);max-width:none;overflow:visible`;

@@ -64,11 +64,10 @@ export function drawComparisonRisk(plot: HTMLElement, candidates: ComparedSeries
   riskMarks(svg, items, { x, y, left, right, bottom });
   chartInspector(plot, svg, {
     width,
-    left,
-    right,
     top,
     bottom,
     x: (index) => x(items[index].volatility),
+    dots: items.map((item) => ({ x: x(item.volatility), y: y(item.total) })),
     count: items.length,
     name: "Risco contra variação",
     describe: (index) => [{ text: items[index].name, strong: true }, { text: `Variação ${number(items[index].total)}%` }, { text: `Volatilidade anual ${number(items[index].volatility)}%` }],

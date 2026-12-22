@@ -270,6 +270,21 @@ button.select {
   }
 }
 
+/* The approved chart tooltip has one line per value, each with a dot in the colour of its series. */
+.tip span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.tip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
 .series-layout > .titlebar {
   grid-column: 1 / -1;
 }
