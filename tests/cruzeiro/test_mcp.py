@@ -203,11 +203,6 @@ def test_tool_refusals_match_api(live_mcp):
                 ),
                 (
                     "get_observations",
-                    {"key": "selic", "from": "2030-01-01"},
-                    "/api/v1/series/selic/observations?from=2030-01-01",
-                ),
-                (
-                    "get_observations",
                     {"key": "selic", "cursor": "forged"},
                     "/api/v1/series/selic/observations?cursor=forged",
                 ),
@@ -223,6 +218,10 @@ def test_tool_refusals_match_api(live_mcp):
                 assert json.loads(result.content[0].text) == {
                     key: expected[key] for key in ("code", "detail")
                 }
+            # A date range without rows is an empty page, as in the API, not a refusal.
+            empty_range = await session.call_tool("get_observations", {"key": "selic", "from": "2030-01-01"})
+            assert not empty_range.isError
+            assert json.loads(empty_range.content[0].text)["observations"] == []
             for arguments in (
                 {"key": "selic", "limit": 0},
                 {"key": "selic", "limit": 501},

@@ -228,8 +228,6 @@ def observations(
     rows = version.observations(
         key, bond=bond, date_from=date_from, date_to=date_to, offset=offset, limit=limit
     )
-    if not rows:
-        raise Problem(404, "no_observations", "No observations for the requested series and dates")
     following = version.observations(
         key, bond=bond, date_from=date_from, date_to=date_to, offset=offset + len(rows), limit=1
     )
