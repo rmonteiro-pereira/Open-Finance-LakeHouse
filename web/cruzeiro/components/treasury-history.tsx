@@ -1,4 +1,6 @@
-import { Chart, type ChartLine } from "./chart";
+import { Chart } from "./chart";
+import type { ChartLine } from "./chart-settings";
+import { firstSeriesDrawing, WIDE_PLOT, type LineChartProps } from "./first-drawing";
 import { cappedChartLine } from "../domain/chart-line";
 import { aggregateBondFlows, type TreasuryFlow } from "../domain/treasury-bonds";
 import { dateLabel, formatValue, periodStart, type Period, type Point } from "../domain/numbers";
@@ -21,6 +23,7 @@ function HistoryCard({
   showEndDates = false,
   trimAxisDecimals = false,
   dateDomain,
+  opensPage = false,
 }: {
   title: string;
   description: string;
@@ -31,6 +34,8 @@ function HistoryCard({
   showEndDates?: boolean;
   trimAxisDecimals?: boolean;
   dateDomain?: [string, string];
+  /** The first chart of the page is also drawn by the server; the ones below wait for the browser to keep the page small. */
+  opensPage?: boolean;
 }) {
   const shown = lines.map((line) => {
     const points = dateDomain ? line.points.filter(([date]) => date >= dateDomain[0] && date <= dateDomain[1]) : line.points;
@@ -38,22 +43,23 @@ function HistoryCard({
     if (showEndDates && capped.points.length) capped.endLabel = `${line.name} · ${dateLabel(capped.points.at(-1)![0])}`;
     return capped;
   });
+  const chart: LineChartProps = {
+    title: `Histórico · ${title}`,
+    lines: shown,
+    valueScale,
+    valueSuffix,
+    dateAxis: "calendar",
+    currencyAxis: lines[0]?.unit === "brl",
+    trimAxisDecimals,
+    dateDomain,
+    endLabelGap: 48,
+    unavailableLabel: "indisponível",
+  };
   return (
     <section className="card treasury-chart">
       <h2>{title}</h2>
       <p className="meta">{description}</p>
-      <Chart
-        title={`Histórico · ${title}`}
-        lines={shown}
-        valueScale={valueScale}
-        valueSuffix={valueSuffix}
-        dateAxis="calendar"
-        currencyAxis={lines[0]?.unit === "brl"}
-        trimAxisDecimals={trimAxisDecimals}
-        dateDomain={dateDomain}
-        endLabelGap={48}
-        unavailableLabel="indisponível"
-      />
+      <Chart {...chart} firstDrawing={opensPage ? firstSeriesDrawing(chart, WIDE_PLOT.page) : undefined} />
     </section>
   );
 }
@@ -73,6 +79,7 @@ export function TreasuryQuoteHistory({ quotes, period }: { quotes: QuoteHistoryP
         period={period}
         dateDomain={dateDomain}
         showEndDates
+        opensPage
         lines={[{ key: "treasury_price", name: "Preço de mercado", unit: "brl", points: quotePoints(selectedQuotes, "sell_price") }]}
       />
       <HistoryCard

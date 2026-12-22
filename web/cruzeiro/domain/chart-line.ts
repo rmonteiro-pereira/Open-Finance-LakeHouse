@@ -1,4 +1,4 @@
-import type { ChartLine } from "../components/chart";
+import type { ChartLine } from "../components/chart-settings";
 import type { DisplaySeries } from "./series";
 import { periodPoints, type Period, type Point } from "./numbers";
 

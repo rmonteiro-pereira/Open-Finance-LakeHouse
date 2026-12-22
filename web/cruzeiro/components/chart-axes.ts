@@ -1,7 +1,8 @@
 import type { Point } from "../domain/numbers";
-import type { CycleMark } from "./chart";
+import type { CycleMark } from "./chart-settings";
 import { axisTickIndexes, DATE_LABEL_SPACING_PX, type ThinnedFrom } from "../domain/chart-line";
-import { node, label, monthText, type RenderLine, type Geometry } from "./chart-rendering";
+import { labelShape, shape, type Shape } from "./chart-shapes";
+import { monthText, type RenderLine, type Geometry } from "./chart-rendering";
 import { number } from "../domain/numbers";
 
 export type DateAxis = "observations" | "calendar" | "years";
@@ -92,13 +93,13 @@ function annualDateTicks(dates: string[]): DateTick[] {
 }
 
 /** Stagger dense annual labels instead of hiding years or clipping their text. */
-export function drawDateAxis(svg: SVGElement, ticks: DateTick[], geometry: Geometry, rows = 1) {
+export function drawDateAxis(svg: Shape, ticks: DateTick[], geometry: Geometry, rows = 1) {
   ticks.forEach((tick, index) => {
     let anchor = "middle";
     if (index === 0) anchor = "start";
     else if (index === ticks.length - 1) anchor = "end";
     const labelY = geometry.bottom + 22 + (index % rows) * 16;
-    svg.append(label(geometry.xDate(tick.date), labelY, tick.text, { anchor }));
+    svg.children.push(labelShape(geometry.xDate(tick.date), labelY, tick.text, { anchor }));
   });
 }
 /** Approved chart geometry and axis placement. */
@@ -128,7 +129,7 @@ export function endLabelHorizontalPosition(endX: number, right: number, textWidt
   return { x: endX - 10, anchor: "end" };
 }
 
-export function drawEndLabels(svg: SVGElement, lines: RenderLine[], geometry: Geometry, gap = 36) {
+export function drawEndLabels(svg: Shape, lines: RenderLine[], geometry: Geometry, gap = 36) {
   const { xDate, y, top, bottom, right } = geometry;
   const ends = lines.map((line) => ({ line, y: y(line.rows.at(-1)![1]) })).sort((a, b) => a.y - b.y);
   const placements = endLabelPositions(
@@ -144,14 +145,14 @@ export function drawEndLabels(svg: SVGElement, lines: RenderLine[], geometry: Ge
     const valueText = end.line.format(last[1]);
     const textWidth = Math.max(...nameLines.map((text) => text.length * 7.2), valueText.length * 8);
     const { x, anchor } = endLabelHorizontalPosition(endX, right, textWidth, end.line.endLabelAtPoint);
-    nameLines.forEach((text, index) => svg.append(label(x, labelY - 9 - (nameLines.length - 1 - index) * END_LABEL_LINE_HEIGHT, text, { sans: true, size: 12, anchor })));
-    svg.append(label(x, labelY + 9, valueText, { size: 13, strong: true, anchor }));
-    svg.append(node("circle", { cx: endX, cy: end.y, r: 6, fill: "var(--d-surface)" }));
-    svg.append(node("circle", { cx: endX, cy: end.y, r: 4, fill: end.line.color }));
+    nameLines.forEach((text, index) => svg.children.push(labelShape(x, labelY - 9 - (nameLines.length - 1 - index) * END_LABEL_LINE_HEIGHT, text, { sans: true, size: 12, anchor })));
+    svg.children.push(labelShape(x, labelY + 9, valueText, { size: 13, strong: true, anchor }));
+    svg.children.push(shape("circle", { cx: endX, cy: end.y, r: 6, fill: "var(--d-surface)" }));
+    svg.children.push(shape("circle", { cx: endX, cy: end.y, r: 4, fill: end.line.color }));
   });
 }
 /** Approved chart geometry and axis placement. */
-export function drawCycleMarks(svg: SVGElement, marks: CycleMark[], line: RenderLine, geometry: Geometry) {
+export function drawCycleMarks(svg: Shape, marks: CycleMark[], line: RenderLine, geometry: Geometry) {
   const { xDate, y, left, right, top, bottom, phone } = geometry;
   const placements = marks.map((mark, index) => {
     const monthly = line.rows.find((row) => row[0] === mark.date) || line.rows.findLast((row) => row[0] <= mark.date) || line.rows[0];
@@ -179,16 +180,16 @@ export function drawCycleMarks(svg: SVGElement, marks: CycleMark[], line: Render
   placements.forEach((entry) => {
     const { mark, index, pointX, pointY, stemY, textX, anchor, numbered } = entry;
     const above = stemY < pointY;
-    svg.append(node("line", { x1: pointX, x2: pointX, y1: pointY + (above ? -7 : 7), y2: stemY + (above ? 12 : -12), stroke: "var(--d-text)", "stroke-width": 1 }));
-    svg.append(node("circle", { cx: pointX, cy: pointY, r: 5, fill: "var(--d-surface)", stroke: "var(--d-text)", "stroke-width": 1.5 }));
+    svg.children.push(shape("line", { x1: pointX, x2: pointX, y1: pointY + (above ? -7 : 7), y2: stemY + (above ? 12 : -12), stroke: "var(--d-text)", "stroke-width": 1 }));
+    svg.children.push(shape("circle", { cx: pointX, cy: pointY, r: 5, fill: "var(--d-surface)", stroke: "var(--d-text)", "stroke-width": 1.5 }));
     if (numbered) {
-      svg.append(node("circle", { cx: pointX, cy: stemY, r: 10, fill: "var(--d-surface)", stroke: "var(--d-text)", "stroke-width": 1.5 }));
-      svg.append(label(pointX, stemY + 4, String(index + 1), { anchor: "middle", size: 12, strong: true }));
+      svg.children.push(shape("circle", { cx: pointX, cy: stemY, r: 10, fill: "var(--d-surface)", stroke: "var(--d-text)", "stroke-width": 1.5 }));
+      svg.children.push(labelShape(pointX, stemY + 4, String(index + 1), { anchor: "middle", size: 12, strong: true }));
       return;
     }
     const textY = stemY + (above ? 2 : 6);
-    svg.append(label(textX, textY, mark.title, { anchor, sans: true, size: 12.5, strong: true }));
-    svg.append(label(textX, textY + (above ? -16 : 16), monthText(mark.date) + " · " + percent(mark.value), { anchor }));
+    svg.children.push(labelShape(textX, textY, mark.title, { anchor, sans: true, size: 12.5, strong: true }));
+    svg.children.push(labelShape(textX, textY + (above ? -16 : 16), monthText(mark.date) + " · " + percent(mark.value), { anchor }));
   });
 }
 

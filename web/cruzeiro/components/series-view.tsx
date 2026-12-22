@@ -7,7 +7,9 @@ import type { DisplaySeries } from "../domain/series";
 import { YEAR_END_NOTE, comparisonForecastNote, isYearEndForecast, show } from "../domain/series";
 import { change12, dateLabel, extremes, formatChange, monthlyChanges, monthlyBarChanges, monthlyRows, number, periodPoints, periodStart, publicationLabel, shortMonthLabel, yearTotal, type Period } from "../domain/numbers";
 import { NO_COMPARISON, field } from "../domain/query";
-import { Chart, type CycleMark } from "./chart";
+import { Chart } from "./chart";
+import type { CycleMark } from "./chart-settings";
+import { firstSeriesDrawing, WIDE_PLOT, type LineChartProps } from "./first-drawing";
 import { QualityCard, NameRow } from "./series-facts";
 import { SourcePublication } from "./source-publication";
 import { PeriodControl, SeriesTabs, UrlChoice } from "./url-controls";
@@ -127,6 +129,7 @@ function HistoryCard({ item, series, period, query, publication }: { item: Displ
     });
   }
   const forecastNote = comparisonForecastNote(item, comparison);
+  const chart: LineChartProps = { lines, title: `Histórico de ${item.label}`, marks: item.key === "selic_meta" ? cycleMarks(item, period) : [] };
   return (
     <div className="card">
       <div className="card-head">
@@ -140,7 +143,7 @@ function HistoryCard({ item, series, period, query, publication }: { item: Displ
         </div>
       </div>
       {incompatible && !lines[0].points.length && <p role="status">{comparisonUnavailable([{ ...item, points: periodPoints(item.points, period) }, comparison])}</p>}
-      <Chart lines={lines} title={`Histórico de ${item.label}`} marks={item.key === "selic_meta" ? cycleMarks(item, period) : []} />
+      <Chart {...chart} firstDrawing={firstSeriesDrawing(chart, WIDE_PLOT.column)} />
       {isYearEndForecast(item.key) && <p className="meta">{YEAR_END_NOTE}</p>}
       {forecastNote && <p className="meta focus-note">{forecastNote}</p>}
       <div className="foot">

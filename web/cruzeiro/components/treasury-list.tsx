@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Chart } from "./chart";
+import { firstSeriesDrawing, WIDE_PLOT, type LineChartProps } from "./first-drawing";
 import { UrlChoice } from "./url-controls";
 import { dateLabel, formatValue, number } from "../domain/numbers";
 import { treasuryBondPath, type TreasuryBond } from "../domain/treasury-bonds";
@@ -8,6 +9,12 @@ import type { TreasuryQuote } from "../domain/treasury-rows";
 /** A curve compares maturities for one retail product at one common observation date. */
 export function TreasuryCurve({ curve, product, date }: { curve: Record<string, TreasuryQuote[]>; product: string; date: string }) {
   const quotes = curve[product] ?? [];
+  const chart: LineChartProps = {
+    title: "Curva de juros",
+    lines: [{ key: "treasury_curve", name: "Taxa de venda", unit: "percent", points: quotes.map((quote) => [quote.maturity, quote.yield!]) }],
+    dateAxis: "years",
+    unavailableLabel: "indisponível",
+  };
   return (
     <section className="card treasury-chart" aria-label="Curva de juros">
       <div className="titlebar">
@@ -27,12 +34,7 @@ export function TreasuryCurve({ curve, product, date }: { curve: Record<string, 
         )}
       </div>
       {quotes.length ? (
-        <Chart
-          title="Curva de juros"
-          lines={[{ key: "treasury_curve", name: "Taxa de venda", unit: "percent", points: quotes.map((quote) => [quote.maturity, quote.yield!]) }]}
-          dateAxis="years"
-          unavailableLabel="indisponível"
-        />
+        <Chart {...chart} firstDrawing={firstSeriesDrawing(chart, WIDE_PLOT.page)} />
       ) : (
         <p className="notice">Curva indisponível nesta publicação.</p>
       )}
