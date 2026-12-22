@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { TreasurySource } from "./treasury-source";
 import { Search } from "./global-search";
 import { ThemeToggle } from "../app/theme-toggle";
+import { APPLY_SHELL_THEME_SCRIPT } from "../app/theme-script";
 import { Icon, Mark } from "./icons";
 import { ACCESS_PATH, ACCOUNT_PATH, ADMIN_AREA_PATH, ADMIN_PATH, APP_PATH_PREFIX } from "../domain/account-routes";
 import { shellLinks } from "../domain/shell-links";
@@ -83,7 +84,8 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
   return (
     <OverlayHost.Provider value={overlayHost}>
       <OpenChoice.Provider value={{ identity: openChoice, change: setOpenChoice }}>
-        <div className="ofl" data-t={theme} data-look="v5">
+        <div className="ofl" data-t={theme} data-look="v5" suppressHydrationWarning>
+          <script dangerouslySetInnerHTML={{ __html: APPLY_SHELL_THEME_SCRIPT }} />
           <aside className="rail">
             <Link prefetch={false} href="/" aria-label="Cruzeiro, início">
               <Mark />
