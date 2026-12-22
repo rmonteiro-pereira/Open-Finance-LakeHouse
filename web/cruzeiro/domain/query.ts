@@ -1,6 +1,8 @@
 import type { Period } from "./numbers";
 import { isWatchlistCode } from "./stock-companies";
 import { stockCodeFromKey } from "./stock-series";
+/** The comparison choice that draws a series alone. */
+export const NO_COMPARISON = "nenhuma";
 /** App Router query parameters at the page boundary. */
 export type Query = Record<string, string | string[] | undefined>;
 /** Read a scalar value, rejecting repeated URL fields. */
@@ -88,6 +90,7 @@ export function parseQuery(raw: Query, keys: string[], screen: "catalog" | "seri
     const value = field(raw, name);
     if (isAvailableKey(value, keys)) parsed[name] = value;
   }
+  if (field(raw, "comparison") === NO_COMPARISON) parsed.comparison = NO_COMPARISON;
   const defaults = screen === "comparison" ? "selic_meta,eur_brl,usd_brl,ipca" : "selic_meta";
   const selected = field(raw, "selected", field(raw, "series", defaults));
   if (screen === "comparison" || raw.selected !== undefined) {

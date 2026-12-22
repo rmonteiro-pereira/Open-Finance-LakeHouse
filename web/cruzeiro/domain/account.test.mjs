@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import fixture from "./account-api-fixture.json";
 import { accessStage, dateText, failureFor, inviteCredential, mayAskAgain, personSchema, roleLabel, signInAddress, signInDestination, signOutAddress } from "./account";
-import { acceptInvite, deleteAccount, previewInvite, readSession, requestAccess } from "./account-client";
+import { INVITE_UNAVAILABLE, acceptInvite, deleteAccount, previewInvite, readSession, requestAccess } from "./account-client";
 
 const people = fixture.me;
 
@@ -190,8 +190,12 @@ test("the invitation preview posts the secret in the body and never in the addre
   expect(JSON.parse(calls[0].init.body)).toEqual({ credential: "example-secret" });
 });
 
+test("an invitation the API does not know is unavailable before anyone signs in", async () => {
+  expect(await previewInvite(recordingFetch(answer(404, { code: "not_found", status: 404 })).fetcher, "example-secret")).toBe(INVITE_UNAVAILABLE);
+});
+
 test("a preview that cannot be read gives nothing so the screen uses general words", async () => {
-  expect(await previewInvite(recordingFetch(answer(404, { code: "not_found", status: 404 })).fetcher, "example-secret")).toBeNull();
+  expect(await previewInvite(recordingFetch(answer(503, { code: "database_unavailable", status: 503 })).fetcher, "example-secret")).toBeNull();
   expect(await previewInvite(recordingFetch(new Error("offline")).fetcher, "example-secret")).toBeNull();
   expect(await previewInvite(recordingFetch(answer(200, { inviter_name: "" })).fetcher, "example-secret")).toBeNull();
 });

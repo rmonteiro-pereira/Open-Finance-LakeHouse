@@ -128,10 +128,18 @@ export function requestAccess(fetcher: AccountFetch, reason: string): Promise<Ou
 /** The one public route the account area uses: the holder of an invitation link has no session yet. */
 const INVITE_PREVIEW_ADDRESS = "/api/v1/invites/preview";
 
-/** Read who invited the person and until when, without a session and without using the invitation. Any failure gives null: the screen then says it in general words. */
-export async function previewInvite(fetcher: AccountFetch, credential: string): Promise<InvitePreview | null> {
+/** The preview's answer for an invitation that was used, expired, revoked or never existed. */
+export const INVITE_UNAVAILABLE = "unavailable";
+
+/**
+ * Read who invited the person and until when, without a session and without using the invitation.
+ * An invitation that cannot be used gives INVITE_UNAVAILABLE; any other failure gives null, and the screen then says it in general words.
+ */
+export async function previewInvite(fetcher: AccountFetch, credential: string): Promise<InvitePreview | typeof INVITE_UNAVAILABLE | null> {
   const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ credential }) };
   const response = await send(fetcher, INVITE_PREVIEW_ADDRESS, init, "");
+  // The API answers 404 for every invitation that cannot be used, so the visitor learns it before signing in.
+  if (response?.status === 404) return INVITE_UNAVAILABLE;
   if (!response?.ok) return null;
   const parsed = invitePreviewSchema.safeParse(await response.json().catch(() => null));
   return parsed.success ? parsed.data : null;

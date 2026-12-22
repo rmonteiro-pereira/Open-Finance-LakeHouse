@@ -227,9 +227,10 @@ export async function reviewOverlays(browser, origin, output, resume = false) {
           await open("/series?selected=none");
           await modal("drawer", page.locator('[data-pick="selic_meta"]').first());
         }
-        for (const route of ["/series/cdi", "/nada"]) {
+        const notFoundTexts = { "/series/cdi": "Esta série não foi encontrada", "/renda-fixa/nao-existe": "Este título não foi encontrado", "/nada": "Página não encontrada" };
+        for (const [route, text] of Object.entries(notFoundTexts)) {
           await open(route);
-          check(`${route}: not-found text`, await page.getByText("Esta série não foi encontrada", { exact: true }).isVisible());
+          check(`${route}: not-found text`, await page.getByText(text, { exact: true }).isVisible());
           check(`${route}: noindex`, await page.locator('meta[name="robots"]').evaluateAll((elements) => elements.some((element) => element.content.includes("noindex"))));
         }
       } catch (error) {

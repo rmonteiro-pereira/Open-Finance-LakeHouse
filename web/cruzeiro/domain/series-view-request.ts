@@ -1,5 +1,5 @@
 import type { Period } from "./numbers";
-import type { ParsedQuery } from "./query";
+import { NO_COMPARISON, type ParsedQuery } from "./query";
 
 type SeriesTab = NonNullable<ParsedQuery["tab"]>;
 
@@ -23,8 +23,12 @@ export function tabShowsSecondLine(tab: SeriesTab): boolean {
   return tab === "historico" || tab === "mes-a-mes";
 }
 
-/** The comparison a series shows when the address does not choose one. */
+/**
+ * The comparison a series shows when the address does not choose one.
+ * The daily Selic is a rate per day (about 0.05%), so next to a yearly rate on the same axis it would be a flat line at zero: it is drawn alone.
+ */
 export function defaultComparison(seriesKey: string): string {
+  if (seriesKey === "selic") return NO_COMPARISON;
   return seriesKey === "ipca_12m" ? "selic_meta" : "ipca_12m";
 }
 

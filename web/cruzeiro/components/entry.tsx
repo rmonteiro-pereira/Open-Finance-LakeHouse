@@ -3,7 +3,7 @@ import { Icon } from "./icons";
 import { ACCESS_PATH } from "../domain/account-routes";
 
 /** The approved entry search submits directly to the public catalog. */
-export function Entry({ count, sources, layers }: { count: number; sources: number; layers: number }) {
+export function Entry({ count, sources }: { count: number; sources: number }) {
   const starts = [
     ["compare", "Comparar séries", "/comparar"],
     ["source", "Explorar por fonte", "/series"],
@@ -16,7 +16,7 @@ export function Entry({ count, sources, layers }: { count: number; sources: numb
       <p className="hero-sub">Consulte juros, inflação, câmbio e contas públicas em gráficos abertos. Para baixar os dados ou usar em um programa, peça acesso.</p>
       <form action="/series">
         <label className="search">
-          <input name="q" aria-label="Digite uma série, uma fonte ou um código" placeholder="Digite uma série, uma fonte ou um código" />
+          <input name="q" aria-label="Buscar série, fonte ou código" placeholder="Buscar série, fonte ou código" />
           <kbd>/</kbd>
         </label>
       </form>
@@ -34,15 +34,11 @@ export function Entry({ count, sources, layers }: { count: number; sources: numb
       <div className="stats">
         <div>
           <b>{count}</b>
-          <span>séries</span>
+          <span>séries publicadas</span>
         </div>
         <div>
           <b>{sources}</b>
           <span>fontes</span>
-        </div>
-        <div>
-          <b>{layers}</b>
-          <span>camadas: bronze, prata, ouro</span>
         </div>
       </div>
     </div>

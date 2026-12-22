@@ -31,9 +31,13 @@ const geistMono = localFont({
 });
 
 /** Page metadata for the Cruzeiro site. */
+const SITE_DESCRIPTION = "Séries do mercado e da economia brasileira, coletadas e verificadas todo dia.";
+// Link previews (LinkedIn, WhatsApp, X) read the Open Graph and Twitter fields; without them a shared link shows a bare card.
 export const metadata: Metadata = {
   title: "Cruzeiro",
-  description: "Séries do mercado e da economia brasileira, coletadas e verificadas todo dia.",
+  description: SITE_DESCRIPTION,
+  openGraph: { type: "website", locale: "pt_BR", siteName: "Cruzeiro", title: "Cruzeiro", description: SITE_DESCRIPTION },
+  twitter: { card: "summary", title: "Cruzeiro", description: SITE_DESCRIPTION },
 };
 
 /** Apply the shared fonts and saved theme to every Cruzeiro page. */
