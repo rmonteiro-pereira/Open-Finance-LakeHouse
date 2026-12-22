@@ -18,11 +18,23 @@ class SnapshotError(ValueError):
 
 def snapshot_url(value: str) -> str:
     """Accept an HTTPS root, allowing plain HTTP only on literal loopback hosts."""
+    hostname = urlsplit(value).hostname
+    return _snapshot_root(value, plain_http=hostname in {"localhost", "127.0.0.1", "::1"})
+
+
+def snapshot_read_url(value: str) -> str:
+    """Accept a public root, or plain HTTP to a Service of the same cluster, which never leaves it."""
+    hostname = urlsplit(value).hostname or ""
+    if hostname.endswith(".svc.cluster.local"):
+        return _snapshot_root(value, plain_http=True)
+    return snapshot_url(value)
+
+
+def _snapshot_root(value: str, *, plain_http: bool) -> str:
     parsed = urlsplit(value)
-    local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
     if (
         parsed.scheme not in {"https", "http"}
-        or (parsed.scheme == "http" and not local)
+        or (parsed.scheme == "http" and not plain_http)
         or not parsed.hostname
         or parsed.username is not None
         or parsed.password is not None
@@ -32,7 +44,9 @@ def snapshot_url(value: str) -> str:
         or "\\" in value
         or any(part in {".", ".."} for part in parsed.path.split("/"))
     ):
-        raise SnapshotError("snapshot URL must be an HTTPS root (HTTP only on localhost)")
+        raise SnapshotError(
+            "snapshot URL must be an HTTPS root (HTTP only on localhost or, for reads, inside the cluster)"
+        )
     try:
         _ = parsed.port
     except ValueError as exc:

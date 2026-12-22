@@ -7,7 +7,7 @@ from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .identity import identity_url
-from .snapshot_contract import snapshot_url
+from .snapshot_contract import snapshot_read_url, snapshot_url
 
 MINIMUM_PEPPER_BYTES = 32
 
@@ -21,13 +21,24 @@ class DatabaseSettings(BaseSettings):
     database_url: SecretStr = SecretStr("postgresql:///cruzeiro")
 
 
+def optional_snapshot_read_url(value: str | None) -> str | None:
+    """Check the read address only when one is set."""
+    return None if value is None else snapshot_read_url(value)
+
+
 class SnapshotSettings(BaseSettings):
-    """Load the public snapshot root without requiring database credentials."""
+    """Load the snapshot addresses without requiring database credentials.
+
+    `snapshot_url` is the public address shown in download credits. `snapshot_read_url` is where the files
+    are read from, when that is another address.
+    """
 
     model_config = SettingsConfigDict(env_prefix="OFL_CRUZEIRO_", extra="ignore")
     snapshot_url: str
+    snapshot_read_url: str | None = None
 
     _validate_snapshot_url = field_validator("snapshot_url")(snapshot_url)
+    _validate_snapshot_read_url = field_validator("snapshot_read_url")(optional_snapshot_read_url)
 
 
 class CruzeiroSettings(DatabaseSettings):
@@ -52,11 +63,13 @@ class APISettings(CruzeiroSettings):
     """Configure the public API with optional browser identity endpoints."""
 
     snapshot_url: str
+    snapshot_read_url: str | None = None
     issuer: str | None = None
     jwks_url: str | None = None
     public_origin: str | None = None
 
     _validate_snapshot_url = field_validator("snapshot_url")(snapshot_url)
+    _validate_snapshot_read_url = field_validator("snapshot_read_url")(optional_snapshot_read_url)
 
     @model_validator(mode="after")
     def validate_account_settings(self):

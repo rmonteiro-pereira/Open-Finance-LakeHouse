@@ -1,5 +1,5 @@
 // The site's only data source: the snapshot `ofl publish` pushes after each gold run.
-// Nothing here talks to the cluster.
+// It only needs an address that serves those files; the deployed site uses one inside the cluster.
 import { parquetRead, parquetReadObjects, parquetScan, parquetMetadataAsync, type FileMetaData, type AsyncBuffer } from "hyparquet";
 import { requestSnapshot, snapshotRangeBuffer } from "./snapshot-http";
 import { compressors } from "hyparquet-compressors";
