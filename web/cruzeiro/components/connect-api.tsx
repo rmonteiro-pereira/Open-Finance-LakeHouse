@@ -1,6 +1,7 @@
 import { ConnectionAddress } from "./connection-address";
 import { CodeTokens } from "./code-tokens";
 import { CopyButton } from "./copy-button";
+import { excelQuery, sheetsFormulas, sheetsScript } from "../domain/connect-examples";
 
 /** Public API documentation in the approved markup. */
 export function ConnectApi({ origin, example, response }: { origin: string; example: string; response: string }) {
@@ -16,6 +17,7 @@ export function ConnectApi({ origin, example, response }: { origin: string; exam
         </div>
       </div>
       <ApiSteps origin={origin} example={example} response={response} />
+      <ApiSpreadsheet origin={origin} />
       <ApiLimits />
       <ApiErrors />
       <ApiEndpoints origin={origin} />
@@ -55,6 +57,30 @@ function ApiSteps({ origin, example, response }: { origin: string; example: stri
       </pre>
       <p>{"A resposta traz a data da versão dos dados e, se houver mais páginas, um código para continuar a consulta."}</p>
       <CopyButton target="resposta-copiar" label="Copiar resposta" />
+    </article>
+  );
+}
+
+function ApiSpreadsheet({ origin }: { origin: string }) {
+  return (
+    <article className="card">
+      <h6>{"Exemplo pronto: Selic, IPCA e Tesouro na sua planilha"}</h6>
+      <p>{"No Google Planilhas, uma função própria busca os valores com a sua chave. A chave fica nas propriedades do script, e não numa célula, então compartilhar a planilha não compartilha a chave."}</p>
+      <pre className="code" id="planilha-script">
+        <CodeTokens text={sheetsScript(origin)} />
+      </pre>
+      <CopyButton target="planilha-script" label="Copiar script" />
+      <p>{"Depois, use a função em qualquer célula. A data inicial vai no formato ano-mês-dia; o Tesouro pede também o título."}</p>
+      <pre className="code" id="planilha-formulas">
+        <CodeTokens text={sheetsFormulas()} />
+      </pre>
+      <CopyButton target="planilha-formulas" label="Copiar fórmulas" />
+      <p>{"No Excel, use Dados > Obter Dados > Consulta Nula, abra o Editor Avançado e cole a consulta abaixo."}</p>
+      <pre className="code" id="planilha-excel">
+        <CodeTokens text={excelQuery(origin)} />
+      </pre>
+      <CopyButton target="planilha-excel" label="Copiar consulta do Excel" />
+      <p className="meta">{"Os dois exemplos trazem a fonte de cada série e a condição de uso dela. Mantenha esse crédito quando mostrar os dados a outras pessoas. Algumas fontes pedem só o crédito; outras não permitem republicar."}</p>
     </article>
   );
 }

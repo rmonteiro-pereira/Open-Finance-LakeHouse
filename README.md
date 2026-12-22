@@ -942,6 +942,8 @@ each table and observations manifest entry carries the same map. Older snapshots
 
 A aplicação web pública usa `CRUZEIRO_PUBLIC_ORIGIN` para mostrar os endereços de API e MCP (por exemplo, `https://cruzeiro.example.org`). Sem essa variável, mostra “endereço ainda não configurado”. `SNAPSHOT_URL` indica apenas a origem dos dados e não substitui o endereço público.
 
+A página `/conectar` também traz exemplos prontos com esse endereço: uma função do Google Planilhas e uma consulta do Excel (Power Query) para Selic, IPCA e um título do Tesouro, e a configuração do MCP para o Claude Code e o Claude Desktop. Os textos ficam em `web/cruzeiro/domain/connect-examples.ts`. A chave vai sempre no cabeçalho `Authorization`, nunca no endereço, e os exemplos de planilha repetem o crédito da fonte (`attribution`).
+
 A seção pública de renda fixa (`/renda-fixa` e `/renda-fixa/<bond>`) mostra curva de juros, cotações e fluxos de vendas/recompras do Tesouro Direto, com crédito Tesouro Transparente / ODbL. O mart completo `mart_yield_curve` continua privado; o publicador libera somente sua fatia `tesouro_direto`, com colunas fixas, como `mart_equity_daily`. A lista exclui títulos vencidos e mantém seus históricos acessíveis. Veja o [guia web](web/README.md) para os endereços, filtros, cache e estados de ausência de dados.
 
 Cruzeiro uses responsive CSS for the shell and public page layouts, so phone navigation and content geometry are available on the first paint, before JavaScript hydration. Series actions mount once and move through CSS grid ordering, preserving follow state across the 900px breakpoint. Repeated selectors coordinate portals by instance identity; catalog phone and desktop pages clamp the original requested page independently.
