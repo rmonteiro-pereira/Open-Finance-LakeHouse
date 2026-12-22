@@ -36,6 +36,7 @@ MAX_UNCOMPRESSED_BYTES = 64 * 1024**2
 MAX_OBSERVATION_ROWS = 500000
 DECODE_ROWS = 10000
 EPOCH_ORDINAL = date(1970, 1, 1).toordinal()
+TREASURY_KEY = "tesouro_direto"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,12 +70,19 @@ class SnapshotVersion:
     tables: Mapping[str, TableDescriptor]
     stock_codes: frozenset[str]
     _observations: Mapping[str, SeriesIndex]
+    _treasury_yields: Mapping[str, SeriesIndex]
     _files: Mapping[str, bytes]
+
+    @property
+    def treasury_bond_keys(self) -> tuple[str, ...]:
+        """List canonical bond keys with published sell yields."""
+        return tuple(sorted(self._treasury_yields))
 
     def observations(
         self,
         key: str,
         *,
+        bond: str | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
         offset: int = 0,
@@ -87,7 +95,11 @@ class SnapshotVersion:
             raise ValueError("invalid observation page bounds")
         if date_from is not None and date_to is not None and date_from > date_to:
             raise ValueError("date interval reversed")
-        index = self._observations.get(key)
+        index = (
+            self._treasury_yields.get(bond)
+            if key == TREASURY_KEY and bond is not None
+            else self._observations.get(key)
+        )
         if index is None:
             return ()
         start = (
@@ -178,7 +190,7 @@ def _check_observation_schema(schema: pa.Schema) -> None:
         raise SnapshotError("observation values must be numeric")
 
 
-def _open_observations(payload: bytes, open_keys: list[str]) -> pa.Table:
+def _open_observations(payload: bytes, open_keys: list[str]) -> pa.Table | None:
     """Decode small batches, replacing each identity by its position among the open series."""
     # A repeated identity is stored once in the file. Keeping it encoded stops a small file from
     # growing to many times the pod's memory before its identities have been checked.
@@ -204,20 +216,55 @@ def _open_observations(payload: bytes, open_keys: list[str]) -> pa.Table:
 
 def _observation_index(
     payload: bytes, schema: pa.Schema, series: Mapping[str, SeriesMetadata]
-) -> dict:
+) -> dict[str, SeriesIndex]:
     _check_observation_schema(schema)
     open_keys = sorted(key for key, item in series.items() if item.redistribution == "open")
     observations = _open_observations(payload, open_keys)
     if observations is None:
         return {}
+    return _group_observations(observations, open_keys)
+
+
+def _group_observations(observations: pa.Table, keys: list[str]) -> dict[str, SeriesIndex]:
     ordered = observations.sort_by([("position", "ascending"), ("date", "ascending")])
     grouped = {}
     start = 0
     for position, entries in groupby(ordered.column("position").to_pylist()):
         count = sum(1 for _ in entries)
-        grouped[open_keys[position]] = _series_index(ordered.slice(start, count))
+        grouped[keys[position]] = _series_index(ordered.slice(start, count))
         start += count
     return grouped
+
+
+def _treasury_index(payload: bytes) -> dict[str, SeriesIndex]:
+    # Keep repeated identities encoded, as for scalar observations.
+    columns = ["bond_key", "date", "yield", "source"]
+    parquet = pq.ParquetFile(pa.BufferReader(payload), read_dictionary=["bond_key", "source"])
+    batches = []
+    for batch in parquet.iter_batches(columns=columns, batch_size=DECODE_ROWS, use_threads=False):
+        source = batch.column("source")
+        if source.null_count or not pc.all(pc.equal(source.dictionary, TREASURY_KEY)).as_py():
+            raise SnapshotError("unexpected source in Tesouro Direto slice")
+        bonds = batch.column("bond_key")
+        if bonds.null_count or pc.any(pc.equal(bonds.dictionary, "")).as_py():
+            raise SnapshotError("invalid Tesouro Direto bond key")
+        batches.append(
+            pa.record_batch({"bond": bonds, "date": batch["date"], "value": batch["yield"]})
+        )
+    if not batches:
+        return {}
+    quotes = pa.Table.from_batches(batches).unify_dictionaries()
+    bonds = quotes.column("bond")
+    return _group_observations(
+        pa.table(
+            {
+                "position": pa.chunked_array([chunk.indices for chunk in bonds.chunks]),
+                "date": quotes.column("date"),
+                "value": quotes.column("value"),
+            }
+        ),
+        bonds.chunk(0).dictionary.to_pylist(),
+    )
 
 
 def _series_index(table: pa.Table) -> SeriesIndex:
@@ -304,6 +351,9 @@ class SnapshotReader:
         tables = _unique(manifest.marts, "name")
         downloadable = _downloadable(tables, series)
         descriptors = [*downloadable.values()]
+        treasury_slice = _treasury_slice(tables, series)
+        if treasury_slice is not None:
+            descriptors.append(treasury_slice)
         equity_slice = _equity_slice(tables)
         if equity_slice is not None:
             descriptors.append(equity_slice)
@@ -317,10 +367,14 @@ class SnapshotReader:
         if manifest.observations is not None:
             payload, parquet = self._file(manifest.observations, observations=True)
             observations = _observation_index(payload, parquet.schema_arrow, series)
-        # Read last, so a bad observation file is refused before anything else is decoded.
+        # A bad observation file is refused before decoding either site slice.
         stock_codes = frozenset()
         if equity_slice is not None:
             stock_codes = _stock_codes(self._file(equity_slice)[1])
+        treasury_yields = {}
+        if treasury_slice is not None:
+            payload, _ = self._file(treasury_slice, observations=True)
+            treasury_yields = _treasury_index(payload)
         return SnapshotVersion(
             run_id=manifest.run_id,
             generated_at=manifest.generated_at,
@@ -338,8 +392,28 @@ class SnapshotReader:
             tables=MappingProxyType(tables),
             stock_codes=stock_codes,
             _observations=MappingProxyType(observations),
+            _treasury_yields=MappingProxyType(treasury_yields),
             _files=MappingProxyType(files),
         )
+
+
+def _treasury_slice(
+    tables: Mapping[str, TableDescriptor], series: Mapping[str, SeriesMetadata]
+) -> TableDescriptor | None:
+    """Select the published Tesouro-only curve slice under its existing manifest contract."""
+    descriptor = tables.get("mart_yield_curve")
+    metadata = series.get(TREASURY_KEY)
+    if (
+        descriptor is None
+        or descriptor.redistribution != "derived"
+        or descriptor.download
+        or descriptor.inputs != (TREASURY_KEY,)
+        or metadata is None
+        or metadata.redistribution != "open"
+        or metadata.source != TREASURY_KEY
+    ):
+        return None
+    return descriptor
 
 
 def _equity_slice(tables: Mapping[str, TableDescriptor]) -> TableDescriptor | None:

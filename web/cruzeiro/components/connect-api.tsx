@@ -85,6 +85,19 @@ function ApiErrors() {
           <tr>
             <td>
               <span className="cell-label">{"Resposta"}</span>
+              <code>{"400"}</code>
+              {" · Parâmetro inválido ou obrigatório"}
+            </td>
+            <td>
+              <span className="cell-label">{"O que fazer"}</span>
+              {"Confira os parâmetros. Para consultar o Tesouro Direto, informe o "}
+              <code>{"bond"}</code>
+              {" de um título do catálogo."}
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <span className="cell-label">{"Resposta"}</span>
               <code>{"401"}</code>
               {" · Chave ausente ou inválida"}
             </td>
@@ -114,7 +127,7 @@ function ApiErrors() {
             </td>
             <td>
               <span className="cell-label">{"O que fazer"}</span>
-              {"O endereço ou o recurso não existe. Confira o nome."}
+              {"Confira o endereço, a chave da série ou do título e o intervalo de datas."}
             </td>
           </tr>
           <tr>
@@ -225,7 +238,16 @@ function ApiEndpoints({ origin }: { origin: string }) {
               <code>{"json"}</code>
               {" ou "}
               <code>{"csv"}</code>
-              {".\n                    "}
+              {"."}
+              <p>
+                {"Para o Tesouro Direto, veja "}
+                <code>{"bond_keys"}</code>
+                {" em "}
+                <code>{"GET /series/tesouro_direto"}</code>
+                {" e envie a chave em "}
+                <code>{"bond"}</code>
+                {" para ler a taxa indicativa de venda em % ao ano."}
+              </p>
             </td>
           </tr>
           <tr>
