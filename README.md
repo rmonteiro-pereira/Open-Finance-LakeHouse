@@ -758,13 +758,20 @@ Migration `007_key_daily_usage.sql` stores one row per key and UTC day. It count
 requests authenticated by a valid key under `/api/v1/` or `POST /mcp`, including quota
 denials. Errors are HTTP 4xx and 5xx responses. MCP replies with HTTP 200 count as requests
 even if the JSON-RPC payload reports an error. The three families cover API data, table
-downloads and MCP. The row contains the public key ID, UTC date and counters only.
+downloads and MCP. Each request also increments one kind. The snapshot catalog maps
+series and tables to `juros`, `inflação`, `câmbio`, `Tesouro`, `ações` or `outras`.
+`outras` includes public accounts, mixed datasets without a single subject, and
+unknown IDs. Status, catalog lookups and requests rejected before a data handler
+runs count as `catálogo`. The row contains only the public key ID, UTC date and
+counters. Series and table IDs, query strings, MCP arguments and IP addresses
+are never stored in the usage table.
 
 Run `ofl cruzeiro-usage --weeks 4` with `OFL_CRUZEIRO_DATABASE_URL` set to the migration
 owner's connection. The CLI follows the existing migration command's access pattern.
 It prints the current and preceding ISO weeks (Monday–Sunday UTC) with days used,
-requests, errors and families per key. Weeks with zero requests have no row. The
-current week can be partial. The `--weeks` option accepts 1 through 8.
+requests, families, errors and request totals by kind per key. Weeks with zero
+requests have no row. The current week can be partial. The `--weeks` option
+accepts 1 through 8.
 
 Run `ofl cruzeiro-usage --weeks 1 --prune` daily with the migration owner credentials to
 retain 56 UTC dates including today. Eight weeks cover the four-week pilot and allow

@@ -66,12 +66,16 @@ def _usage(args: argparse.Namespace) -> int:
         if args.prune:
             prune_usage(connection, today=today)
         rows = weekly_usage(connection, weeks=args.weeks, today=today)
-    print(f"{'Key ID':12}  {'ISO week':8}  {'Days':>4}  {'Requests':>8}  {'Errors':>6}  Families")
+    print(
+        f"{'Key ID':12}  {'ISO week':8}  {'Days':>4}  {'Requests':>8}  {'Errors':>6}  "
+        f"{'Families':28}  Kinds (requests)"
+    )
     for row in rows:
         year, week, _ = row.monday.isocalendar()
         families = ", ".join(row.families)
+        kinds = ", ".join(f"{kind}={count}" for kind, count in sorted(row.kinds.items()))
         print(
             f"{row.key_id:12}  {year:04}-W{week:02}  {row.days_used:4}  "
-            f"{row.requests:8}  {row.errors:6}  {families}"
+            f"{row.requests:8}  {row.errors:6}  {families:28}  {kinds}"
         )
     return 0

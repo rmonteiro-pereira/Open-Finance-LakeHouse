@@ -222,12 +222,13 @@ def test_key_usage_rolls_over_at_utc_midnight(service, store, monkeypatch):
     assert client.get("/api/v1/status").status_code == 401
     with store.connect(migration=True) as connection:
         rows = connection.execute(
-            "SELECT key_id, utc_day, request_count, error_count, data_count, download_count, mcp_count "
+            "SELECT key_id, utc_day, request_count, error_count, data_count, download_count, mcp_count, "
+            "other_count, catalog_count "
             "FROM key_daily_usage ORDER BY utc_day"
         ).fetchall()
     assert rows == [
-        (issued.key.id, date(2026, 1, 4), 2, 1, 1, 1, 0),
-        (issued.key.id, date(2026, 1, 5), 2, 2, 1, 0, 1),
+        (issued.key.id, date(2026, 1, 4), 2, 1, 1, 1, 0, 1, 1),
+        (issued.key.id, date(2026, 1, 5), 2, 2, 1, 0, 1, 0, 2),
     ]
 
 

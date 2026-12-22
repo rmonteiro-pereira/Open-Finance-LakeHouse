@@ -32,13 +32,32 @@ def test_usage_command_prints_weekly_table(store, owner, monkeypatch, capsys):
             request_id=uuid4(),
         )
         connection.execute(
-            "SELECT record_key_usage(%s, %s, 'api_data', false)", (issued.key.id, today)
+            "SELECT record_key_usage(%s, %s, 'api_data', 'catálogo', false)", (issued.key.id, today)
         )
     assert main(["cruzeiro-usage", "--weeks", "4", "--prune"]) == 0
     header, usage = capsys.readouterr().out.splitlines()
     year, week, _ = today.isocalendar()
-    assert header.split() == ["Key", "ID", "ISO", "week", "Days", "Requests", "Errors", "Families"]
-    assert usage.split() == [issued.key.id, f"{year:04}-W{week:02}", "1", "1", "0", "api_data"]
+    assert header.split() == [
+        "Key",
+        "ID",
+        "ISO",
+        "week",
+        "Days",
+        "Requests",
+        "Errors",
+        "Families",
+        "Kinds",
+        "(requests)",
+    ]
+    assert usage.split() == [
+        issued.key.id,
+        f"{year:04}-W{week:02}",
+        "1",
+        "1",
+        "0",
+        "api_data",
+        "catálogo=1",
+    ]
 
 
 def test_public_api_command_without_admission_owner(monkeypatch):

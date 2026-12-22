@@ -253,21 +253,29 @@ def test_weekly_usage_groups_distinct_days_by_key_and_iso_week(store, owner):
         )
         first_key, second_key = key_ids
         fixtures = [
-            (first_key, date(2025, 12, 28), "api_data", False),
-            (first_key, date(2025, 12, 29), "api_data", False),
-            (first_key, date(2025, 12, 29), "api_downloads", True),
-            (first_key, date(2026, 1, 4), "api_data", False),
-            (first_key, date(2026, 1, 5), "mcp", False),
-            (second_key, date(2026, 1, 4), "mcp", True),
+            (first_key, date(2025, 12, 28), "api_data", "outras", False),
+            (first_key, date(2025, 12, 29), "api_data", "juros", False),
+            (first_key, date(2025, 12, 29), "api_downloads", "inflação", True),
+            (first_key, date(2026, 1, 4), "api_data", "juros", False),
+            (first_key, date(2026, 1, 5), "mcp", "câmbio", False),
+            (second_key, date(2026, 1, 4), "mcp", "catálogo", True),
         ]
         with connection.cursor() as cursor:
-            cursor.executemany("SELECT record_key_usage(%s, %s, %s, %s)", fixtures)
+            cursor.executemany("SELECT record_key_usage(%s, %s, %s, %s, %s)", fixtures)
     with store.connect(migration=True) as connection:
         rows = weekly_usage(connection, weeks=2, today=date(2026, 1, 5))
     assert rows == [
-        WeeklyUsage(first_key, date(2026, 1, 5), 1, 1, 0, ["mcp"]),
-        WeeklyUsage(first_key, date(2025, 12, 29), 2, 3, 1, ["api_data", "api_downloads"]),
-        WeeklyUsage(second_key, date(2025, 12, 29), 1, 1, 1, ["mcp"]),
+        WeeklyUsage(first_key, date(2026, 1, 5), 1, 1, 0, ["mcp"], {"câmbio": 1}),
+        WeeklyUsage(
+            first_key,
+            date(2025, 12, 29),
+            2,
+            3,
+            1,
+            ["api_data", "api_downloads"],
+            {"juros": 2, "inflação": 1},
+        ),
+        WeeklyUsage(second_key, date(2025, 12, 29), 1, 1, 1, ["mcp"], {"catálogo": 1}),
     ]
 
 
@@ -284,7 +292,8 @@ def test_usage_retention_keeps_56_utc_dates(store, owner):
         )
         for day in (keep - timedelta(days=1), keep, today):
             connection.execute(
-                "SELECT record_key_usage(%s, %s, 'api_data', false)", (issued.key.id, day)
+                "SELECT record_key_usage(%s, %s, 'api_data', 'catálogo', false)",
+                (issued.key.id, day),
             )
     with store.connect(migration=True) as connection:
         assert prune_usage(connection, today=today) == 1

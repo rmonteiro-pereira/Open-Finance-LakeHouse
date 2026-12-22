@@ -157,7 +157,7 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
 
 
 def _grant_usage_write(connection: psycopg.Connection, role: sql.Identifier) -> None:
-    signature = sql.SQL("record_key_usage(text, date, text, boolean)")
+    signature = sql.SQL("record_key_usage(text, date, text, text, boolean)")
     connection.execute(sql.SQL("REVOKE ALL ON FUNCTION {} FROM PUBLIC, {}").format(signature, role))
     connection.execute(sql.SQL("GRANT EXECUTE ON FUNCTION {} TO {}").format(signature, role))
 

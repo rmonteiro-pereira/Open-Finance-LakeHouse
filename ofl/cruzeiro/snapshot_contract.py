@@ -1,6 +1,7 @@
 """Typed public snapshot metadata and immutable-release path validation."""
 
 import re
+from collections.abc import Mapping
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
@@ -8,6 +9,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]
 Tier = Literal["open", "derived", "private"]
+UsageKind = Literal["juros", "inflação", "câmbio", "Tesouro", "ações", "outras", "catálogo"]
 
 
 class SnapshotError(ValueError):
@@ -128,3 +130,42 @@ class Catalog(BaseModel):
     model_config = FROZEN_METADATA
     schema_version: SchemaVersion
     series: tuple[SeriesMetadata, ...]
+
+
+_USAGE_KIND_BY_DOMAIN: dict[str, UsageKind] = {
+    "rates": "juros",
+    "inflation": "inflação",
+    "fx": "câmbio",
+}
+_USAGE_KIND_BY_CATEGORY: dict[str, UsageKind] = {
+    "government_bond": "Tesouro",
+    "equity": "ações",
+    "equity_index": "ações",
+    "etf": "ações",
+    "currency": "câmbio",
+}
+# These marts have a subject of their own even when their inputs span several categories.
+_USAGE_KIND_BY_TABLE: dict[str, UsageKind] = {
+    "mart_real_interest": "juros",
+    "mart_di_curve_points": "juros",
+    "mart_di_curve_slope": "juros",
+    "mart_yield_curve": "Tesouro",
+    "mart_equity_daily": "ações",
+}
+
+
+def series_usage_kind(metadata: SeriesMetadata | None) -> UsageKind:
+    """Classify a catalog series using its published domain and category."""
+    if metadata is None:
+        return "outras"
+    return _USAGE_KIND_BY_CATEGORY.get(
+        metadata.category or "", _USAGE_KIND_BY_DOMAIN.get(metadata.domain, "outras")
+    )
+
+
+def table_usage_kind(table: TableDescriptor, series: Mapping[str, SeriesMetadata]) -> UsageKind:
+    """Classify a table by its subject or by the kind shared by all its inputs."""
+    if table.name in _USAGE_KIND_BY_TABLE:
+        return _USAGE_KIND_BY_TABLE[table.name]
+    kinds = {series_usage_kind(series.get(key)) for key in table.inputs}
+    return kinds.pop() if len(kinds) == 1 else "outras"

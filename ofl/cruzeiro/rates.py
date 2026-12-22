@@ -7,6 +7,8 @@ from typing import Literal
 from psycopg import Connection
 from psycopg.rows import tuple_row
 
+from .snapshot_contract import UsageKind
+
 WindowKind = Literal["minute", "day", "files_hour"]
 UsageFamily = Literal["api_data", "api_downloads", "mcp"]
 USAGE_RETENTION_WEEKS = 8
@@ -67,6 +69,7 @@ class WeeklyUsage:
     requests: int
     errors: int
     families: list[str]
+    kinds: dict[UsageKind, int]
 
 
 def weekly_usage(connection: Connection, *, weeks: int, today: date) -> list[WeeklyUsage]:
@@ -83,7 +86,16 @@ def weekly_usage(connection: Connection, *, weeks: int, today: date) -> list[Wee
                     CASE WHEN bool_or(data_count > 0) THEN 'api_data' END,
                     CASE WHEN bool_or(download_count > 0) THEN 'api_downloads' END,
                     CASE WHEN bool_or(mcp_count > 0) THEN 'mcp' END
-                ], NULL)
+                ], NULL),
+                jsonb_strip_nulls(jsonb_build_object(
+                    'juros', nullif(sum(rates_count), 0),
+                    'inflação', nullif(sum(inflation_count), 0),
+                    'câmbio', nullif(sum(fx_count), 0),
+                    'Tesouro', nullif(sum(treasury_count), 0),
+                    'ações', nullif(sum(equities_count), 0),
+                    'outras', nullif(sum(other_count), 0),
+                    'catálogo', nullif(sum(catalog_count), 0)
+                ))
             FROM key_daily_usage
             WHERE utc_day BETWEEN %s AND %s
             GROUP BY key_id, monday

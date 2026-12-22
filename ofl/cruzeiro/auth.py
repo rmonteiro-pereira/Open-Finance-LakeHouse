@@ -93,6 +93,7 @@ def _usage_family(path: str) -> UsageFamily:
 def record_response_usage(request: Request, status: int) -> None:
     """Record an authenticated request once its HTTP status is known."""
     key_id, utc_day, family = request.state.key_usage
+    kind = getattr(request.state, "usage_kind", "catálogo")
     is_error = status // 100 in (4, 5)
     try:
         with request.app.state.pool.connection() as connection:
@@ -100,7 +101,8 @@ def record_response_usage(request: Request, status: int) -> None:
             connection.autocommit = True
             try:
                 connection.execute(
-                    "SELECT record_key_usage(%s, %s, %s, %s)", (key_id, utc_day, family, is_error)
+                    "SELECT record_key_usage(%s, %s, %s, %s, %s)",
+                    (key_id, utc_day, family, kind, is_error),
                 )
             finally:
                 connection.autocommit = False
