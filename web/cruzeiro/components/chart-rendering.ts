@@ -96,8 +96,9 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     cross.setAttribute("x1", String(config.x(selected)));
     cross.setAttribute("x2", String(config.x(selected)));
     cross.setAttribute("visibility", "visible");
+    const parts = config.describe(selected);
     tip.replaceChildren(
-      ...config.describe(selected).map((part) => {
+      ...parts.map((part) => {
         const text = document.createElement(part.strong ? "b" : "span");
         text.textContent = part.text;
         if (part.color) {
@@ -111,7 +112,7 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     tip.hidden = false;
     const ratio = plot.clientWidth / config.width;
     tip.style.left = Math.max(0, Math.min(plot.clientWidth - tip.offsetWidth, config.x(selected) * ratio + 12)) + "px";
-    plot.setAttribute("aria-description", tip.textContent ?? "");
+    plot.setAttribute("aria-description", parts.map((part) => part.text).join(", "));
   }
   function hide() {
     tip.hidden = true;
