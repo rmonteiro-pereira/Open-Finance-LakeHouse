@@ -79,7 +79,7 @@ Comparar accepts the watchlist stocks: the URL key is `acao_<CODE>` (for example
 
 The stock page sends the stock's full daily history to the browser, so changing the period, grouping, chart type or average happens in the browser without another request.
 
-The chart is TradingView Lightweight Charts, pinned to 5.3.0 in `package.json` and imported only in the browser. The attribution logo is off; the notice and link live on the credits page. Period, chart type, grouping, average and table view are kept in the page's state, not in the URL.
+The chart is TradingView Lightweight Charts, pinned to 5.3.0 in `package.json`. `StockChart` and `StockMiniChart` import it and are themselves loaded with `next/dynamic`, so the HTML of `/acoes` and `/acoes/<code>` announces the library and it downloads with the page, at low priority, instead of after hydration. The server renders only the empty plot. The attribution logo is off; the notice and link live on the credits page. Period, chart type, grouping, average and table view are kept in the page's state, not in the URL.
 
 ### Renda fixa (`/renda-fixa`, `/renda-fixa/<bond>`)
 

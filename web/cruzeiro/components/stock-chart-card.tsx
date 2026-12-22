@@ -1,13 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aggregateCandles, autoGrouping, periodWindow, STACKED_LAYOUT_MAX_WIDTH, visibleStartIndex } from "../domain/stock-candles";
 import type { DailyPrice, Grouping, StockPeriod } from "../domain/stock-types";
-import { StockChart, type PriceStyle } from "./stock-chart";
+import type { PriceStyle } from "./stock-chart";
 import { StockTable } from "./stock-table";
 import { StockToolbar } from "./stock-toolbar";
 
 import { noSubscription } from "./use-session";
+
+// A dynamic component makes the page announce the chart library, so it downloads with the page and not after hydration.
+const StockChart = dynamic(() => import("./stock-chart").then((module) => module.StockChart));
 
 /** Width assumed on the server. The real width replaces it as soon as the page is in the browser. */
 const SERVER_VIEWPORT_WIDTH = 1366;
