@@ -49,6 +49,8 @@ const enumValues = {
   state: ["loading", "error", "empty", "partial"],
 } as const;
 /** Validated URL state shared by all public controls. */
+/** The comparison choice that draws a series alone. It shares the comparison field with the series keys, so no series key may be "nenhuma". */
+export const NO_COMPARISON = "nenhuma";
 export type ParsedQuery = Partial<{ [Name in keyof typeof enumValues]: (typeof enumValues)[Name][number] }> & {
   q?: string;
   product?: string;
@@ -88,6 +90,7 @@ export function parseQuery(raw: Query, keys: string[], screen: "catalog" | "seri
     const value = field(raw, name);
     if (isAvailableKey(value, keys)) parsed[name] = value;
   }
+  if (field(raw, "comparison") === NO_COMPARISON) parsed.comparison = NO_COMPARISON;
   const defaults = screen === "comparison" ? "selic_meta,eur_brl,usd_brl,ipca" : "selic_meta";
   const selected = field(raw, "selected", field(raw, "series", defaults));
   if (screen === "comparison" || raw.selected !== undefined) {

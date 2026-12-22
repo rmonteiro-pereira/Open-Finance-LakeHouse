@@ -6,7 +6,7 @@ import { SeriesLayout } from "./series-layout";
 import type { DisplaySeries } from "../domain/series";
 import { YEAR_END_NOTE, comparisonForecastNote, isYearEndForecast, show } from "../domain/series";
 import { change12, dateLabel, extremes, formatChange, monthlyChanges, monthlyBarChanges, monthlyRows, number, periodPoints, periodStart, publicationLabel, shortMonthLabel, yearTotal, type Period } from "../domain/numbers";
-import { field } from "../domain/query";
+import { NO_COMPARISON, field } from "../domain/query";
 import { Chart, type CycleMark } from "./chart";
 import { QualityCard, NameRow } from "./series-facts";
 import { SourcePublication } from "./source-publication";
@@ -107,6 +107,10 @@ function Formula({ item, publication }: { item: DisplaySeries; publication: stri
     </details>
   );
 }
+/** The series a history can be compared with, after the choice of drawing it alone. */
+function comparisonOptions(series: DisplaySeries[]): [string, string][] {
+  return [[NO_COMPARISON, "Sem comparação"], ...series.map((entry): [string, string] => [entry.key, entry.label])];
+}
 function HistoryCard({ item, series, period, query, publication }: { item: DisplaySeries; series: DisplaySeries[]; period: Period; query: SeriesViewChoices; publication: string }) {
   const comparison = series.find((entry) => entry.key === field(query, "comparison", defaultComparison(item.key)));
   const lines = [chartLine(item, period)];
@@ -131,7 +135,7 @@ function HistoryCard({ item, series, period, query, publication }: { item: Displ
           <span className="meta">Observações publicadas · {incompatible ? "Base 100 para comparar unidades diferentes" : item.unitLabel}</span>
         </div>
         <div className="tools">
-          <UrlChoice label="Comparar com" field="comparison" value={comparison?.key ?? ""} options={series.map((entry) => [entry.key, entry.label])} />
+          <UrlChoice label="Comparar com" field="comparison" value={comparison?.key ?? NO_COMPARISON} options={comparisonOptions(series)} />
           <PeriodControl value={period} />
         </div>
       </div>

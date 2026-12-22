@@ -1,5 +1,5 @@
 import type { Period } from "./numbers";
-import type { ParsedQuery } from "./query";
+import { NO_COMPARISON, type ParsedQuery } from "./query";
 
 type SeriesTab = NonNullable<ParsedQuery["tab"]>;
 
@@ -23,8 +23,15 @@ export function tabShowsSecondLine(tab: SeriesTab): boolean {
   return tab === "historico" || tab === "mes-a-mes";
 }
 
+/**
+ * Series measured per day (the daily Selic is about 0.05%). Next to any yearly or 12-month rate on the same axis they are a flat line at zero, so they open alone.
+ * The page cache decides from the key alone, which is why this is a list of keys and not a rule on the unit.
+ */
+const DRAWN_ALONE = new Set(["selic"]);
+
 /** The comparison a series shows when the address does not choose one. */
 export function defaultComparison(seriesKey: string): string {
+  if (DRAWN_ALONE.has(seriesKey)) return NO_COMPARISON;
   return seriesKey === "ipca_12m" ? "selic_meta" : "ipca_12m";
 }
 

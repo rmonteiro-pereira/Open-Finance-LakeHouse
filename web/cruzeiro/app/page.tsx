@@ -9,11 +9,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const query = parseQuery(await searchParams, [], "public");
   if (["loading", "error", "empty"].includes(field(query, "state"))) return <ScreenState query={query} path="/" />;
   const figures = homeFigures(await getCatalogIndex());
-  const layers = ["bronze", "prata", "ouro"];
   return (
     <>
       <StateNotice query={query} path="/" />
-      <Entry count={figures.series} sources={figures.sources} layers={layers.length} />
+      <Entry count={figures.series} sources={figures.sources} />
     </>
   );
 }

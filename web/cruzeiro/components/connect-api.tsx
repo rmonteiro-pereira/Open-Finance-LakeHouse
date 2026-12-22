@@ -2,6 +2,7 @@ import { ConnectionAddress } from "./connection-address";
 import { CodeTokens } from "./code-tokens";
 import { CopyButton } from "./copy-button";
 import { excelQuery, sheetsFormulas, sheetsScript } from "../domain/connect-examples";
+import { ACCESS_PATH } from "../domain/account-routes";
 
 /** Public API documentation in the approved markup. */
 export function ConnectApi({ origin, example, response }: { origin: string; example: string; response: string }) {
@@ -30,7 +31,10 @@ function ApiSteps({ origin, example, response }: { origin: string; example: stri
     <article className="card">
       <h6>{"Sua primeira consulta em três passos"}</h6>
       <ol>
-        <li>{"Entre, peça acesso e aguarde a aprovação como Membro."}</li>
+        <li>
+          <a href={ACCESS_PATH}>{"Entre e peça acesso"}</a>
+          {". O titular, que administra o Cruzeiro, aprova o pedido e você passa a ser Membro."}
+        </li>
         <li>
           {"Crie uma chave com a permissão de ler os valores das séries e "}
           <span className="whole-word">{"guarde-a"}</span>
