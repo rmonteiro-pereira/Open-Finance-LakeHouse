@@ -123,3 +123,9 @@ export function nearestPointIndex(positions: number[], position: number): number
   if (low > 0 && position - positions[low - 1] <= positions[low] - position) return low - 1;
   return low;
 }
+
+/** The dot closest to a position. Dots of a scatter chart have no order along either axis, so all of them are compared. */
+export function nearestDotIndex(dots: { x: number; y: number }[], x: number, y: number): number {
+  const distances = dots.map((dot) => Math.hypot(dot.x - x, dot.y - y));
+  return distances.indexOf(Math.min(...distances));
+}
