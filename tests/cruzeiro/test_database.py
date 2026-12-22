@@ -2,7 +2,7 @@
 """Database permissions, schema invariants and independent-connection races."""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from importlib.resources import files
 from threading import Barrier
 from uuid import uuid4
@@ -14,7 +14,13 @@ from pydantic import ValidationError
 from ofl.cruzeiro.audit import AuditEvent, write_event
 from ofl.cruzeiro.db import migrate
 from ofl.cruzeiro.keys import KeyRequest, create
-from ofl.cruzeiro.rates import count_and_check, prune_windows
+from ofl.cruzeiro.rates import (
+    WeeklyUsage,
+    count_and_check,
+    prune_usage,
+    prune_windows,
+    weekly_usage,
+)
 
 
 def test_concurrent_migrations(empty_store):
@@ -45,6 +51,12 @@ def test_concurrent_migrations(empty_store):
         "UPDATE audit_log SET result = 'failure'",
         "DELETE FROM audit_log",
         "TRUNCATE audit_log",
+        "SELECT * FROM cruzeiro_migrations",
+        "SELECT * FROM admission_state",
+        "SELECT * FROM key_daily_usage",
+        "INSERT INTO key_daily_usage DEFAULT VALUES",
+        "UPDATE key_daily_usage SET request_count = 1",
+        "DELETE FROM key_daily_usage",
         "CREATE TABLE forbidden(id integer)",
         "CREATE TEMP TABLE forbidden(id integer)",
         "CREATE SCHEMA forbidden",
@@ -225,3 +237,60 @@ def test_keycloak_subject_unique_independent_of_primary_key(store, owner):
             "FROM users WHERE id = %s",
             (uuid4(), owner),
         )
+
+
+def test_weekly_usage_groups_distinct_days_by_key_and_iso_week(store, owner):
+    with store.connect() as connection:
+        key_ids = sorted(
+            create(
+                connection,
+                owner,
+                KeyRequest(name=name, scopes=("catalog:read",)),
+                store.settings,
+                request_id=uuid4(),
+            ).key.id
+            for name in ("spreadsheet", "assistant")
+        )
+        first_key, second_key = key_ids
+        fixtures = [
+            (first_key, date(2025, 12, 28), "api_data", False),
+            (first_key, date(2025, 12, 29), "api_data", False),
+            (first_key, date(2025, 12, 29), "api_downloads", True),
+            (first_key, date(2026, 1, 4), "api_data", False),
+            (first_key, date(2026, 1, 5), "mcp", False),
+            (second_key, date(2026, 1, 4), "mcp", True),
+        ]
+        with connection.cursor() as cursor:
+            cursor.executemany("SELECT record_key_usage(%s, %s, %s, %s)", fixtures)
+    with store.connect(migration=True) as connection:
+        rows = weekly_usage(connection, weeks=2, today=date(2026, 1, 5))
+    assert rows == [
+        WeeklyUsage(first_key, date(2026, 1, 5), 1, 1, 0, ["mcp"]),
+        WeeklyUsage(first_key, date(2025, 12, 29), 2, 3, 1, ["api_data", "api_downloads"]),
+        WeeklyUsage(second_key, date(2025, 12, 29), 1, 1, 1, ["mcp"]),
+    ]
+
+
+def test_usage_retention_keeps_56_utc_dates(store, owner):
+    today = date(2026, 1, 5)
+    keep = today - timedelta(days=55)
+    with store.connect() as connection:
+        issued = create(
+            connection,
+            owner,
+            KeyRequest(name="pilot", scopes=("catalog:read",)),
+            store.settings,
+            request_id=uuid4(),
+        )
+        for day in (keep - timedelta(days=1), keep, today):
+            connection.execute(
+                "SELECT record_key_usage(%s, %s, 'api_data', false)", (issued.key.id, day)
+            )
+    with store.connect(migration=True) as connection:
+        assert prune_usage(connection, today=today) == 1
+        assert connection.execute(
+            "SELECT utc_day FROM key_daily_usage ORDER BY utc_day"
+        ).fetchall() == [
+            (keep,),
+            (today,),
+        ]

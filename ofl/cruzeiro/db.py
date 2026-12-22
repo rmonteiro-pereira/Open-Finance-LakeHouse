@@ -82,6 +82,7 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
         "invites",
         "api_keys",
         "rate_windows",
+        "key_daily_usage",
         "audit_log",
         "cruzeiro_migrations",
         "admission_state",
@@ -152,6 +153,13 @@ def _grant_serving(connection: psycopg.Connection, serving_role: str) -> None:
     connection.execute(
         sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON refusal_waits TO {}").format(role)
     )
+    _grant_usage_write(connection, role)
+
+
+def _grant_usage_write(connection: psycopg.Connection, role: sql.Identifier) -> None:
+    signature = sql.SQL("record_key_usage(text, date, text, boolean)")
+    connection.execute(sql.SQL("REVOKE ALL ON FUNCTION {} FROM PUBLIC, {}").format(signature, role))
+    connection.execute(sql.SQL("GRANT EXECUTE ON FUNCTION {} TO {}").format(signature, role))
 
 
 def _check_schema(connection: psycopg.Connection) -> None:

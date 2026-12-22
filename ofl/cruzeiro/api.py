@@ -16,7 +16,7 @@ from ofl.platform.logging import get_logger
 from . import queries
 from .account_api import router as account_router
 from .account_auth import check_account_request
-from .auth import authenticate, connection_pool
+from .auth import authenticate, connection_pool, record_response_usage
 from .config import APISettings, SnapshotSettings
 from .identity import IdentityVerifier
 from .invite_preview import invite_preview
@@ -123,6 +123,8 @@ async def _request_boundary(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers.update(request.state.rate_headers)
     response.headers["Cache-Control"] = _cache_control(request.scope["path"])
+    if getattr(request.state, "key_usage", None) is not None:
+        await run_in_threadpool(record_response_usage, request, response.status_code)
     return response
 
 

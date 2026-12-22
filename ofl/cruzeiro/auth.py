@@ -11,7 +11,7 @@ from starlette.requests import Request
 from .config import APISettings
 from .keys import VerifiedKey, parse, verify
 from .problems import Problem, log_failure
-from .rates import WINDOW_SECONDS, RateCount, count_and_check
+from .rates import WINDOW_SECONDS, RateCount, UsageFamily, WindowKind, count_and_check
 
 
 class PoolLogFilter(logging.Filter):
@@ -57,12 +57,11 @@ def authenticate(request: Request) -> VerifiedKey:
         with request.app.state.pool.connection() as connection:
             verified = verify(connection, credential, request.app.state.settings)
             if verified is not None:
-                now = connection.execute("SELECT clock_timestamp()").fetchone()[0]
-                kinds = ["minute", "day"]
-                # The request URL is built from the caller's Host header; only the scope holds the routed path.
-                if request.method == "GET" and re.fullmatch(
-                    r"/api/v1/tables/[^/]+/file", request.scope["path"]
-                ):
+                family = _usage_family(request.scope["path"])
+                now = verified.used_at
+                request.state.key_usage = (verified.key.id, now.astimezone(UTC).date(), family)
+                kinds: list[WindowKind] = ["minute", "day"]
+                if family == "api_downloads" and request.method == "GET":
                     kinds.append("files_hour")
                 counts = {
                     kind: count_and_check(connection, verified.key.id, kind, now=now)
@@ -81,6 +80,32 @@ def authenticate(request: Request) -> VerifiedKey:
         raise Problem(429, "rate_limited", "Request limit exceeded")
     request.state.verified = verified
     return verified
+
+
+def _usage_family(path: str) -> UsageFamily:
+    if path == "/mcp":
+        return "mcp"
+    if re.fullmatch(r"/api/v1/tables/[^/]+/file", path):
+        return "api_downloads"
+    return "api_data"
+
+
+def record_response_usage(request: Request, status: int) -> None:
+    """Record an authenticated request once its HTTP status is known."""
+    key_id, utc_day, family = request.state.key_usage
+    is_error = status // 100 in (4, 5)
+    try:
+        with request.app.state.pool.connection() as connection:
+            # Autocommit keeps the single upsert to one exchange, replacing the old clock query.
+            connection.autocommit = True
+            try:
+                connection.execute(
+                    "SELECT record_key_usage(%s, %s, %s, %s)", (key_id, utc_day, family, is_error)
+                )
+            finally:
+                connection.autocommit = False
+    except (psycopg.Error, PoolTimeout) as exc:
+        log_failure("cruzeiro_usage_write_failed", request.state.request_id, exc)
 
 
 def _reset_seconds(count: RateCount) -> int:

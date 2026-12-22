@@ -599,8 +599,8 @@ MUTATIONS.extend(
         (
             "HTTP persisted daily counts",
             "ofl/cruzeiro/auth.py",
-            'kinds = ["minute", "day"]',
-            'kinds = ["minute"]',
+            'kinds: list[WindowKind] = ["minute", "day"]',
+            'kinds: list[WindowKind] = ["minute"]',
             API_TESTS + "test_scope_counting_conditional_and_files",
         ),
         (
@@ -759,8 +759,8 @@ MUTATIONS.extend(
         (
             "exact file route accounting",
             "ofl/cruzeiro/auth.py",
-            're.fullmatch(\n                    r"/api/v1/tables/[^/]+/file", request.scope["path"]\n                )',
-            'request.scope["path"].endswith("/file")',
+            're.fullmatch(r"/api/v1/tables/[^/]+/file", path)',
+            'path.endswith("/file")',
             "tests/cruzeiro/test_api_release.py::test_only_exact_get_table_file_route_counts_files",
         ),
         (

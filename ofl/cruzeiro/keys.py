@@ -84,6 +84,7 @@ class VerifiedKey(BaseModel):
     owner_id: UUID
     owner_subject: str
     owner_role: Literal["member", "owner"]
+    used_at: datetime
 
 
 def generate(environment: Literal["dev", "live"]) -> SecretStr:
@@ -143,14 +144,18 @@ def verify(
     matches = hmac.compare_digest(expected, hash_secret(parsed.secret, settings.key_pepper))
     if row is None or not matches:
         return None
-    connection.execute(
-        "UPDATE api_keys SET last_used_at = clock_timestamp() WHERE id = %s", (parsed.id,)
-    )
+    with connection.cursor(row_factory=tuple_row) as cursor:
+        cursor.execute(
+            "UPDATE api_keys SET last_used_at = clock_timestamp() WHERE id = %s RETURNING last_used_at",
+            (parsed.id,),
+        )
+        used_at = cursor.fetchone()[0]
     return VerifiedKey(
         key=_metadata(row),
         owner_id=row["user_id"],
         owner_subject=row["keycloak_subject"],
         owner_role=row["role"],
+        used_at=used_at,
     )
 
 

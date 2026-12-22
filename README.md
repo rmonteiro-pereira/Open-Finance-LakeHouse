@@ -752,6 +752,25 @@ Admission tests include separate-connection races, observable lock waits, audit 
 upgrades from existing 001/002 and 004 accounts and keys. Personal-list tests cover ownership,
 parallel limits, catalog visibility, database constraints, grants and account erasure.
 
+### Weekly API key usage
+
+Migration `007_key_daily_usage.sql` stores one row per key and UTC day. It counts HTTP
+requests authenticated by a valid key under `/api/v1/` or `POST /mcp`, including quota
+denials. Errors are HTTP 4xx and 5xx responses. MCP replies with HTTP 200 count as requests
+even if the JSON-RPC payload reports an error. The three families cover API data, table
+downloads and MCP. The row contains the public key ID, UTC date and counters only.
+
+Run `ofl cruzeiro-usage --weeks 4` with `OFL_CRUZEIRO_DATABASE_URL` set to the migration
+owner's connection. The CLI follows the existing migration command's access pattern.
+It prints the current and preceding ISO weeks (Monday–Sunday UTC) with days used,
+requests, errors and families per key. Weeks with zero requests have no row. The
+current week can be partial. The `--weeks` option accepts 1 through 8.
+
+Run `ofl cruzeiro-usage --weeks 1 --prune` daily with the migration owner credentials to
+retain 56 UTC dates including today. Eight weeks cover the four-week pilot and allow
+time to review it. The serving role can increment counters through the write function.
+Reading and pruning require the database owner's privileges.
+
 ---
 
 ## Repo map
