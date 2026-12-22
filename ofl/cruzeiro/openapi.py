@@ -150,7 +150,7 @@ def public_schema(app):
                 operation["description"] = (
                     "The tesouro_direto series requires a bond key from its catalog entry "
                     "(400 bond_required). Its values are indicative sell yields in percent per year. "
-                    "An unknown bond returns 404 not_found. A query without rows returns 404 no_observations."
+                    "An unknown bond returns 404 not_found. A date range without rows returns an empty page."
                 )
                 responses["200"]["headers"]["X-Next-Cursor"] = {
                     "description": "Opaque continuation for the next JSON or CSV page; absent on the final page",

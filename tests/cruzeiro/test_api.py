@@ -100,16 +100,18 @@ def test_treasury_catalog_and_bond_observations(service):
     _problem(client.get("/api/v1/tables/mart_yield_curve/file"), 403, "not_redistributable")
 
 
-def test_queries_without_rows_return_not_found(service):
+def test_queries_without_rows_return_an_empty_page(service):
     client, _, _ = service
     catalog = client.get("/api/v1/series").json()["series"]
     empty = next(item for item in catalog if item["reason"] == "no_observations")
-    _problem(client.get(f"/api/v1/series/{empty['key']}/observations"), 404, "no_observations")
-    _problem(
-        client.get("/api/v1/series/selic/observations", params={"from": "2030-01-01"}),
-        404,
-        "no_observations",
-    )
+    empty_series = client.get(f"/api/v1/series/{empty['key']}/observations")
+    assert empty_series.status_code == 200
+    assert empty_series.json()["observations"] == []
+    empty_range = client.get("/api/v1/series/selic/observations", params={"from": "2030-01-01"})
+    assert empty_range.status_code == 200
+    assert empty_range.json()["observations"] == []
+    assert empty_range.json()["next_cursor"] is None
+    _problem(client.get("/api/v1/series/no_such_series/observations"), 404, "not_found")
 
 
 def test_exact_values_dates_and_formats(service):

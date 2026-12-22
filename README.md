@@ -419,8 +419,8 @@ loop and never retains a serving database connection while reading or sending da
 Private series and tables are absent from catalogs and answer 404. Derived catalog items
 have `available: false` and `reason: not_redistributable`; their observations and files
 answer 403 with that code. Open series without observations have `available: false`
-and `reason: no_observations`. Requests with no matching observations return
-404 `no_observations`, including when the date filter matches no rows. Availability
+and `reason: no_observations`, and return an empty observation page, as does a date
+range without rows. Only an unknown series or bond answers 404. Availability
 comes from the loaded observations, independently of optional catalog counts.
 
 For Tesouro Direto, read `bond_keys` and `observations_url` from
