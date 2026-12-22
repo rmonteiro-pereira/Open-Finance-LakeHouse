@@ -100,7 +100,7 @@ def public_schema(app):
                     parameter["description"] = "Inclusive observation date (ISO 8601)"
                 if parameter["name"] == "cursor":
                     parameter["description"] = (
-                        "Opaque continuation; keep series, dates, format and limit unchanged; restart after 409 snapshot_changed"
+                        "Opaque continuation. Keep series, bond, dates, format and limit unchanged. Restart after 409 snapshot_changed."
                     )
             responses = operation["responses"]
             responses.pop("422", None)
@@ -147,6 +147,11 @@ def public_schema(app):
                     "schema": {"type": "string", "format": "binary"}
                 }
             if path.endswith("/observations"):
+                operation["description"] = (
+                    "The tesouro_direto series requires a bond key from its catalog entry "
+                    "(400 bond_required). Its values are indicative sell yields in percent per year. "
+                    "An unknown bond returns 404 not_found. A query without rows returns 404 no_observations."
+                )
                 responses["200"]["headers"]["X-Next-Cursor"] = {
                     "description": "Opaque continuation for the next JSON or CSV page; absent on the final page",
                     "schema": {"type": "string"},

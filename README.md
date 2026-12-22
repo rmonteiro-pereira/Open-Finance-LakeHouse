@@ -308,7 +308,7 @@ fetching other assets and records a successful refresh. `acquire()` returns an i
 the first successful refresh, `acquire()` raises `LookupError`. A failed refresh raises
 `SnapshotError`, records `last_error` and preserves the previous version.
 
-A version exposes `series` and `tables` metadata, `observations(key, date_from=...,
+A version exposes `series` and `tables` metadata, `observations(key, bond=..., date_from=...,
 date_to=..., offset=0, limit=1000)`, `table_file(name)` and `status(now=...)`.
 Dates are `datetime.date`, interval endpoints are inclusive and pages allow at most
 10,000 observations. The series/date index uses binary search over compact date/value
@@ -316,9 +316,10 @@ vectors without scanning other series; observation objects are created only for 
 requested page. Numeric values retain their Parquet Python types, including decimals;
 nulls and floating NaNs become `None`. Table downloads return the exact verified Parquet
 bytes. Non-open series cannot return observations. Tables require both
-`redistribution: open` and `download: true`; other table files are never fetched, and
-non-open tables claiming `download: true` reject the whole candidate. Every downloadable
-table also requires nonempty inputs resolving exclusively to open series in its catalog.
+`redistribution: open` and `download: true`. Non-open tables claiming `download: true`
+reject the whole candidate. Every downloadable table also requires nonempty inputs
+resolving exclusively to open series in its catalog. The reader also fetches two site
+slices with fixed inputs, for stock codes and for Tesouro Direto sell yields by bond.
 
 All release paths must remain under `snapshots/<run_id>/`. Reads reject redirects and
 encoded bodies, cap metadata at 2 MiB and each Parquet at 32 MiB while streaming, and
@@ -327,8 +328,8 @@ budget enforced below HTTP parsing on each socket read, including headers and ch
 framing. Before any Parquet download, the total declared file bytes must fit 32 MiB.
 Parquets must match manifest SHA-256, bytes, row count and ordered column names/types.
 Footer checks precede decoding and cap each file at 64 MiB uncompressed and observations
-at 500,000 rows. Table files are validated from their footers and never decoded. The
-publisher does not include checksums for JSON metadata; these are schema-validated and tied to the pointer's release identity.
+and the Tesouro Direto slice at 500,000 rows each. Downloadable tables are validated
+from their footers. JSON metadata is schema-validated and tied to the pointer's release identity.
 
 The application can own `SnapshotRefresh(reader, DatabaseSettings())` from
 `ofl.cruzeiro.snapshot_refresh`: call `start()` at startup and `stop()` at shutdown.
@@ -366,7 +367,7 @@ An exhausted window returns 429 with `Retry-After`; denied counts still commit.
 |---|---|---|
 | `/api/v1/series` | `catalog:read` | `{snapshot_id, series}`; exact `source`, `domain`, `frequency` filters |
 | `/api/v1/series/{key}` | `catalog:read` | Series metadata, `last_date`, `available`, `reason`, `attribution` and `snapshot_id` |
-| `/api/v1/series/{key}/observations` | `series:read` | `{snapshot_id, observations: [{date, value}], next_cursor, attribution}` or CSV |
+| `/api/v1/series/{key}/observations` | `series:read` | `{snapshot_id, observations: [{date, value}], next_cursor, attribution}` or CSV; `bond` required for `tesouro_direto` |
 | `/api/v1/tables` | `catalog:read` | `{snapshot_id, tables}` with availability and redistribution metadata |
 | `/api/v1/tables/{name}/file` | `files:read` | Original Parquet bytes, `X-Checksum-Sha256` and attachment filename |
 | `/api/v1/status` | Any valid key | `snapshot_id`, generation time, age in seconds, last refresh result, scopes, limits and expiry |
@@ -393,7 +394,7 @@ curl https://<public-host>/mcp \
 |---|---|---|
 | `list_series` | `catalog:read` | Optional exact `source`, `domain`, `frequency`; same catalog JSON as the API |
 | `get_series` | `catalog:read` | `key`; same series JSON as the API, including units and availability |
-| `get_observations` | `series:read` | `key`, optional inclusive ISO dates `from`/`to`, `limit` 1–500 (default 100), `cursor`; same observation JSON as the API |
+| `get_observations` | `series:read` | `key`, `bond` for `tesouro_direto`, optional inclusive ISO dates `from`/`to`, `limit` 1–500 (default 100), `cursor`; same observation JSON as the API |
 | `list_tables` | `catalog:read` | No arguments; same table metadata plus `file_url` and `file_scope: files:read` on available tables |
 | `get_status` | Any valid key | No arguments; same status JSON as the API |
 
@@ -417,14 +418,23 @@ loop and never retains a serving database connection while reading or sending da
 
 Private series and tables are absent from catalogs and answer 404. Derived catalog items
 have `available: false` and `reason: not_redistributable`; their observations and files
-answer 403 with that code. Open series without observations, including `tesouro_direto`,
-have `available: false` and `reason: no_observations`, and return an empty observation page.
-Availability comes from the loaded observations, independently of optional catalog counts.
+answer 403 with that code. Open series without observations have `available: false`
+and `reason: no_observations`. Requests with no matching observations return
+404 `no_observations`, including when the date filter matches no rows. Availability
+comes from the loaded observations, independently of optional catalog counts.
+
+For Tesouro Direto, read `bond_keys` and `observations_url` from
+`GET /api/v1/series/tesouro_direto` or MCP `get_series`. Pass a listed key as
+`bond`, for example `GET /api/v1/series/tesouro_direto/observations?bond=LTN%3A2029-01-01&limit=2`
+or `get_observations` with `{"key":"tesouro_direto","bond":"LTN:2029-01-01","limit":2}`.
+Each `value` is the indicative sell yield in percent per year from the published
+`tesouro_direto` curve slice, with Tesouro Transparente / ODbL attribution.
+A missing `bond` returns 400 `bond_required` and an unknown bond returns 404 `not_found`.
 
 Observations accept inclusive ISO dates `from` and `to`, `format=json` (default) or `csv`,
 and `limit` from 1 to 10,000 (default 1,000). JSON values preserve Parquet numbers, including
 exact decimal numeric literals; missing values are JSON nulls or empty CSV fields, never
-NaN. CSV columns are `date,value`. Continue with the same filters, format and limit using
+NaN. CSV columns are `date,value`. Continue with the same bond, filters, format and limit using
 `next_cursor` (JSON) or `X-Next-Cursor` (JSON and CSV). Cursors are signed and bound to the series,
 query and SHA-256 of the manifest and catalog bytes; invalid cursors return 400 `invalid_cursor`.
 Content changes under the same snapshot ID also invalidate continuations. An old snapshot cursor

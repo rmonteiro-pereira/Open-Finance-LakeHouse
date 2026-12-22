@@ -162,6 +162,20 @@ def published(tmp_path):
         connection.execute(
             "CREATE TABLE mart_inflation_panel AS SELECT DATE '2024-01-01' AS month, 2.0 AS value"
         )
+        connection.execute(
+            """
+            CREATE TABLE mart_yield_curve AS
+            SELECT *, date_diff('day', date, maturity) / 365.25 AS years_to_maturity,
+                   yield AS buy_rate, 900.0::DOUBLE AS sell_price, 'prefixado' AS bond_type
+            FROM (VALUES
+                (DATE '2022-02-22', 'Tesouro Prefixado', DATE '2029-01-01', 11.53::DOUBLE, 'LTN:2029-01-01', 'tesouro_direto'),
+                (DATE '2022-02-21', 'Tesouro Prefixado', DATE '2029-01-01', 11.67::DOUBLE, 'LTN:2029-01-01', 'tesouro_direto'),
+                (DATE '2022-02-21', 'Tesouro Prefixado', DATE '2028-01-01', 11.20::DOUBLE, 'LTN:2028-01-01', 'tesouro_direto'),
+                (DATE '2022-02-21', 'Tesouro Prefixado', DATE '2029-01-01', 99.0::DOUBLE, 'LTN:2029-01-01', 'anbima'),
+                (DATE '2022-02-21', 'Tesouro Prefixado', DATE '2030-01-01', 98.0::DOUBLE, 'LTN:2030-01-01', 'bacen_demab')
+            ) t(date, bond, maturity, yield, bond_key, source)
+            """
+        )
         # One B3 COTAHIST row per stock and a Yahoo row: only the first kind reaches the site slice.
         connection.execute(
             "CREATE TABLE mart_equity_daily AS SELECT * FROM (VALUES "

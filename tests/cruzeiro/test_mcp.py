@@ -193,6 +193,21 @@ def test_tool_refusals_match_api(live_mcp):
                 ("get_observations", {"key": "b3"}, "/api/v1/series/b3/observations"),
                 (
                     "get_observations",
+                    {"key": "tesouro_direto"},
+                    "/api/v1/series/tesouro_direto/observations",
+                ),
+                (
+                    "get_observations",
+                    {"key": "tesouro_direto", "bond": "LTN:2030-01-01"},
+                    "/api/v1/series/tesouro_direto/observations?bond=LTN:2030-01-01",
+                ),
+                (
+                    "get_observations",
+                    {"key": "selic", "from": "2030-01-01"},
+                    "/api/v1/series/selic/observations?from=2030-01-01",
+                ),
+                (
+                    "get_observations",
                     {"key": "selic", "cursor": "forged"},
                     "/api/v1/series/selic/observations?cursor=forged",
                 ),
@@ -220,6 +235,39 @@ def test_tool_refusals_match_api(live_mcp):
                     "code": "invalid_request",
                     "detail": "Invalid request parameters",
                 }
+
+    asyncio.run(exercise())
+
+
+def test_treasury_bond_observations(live_mcp):
+    url, _, headers = live_mcp
+
+    async def exercise():
+        async with (
+            session_at(url, headers) as session,
+            httpx.AsyncClient(base_url=url, headers=headers) as api,
+        ):
+            key = "tesouro_direto"
+            series = json.loads(tool_text(await session.call_tool("get_series", {"key": key})))
+            bond = "LTN:2029-01-01"
+            assert bond in series["bond_keys"]
+            arguments = {"key": key, "bond": bond, "limit": 1}
+            params = {"bond": bond, "limit": 1}
+            first = tool_text(await session.call_tool("get_observations", arguments))
+            assert first == (await api.get(series["observations_url"], params=params)).text
+            page = json.loads(first)
+            assert page["observations"] == [{"date": "2022-02-21", "value": 11.67}]
+            assert page["attribution"]["name"] == "Tesouro Transparente"
+            assert page["attribution"]["license"] == "ODbL-1.0"
+            cursor = page["next_cursor"]
+            assert cursor
+            second = json.loads(
+                tool_text(
+                    await session.call_tool("get_observations", {**arguments, "cursor": cursor})
+                )
+            )
+            assert second["observations"] == [{"date": "2022-02-22", "value": 11.53}]
+            assert second["next_cursor"] is None
 
     asyncio.run(exercise())
 

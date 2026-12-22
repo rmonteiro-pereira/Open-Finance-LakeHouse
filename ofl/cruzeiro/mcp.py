@@ -46,6 +46,10 @@ class ObservationQuery(SeriesKey):
     date_to: date | None = Field(default=None, alias="to")
     limit: int = Field(default=100, ge=1, le=500)
     cursor: str | None = Field(default=None, max_length=4096)
+    bond: str | None = Field(
+        default=None,
+        description="Required for tesouro_direto. Choose from bond_keys returned by get_series.",
+    )
 
 
 class EmptyQuery(BaseModel):
@@ -81,7 +85,8 @@ TOOL_DESCRIPTIONS = {
     "get_series": "Inspect a series key for units, frequency, licence and availability before reading values. "
     "A missing value is null; metadata is not paged. Requires catalog:read.",
     "get_observations": "Read values in the units and frequency given by get_series, with inclusive ISO dates from/to. "
-    "A missing value is null. Limit is 1–500, default 100. Pass next_cursor unchanged with the same filters and limit; "
+    "For tesouro_direto, pass bond from bond_keys to read sell yields in percent per year. "
+    "A missing value is null. Limit is 1–500, default 100. Pass next_cursor unchanged with the same bond, filters and limit; "
     "restart if snapshot_changed. Requires series:read.",
     "list_tables": "Discover table metadata and absolute API file addresses for available tables. "
     "File downloads require files:read and a separate HTTP GET; this tool never transfers files. "

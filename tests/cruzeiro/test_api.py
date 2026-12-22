@@ -60,10 +60,56 @@ def test_catalog_scope_and_restrictions(service):
     for key in ("hidden", "missing"):
         _problem(client.get(f"/api/v1/series/{key}"), 404, "not_found")
         _problem(client.get(f"/api/v1/series/{key}/observations"), 404, "not_found")
-    treasury = client.get("/api/v1/series/tesouro_direto").json()
-    assert treasury["available"] is False
-    assert treasury["reason"] == "no_observations"
-    assert client.get("/api/v1/series/tesouro_direto/observations").json()["observations"] == []
+
+
+def test_treasury_catalog_and_bond_observations(service):
+    client, _, _ = service
+    catalog = client.get("/api/v1/series", params={"source": "tesouro_direto"}).json()
+    [treasury] = catalog["series"]
+    detail = client.get("/api/v1/series/tesouro_direto").json()
+    assert detail == {"snapshot_id": catalog["snapshot_id"], **treasury}
+    assert treasury["available"] and treasury["reason"] is None
+    assert treasury["observation_unit"] == "percent_per_year"
+    assert treasury["bond_keys"] == ["LTN:2028-01-01", "LTN:2029-01-01"]
+    path = treasury["observations_url"]
+    assert path == "/api/v1/series/tesouro_direto/observations"
+    _problem(client.get(path), 400, "bond_required")
+    _problem(client.get(path, params={"bond": "LTN:2030-01-01"}), 404, "not_found")
+
+    params = {"bond": "LTN:2029-01-01", "limit": 1}
+    first_response = client.get(path, params=params)
+    assert first_response.status_code == 200
+    first = first_response.json()
+    assert first["observations"] == [{"date": "2022-02-21", "value": 11.67}]
+    assert first["attribution"] == treasury["attribution"]
+    assert first["attribution"]["name"] == "Tesouro Transparente"
+    assert first["attribution"]["license"] == "ODbL-1.0"
+    cursor = first["next_cursor"]
+    assert cursor == first_response.headers["x-next-cursor"]
+    second = client.get(path, params={**params, "cursor": cursor}).json()
+    assert second["observations"] == [{"date": "2022-02-22", "value": 11.53}]
+    assert second["next_cursor"] is None
+    _problem(
+        client.get(path, params={**params, "bond": "LTN:2028-01-01", "cursor": cursor}),
+        400,
+        "invalid_cursor",
+    )
+    csv_page = client.get(path, params={**params, "format": "csv", "from": "2022-02-22"})
+    assert csv_page.text == "date,value\r\n2022-02-22,11.53\r\n"
+    assert 'rel="license"' in csv_page.headers["link"]
+    _problem(client.get("/api/v1/tables/mart_yield_curve/file"), 403, "not_redistributable")
+
+
+def test_queries_without_rows_return_not_found(service):
+    client, _, _ = service
+    catalog = client.get("/api/v1/series").json()["series"]
+    empty = next(item for item in catalog if item["reason"] == "no_observations")
+    _problem(client.get(f"/api/v1/series/{empty['key']}/observations"), 404, "no_observations")
+    _problem(
+        client.get("/api/v1/series/selic/observations", params={"from": "2030-01-01"}),
+        404,
+        "no_observations",
+    )
 
 
 def test_exact_values_dates_and_formats(service):

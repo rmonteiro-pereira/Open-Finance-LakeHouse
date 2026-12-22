@@ -200,6 +200,10 @@ def _observations(
     request: Request,
     key: str,
     *,
+    bond: Annotated[
+        str | None,
+        Query(description="Required for tesouro_direto. Use a bond key from its series metadata."),
+    ] = None,
     date_from: Annotated[date | None, Query(alias="from")] = None,
     date_to: Annotated[date | None, Query(alias="to")] = None,
     limit: Annotated[int, Query(ge=1, le=10000)] = 1000,
@@ -209,6 +213,7 @@ def _observations(
     return queries.observations(
         request,
         key,
+        bond=bond,
         date_from=date_from,
         date_to=date_to,
         limit=limit,
