@@ -8,7 +8,7 @@ from threading import Event
 from time import monotonic
 from urllib.parse import urlsplit
 
-from .snapshot_contract import SnapshotError, snapshot_url
+from .snapshot_contract import SnapshotError, snapshot_read_url
 
 METADATA_BYTES = 2 * 1024**2
 FILE_BYTES = 32 * 1024**2
@@ -62,10 +62,10 @@ class DeadlineSocket:
 
 
 class SnapshotHTTP:
-    """Read literal object keys from a validated public HTTP root."""
+    """Read literal object keys from a validated HTTP root."""
 
     def __init__(self, root: str):
-        self.root = snapshot_url(root)
+        self.root = snapshot_read_url(root)
         self.cancelled = Event()
 
     def read(self, path: str, maximum: int) -> bytes:

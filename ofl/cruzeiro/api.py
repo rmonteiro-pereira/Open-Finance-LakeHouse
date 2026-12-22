@@ -37,7 +37,11 @@ def create_app(
     """Create the public service with application-owned pool and snapshot refresh."""
     settings = settings or APISettings()
     supplied_reader = reader is not None
-    reader = reader or SnapshotReader(SnapshotSettings(snapshot_url=settings.snapshot_url))
+    reader = reader or SnapshotReader(
+        SnapshotSettings(
+            snapshot_url=settings.snapshot_url, snapshot_read_url=settings.snapshot_read_url
+        )
+    )
 
     mcp = create_mcp()
 

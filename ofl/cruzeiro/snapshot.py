@@ -294,7 +294,8 @@ class SnapshotReader:
     """Hold the last complete version; failed refreshes never change current data."""
 
     def __init__(self, settings: SnapshotSettings):
-        self._http = SnapshotHTTP(settings.snapshot_url)
+        self._http = SnapshotHTTP(settings.snapshot_read_url or settings.snapshot_url)
+        self._public_root = settings.snapshot_url
         self._version: SnapshotVersion | None = None
         self._refresh_lock = Lock()
         self.last_error: str | None = None
@@ -379,7 +380,7 @@ class SnapshotReader:
             run_id=manifest.run_id,
             generated_at=manifest.generated_at,
             fingerprint=fingerprint,
-            catalog_url=self._http.root + manifest.catalog,
+            catalog_url=self._public_root + manifest.catalog,
             _pointer_bytes=pointer_bytes,
             _manifest_bytes=manifest_bytes,
             file_etags=MappingProxyType(

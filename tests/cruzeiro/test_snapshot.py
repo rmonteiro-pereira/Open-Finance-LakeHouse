@@ -16,7 +16,8 @@ import pyarrow.parquet as pq
 import pytest
 
 from ofl.cruzeiro import snapshot_http
-from ofl.cruzeiro.config import SnapshotSettings
+from ofl.cruzeiro.api import create_app
+from ofl.cruzeiro.config import APISettings, SnapshotSettings
 from ofl.cruzeiro.snapshot_contract import SnapshotError
 from ofl.publish import LocalTarget, publish
 from ofl.registry import load_registry
@@ -289,6 +290,31 @@ def test_old_request_remains_pinned_during_swap(published, server):
 def test_snapshot_root_refused(url):
     with pytest.raises(ValueError):
         SnapshotSettings(snapshot_url=url)
+    with pytest.raises(ValueError):
+        SnapshotSettings(snapshot_url="https://example.com", snapshot_read_url=url)
+
+
+def test_credits_keep_the_public_address_when_files_come_from_another(published, server):
+    reader, requests, _ = server
+    settings = APISettings(
+        key_pepper="x" * 32, snapshot_url="https://example.com", snapshot_read_url=reader._http.root
+    )
+    version = create_app(settings).state.reader.refresh()
+    assert "/latest.json" in requests
+    assert version.catalog_url == f"https://example.com/snapshots/{version.run_id}/catalog.json"
+
+
+def test_cluster_address_is_for_reads_only():
+    inside = "http://edge.ofl.svc.cluster.local:8081"
+    settings = SnapshotSettings(snapshot_url="https://example.com", snapshot_read_url=inside)
+    assert settings.snapshot_read_url == inside + "/"
+    with pytest.raises(ValueError):
+        SnapshotSettings(snapshot_url=inside)
+    with pytest.raises(ValueError):
+        SnapshotSettings(
+            snapshot_url="https://example.com",
+            snapshot_read_url="http://svc.cluster.local.example.com",
+        )
 
 
 @pytest.mark.parametrize(

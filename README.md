@@ -298,6 +298,7 @@ HTTPX for the HTTP integration tests. Configure:
 | `OFL_CRUZEIRO_JWKS_URL` | Explicit realm signing-key endpoint; required for account HTTP routes and by `IdentitySettings`; HTTPS or local HTTP only |
 | `OFL_CRUZEIRO_PUBLIC_ORIGIN` | Exact browser origin, e.g. `https://cruzeiro.example.org`; HTTPS or local HTTP, without a path or trailing slash; required for account HTTP routes |
 | `OFL_CRUZEIRO_SNAPSHOT_URL` | Required public snapshot root for `SnapshotSettings`; HTTPS, or HTTP on `localhost`, `127.0.0.1` or `::1` for local checks; no credentials, query or fragment |
+| `OFL_CRUZEIRO_SNAPSHOT_READ_URL` | Optional address the API reads the snapshot from; also accepts HTTP to a Service of the cluster (`*.svc.cluster.local`). Download credits keep `OFL_CRUZEIRO_SNAPSHOT_URL`; unset reads from it. An address that lists the B3 stock prices but answers 404 for them keeps the API from becoming ready |
 | `OFL_CRUZEIRO_TEST_DATABASE_URL` | Disposable PostgreSQL test server; unset skips database tests with an explicit reason |
 
 Use `SnapshotReader(SnapshotSettings())` from `ofl.cruzeiro.snapshot` and call
