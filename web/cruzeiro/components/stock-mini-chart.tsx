@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
+import * as library from "lightweight-charts";
 import type { DailyPrice } from "../domain/stock-types";
 import { useVisiblePlot } from "./chart-plot";
 import { candleOptions, miniChartOptions, readPalette, watchTheme } from "./stock-chart-options";
@@ -8,7 +9,6 @@ import { candleOptions, miniChartOptions, readPalette, watchTheme } from "./stoc
 /** Draw only the visible copy of each row's last twenty daily candles. */
 export function StockMiniChart({ name, rows }: { name: string; rows: DailyPrice[] }) {
   const load = useCallback(async () => {
-    const library = await import("lightweight-charts");
     return (element: HTMLDivElement) => {
       const palette = readPalette();
       const chart = library.createChart(element, miniChartOptions(library, palette));

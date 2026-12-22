@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import * as library from "lightweight-charts";
 import type { IChartApi, ISeriesApi, SeriesType } from "lightweight-charts";
 import { dateLabel, number } from "../domain/numbers";
 import { axisLabels } from "../domain/stock-axis";
@@ -8,7 +9,7 @@ import { PHONE_MAX_WIDTH, twentyDayAverage } from "../domain/stock-candles";
 import type { Candle, DailyPrice, Grouping } from "../domain/stock-types";
 import { useVisiblePlot } from "./chart-plot";
 import { StockLegend } from "./stock-legend";
-import { calendarDaysPerBar, candleOptions, mainChartOptions, readPalette, volumeData, watchTheme, type ChartLibrary, type ChartPalette } from "./stock-chart-options";
+import { calendarDaysPerBar, candleOptions, mainChartOptions, readPalette, volumeData, watchTheme, type ChartPalette } from "./stock-chart-options";
 
 /** Narrowest room a phone candle may get before the chart scrolls instead of squeezing. */
 const PHONE_BAR_SPACING = 6.5;
@@ -26,7 +27,7 @@ type ChartInput = {
 
 type ChartSeries = { price: ISeriesApi<SeriesType>; volume: ISeriesApi<"Histogram">; average?: ISeriesApi<"Line"> };
 
-function addSeries(library: ChartLibrary, chart: IChartApi, input: ChartInput, palette: ChartPalette): ChartSeries {
+function addSeries(chart: IChartApi, input: ChartInput, palette: ChartPalette): ChartSeries {
   const { candles, style, showAverage, allDays } = input;
   let price: ISeriesApi<SeriesType>;
   if (style === "Linha") {
@@ -80,7 +81,6 @@ export function StockChart({ name, code, period, ...input }: ChartInput & { name
   const last = candles[candles.length - 1];
 
   const load = useCallback(async () => {
-    const library = await import("lightweight-charts");
     return (element: HTMLDivElement) => {
       const compact = window.innerWidth <= PHONE_MAX_WIDTH;
       let chart: IChartApi | null = null;
@@ -91,7 +91,7 @@ export function StockChart({ name, code, period, ...input }: ChartInput & { name
       const palette = readPalette();
       const created = library.createChart(element, mainChartOptions(library, palette, compact, visibleCalendarDays));
       chart = created;
-      const series = addSeries(library, created, { candles, allDays, visibleStart, grouping, style, showAverage }, palette);
+      const series = addSeries(created, { candles, allDays, visibleStart, grouping, style, showAverage }, palette);
       // Leave room for the last-price tag when laying out the tick labels.
       created.applyOptions({
         localization: { tickmarksPriceFormatter: (prices: readonly number[]) => axisLabels(prices, last.close, (price) => series.price.priceToCoordinate(price), number) },
