@@ -124,6 +124,10 @@ button.select[data-popup-open] {
   .ofl[data-look="v5"] .tabbar {
     background: var(--d-surface);
   }
+  /* The values of a chart at the bottom of the screen show over the menu. */
+  .ofl .tip {
+    z-index: 4;
+  }
   /* A control reached with the keyboard stops above the menu instead of behind it. */
   html {
     scroll-padding-bottom: 80px;
