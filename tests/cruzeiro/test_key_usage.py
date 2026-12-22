@@ -12,7 +12,9 @@ def test_data_kinds_are_counted_without_storing_request_details(service, store):
     today = datetime.now(UTC).date()
 
     for key in ("selic", "ipca", "tesouro_direto", "divida_pib"):
-        response = client.get(f"/api/v1/series/{key}/observations?from=2024-01-01&limit=1")
+        # Tesouro Direto is read one bond at a time.
+        bond = "&bond=LTN:2028-01-01" if key == "tesouro_direto" else ""
+        response = client.get(f"/api/v1/series/{key}/observations?from=2024-01-01&limit=1{bond}")
         assert response.status_code == 200
     _problem(client.get("/api/v1/series/unknown-series/observations"), 404, "not_found")
 

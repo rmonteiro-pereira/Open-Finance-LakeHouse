@@ -99,7 +99,8 @@ def weekly_usage(connection: Connection, *, weeks: int, today: date) -> list[Wee
             FROM key_daily_usage
             WHERE utc_day BETWEEN %s AND %s
             GROUP BY key_id, monday
-            ORDER BY monday DESC, key_id
+            -- Byte order keeps the report the same whatever the database's collation.
+            ORDER BY monday DESC, key_id COLLATE "C"
             """,
             (first_monday, today),
         )
