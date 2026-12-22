@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ACCESS_PATH, ACCOUNT_PATH, INVITE_PATH, REQUEST_PATH } from "../domain/account-routes";
-import { accessStage, failureFor, inviteCredential, mayAskAgain, signInAddress, type Failure, type InvitePreview } from "../domain/account";
-import { INVITE_UNAVAILABLE, acceptStoredInvite, deleteAccount, previewInvite, requestAccess } from "../domain/account-client";
+import { accessStage, failureFor, inviteCredential, mayAskAgain, signInAddress, type Failure } from "../domain/account";
+import { acceptStoredInvite, deleteAccount, previewInvite, requestAccess, type InviteLookup } from "../domain/account-client";
 import {
   AccountScreen,
   DeleteScreen,
@@ -116,12 +116,12 @@ export function InviteFlow() {
   const { session, reload } = useSession();
   const credential = useSyncExternalStore(noSubscription, storedInviteCredential, () => undefined);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const [preview, setPreview] = useState<InvitePreview | typeof INVITE_UNAVAILABLE | null>(null);
+  const [lookup, setLookup] = useState<InviteLookup>({ kind: "unknown" });
   const started = useRef(false);
   const signedIn = session?.kind === "person";
   useEffect(() => {
     // The preview needs no sign-in, so the invitation is worded for the visitor too. It only words the screen: accepting does not wait for it.
-    if (credential) previewInvite(browserFetch, credential).then(setPreview);
+    if (credential) previewInvite(browserFetch, credential).then(setLookup);
   }, [credential]);
   useEffect(() => {
     if (!signedIn || !credential || started.current) return;
@@ -139,10 +139,10 @@ export function InviteFlow() {
   if (credential === undefined || !session) return <LoadingScreen />;
   if (session.kind === "failed") return <ErrorScreen onRetry={() => window.location.reload()} />;
   if (!credential && !failure) return <InviteScreen signInHref={null} progress="incomplete" failure={null} />;
-  const known = preview === INVITE_UNAVAILABLE ? null : preview;
+  const known = lookup.kind === "found" ? lookup.preview : null;
   if (failure) return <InviteScreen signInHref={null} progress="failed" failure={failure} preview={known} />;
   // A visitor with a used or expired link is told so now, instead of after signing in with Google.
-  if (session.kind === "visitor" && preview === INVITE_UNAVAILABLE) return <InviteScreen signInHref={null} progress="failed" failure={failureFor("not_found")} />;
+  if (session.kind === "visitor" && lookup.kind === "unavailable") return <InviteScreen signInHref={null} progress="failed" failure={failureFor("not_found")} />;
   if (session.kind === "visitor") return <InviteScreen signInHref={signInAddress(INVITE_PATH)} progress="waiting" failure={null} preview={known} />;
   return <InviteScreen signInHref={null} progress="accepting" failure={null} preview={known} />;
 }

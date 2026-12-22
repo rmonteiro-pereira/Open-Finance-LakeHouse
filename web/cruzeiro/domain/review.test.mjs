@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import * as query from "./query";
+import { seriesMetadata } from "./metadata";
 import * as comparison from "./comparison";
 import { prepareSeries } from "./series";
 import { yearTotal } from "./numbers";
@@ -179,4 +180,5 @@ test("the all-rows page size follows the count and older shared sizes still work
 test("drawing a series alone survives parsing, and an unknown comparison does not", () => {
   expect(query.parseQuery({ comparison: query.NO_COMPARISON }, ["selic", "ipca_12m"], "series").comparison).toBe(query.NO_COMPARISON);
   expect(query.parseQuery({ comparison: "no_such_series" }, ["selic", "ipca_12m"], "series").comparison).toBeUndefined();
+  expect(Object.keys(seriesMetadata)).not.toContain(query.NO_COMPARISON);
 });

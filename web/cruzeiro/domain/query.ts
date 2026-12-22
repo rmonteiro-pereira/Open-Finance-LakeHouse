@@ -1,8 +1,6 @@
 import type { Period } from "./numbers";
 import { isWatchlistCode } from "./stock-companies";
 import { stockCodeFromKey } from "./stock-series";
-/** The comparison choice that draws a series alone. */
-export const NO_COMPARISON = "nenhuma";
 /** App Router query parameters at the page boundary. */
 export type Query = Record<string, string | string[] | undefined>;
 /** Read a scalar value, rejecting repeated URL fields. */
@@ -51,6 +49,8 @@ const enumValues = {
   state: ["loading", "error", "empty", "partial"],
 } as const;
 /** Validated URL state shared by all public controls. */
+/** The comparison choice that draws a series alone. It shares the comparison field with the series keys, so no series key may be "nenhuma". */
+export const NO_COMPARISON = "nenhuma";
 export type ParsedQuery = Partial<{ [Name in keyof typeof enumValues]: (typeof enumValues)[Name][number] }> & {
   q?: string;
   product?: string;

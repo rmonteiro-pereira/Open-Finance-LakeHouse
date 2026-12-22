@@ -24,11 +24,14 @@ export function tabShowsSecondLine(tab: SeriesTab): boolean {
 }
 
 /**
- * The comparison a series shows when the address does not choose one.
- * The daily Selic is a rate per day (about 0.05%), so next to a yearly rate on the same axis it would be a flat line at zero: it is drawn alone.
+ * Series measured per day (the daily Selic is about 0.05%). Next to any yearly or 12-month rate on the same axis they are a flat line at zero, so they open alone.
+ * The page cache decides from the key alone, which is why this is a list of keys and not a rule on the unit.
  */
+const DRAWN_ALONE = new Set(["selic"]);
+
+/** The comparison a series shows when the address does not choose one. */
 export function defaultComparison(seriesKey: string): string {
-  if (seriesKey === "selic") return NO_COMPARISON;
+  if (DRAWN_ALONE.has(seriesKey)) return NO_COMPARISON;
   return seriesKey === "ipca_12m" ? "selic_meta" : "ipca_12m";
 }
 
