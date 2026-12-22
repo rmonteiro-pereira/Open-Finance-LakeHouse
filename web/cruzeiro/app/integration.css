@@ -116,6 +116,20 @@ button.select[data-popup-open] {
   }
 }
 
+/* On phones the menu stays at the bottom of the screen. It is opaque because the page scrolls behind it. */
+@media (max-width: 900px) {
+  .ofl .tabbar {
+    position: sticky;
+  }
+  .ofl[data-look="v5"] .tabbar {
+    background: var(--d-surface);
+  }
+  /* A control reached with the keyboard stops above the menu instead of behind it. */
+  html {
+    scroll-padding-bottom: 80px;
+  }
+}
+
 /* Dialogs take the approved look of the mock's own dialog and phone drawer. */
 .backdrop {
   position: fixed;

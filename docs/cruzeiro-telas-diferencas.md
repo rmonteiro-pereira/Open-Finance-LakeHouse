@@ -123,6 +123,7 @@ As telas de acesso e de Minha conta seguem o congelado de 13/12 (`baixar-acesso`
 | Minha conta | Sem botão de sair | Botão "Sair" no cabeçalho, só quando `CRUZEIRO_SIGN_OUT_URL` está definida | As telas não mostram saída; ela é necessária e o botão é a menor forma. |
 | Carregando e erro | Telas Minhas chaves, com a aba Minhas chaves ativa | Mesma estrutura e texto do corpo, com título Minha conta e a aba Minha conta ativa | Nesta etapa ainda não existe a lista de chaves. O motivo técnico da falha não aparece na tela. |
 | Excluir conta definitivamente | Volta ao início | Vai à saída da plataforma, se configurada, ou ao início | A sessão da plataforma continua válida depois da exclusão. |
+| Menu de baixo no celular | No fim da página | Preso embaixo da tela, com fundo opaco | O menu fica sempre à mão; com ele no fim da página, só se chega a ele rolando tudo. |
 | Barra lateral | "Conta" quando há sessão | Sempre "Entrar" | O menu é comum às páginas públicas e não lê a sessão. |
 | "Minhas chaves" e "Ir para Pessoas" | Links | Levam a `/app/chaves` e `/app/admin/pessoas` | Telas das etapas seguintes; até lá a página não existe. |
 
