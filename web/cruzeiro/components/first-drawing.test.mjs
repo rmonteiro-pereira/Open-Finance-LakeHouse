@@ -1,7 +1,11 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { chartSettings } from "./chart-settings";
 import { lineDrawing, seriesChartInput } from "./chart-rendering";
-import { firstSeriesDrawing } from "./first-drawing";
+import { firstComparisonDrawing, firstSeriesDrawing } from "./first-drawing";
 
 const WIDE = 841;
 const chart = {
@@ -57,6 +61,23 @@ test("at another width the axis labels keep their distance to the plot", () => {
   placed.forEach((x) => expect(x).toBeCloseTo(38, 5));
 });
 
+test("heights and lines are the ones the browser draws", () => {
+  const html = firstSeriesDrawing(chart, WIDE);
+  for (const [size, width] of [
+    ["phone", 332],
+    ["wide", WIDE],
+  ]) {
+    const { svg } = browserDrawing(width);
+    const version = html.split(`data-size="${size}"`)[1].split("data-size=")[0];
+    expect(version).toContain(`height="${svg.attributes.height}"`);
+    const [, drawn] = version.match(/<path d="([^"]+)"/);
+    const line = svg.children.find((item) => item.tag === "path").attributes.d;
+    const numbers = (text) => text.match(/-?[\d.]+/g).map(Number);
+    expect(numbers(drawn).length).toBe(numbers(line).length);
+    numbers(drawn).forEach((value, index) => expect(Math.abs(value - numbers(line)[index])).toBeLessThan(0.01));
+  }
+});
+
 test("names from the catalog are escaped", () => {
   const html = firstSeriesDrawing(chart, WIDE);
   expect(html).not.toContain("<reais>");
@@ -65,4 +86,37 @@ test("names from the catalog are escaped", () => {
 
 test("a chart without points has no first drawing", () => {
   expect(firstSeriesDrawing({ ...chart, lines: [{ ...chart.lines[0], points: [] }] }, WIDE)).toBeUndefined();
+});
+
+test("the yield curve and the bond page open with a drawn chart, and only the first one", async () => {
+  mock.module("next/navigation", () => ({ useRouter: () => ({ push() {}, replace() {} }), usePathname: () => "/renda-fixa" }));
+  const { TreasuryCurve } = await import("./treasury-list");
+  const { TreasuryQuoteHistory } = await import("./treasury-history");
+  const quotes = [
+    { bond_key: "a", date: "2026-01-02", maturity: "2027-01-01", yield: 13, buy_rate: 13.1, sell_price: 900 },
+    { bond_key: "b", date: "2026-01-05", maturity: "2029-01-01", yield: 14, buy_rate: 14.1, sell_price: 910 },
+  ];
+  const screens = [
+    createElement(TreasuryCurve, { curve: { Prefixado: quotes }, product: "Prefixado", date: "2026-01-05" }),
+    createElement(TreasuryQuoteHistory, { quotes, period: "Tudo" }),
+  ];
+  for (const screen of screens) {
+    const html = renderToStaticMarkup(screen);
+    expect(html.match(/class="first-drawing"/g)?.length).toBe(1);
+    expect(html).toMatch(/data-reserve="true"[^>]*><div class="first-drawing">/);
+  }
+});
+
+test("the comparison chart shows the drawing it is given until the browser draws", async () => {
+  const { ComparisonChart } = await import("./comparison-controls");
+  const items = [{ key: "a", name: "A", color: "red", points: chart.lines[0].points }];
+  const firstDrawing = firstComparisonDrawing(items, "Base 100", "", WIDE);
+  expect(renderToStaticMarkup(createElement(ComparisonChart, { items, mode: "Base 100", highlight: "", firstDrawing }))).toContain(firstDrawing);
+});
+
+test("no browser component imports the server's drawing, so it adds nothing to the scripts", () => {
+  const folder = import.meta.dir;
+  const browserFiles = [...new Bun.Glob("*.tsx").scanSync(folder)].filter((file) => /^\s*"use client"/.test(readFileSync(path.join(folder, file), "utf8")));
+  expect(browserFiles).toContain("chart-plot.tsx");
+  for (const file of browserFiles) expect(`${file} ${readFileSync(path.join(folder, file), "utf8").includes("./first-drawing")}`).toBe(`${file} false`);
 });

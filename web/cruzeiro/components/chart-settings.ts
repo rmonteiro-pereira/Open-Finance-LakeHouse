@@ -28,6 +28,11 @@ export type SeriesChartProps = {
 /** Everything the drawing needs, with the defaults applied. The server and the browser both read it from here, so they draw the same chart. */
 export type SeriesChartSettings = Required<Omit<SeriesChartProps, "title" | "bars" | "dateDomain" | "endLabelGap">> & Pick<SeriesChartProps, "dateDomain" | "endLabelGap"> & { history: boolean };
 
+/** History charts are taller, and their plot box reserves that height. */
+export function isHistoryChart(title: string): boolean {
+  return title.startsWith("Histórico");
+}
+
 export function chartSettings({
   title,
   lines,
@@ -43,6 +48,6 @@ export function chartSettings({
   endLabelGap,
   unavailableLabel = "sem dado",
 }: SeriesChartProps): SeriesChartSettings {
-  const history = title.startsWith("Histórico");
+  const history = isHistoryChart(title);
   return { lines, history, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel };
 }

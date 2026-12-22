@@ -1,6 +1,6 @@
 import { Chart } from "./chart";
-import type { ChartLine, SeriesChartProps } from "./chart-settings";
-import { firstSeriesDrawing, WIDE_PLOT } from "./first-drawing";
+import type { ChartLine } from "./chart-settings";
+import { firstSeriesDrawing, WIDE_PLOT, type LineChartProps } from "./first-drawing";
 import { cappedChartLine } from "../domain/chart-line";
 import { aggregateBondFlows, type TreasuryFlow } from "../domain/treasury-bonds";
 import { dateLabel, formatValue, periodStart, type Period, type Point } from "../domain/numbers";
@@ -43,7 +43,7 @@ function HistoryCard({
     if (showEndDates && capped.points.length) capped.endLabel = `${line.name} · ${dateLabel(capped.points.at(-1)![0])}`;
     return capped;
   });
-  const chart: SeriesChartProps = {
+  const chart: LineChartProps = {
     title: `Histórico · ${title}`,
     lines: shown,
     valueScale,

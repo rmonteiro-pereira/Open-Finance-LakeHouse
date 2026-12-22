@@ -360,7 +360,7 @@ button.select {
   }
 }
 
-/* The SVG is drawn after hydration, so its existing height is reserved by the server markup. */
+/* Most charts are drawn after hydration, so the server markup reserves their height. */
 .plot[data-reserve] {
   min-height: 230px;
 }
@@ -376,19 +376,28 @@ button.select {
   }
 }
 
-/* The server draws a phone and a wide version of the first chart. The plot's own width decides which one shows, as it does in the browser's drawing. */
+/*
+ * The server draws a phone and a wide version of the first chart. The browser picks the height from the window and the labels from the plot,
+ * so each version shows only where both agree. Between them, on some tablets, the reserved box stays empty until the browser draws.
+ */
 .first-drawing {
   container-type: inline-size;
 }
-.first-drawing > [data-size="phone"] {
+.first-drawing > [data-size] {
   display: none;
 }
-@container (max-width: 499.98px) {
-  .first-drawing > [data-size="phone"] {
-    display: block;
+@media (max-width: 599.98px) {
+  @container (max-width: 499.98px) {
+    .first-drawing > [data-size="phone"] {
+      display: block;
+    }
   }
-  .first-drawing > [data-size="wide"] {
-    display: none;
+}
+@media (min-width: 600px) {
+  @container (min-width: 500px) {
+    .first-drawing > [data-size="wide"] {
+      display: block;
+    }
   }
 }
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useId, useState } from "react";
 import { ChartPlot, useVisiblePlot } from "./chart-plot";
-import { chartSettings, type SeriesChartProps } from "./chart-settings";
+import { chartSettings, isHistoryChart, type SeriesChartProps } from "./chart-settings";
 import { shiftMonths, type Point } from "../domain/numbers";
 
 /** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
@@ -12,7 +12,7 @@ const legendNames: Record<string, string> = { selic_meta: "Meta Selic" };
 export function Chart({ firstDrawing, ...props }: SeriesChartProps & { firstDrawing?: string }) {
   const { lines, title, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel } = props;
   const hasPoints = lines.some((line) => line.points.length);
-  const history = title.startsWith("Histórico");
+  const history = isHistoryChart(title);
   const load = useCallback(async () => {
     if (bars) {
       const { drawBars } = await import("./chart-bars");

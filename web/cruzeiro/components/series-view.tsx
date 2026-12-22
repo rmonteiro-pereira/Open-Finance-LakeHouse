@@ -8,8 +8,8 @@ import { YEAR_END_NOTE, comparisonForecastNote, isYearEndForecast, show } from "
 import { change12, dateLabel, extremes, formatChange, monthlyChanges, monthlyBarChanges, monthlyRows, number, periodPoints, periodStart, publicationLabel, shortMonthLabel, yearTotal, type Period } from "../domain/numbers";
 import { NO_COMPARISON, field } from "../domain/query";
 import { Chart } from "./chart";
-import type { CycleMark, SeriesChartProps } from "./chart-settings";
-import { firstSeriesDrawing, WIDE_PLOT } from "./first-drawing";
+import type { CycleMark } from "./chart-settings";
+import { firstSeriesDrawing, WIDE_PLOT, type LineChartProps } from "./first-drawing";
 import { QualityCard, NameRow } from "./series-facts";
 import { SourcePublication } from "./source-publication";
 import { PeriodControl, SeriesTabs, UrlChoice } from "./url-controls";
@@ -129,7 +129,7 @@ function HistoryCard({ item, series, period, query, publication }: { item: Displ
     });
   }
   const forecastNote = comparisonForecastNote(item, comparison);
-  const chart: SeriesChartProps = { lines, title: `Histórico de ${item.label}`, marks: item.key === "selic_meta" ? cycleMarks(item, period) : [] };
+  const chart: LineChartProps = { lines, title: `Histórico de ${item.label}`, marks: item.key === "selic_meta" ? cycleMarks(item, period) : [] };
   return (
     <div className="card">
       <div className="card-head">

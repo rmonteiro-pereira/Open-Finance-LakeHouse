@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type HTMLAttributes } from "react";
+import { useEffect, useRef, useState, type HTMLAttributes } from "react";
 
 type Paint = () => void;
 type Draw = (element: HTMLDivElement) => Paint | void;
@@ -78,7 +78,8 @@ export function useVisiblePlot(load: Load, redrawOnResize = true) {
 /** The server emits the plot box, with a first drawing when the page has one, while the browser loads the renderer. */
 export function ChartPlot({ load, firstDrawing, ...attributes }: HTMLAttributes<HTMLDivElement> & { load: Load; firstDrawing?: string }) {
   const plot = useVisiblePlot(load);
-  // The markup comes from our own drawing code, which escapes every label. The renderer replaces it as a whole.
-  const content = firstDrawing ? { __html: firstDrawing } : undefined;
+  // Only the markup of the first render is used. A later one would cover the browser's drawing until the renderer runs again.
+  // It comes from our own drawing code, which escapes every label.
+  const [content] = useState(firstDrawing ? { __html: firstDrawing } : undefined);
   return <div {...attributes} ref={plot} dangerouslySetInnerHTML={content} />;
 }

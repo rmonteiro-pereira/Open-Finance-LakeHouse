@@ -12,6 +12,7 @@ const PHONE_PLOT = 332;
 /** The main chart of a page with two columns, and one that fills the page. */
 export const WIDE_PLOT = { column: 841, page: 1286 };
 
+export type LineChartProps = SeriesChartProps & { bars?: undefined; band?: undefined };
 type ChartInput = { lines: RenderLine[]; options: DrawOptions };
 
 const HORIZONTAL_ATTRIBUTES = new Set(["x", "x1", "x2", "cx"]);
@@ -79,7 +80,8 @@ function firstDrawing(input: (phoneWindow: boolean) => ChartInput, wideWidth: nu
   return content ? `<div class="first-drawing">${content}</div>` : undefined;
 }
 
-export function firstSeriesDrawing(props: SeriesChartProps, wideWidth: number): string | undefined {
+/** Line charts only: bars and the filled band have shapes this markup does not write. */
+export function firstSeriesDrawing(props: LineChartProps, wideWidth: number): string | undefined {
   return firstDrawing((phoneWindow) => seriesChartInput(chartSettings(props), phoneWindow), wideWidth);
 }
 
