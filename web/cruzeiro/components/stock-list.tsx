@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -8,8 +9,10 @@ import { dayChange, filterStocks, formatShareVolume, stockSectors, type StockSor
 import { stockPath } from "../domain/stock-path";
 import type { StockSummary } from "../domain/stock-types";
 import { StockChange } from "./stock-change";
-import { StockMiniChart } from "./stock-mini-chart";
 import { StockSourceNote } from "./stock-source-note";
+
+// A dynamic component makes the page announce the chart library, so it downloads with the page and not after hydration.
+const StockMiniChart = dynamic(() => import("./stock-mini-chart").then((module) => module.StockMiniChart));
 
 const COLUMNS: [StockSortField, string][] = [
   ["name", "Ação"],
