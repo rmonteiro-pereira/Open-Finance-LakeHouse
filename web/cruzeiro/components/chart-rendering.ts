@@ -1,7 +1,7 @@
 import type { Point } from "../domain/numbers";
 import { axisTickDigits, formatValue, number, dateLabel } from "../domain/numbers";
 import type { CycleMark, SeriesChartProps } from "./chart";
-import { nearestPointIndex, type ThinnedFrom } from "../domain/chart-line";
+import { nearestDotIndex, nearestPointIndex, type ThinnedFrom } from "../domain/chart-line";
 import { niceScale, dateAxisTicks, drawDateAxis, clipRowsToDomain, valueAtDate, drawEndLabels, drawCycleMarks, type DateAxis } from "./chart-axes";
 
 /** One line in the approved SVG renderer. */
@@ -40,13 +40,12 @@ type DrawOptions = {
 type TooltipText = { text: string; strong?: boolean; color?: string };
 type Inspector = {
   width: number;
-  left: number;
-  right: number;
   top: number;
   bottom: number;
   x: (index: number) => number;
   count: number;
-  timePositioned?: boolean;
+  /** Where each value sits, when the chart is a scatter of dots instead of values in order from left to right. */
+  dots?: { x: number; y: number }[];
   name: string;
   describe: (index: number) => TooltipText[];
 };
@@ -86,7 +85,7 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
   tip.className = "tip";
   tip.hidden = true;
   plot.append(tip);
-  const positions = config.timePositioned ? Array.from({ length: config.count }, (_, index) => config.x(index)) : null;
+  const positions = Array.from({ length: config.count }, (_, index) => config.x(index));
   let selected = config.count - 1;
   plot.tabIndex = 0;
   plot.setAttribute("role", "group");
@@ -96,8 +95,9 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     cross.setAttribute("x1", String(config.x(selected)));
     cross.setAttribute("x2", String(config.x(selected)));
     cross.setAttribute("visibility", "visible");
+    const parts = config.describe(selected);
     tip.replaceChildren(
-      ...config.describe(selected).map((part) => {
+      ...parts.map((part) => {
         const text = document.createElement(part.strong ? "b" : "span");
         text.textContent = part.text;
         if (part.color) {
@@ -111,7 +111,7 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     tip.hidden = false;
     const ratio = plot.clientWidth / config.width;
     tip.style.left = Math.max(0, Math.min(plot.clientWidth - tip.offsetWidth, config.x(selected) * ratio + 12)) + "px";
-    plot.setAttribute("aria-description", tip.textContent ?? "");
+    plot.setAttribute("aria-description", parts.map((part) => part.text).join(", "));
   }
   function hide() {
     tip.hidden = true;
@@ -119,9 +119,13 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
   }
   svg.addEventListener("pointermove", (event) => {
     const box = svg.getBoundingClientRect();
-    const position = ((event.clientX - box.left) / box.width) * config.width;
-    const index = positions ? nearestPointIndex(positions, position) : Math.round(((position - config.left) / (config.right - config.left)) * (config.count - 1));
-    showAt(index);
+    const pointerX = ((event.clientX - box.left) / box.width) * config.width;
+    if (config.dots) {
+      const pointerY = ((event.clientY - box.top) / box.width) * config.width;
+      showAt(nearestDotIndex(config.dots, pointerX, pointerY));
+      return;
+    }
+    showAt(nearestPointIndex(positions, pointerX));
   });
   svg.addEventListener("pointerleave", hide);
   plot.onfocus = () => showAt(selected);
@@ -206,13 +210,10 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
   plot.append(svg);
   chartInspector(plot, svg, {
     width,
-    left,
-    right,
     top,
     bottom,
     x,
     count: dates.length,
-    timePositioned: !!options.dateDomain,
     name: lines.map((line) => line.name).join(", "),
     describe: (index) => {
       const date = dates[index];

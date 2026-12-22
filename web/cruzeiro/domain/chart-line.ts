@@ -90,7 +90,7 @@ function bucketExtremePositions(points: Point[], maxPoints: number, candidates?:
 
 /**
  * A stepped line only changes at the rows whose value differs from the row before, so those rows are all kept and the rows between them are spread evenly.
- * Spreading them keeps the points evenly spaced in time, which the hover reading relies on.
+ * Spreading them leaves values to inspect along the flat stretches between changes.
  */
 function steppedPositions(points: Point[], maxPoints: number): number[] {
   const lastIndex = points.length - 1;
@@ -122,4 +122,10 @@ export function nearestPointIndex(positions: number[], position: number): number
   }
   if (low > 0 && position - positions[low - 1] <= positions[low] - position) return low - 1;
   return low;
+}
+
+/** The dot closest to a position. Dots of a scatter chart have no order along either axis, so all of them are compared. */
+export function nearestDotIndex(dots: { x: number; y: number }[], x: number, y: number): number {
+  const distances = dots.map((dot) => Math.hypot(dot.x - x, dot.y - y));
+  return distances.indexOf(Math.min(...distances));
 }

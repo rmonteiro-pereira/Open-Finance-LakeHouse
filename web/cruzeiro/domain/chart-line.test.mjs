@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { COMPACT_POINT_CAP, HISTORY_POINT_CAP, chartLine, cappedChartLine } from "./chart-line";
+import { COMPACT_POINT_CAP, HISTORY_POINT_CAP, chartLine, cappedChartLine, nearestDotIndex } from "./chart-line";
 import { dateAxisTicks, dateTickIndexes, endLabelPositions, endLabelHorizontalPosition } from "../components/chart-axes";
 
 function dailySeries(count) {
@@ -221,4 +221,19 @@ test("flow end labels fit beside the last point and other labels keep the margin
   expect(endLabelHorizontalPosition(700, 800, 130, true)).toEqual({ x: 690, anchor: "end" });
   expect(endLabelHorizontalPosition(800, 800, 130, true)).toEqual({ x: 810, anchor: "start" });
   expect(endLabelHorizontalPosition(300, 800, 130)).toEqual({ x: 810, anchor: "start" });
+});
+
+test("a scatter chart answers with the dot under the pointer, whatever the order of the series", () => {
+  const dots = [
+    { x: 300, y: 40 },
+    { x: 240, y: 200 },
+    { x: 280, y: 215 },
+    { x: 60, y: 90 },
+  ];
+  dots.forEach((dot, index) => expect(nearestDotIndex(dots, dot.x + 3, dot.y - 3)).toBe(index));
+  const sameVolatility = [
+    { x: 100, y: 20 },
+    { x: 100, y: 180 },
+  ];
+  expect(nearestDotIndex(sameVolatility, 100, 170)).toBe(1);
 });

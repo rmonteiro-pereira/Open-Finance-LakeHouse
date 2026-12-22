@@ -58,8 +58,6 @@ export function drawBars(plot: HTMLElement, key: string, points: Point[]) {
   plot.replaceChildren(svg);
   chartInspector(plot, svg, {
     width,
-    left,
-    right,
     top,
     bottom,
     x: (index) => left + (index + 0.5) * slot,
