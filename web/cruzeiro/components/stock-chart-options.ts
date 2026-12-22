@@ -2,7 +2,7 @@ import type { CandlestickSeriesPartialOptions, ChartOptions, DeepPartial, Time, 
 import { number } from "../domain/numbers";
 import type { Candle } from "../domain/stock-types";
 
-/** The chart library, loaded on the client only. */
+/** The chart library. It draws in the browser only; the server just renders the empty plot. */
 export type ChartLibrary = typeof import("lightweight-charts");
 
 /** Chart colours read from the design tokens, as rgb text the canvas library can parse. */
