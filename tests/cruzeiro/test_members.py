@@ -140,6 +140,7 @@ def upgraded_members(empty_store, audit_before_detail):
         "004_members.sql",
         "005_saved_items.sql",
         "006_audit_detail.sql",
+        "007_key_daily_usage.sql",
     ]
     assert db.migrate(empty_store.migration_url, serving_role=empty_store.serving_role) == []
     with empty_store.connect(migration=True) as connection:

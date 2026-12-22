@@ -6,7 +6,7 @@ import os
 import time
 from contextlib import ExitStack
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import psycopg
@@ -16,6 +16,7 @@ import pytest
 from psycopg import sql
 from test_api import _problem
 
+from ofl.cruzeiro import auth
 from ofl.cruzeiro.snapshot import Observation, _observation_index
 
 
@@ -185,6 +186,50 @@ def test_unexpected_error_is_sanitized_and_counted(service, store, monkeypatch, 
             ).fetchone()[0]
             == 2
         )
+    with store.connect(migration=True) as connection:
+        assert connection.execute(
+            "SELECT request_count, error_count FROM key_daily_usage WHERE key_id = %s",
+            (issued.key.id,),
+        ).fetchone() == (1, 1)
+
+
+def test_key_usage_rolls_over_at_utc_midnight(service, store, monkeypatch):
+    client, _, issued = service
+    local_zone = timezone(timedelta(hours=-3))
+    before_midnight = datetime(2026, 1, 4, 23, 59, tzinfo=UTC)
+    after_midnight = (before_midnight + timedelta(minutes=1)).astimezone(local_zone)
+    verification_times = iter([before_midnight, before_midnight, after_midnight, after_midnight])
+    original_verify = auth.verify
+
+    def verify_at_fixed_time(*args):
+        verified = original_verify(*args)
+        return verified.model_copy(update={"used_at": next(verification_times)})
+
+    monkeypatch.setattr(auth, "verify", verify_at_fixed_time)
+    with store.connect() as connection:
+        connection.execute(
+            "UPDATE api_keys SET requests_per_minute = 2 WHERE id = %s", (issued.key.id,)
+        )
+    assert client.get("/api/v1/status").status_code == 200
+    assert client.get("/api/v1/tables/missing/file").status_code == 404
+    assert client.post("/mcp", content="{}").status_code == 415
+    with store.connect() as connection:
+        connection.execute(
+            "UPDATE api_keys SET requests_per_minute = 1 WHERE id = %s", (issued.key.id,)
+        )
+    assert client.get("/api/v1/status").status_code == 429
+    client.headers.pop("Authorization")
+    assert client.get("/api/v1/status").status_code == 401
+    with store.connect(migration=True) as connection:
+        rows = connection.execute(
+            "SELECT key_id, utc_day, request_count, error_count, data_count, download_count, mcp_count, "
+            "other_count, catalog_count "
+            "FROM key_daily_usage ORDER BY utc_day"
+        ).fetchall()
+    assert rows == [
+        (issued.key.id, date(2026, 1, 4), 2, 1, 1, 1, 0, 1, 1),
+        (issued.key.id, date(2026, 1, 5), 2, 2, 1, 0, 1, 0, 2),
+    ]
 
 
 def _index(table, series):

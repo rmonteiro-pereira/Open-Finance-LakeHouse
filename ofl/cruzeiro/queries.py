@@ -12,6 +12,7 @@ from .pagination import Cursor, decode_cursor, encode_cursor
 from .problems import Problem
 from .representations import credit_links, data_response, observation_response
 from .snapshot import TREASURY_KEY
+from .snapshot_contract import series_usage_kind, table_usage_kind
 
 TREASURY_OBSERVATIONS_PATH = f"/api/v1/series/{TREASURY_KEY}/observations"
 
@@ -142,10 +143,12 @@ def tables(request: Request):
 
 def table_file(request: Request, name: str):
     """Read an authorized redistributable table file."""
+    request.state.usage_kind = "outras"
     version = acquire_version(request, "files:read")
     item = version.tables.get(name)
     if item is None or item.redistribution == "private":
         raise Problem(404, "not_found", "Table not found")
+    request.state.usage_kind = table_usage_kind(item, version.series)
     if item.redistribution != "open":
         raise Problem(403, "not_redistributable", "Redistribution is not permitted")
     if not item.download:
@@ -197,8 +200,10 @@ def observations(
     format: Literal["json", "csv"] = "json",
 ):
     """Read an authorized page with signed continuation state."""
+    request.state.usage_kind = "outras"
     version = acquire_version(request, "series:read")
     metadata = require_series(version, key)
+    request.state.usage_kind = series_usage_kind(metadata)
     if metadata.redistribution != "open":
         raise Problem(403, "not_redistributable", "Redistribution is not permitted")
     if key == TREASURY_KEY:

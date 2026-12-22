@@ -125,8 +125,15 @@ and commits counters before these body checks. Its transport manager shares appl
 lifespan with the database pool; it retains no client sessions. SDK diagnostics are
 filtered before rendering, and unexpected tool failures use the application's logging,
 which records where they happened without exception messages.
-`auth.py` owns the bounded PostgreSQL pool and the short verification/counting transaction;
-it commits before any snapshot read or response. `problems.py` supplies sanitized public
+`auth.py` owns the bounded PostgreSQL pool and the short verification and quota transaction,
+which commits before snapshot reads. Verification returns the timestamp already written to
+`last_used_at` for quota windows and the usage day. The HTTP boundary then records the final
+status for that UTC day with a single autocommitted upsert after the handler, taking the
+place of the standalone database clock query in the request's round-trip budget. A failed
+usage write is logged by request ID. Migration 007 grants serving execution of the
+increment-only function and reserves direct table access for the database owner. The owner
+uses `rates.py` through `cruzeiro-usage` for ISO week aggregates and 56-day retention.
+`problems.py` supplies sanitized public
 errors, and the request boundary adds server-generated IDs and common headers even to
 framework and unexpected errors. `pagination.py` signs query/snapshot-bound continuation
 state using the release content fingerprint. `representations.py` preserves numeric JSON/CSV
@@ -134,7 +141,8 @@ values and hashes exact response bytes with the snapshot identity and output ver
 conditional reads; table ETags are prepared once during version construction from the
 fingerprint, output version and checksum. `auth.py` charges the hourly file window only
 for GET requests matching the exact table file route in the ASGI scope. `openapi.py`
-describes only the versioned public API. Public API and MCP database connections are released before snapshot reads or response sending;
+describes only the versioned public API. Public API and MCP release the quota connection before snapshot reads
+and the usage connection before sending the response;
 account additions only inspect the in-memory catalog within their account transaction.
 
 `identity.py` verifies Keycloak tokens with PyJWT and performs bounded, cached JWKS reads before

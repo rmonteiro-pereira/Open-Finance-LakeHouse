@@ -1,8 +1,11 @@
 """The existing CLI must invoke real migrations with isolated service settings."""
 
+from datetime import UTC, datetime
 from importlib.resources import files
+from uuid import uuid4
 
 from ofl.cli import main
+from ofl.cruzeiro.keys import KeyRequest, create
 
 
 def test_migration_command(empty_store, monkeypatch, capsys):
@@ -15,6 +18,46 @@ def test_migration_command(empty_store, monkeypatch, capsys):
     assert f"migrations applied: {expected}" in capsys.readouterr().out
     assert main(arguments) == 0
     assert "migrations applied: 0" in capsys.readouterr().out
+
+
+def test_usage_command_prints_weekly_table(store, owner, monkeypatch, capsys):
+    monkeypatch.setenv("OFL_CRUZEIRO_DATABASE_URL", store.migration_url)
+    today = datetime.now(UTC).date()
+    with store.connect() as connection:
+        issued = create(
+            connection,
+            owner,
+            KeyRequest(name="pilot", scopes=("catalog:read",)),
+            store.settings,
+            request_id=uuid4(),
+        )
+        connection.execute(
+            "SELECT record_key_usage(%s, %s, 'api_data', 'catálogo', false)", (issued.key.id, today)
+        )
+    assert main(["cruzeiro-usage", "--weeks", "4", "--prune"]) == 0
+    header, usage = capsys.readouterr().out.splitlines()
+    year, week, _ = today.isocalendar()
+    assert header.split() == [
+        "Key",
+        "ID",
+        "ISO",
+        "week",
+        "Days",
+        "Requests",
+        "Errors",
+        "Families",
+        "Kinds",
+        "(requests)",
+    ]
+    assert usage.split() == [
+        issued.key.id,
+        f"{year:04}-W{week:02}",
+        "1",
+        "1",
+        "0",
+        "api_data",
+        "catálogo=1",
+    ]
 
 
 def test_public_api_command_without_admission_owner(monkeypatch):

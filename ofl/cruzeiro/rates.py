@@ -1,13 +1,17 @@
 """Shared fixed-window request counts maintained atomically by PostgreSQL."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from psycopg import Connection
 from psycopg.rows import tuple_row
 
+from .snapshot_contract import UsageKind
+
 WindowKind = Literal["minute", "day", "files_hour"]
+UsageFamily = Literal["api_data", "api_downloads", "mcp"]
+USAGE_RETENTION_WEEKS = 8
 WINDOW_SECONDS = {"minute": 60, "day": 86400, "files_hour": 3600}
 LIMIT_COLUMNS = {
     "minute": "requests_per_minute",
@@ -53,3 +57,59 @@ def prune_windows(connection: Connection, *, before: datetime) -> int:
     if before.tzinfo is None:
         raise ValueError("timezone-aware retention boundary required")
     return connection.execute("DELETE FROM rate_windows WHERE expires_at <= %s", (before,)).rowcount
+
+
+@dataclass(frozen=True)
+class WeeklyUsage:
+    """Aggregates for a key in the ISO week starting on this UTC date."""
+
+    key_id: str
+    monday: date
+    days_used: int
+    requests: int
+    errors: int
+    families: list[str]
+    kinds: dict[UsageKind, int]
+
+
+def weekly_usage(connection: Connection, *, weeks: int, today: date) -> list[WeeklyUsage]:
+    """Read observed key-weeks, including the current week, with a database owner connection."""
+    if not 1 <= weeks <= USAGE_RETENTION_WEEKS:
+        raise ValueError(f"weeks must be between 1 and {USAGE_RETENTION_WEEKS}")
+    first_monday = today - timedelta(days=today.weekday(), weeks=weeks - 1)
+    with connection.cursor(row_factory=tuple_row) as cursor:
+        cursor.execute(
+            """
+            SELECT key_id, date_trunc('week', utc_day::timestamp)::date AS monday,
+                count(*), sum(request_count)::bigint, sum(error_count)::bigint,
+                array_remove(ARRAY[
+                    CASE WHEN bool_or(data_count > 0) THEN 'api_data' END,
+                    CASE WHEN bool_or(download_count > 0) THEN 'api_downloads' END,
+                    CASE WHEN bool_or(mcp_count > 0) THEN 'mcp' END
+                ], NULL),
+                jsonb_strip_nulls(jsonb_build_object(
+                    'juros', nullif(sum(rates_count), 0),
+                    'inflação', nullif(sum(inflation_count), 0),
+                    'câmbio', nullif(sum(fx_count), 0),
+                    'Tesouro', nullif(sum(treasury_count), 0),
+                    'ações', nullif(sum(equities_count), 0),
+                    'outras', nullif(sum(other_count), 0),
+                    'catálogo', nullif(sum(catalog_count), 0)
+                ))
+            FROM key_daily_usage
+            WHERE utc_day BETWEEN %s AND %s
+            GROUP BY key_id, monday
+            -- Byte order keeps the report the same whatever the database's collation.
+            ORDER BY monday DESC, key_id COLLATE "C"
+            """,
+            (first_monday, today),
+        )
+        return [WeeklyUsage(*row) for row in cursor]
+
+
+def prune_usage(connection: Connection, *, today: date) -> int:
+    """Keep the last eight weeks of UTC dates, including today."""
+    first_day = today - timedelta(weeks=USAGE_RETENTION_WEEKS) + timedelta(days=1)
+    return connection.execute(
+        "DELETE FROM key_daily_usage WHERE utc_day < %s", (first_day,)
+    ).rowcount

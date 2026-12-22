@@ -108,6 +108,7 @@ def test_saved_upgrade_preserves_people_and_keys(empty_store, audit_before_detai
     assert db.migrate(empty_store.migration_url, serving_role=empty_store.serving_role) == [
         "005_saved_items.sql",
         "006_audit_detail.sql",
+        "007_key_daily_usage.sql",
     ]
     with empty_store.connect(migration=True) as connection:
         after = [
