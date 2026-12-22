@@ -5,6 +5,7 @@ import type { DisplaySeries } from "../domain/series";
 import { field, type ParsedQuery } from "../domain/query";
 import { STOCK_SOURCE_LINE, stockCodeFromKey } from "../domain/stock-series";
 import { monthText } from "./chart-rendering";
+import { firstComparisonDrawing, WIDE_PLOT } from "./first-drawing";
 import { ComparisonMatrix, ComparisonSummary, ComparisonWindows } from "./comparison-tables";
 import { ComparisonChart, ComparisonMode, ComparisonRisk, ComparisonSearch, RemoveComparison, HighlightComparison } from "./comparison-controls";
 import { PeriodControl } from "./url-controls";
@@ -92,7 +93,7 @@ export function Comparison({ series, query }: { series: DisplaySeries[]; query: 
                   ))}
                 </div>
                 {selected.some((key) => key.startsWith("focus_") && key.endsWith("fim_ano")) && <p className="meta focus-note">Em janeiro, a previsão passa a se referir ao fim do novo ano.</p>}
-                <ComparisonChart items={items} mode={mode} highlight={highlighted} />
+                <ComparisonChart items={items} mode={mode} highlight={highlighted} firstDrawing={firstComparisonDrawing(items, mode, highlighted, WIDE_PLOT.column)} />
                 <div className="foot">
                   <details className="formula-inline">
                     <summary>Como a base 100 é calculada</summary>

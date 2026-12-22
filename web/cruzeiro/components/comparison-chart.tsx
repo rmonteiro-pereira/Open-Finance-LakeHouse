@@ -1,28 +1,31 @@
 import type { ComparedSeries } from "../domain/comparison";
 import { number } from "../domain/numbers";
-import { chartInspector, drawLine, label, node } from "./chart-rendering";
+import { chartInspector, drawLine, label, node, PHONE_WINDOW_WIDTH, type DrawOptions, type RenderLine } from "./chart-rendering";
 import { niceScale } from "./chart-axes";
 
 /** Approved comparison line geometry with a common normalized monthly base. */
-export function drawComparison(plot: HTMLElement, items: ComparedSeries[], mode: string, highlight: string) {
+export function comparisonChartInput(items: ComparedSeries[], mode: string, highlight: string, phoneWindow: boolean): { lines: RenderLine[]; options: DrawOptions } {
   const variation = mode === "Variação %";
-  drawLine(
-    plot,
-    items.map((item) => ({
-      key: item.key,
-      name: item.name,
-      color: item.color,
-      rows: item.points.map(([date, value]) => [date, variation ? value - 100 : value]),
-      format: (value) => number(value) + (variation ? "%" : ""),
-    })),
-    {
-      height: window.innerWidth < 600 ? 280 : 380,
-      focus: highlight,
-      baseline: variation ? 0 : 100,
-      nonnegative: !variation,
-      tickStep: !variation && items.every((item) => Math.max(...item.points.map((point) => point[1])) - Math.min(...item.points.map((point) => point[1])) < 80) ? 20 : undefined,
-    },
-  );
+  const lines = items.map((item): RenderLine => ({
+    key: item.key,
+    name: item.name,
+    color: item.color,
+    rows: item.points.map(([date, value]) => [date, variation ? value - 100 : value]),
+    format: (value) => number(value) + (variation ? "%" : ""),
+  }));
+  const options = {
+    height: phoneWindow ? 280 : 380,
+    focus: highlight,
+    baseline: variation ? 0 : 100,
+    nonnegative: !variation,
+    tickStep: !variation && items.every((item) => Math.max(...item.points.map((point) => point[1])) - Math.min(...item.points.map((point) => point[1])) < 80) ? 20 : undefined,
+  };
+  return { lines, options };
+}
+
+export function drawComparison(plot: HTMLElement, items: ComparedSeries[], mode: string, highlight: string) {
+  const { lines, options } = comparisonChartInput(items, mode, highlight, window.innerWidth < PHONE_WINDOW_WIDTH);
+  drawLine(plot, lines, options);
 }
 
 export function drawComparisonRisk(plot: HTMLElement, candidates: ComparedSeries[]) {

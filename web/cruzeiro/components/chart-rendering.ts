@@ -1,7 +1,8 @@
 import type { Point } from "../domain/numbers";
 import { axisTickDigits, formatValue, number, dateLabel } from "../domain/numbers";
-import type { CycleMark, SeriesChartProps } from "./chart";
+import type { CycleMark, SeriesChartSettings } from "./chart-settings";
 import { nearestPointIndex, type ThinnedFrom } from "../domain/chart-line";
+import { labelShape, shape, type LabelSettings, type Shape } from "./chart-shapes";
 import { niceScale, dateAxisTicks, drawDateAxis, clipRowsToDomain, valueAtDate, drawEndLabels, drawCycleMarks, type DateAxis } from "./chart-axes";
 
 /** One line in the approved SVG renderer. */
@@ -19,8 +20,7 @@ export type RenderLine = {
 };
 /** Shared geometry for labels and cycle marks. */
 export type Geometry = { xDate: (date: string) => number; y: (value: number) => number; left: number; right: number; top: number; bottom: number; phone: boolean };
-type LabelSettings = { anchor?: string; size?: number; strong?: boolean; sans?: boolean };
-type DrawOptions = {
+export type DrawOptions = {
   focus?: string;
   tickStep?: number;
   height?: number;
@@ -50,6 +50,12 @@ type Inspector = {
   name: string;
   describe: (index: number) => TooltipText[];
 };
+/** A described line chart and what its tooltip needs. */
+export type LineDrawing = { svg: Shape; inspector: Inspector };
+/** Below this plot width the chart drops the names at the end of its lines. */
+export const PHONE_PLOT_WIDTH = 500;
+/** Below this window width the tall charts are lower. */
+export const PHONE_WINDOW_WIDTH = 600;
 let gradientCount = 0;
 /** Portuguese month labels shared by the approved axes. */
 export function monthText(date: string) {
@@ -62,21 +68,14 @@ export function node<K extends keyof SVGElementTagNameMap>(tag: K, attributes: R
   if (textContent !== undefined) element.textContent = textContent;
   return element;
 }
-/** Render the approved SVG elements without changing their order. */
+/** Turn a described drawing into live elements, keeping its order. */
+function svgElement({ tag, attributes, text, children }: Shape): SVGElement {
+  const element = node(tag, attributes, text);
+  element.append(...children.map(svgElement));
+  return element;
+}
 export function label(x: number, y: number, text: string, settings: LabelSettings = {}) {
-  return node(
-    "text",
-    {
-      x,
-      y,
-      "text-anchor": settings.anchor || "start",
-      "font-size": settings.size || 11,
-      "font-weight": settings.strong ? 600 : 400,
-      "font-family": settings.sans ? "var(--font-sans)" : "var(--font-mono)",
-      fill: settings.strong ? "var(--d-text)" : "var(--d-muted)",
-    },
-    text,
-  );
+  return svgElement(labelShape(x, y, text, settings)) as SVGTextElement;
 }
 /** Inspect the published values with pointer or keyboard. */
 export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: Inspector) {
@@ -133,16 +132,11 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     showAt(selected + moves[event.key]);
   };
 }
-/** Render the approved SVG elements without changing their order. */
-export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOptions = {}) {
-  plot.replaceChildren();
+/** Describe a line chart at one width without touching the page. The server draws its first version from this, and the browser every later one. */
+export function lineDrawing(width: number, lines: RenderLine[], options: DrawOptions = {}): LineDrawing | null {
   lines = lines.filter((line) => line.rows.length);
-  if (!lines.length || !lines[0].rows.length) {
-    plot.textContent = "Não há valores neste período. Escolha outro período.";
-    return;
-  }
-  const width = plot.clientWidth;
-  const phone = width < 500;
+  if (!lines.length) return null;
+  const phone = width < PHONE_PLOT_WIDTH;
   const endLabels = !phone && lines.length <= 4;
   const left = options.left || 44;
   const right = width - (endLabels ? 128 : 16);
@@ -165,12 +159,12 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
   const xDate = (date: string) => left + ((Date.parse(date) - firstTime) / (lastTime - firstTime || 1)) * (right - left);
   const x = (index: number) => xDate(dates[index]);
   const y = (value: number) => bottom - ((value - low) / (high - low)) * (bottom - top);
-  const svg = node("svg", { width, height, viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": lines.map((line) => line.name).join(", ") });
+  const svg = shape("svg", { width, height, viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": lines.map((line) => line.name).join(", ") });
   scale.ticks.forEach((value) => {
-    svg.append(node("line", { x1: left, x2: right, y1: y(value), y2: y(value), stroke: value === low ? "var(--d-axis)" : "var(--d-grid)" }));
-    svg.append(label(left - 6, y(value) + 4, options.axis ? options.axis(value, scale.digits, scale.step) : number(value, scale.digits), { anchor: "end" }));
+    svg.children.push(shape("line", { x1: left, x2: right, y1: y(value), y2: y(value), stroke: value === low ? "var(--d-axis)" : "var(--d-grid)" }));
+    svg.children.push(labelShape(left - 6, y(value) + 4, options.axis ? options.axis(value, scale.digits, scale.step) : number(value, scale.digits), { anchor: "end" }));
   });
-  if (options.baseline !== undefined) svg.append(node("line", { x1: left, x2: right, y1: y(options.baseline), y2: y(options.baseline), stroke: "var(--d-axis)", "stroke-dasharray": "3 3" }));
+  if (options.baseline !== undefined) svg.children.push(shape("line", { x1: left, x2: right, y1: y(options.baseline), y2: y(options.baseline), stroke: "var(--d-axis)", "stroke-dasharray": "3 3" }));
   drawDateAxis(svg, ticks, { xDate, y, left, right, top, bottom, phone }, axisRows);
   function pathFor(line: RenderLine) {
     return line.rows.map((row, index) => (index === 0 ? "M" : line.stepped ? "H" : "L") + xDate(row[0]) + (index && line.stepped ? "V" : " ") + y(row[1])).join("");
@@ -184,12 +178,12 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
       .map((row) => "L" + xDate(row[0]) + " " + y(valueAtDate(lines[1].rows, row[0], lines[1].stepped)))
       .join("");
     const gradientId = "band-" + ++gradientCount;
-    const defs = node("defs");
-    const gradient = node("linearGradient", { id: gradientId, x1: 0, y1: 0, x2: 0, y2: 1 });
-    gradient.append(node("stop", { offset: "0%", style: "stop-color:var(--d-c1);stop-opacity:.4" }), node("stop", { offset: "100%", style: "stop-color:var(--d-c1);stop-opacity:.02" }));
-    defs.append(gradient);
-    svg.append(defs);
-    svg.append(node("path", { d: pathFor(upper) + reverse + "Z", fill: "url(#" + gradientId + ")" }));
+    const defs = shape("defs");
+    const gradient = shape("linearGradient", { id: gradientId, x1: 0, y1: 0, x2: 0, y2: 1 });
+    gradient.children.push(shape("stop", { offset: "0%", style: "stop-color:var(--d-c1);stop-opacity:.4" }), shape("stop", { offset: "100%", style: "stop-color:var(--d-c1);stop-opacity:.02" }));
+    defs.children.push(gradient);
+    svg.children.push(defs);
+    svg.children.push(shape("path", { d: pathFor(upper) + reverse + "Z", fill: "url(#" + gradientId + ")" }));
   }
   lines
     .slice()
@@ -197,14 +191,13 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
     .forEach((line) => {
       const focused = !options.focus || options.focus === line.key;
       const color = focused ? line.color : "var(--d-neutral)";
-      svg.append(node("path", { d: pathFor(line), fill: "none", stroke: color, "stroke-width": focused ? 2.5 : 1.75, "stroke-linecap": "round", "stroke-linejoin": "round", class: "ln" }));
+      svg.children.push(shape("path", { d: pathFor(line), fill: "none", stroke: color, "stroke-width": focused ? 2.5 : 1.75, "stroke-linecap": "round", "stroke-linejoin": "round", class: "ln" }));
       const last = line.rows.at(-1)!;
-      svg.append(node("circle", { cx: xDate(last[0]), cy: y(last[1]), r: 4, fill: color, stroke: "var(--d-surface)", "stroke-width": 2 }));
+      svg.children.push(shape("circle", { cx: xDate(last[0]), cy: y(last[1]), r: 4, fill: color, stroke: "var(--d-surface)", "stroke-width": 2 }));
     });
   if (endLabels) drawEndLabels(svg, lines, { xDate, y, left, right, top, bottom, phone }, options.endLabelGap);
   drawCycleMarks(svg, options.marks || [], lines[0], { xDate, y, left, right, top, bottom, phone });
-  plot.append(svg);
-  chartInspector(plot, svg, {
+  const inspector: Inspector = {
     width,
     left,
     right,
@@ -224,14 +217,25 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
         }),
       ];
     },
-  });
+  };
+  return { svg, inspector };
 }
 
-/** Set up the approved axes and labels once the plot has a visible width. */
-export function drawSeriesChart(host: HTMLElement, {
-  lines, history, band, marks, compact, valueScale, valueSuffix, dateAxis,
-  currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel,
-}: Required<Omit<SeriesChartProps, "title" | "bars" | "dateDomain" | "endLabelGap">> & Pick<SeriesChartProps, "dateDomain" | "endLabelGap"> & { history: boolean }) {
+/** Draw a line chart at the plot's own width and let people inspect its values. */
+export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOptions = {}) {
+  const drawing = lineDrawing(plot.clientWidth, lines, options);
+  if (!drawing) {
+    plot.textContent = "Não há valores neste período. Escolha outro período.";
+    return;
+  }
+  const svg = svgElement(drawing.svg) as SVGSVGElement;
+  plot.replaceChildren(svg);
+  chartInspector(plot, svg, drawing.inspector);
+}
+
+/** Set up the approved lines, axes and labels of a series chart. */
+export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boolean): { lines: RenderLine[]; options: DrawOptions } {
+  const { lines, history, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel } = settings;
   const shortNames: Record<string, string> = {
     selic_meta: "Meta Selic",
     ipca_12m: "IPCA 12 meses",
@@ -253,10 +257,10 @@ export function drawSeriesChart(host: HTMLElement, {
     precise: valueScale === 1 ? undefined : (value) => formatValue(item.unit, value),
   }));
   let height = compact ? 150 : 230;
-  if (history) height = window.innerWidth < 600 ? 300 : 380;
+  if (history) height = phoneWindow ? 300 : 380;
   let left = compact && lines[0]?.unit === "brl" ? 60 : 44;
   if (currencyAxis) left = 94;
-  drawLine(host, rendered, {
+  const options: DrawOptions = {
     height,
     left,
     dateAxis,
@@ -275,5 +279,12 @@ export function drawSeriesChart(host: HTMLElement, {
       if (currencyAxis || (compact && lines[0]?.unit === "brl")) return "R$ " + number(value, trimAxisDecimals ? axisTickDigits(value) : 2);
       return number(value, digits) + (lines[0]?.unit.startsWith("percent") ? "%" : "");
     },
-  });
+  };
+  return { lines: rendered, options };
+}
+
+/** Draw a series chart once the plot has a visible width. */
+export function drawSeriesChart(host: HTMLElement, settings: SeriesChartSettings) {
+  const { lines, options } = seriesChartInput(settings, window.innerWidth < PHONE_WINDOW_WIDTH);
+  drawLine(host, lines, options);
 }

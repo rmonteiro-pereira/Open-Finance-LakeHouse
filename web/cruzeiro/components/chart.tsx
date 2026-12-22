@@ -2,54 +2,15 @@
 
 import { useCallback, useId, useState } from "react";
 import { ChartPlot, useVisiblePlot } from "./chart-plot";
-import type { DateAxis } from "./chart-axes";
-import type { ThinnedFrom } from "../domain/chart-line";
+import { chartSettings, type SeriesChartProps } from "./chart-settings";
 import { shiftMonths, type Point } from "../domain/numbers";
 
-/** One rendered series, with only the observations used in this chart. */
-export type ChartLine = { key: string; name: string; endLabel?: string; endLabelAtPoint?: boolean; unit: string; points: Point[]; stepped?: boolean; thinnedFrom?: ThinnedFrom };
-/** A real change annotated on the history. */
-export type CycleMark = { date: string; value: number; title: string; detail: string };
-
-/** Approved SVG geometry, with public observations supplied by the route. */
 /** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
 const legendNames: Record<string, string> = { selic_meta: "Meta Selic" };
 
-export type SeriesChartProps = {
-  lines: ChartLine[];
-  title: string;
-  bars?: boolean;
-  band?: boolean;
-  marks?: CycleMark[];
-  compact?: boolean;
-  valueScale?: number;
-  valueSuffix?: string;
-  dateAxis?: DateAxis;
-  currencyAxis?: boolean;
-  trimAxisDecimals?: boolean;
-  dateDomain?: [string, string];
-  endLabelGap?: number;
-  unavailableLabel?: string;
-};
-
-const noMarks: CycleMark[] = [];
-
-export function Chart({
-  lines,
-  title,
-  bars = false,
-  band = false,
-  marks = noMarks,
-  compact = false,
-  valueScale = 1,
-  valueSuffix = "",
-  dateAxis = "observations",
-  currencyAxis = false,
-  trimAxisDecimals = false,
-  dateDomain,
-  endLabelGap,
-  unavailableLabel = "sem dado",
-}: SeriesChartProps) {
+/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. */
+export function Chart({ firstDrawing, ...props }: SeriesChartProps & { firstDrawing?: string }) {
+  const { lines, title, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel } = props;
   const hasPoints = lines.some((line) => line.points.length);
   const history = title.startsWith("Histórico");
   const load = useCallback(async () => {
@@ -58,23 +19,9 @@ export function Chart({
       return (host: HTMLDivElement) => drawBars(host, lines[0].key, lines[0].points);
     }
     const { drawSeriesChart } = await import("./chart-rendering");
-    return (host: HTMLDivElement) =>
-      drawSeriesChart(host, {
-        lines,
-        history,
-        band,
-        marks,
-        compact,
-        valueScale,
-        valueSuffix,
-        dateAxis,
-        currencyAxis,
-        trimAxisDecimals,
-        dateDomain,
-        endLabelGap,
-        unavailableLabel,
-      });
-  }, [lines, history, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel]);
+    const settings = chartSettings({ title, lines, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel });
+    return (host: HTMLDivElement) => drawSeriesChart(host, settings);
+  }, [title, lines, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel]);
   return (
     <>
       {bars && (
@@ -100,7 +47,7 @@ export function Chart({
       {!hasPoints && !bars ? (
         <div className="plot">Não há valores neste período. Escolha outro período.</div>
       ) : (
-        <ChartPlot className="plot" load={load} data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"} data-key={lines[0]?.key} data-reserve data-history={history || undefined} />
+        <ChartPlot className="plot" load={load} data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"} data-key={lines[0]?.key} data-reserve data-history={history || undefined} firstDrawing={firstDrawing} />
       )}
     </>
   );

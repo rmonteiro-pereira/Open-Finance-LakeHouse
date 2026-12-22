@@ -376,6 +376,22 @@ button.select {
   }
 }
 
+/* The server draws a phone and a wide version of the first chart. The plot's own width decides which one shows, as it does in the browser's drawing. */
+.first-drawing {
+  container-type: inline-size;
+}
+.first-drawing > [data-size="phone"] {
+  display: none;
+}
+@container (max-width: 499.98px) {
+  .first-drawing > [data-size="phone"] {
+    display: block;
+  }
+  .first-drawing > [data-size="wide"] {
+    display: none;
+  }
+}
+
 /* Keep the footer below the first viewport while streamed data replaces the short loading state. */
 .ofl .content:has([aria-label="Carregando"]) {
   min-height: 100svh;

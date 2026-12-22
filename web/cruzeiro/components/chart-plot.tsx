@@ -75,8 +75,10 @@ export function useVisiblePlot(load: Load, redrawOnResize = true) {
   return plot;
 }
 
-/** The server emits the plot box while the browser loads the renderer. */
-export function ChartPlot({ load, ...attributes }: HTMLAttributes<HTMLDivElement> & { load: Load }) {
+/** The server emits the plot box, with a first drawing when the page has one, while the browser loads the renderer. */
+export function ChartPlot({ load, firstDrawing, ...attributes }: HTMLAttributes<HTMLDivElement> & { load: Load; firstDrawing?: string }) {
   const plot = useVisiblePlot(load);
-  return <div {...attributes} ref={plot} />;
+  // The markup comes from our own drawing code, which escapes every label. The renderer replaces it as a whole.
+  const content = firstDrawing ? { __html: firstDrawing } : undefined;
+  return <div {...attributes} ref={plot} dangerouslySetInnerHTML={content} />;
 }

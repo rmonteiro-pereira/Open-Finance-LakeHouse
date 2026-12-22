@@ -85,12 +85,12 @@ export function HighlightComparison({ seriesKey, active, children }: { seriesKey
 }
 
 /** Keep a fixed plot box until the selected comparison can be drawn. */
-export function ComparisonChart({ items, mode, highlight }: { items: ComparedSeries[]; mode: string; highlight: string }) {
+export function ComparisonChart({ items, mode, highlight, firstDrawing }: { items: ComparedSeries[]; mode: string; highlight: string; firstDrawing?: string }) {
   const load = useCallback(async () => {
     const { drawComparison } = await import("./comparison-chart");
     return (host: HTMLDivElement) => drawComparison(host, items, mode, highlight);
   }, [items, mode, highlight]);
-  return <ChartPlot className="plot" data-chart="comparison" data-reserve load={load} />;
+  return <ChartPlot className="plot" data-chart="comparison" data-reserve load={load} firstDrawing={firstDrawing} />;
 }
 
 export function ComparisonRisk({ items }: { items: ComparedSeries[] }) {
