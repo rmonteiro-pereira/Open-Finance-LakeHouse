@@ -78,6 +78,34 @@ test("heights and lines are the ones the browser draws", () => {
   }
 });
 
+/** The height of a stepped path at a position, read the way a browser draws it. */
+function steppedHeight(path, position) {
+  let [, height] = path.match(/^M[\d.]+ ([\d.]+)/).map(Number);
+  for (const [, x, next] of path.matchAll(/H([\d.]+)V([\d.]+)/g)) {
+    if (position < Number(x)) return height;
+    height = Number(next);
+  }
+  return height;
+}
+
+test("a stepped line leaves out the days that keep the value and still draws the same steps", () => {
+  const day = (index) => new Date(Date.UTC(2025, 0, 1 + index)).toISOString().slice(0, 10);
+  const rate = (index) => (index < 40 ? 12 : index < 41 ? 12.5 : index < 90 ? 13 : 12);
+  const points = Array.from({ length: 120 }, (_, index) => [day(index), rate(index)]);
+  const stepped = { ...chart, lines: [{ ...chart.lines[0], stepped: true, points }] };
+  const { lines, options } = seriesChartInput(chartSettings(stepped), false);
+  const full = lineDrawing(WIDE, lines, options).svg.children.find((item) => item.tag === "path").attributes.d;
+  const [, short] = firstSeriesDrawing(stepped, WIDE).split('data-size="wide"')[1].match(/<path d="([^"]+)"/);
+  expect(full.match(/H/g).length).toBe(119);
+  expect(short.match(/H/g).length).toBe(4);
+  const dayWidth = (WIDE - 128 - 44) / 119;
+  for (let index = 0; index < 119; index++) {
+    const middleOfDay = 44 + (index + 0.5) * dayWidth;
+    expect(Math.abs(steppedHeight(short, middleOfDay) - steppedHeight(full, middleOfDay))).toBeLessThan(0.01);
+  }
+  expect(short.match(/H([\d.]+)V[\d.]+$/)[1]).toBe(String(WIDE - 128));
+});
+
 test("names from the catalog are escaped", () => {
   const html = firstSeriesDrawing(chart, WIDE);
   expect(html).not.toContain("<reais>");

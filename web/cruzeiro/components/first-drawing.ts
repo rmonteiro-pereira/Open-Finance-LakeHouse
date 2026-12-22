@@ -32,7 +32,23 @@ function rounded(value: number): number {
 
 /** Shorter coordinates keep the page small. A hundredth of a pixel cannot be seen. */
 function roundedPath(path: string): string {
-  return path.replace(/-?\d+\.\d+/g, (value) => String(rounded(Number(value))));
+  const shortPath = path.replace(/-?\d+\.\d+/g, (value) => String(rounded(Number(value))));
+  return withoutRepeatedSteps(shortPath);
+}
+
+/** A stepped line has a point for every day, but most days keep the value. One horizontal stroke to the next change draws the same line. */
+function withoutRepeatedSteps(path: string): string {
+  const steps = path.match(/H[^HV]+V[^HV]+/g);
+  if (!steps) return path;
+  const start = path.slice(0, path.indexOf("H"));
+  let height = start.split(" ")[1];
+  const kept = steps.filter((step, index) => {
+    const nextHeight = step.split("V")[1];
+    const changes = nextHeight !== height;
+    height = nextHeight;
+    return changes || index === steps.length - 1;
+  });
+  return start + kept.join("");
 }
 
 /** Place a shape by its share of the space between the axes, so it stays right at any width. Labels outside the axes keep their distance to them. */
