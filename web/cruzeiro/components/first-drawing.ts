@@ -2,6 +2,7 @@ import type { ComparedSeries } from "../domain/comparison";
 import { chartSettings, type SeriesChartProps } from "./chart-settings";
 import { lineDrawing, PHONE_PLOT_WIDTH, seriesChartInput, type DrawOptions, type LineDrawing, type RenderLine } from "./chart-rendering";
 import type { Shape } from "./chart-shapes";
+import { DECISION_TEXT } from "./chart-marks";
 import { comparisonChartInput } from "./comparison-chart";
 
 /**
@@ -77,7 +78,9 @@ function stretchedDrawing({ svg, left, right, inspector }: LineDrawing, size: "p
   const height = Number(svg.attributes.height);
   const content = svg.children.map((item) => stretchedShape(item, left, right, height)).join("");
   const style = `margin-left:${left}px;width:calc(100% - ${left + width - right}px);max-width:none;overflow:visible`;
-  const frame = { height, role: "img", "aria-label": svg.attributes["aria-label"], style };
+  const frame: Record<string, string | number> = { height, role: "img", "aria-label": svg.attributes["aria-label"], style };
+  // The key of the decisions depends on the text that fits at this width.
+  if (svg.attributes[DECISION_TEXT]) frame[DECISION_TEXT] = svg.attributes[DECISION_TEXT];
   return markup("div", { "data-size": size }, markup("svg", frame, content));
 }
 

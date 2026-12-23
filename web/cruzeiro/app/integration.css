@@ -285,6 +285,24 @@ button.select {
   flex: none;
 }
 
+/* A dot that can be chosen. Some browsers draw no outline around SVG shapes, so the focused dot also gets a thick ring. */
+.plot [data-dot][role="radio"] {
+  cursor: pointer;
+}
+.plot [data-dot][role="radio"]:focus-visible {
+  stroke: var(--d-accent);
+  stroke-width: 5;
+}
+
+/* A named place of the axis that can be chosen. Its column is transparent, so only the one with the focus has an outline. */
+.plot [data-position]:focus {
+  outline: none;
+}
+.plot [data-position]:focus-visible {
+  stroke: var(--d-accent);
+  stroke-width: 2;
+}
+
 .series-layout > .titlebar {
   grid-column: 1 / -1;
 }
@@ -390,6 +408,15 @@ button.select {
     min-height: 300px;
   }
 }
+/* A chart with its own height reserves that one. */
+.plot[data-reserve][data-measured] {
+  min-height: var(--plot-height);
+}
+@media (max-width: 599px) {
+  .plot[data-reserve][data-measured] {
+    min-height: var(--phone-plot-height);
+  }
+}
 
 /*
  * The server draws a phone and a wide version of the first chart. The browser picks the height from the window and the labels from the plot,
@@ -413,6 +440,34 @@ button.select {
     .first-drawing > [data-size="wide"] {
       display: block;
     }
+  }
+}
+
+/*
+ * The key under a chart explains the text of its decisions: changes, or signs where changes do not fit.
+ * The browser's drawing has one text. The server's two versions can differ, so each one counts only in the windows that show it.
+ */
+.decision-key [data-key="signs"],
+.plot:has(> svg[data-decision-text="signs"]) + .decision-key [data-key="numbers"] {
+  display: none;
+}
+.plot:has(> svg[data-decision-text="signs"]) + .decision-key [data-key="signs"] {
+  display: inline;
+}
+@media (max-width: 599.98px) {
+  .plot:has([data-size="phone"] > svg[data-decision-text="signs"]) + .decision-key [data-key="signs"] {
+    display: inline;
+  }
+  .plot:has([data-size="phone"] > svg[data-decision-text="signs"]) + .decision-key [data-key="numbers"] {
+    display: none;
+  }
+}
+@media (min-width: 600px) {
+  .plot:has([data-size="wide"] > svg[data-decision-text="signs"]) + .decision-key [data-key="signs"] {
+    display: inline;
+  }
+  .plot:has([data-size="wide"] > svg[data-decision-text="signs"]) + .decision-key [data-key="numbers"] {
+    display: none;
   }
 }
 

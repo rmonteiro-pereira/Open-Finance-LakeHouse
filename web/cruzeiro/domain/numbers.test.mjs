@@ -232,3 +232,13 @@ test("scaled flow ticks keep the currency unit and only the decimals needed by t
   expect(`${formatValue("brl", 5, digits)} mi`).toBe("R$ 5 mi");
   expect(formatValue("brl", 30, axisTickDigits(30))).toBe("R$ 30");
 });
+
+test("changes in basis points are whole, with a sign that is not a hyphen", async () => {
+  const { formatValue, signedPoints, withMinusSign } = await import("./numbers");
+  expect([25, -25, 0, -0.4, 0.4, -41.6, 1250].map(signedPoints)).toEqual(["+25", "−25", "0", "0", "0", "−42", "+1.250"]);
+  expect(formatValue("basis_points", 12)).toBe("+12 pontos-base");
+  expect(formatValue("basis_points", -12.2, 1)).toBe("−12 pontos-base");
+  expect(formatValue("basis_points", 0)).toBe("0 pontos-base");
+  expect(formatValue("basis_points", NaN)).toBe("sem dado");
+  expect(["-1,50%", "1,50%", "R$ -5,00", "+12 pontos-base", "−42 pontos-base"].map(withMinusSign)).toEqual(["−1,50%", "1,50%", "R$ −5,00", "+12 pontos-base", "−42 pontos-base"]);
+});

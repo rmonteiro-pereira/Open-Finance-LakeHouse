@@ -169,3 +169,68 @@ When the server starts, `instrumentation.ts` calls `server/warm-up.ts`, which wa
 - `CRUZEIRO_CACHE_REVALIDATE_SECONDS` (default 600) sets the renewal period of the `snapshot` profile. Next fixes the profile when it builds, so the container image ignores the variable at run time; it is only for measuring renewals, and must be set when building. `CRUZEIRO_CACHE_MAX_BYTES` (default 67108864) is the run-time setting: the byte budget of the cache handler. Both must be whole numbers above zero; anything else stops the server at startup. When the handler refuses an entry larger than the budget, or evicts one younger than its revalidate time, it logs one JSON line on the warning stream: the budget is then too small. Measure with `bun cruzeiro/test-support/measure-renewal.mjs [SNAPSHOT_URL] [--fail-real-interest]` (the flag makes the stub answer 503 for the real-interest table) (after `bun run cruzeiro:build`, in `web/`) starts the built site with `next start` under Bun (the image runs `node server.js`) under a systemd scope with 256 MiB, no swap and 30% of a CPU, behind a local stub of the snapshot. It visits about 70 different pages, renews every 40 s, switches `latest.json` to a second release name mid-run, and prints the time of `/`, `/series`, `/acoes` and `/conectar` (with the release it shows) every few seconds, the slowest `/healthz` and the memory peak of the scope.
 
 CSS selects the Cruzeiro catalog and stock layouts at first paint. Catalog trends reserve their SVG size in the HTML and generate paths only when their container has a width. The first line chart of a series, bond, yield-curve or comparison page is also in the HTML, so it shows before any script runs. `chart-rendering.ts` describes a chart as plain shapes (`chart-shapes.ts`); the browser turns them into elements at the plot's own width, and `first-drawing.ts` turns the same shapes into markup on the server. The server cannot measure the plot, so it writes a phone and a wide version with positions in shares of the plot, and a container query shows the one that fits. At a 390 px phone and a 1440 px laptop it matches the browser's drawing. At other widths the lines match, but the date labels may move when the browser takes over, and on narrower phones the yield curve may gain a row of dates. In a few tablet widths, where the window and the plot disagree on the size, no first drawing shows and the reserved box waits for the browser. Only the drawing of the first render is used; later choices redraw in the browser. Charts further down are drawn only by the browser, to keep the page small. The stock list likewise creates candle canvases only for the displayed layout and releases them when that layout is hidden. The root layout preloads the Latin subset of Manrope and Geist Mono as WOFF2. Manrope’s remaining glyphs load when needed, with the original font metrics. The header search opens its field before rendering suggestions. Comparison search receives only searchable metadata.
+
+### Chart marks
+
+`Chart` draws optional marks for the pages that ask for them. A chart without them keeps its drawing. The types and their comments are in `cruzeiro/components/chart-settings.ts`.
+
+```tsx
+<Chart
+  title="Taxas por vencimento"
+  lines={[{ key: "di", name: "Prefixada", unit: "percent", points, color: "var(--d-c1)", dash: "8 4", dots: [{ key: "jan-29", date: "2029-01-01", value: 12.4, earlier: 12.1, name: "Prefixada, jan/29" }] }]}
+  annotations={{ chosenDot: "jan-29", endLabels: { placement: "column", gutter: 112 } }}
+/>
+```
+
+- A line can bring its own `color` (a `--d-` token), `dash`, `width` and `dots`. A value that is not a number leaves a gap, except in a `band` chart.
+- More line options: `sharp` gives square ends and corners, `hideStroke` and `hideEndDot` leave out the stroke or the automatic end dot, `hideInTooltip` keeps the line out of the tooltip, and `valueDigits` sets the decimal places of its values.
+- The unit `basis_points` writes whole numbers with a sign, such as "+25 pontos-base", and ignores `valueDigits`.
+- A dot can be `hollow`, and an `earlier` value adds a stem to it. A chart with dots shows its values only at the dots, and only the dots of that date unless `nameMissingValues` is set.
+- `annotations` holds the marks of the whole chart: `endLabels`, `dayMark`, `shadeBelowZero`, `dotSpacing`, `chosenDot`, `decisions`, `stepValues`, `valueRange`, `tooltipLines` and `nameMissingValues`. The `dayMark` is under the lines, or over them with `overLines`.
+- `decisions` marks the Copom decisions under the plot, with the change in basis points. Where the changes would touch, each mark shows only ▲, ▼ or –. Put `<DecisionKey />` right after the chart: it explains the changes or the signs, whichever the drawing shows. The tooltip adds the `detail` of the decision on its date.
+- `stepValues` writes the values of one stepped line on its steps, over them or under them when lower than a `reference` line. Give the line a last point at the end of its last step. Values that do not fit stay in the tooltip, which then stops once per step.
+- `valueRange` paints a flat area from a lowest to a highest value, such as the answers of the Focus survey. Each point is `[date, low, high]`, so both edges always belong to the same date, and NaN leaves a gap. With `stepped`, both edges change together at each date. The `band` property is another mark: the gradient between two lines.
+- `tooltipLines` replaces what the tooltip reads at each date, so that the rate and the price of a bond can say the same in both charts. `nameMissingValues` names every line at each stop, with "sem dado" where it has no value. A line with its own `width` or `dash` has a sample of itself in the tooltip.
+- `onChooseDot` is a property of `Chart`, for browser components. It turns the dots into a group of options: a click within 22 px chooses the nearest dot, the arrows, Home and End move between dots, and Enter or the space bar chooses. Each dot announces what its tooltip shows.
+- `measures` sets the sizes of one chart: `height`, `margins` (`top`, `right`, `bottom`, `left`), the value axis (`scale`, `scaleValues`, `gridColor`, `valueText`), where the pointer line starts (`pointerTop`) and `lastLineOnTop`. `phoneMeasures` replaces them in a phone window, each margin on its own. The page reserves the height given here.
+- `margins` is the space between the plot and each side of the drawing. `margins.right` wins over the `gutter` of the end labels, but names that need more room still get it.
+- `scale: "snug"` ends at the steps around the values, and `"halfPoint"` uses half-point steps. `scaleValues` lists values the scale has to reach, such as 0 and 100.
+- `dateAxis` can be `{ kind: "spaced", size, below, spacing }`, which writes as many dates as fit. `monthly` keeps the first date of each month, and `endSpace` keeps the last date inside the drawing.
+- `dateAxis` can also be `{ kind: "positions", positions, size, below, spacing }`, for places at equal distances such as Copom meetings. Each place has a `key`, which the points of the lines and the `dayMark` use in place of a date. Its `name` starts the tooltip and its `axisText` is written on the axis; a place without a `name` only holds values. Where a line has no point, it has a gap and the tooltip says "sem dado". `phoneSpacing` replaces `spacing` in a phone window.
+- `onChoosePosition` is a property of `Chart`, for browser components. It works like `onChooseDot` on the named places, with the choice in `annotations.chosenPosition`. A click anywhere in the drawing chooses the nearest place. The chart tells the choice to people who hear it, and the page shows it.
+
+```tsx
+<Chart
+  title="Selic por reunião"
+  lines={[{ key: "focus", name: "Focus", unit: "percent", stepped: true, points: [["today", 15], ["R1/2027", 14.75]] }]}
+  dateAxis={{
+    kind: "positions",
+    positions: [{ key: "today" }, { key: "R1/2027", name: "27/01/2027", axisText: "jan/27" }],
+    size: 9,
+    below: 21,
+    spacing: 46,
+    phoneSpacing: 48,
+  }}
+  annotations={{ chosenPosition: meeting, dayMark: { date: "today", text: "21/12/2026" } }}
+  onChoosePosition={setMeeting}
+/>
+```
+
+- `sharedMarker` links charts that show the same dates, such as the rate and the price of a bond. Create one with `const [marker] = useState(createSharedMarker)` (`chart-shared-marker.ts`) and give it to each chart: `<Chart sharedMarker={marker} … />`. Reading a date in one chart marks the same date in the others.
+- `minusSign` writes negative numbers with "−" on the axis and in the values.
+
+```tsx
+<Chart
+  title="Inclinação da curva"
+  lines={[{ key: "slope", name: "Inclinação", unit: "basis_points", points, sharp: true, hideEndDot: true }]}
+  dateAxis={{ kind: "spaced", size: 11, below: 22, spacing: 65, endSpace: 25 }}
+  minusSign
+  annotations={{ endLabels: { placement: "none" } }}
+  measures={{ height: 260, margins: { top: 15, right: 12, bottom: 30, left: 46 }, scale: "snug", scaleValues: [0] }}
+  phoneMeasures={{ height: 300, margins: { right: 8 } }}
+/>
+```
+
+- `ChangeBars` draws the `changes` between two days as bars with their values, in basis points. Give it the `dateDomain`, `measures` and `phoneMeasures` of the chart above, so that each bar stands under its date. The chart above must not widen its right side for long end names, nor use the `years` axis. It grows when the values need more rows.
+- `ChanceBar` draws one chance as a bar, with a tick at an `earlier` chance. The table around it writes the numbers.
+- Placed names are measured by character count, because the chart font is monospaced. They wrap between words, never touch and never leave the drawing, and the chart grows when they need more height.
