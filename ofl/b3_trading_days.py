@@ -64,5 +64,7 @@ def load_known_absences(path: Path | None = None) -> list[KnownAbsence]:
     for absence in absences:
         closed_days = [day for day in absence.days if not is_trading_day(day)]
         if closed_days:
-            raise ValueError(f"{source.name}: B3 does not trade on {closed_days[0]}, so nothing is absent that day")
+            raise ValueError(
+                f"{source.name}: B3 does not trade on {closed_days[0]}, so nothing is absent that day"
+            )
     return absences

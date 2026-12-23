@@ -15,8 +15,16 @@ import requests
 from deltalake import DeltaTable
 from structlog.testing import capture_logs
 
+from ofl.b3_trading_days import KnownAbsence, trading_days
 from ofl.ingestion import b3_arquivos, landing, run_ingestion
 from ofl.ingestion.b3_arquivos import B3NoAnswerError, B3RefusedError
+from ofl.ingestion.b3_missing_days import (
+    EVERY_CONTRACT,
+    MissingDay,
+    find_missing_days,
+    missing_windows,
+)
+from ofl.platform import metrics
 from ofl.platform.http import RequestLimitExceeded
 from ofl.registry import HostRequestLimit, RequestLimits, load_registry
 
@@ -105,6 +113,28 @@ def collect(key=QUOTES, **changes):
     run_ingestion(series.model_copy(update={"extra": series.extra | changes}))
 
 
+@pytest.fixture
+def pushed(monkeypatch):
+    """What the gateway holds for a group: the last value and labels of each metric name, as a POST replaces them."""
+    groups = {}
+
+    def push(group, body):
+        for line in body.splitlines():
+            series, value = line.rsplit(" ", 1)
+            groups.setdefault(group, {})[series.split("{")[0]] = (series, float(value))
+
+    monkeypatch.setattr(metrics, "_push", push)
+    return groups
+
+
+def missing_gauge(pushed, key=QUOTES):
+    return pushed[key]["ofl_missing_trading_days"]
+
+
+def missing_days_entry(logs):
+    return next((entry for entry in logs if entry["event"] == "b3_missing_days"), None)
+
+
 def days_without_data(logs):
     return {
         entry["date"]: (entry["reason"], entry["log_level"])
@@ -135,7 +165,9 @@ def test_each_reason_is_logged_and_the_other_days_are_stored(portal, bronze):
     }
 
 
-def test_a_trading_day_without_a_file_is_a_warning_and_a_holiday_is_not(portal, bronze, monkeypatch):
+def test_a_trading_day_without_a_file_is_a_warning_and_a_holiday_is_not(
+    portal, bronze, monkeypatch
+):
     monkeypatch.setenv("OFL_B3_WINDOW", "2026-11-19..2026-11-20")
     with capture_logs() as logs:
         collect()
@@ -147,7 +179,9 @@ def test_a_trading_day_without_a_file_is_a_warning_and_a_holiday_is_not(portal, 
 
 @pytest.mark.parametrize("step", ["token_status", "file_status"])
 @pytest.mark.parametrize("status", [401, 403, 429])
-def test_a_refusal_stops_the_run_and_fails_it_after_storing_what_arrived(portal, bronze, step, status):
+def test_a_refusal_stops_the_run_and_fails_it_after_storing_what_arrived(
+    portal, bronze, step, status
+):
     portal.files = {day: quote_file(day) for day in (TUESDAY, WEDNESDAY, THURSDAY)}
     setattr(portal, step, {WEDNESDAY: status})
     with pytest.raises(B3RefusedError, match=f"2026-12-16 with HTTP {status}"):
@@ -187,3 +221,136 @@ def test_a_refused_snapshot_run_keeps_the_stored_instruments(portal, bronze, mon
     with pytest.raises(B3RefusedError):
         collect("b3_instruments")
     assert bronze("b3_instruments") == [WEDNESDAY]
+
+
+FRIDAY, MONDAY = date(2026, 12, 11), date(2026, 12, 14)
+GROUPS = ["DI1", "DAP", "CPM"]
+
+
+def stored(*days, contracts=CONTRACTS):
+    rows = [(day, symbol) for day in days for symbol in contracts]
+    return pl.DataFrame(rows, schema={"date": pl.Date, "symbol": pl.String}, orient="row")
+
+
+def absence(day, group=None):
+    return KnownAbsence(file="F", contract_group=group, reason="invented", days=(day,))
+
+
+def test_a_day_and_a_contract_group_are_missing_until_they_are_stored():
+    without_dap = stored(MONDAY, contracts=("DI1F27", "CPMF27C100000"))
+    found = find_missing_days(
+        pl.concat([stored(TUESDAY), without_dap]), trading_days(FRIDAY, TUESDAY), GROUPS, []
+    )
+    assert found == [MissingDay(FRIDAY, (EVERY_CONTRACT,)), MissingDay(MONDAY, ("DAP",))]
+
+
+def test_a_known_absence_covers_only_its_own_day_and_contracts():
+    only_di = stored(MONDAY, TUESDAY, contracts=("DI1F27",))
+    known = [absence(FRIDAY), absence(MONDAY, "DAP")]
+    found = find_missing_days(only_di, trading_days(FRIDAY, TUESDAY), GROUPS, known)
+    assert found == [MissingDay(MONDAY, ("CPM",)), MissingDay(TUESDAY, ("DAP", "CPM"))]
+
+
+def test_days_in_a_row_make_one_window_over_weekends_and_holidays():
+    whole = (EVERY_CONTRACT,)
+    before_christmas, after_christmas = date(2026, 12, 23), date(2026, 12, 28)
+    missing = [
+        MissingDay(FRIDAY, whole),
+        MissingDay(MONDAY, whole),
+        MissingDay(TUESDAY, ("DAP",)),
+        MissingDay(before_christmas, whole),
+        MissingDay(after_christmas, whole),
+    ]
+    assert [str(window) for window in missing_windows(missing)] == [
+        "2026-12-11..2026-12-14 (every contract)",
+        "2026-12-15..2026-12-15 (DAP)",
+        "2026-12-23..2026-12-28 (every contract)",
+    ]
+
+
+def test_a_missing_day_raises_one_steady_alert_that_clears_when_the_day_arrives(
+    portal, bronze, pushed, monkeypatch
+):
+    portal.files = {day: quote_file(day) for day in (FRIDAY, TUESDAY, WEDNESDAY)}
+    with capture_logs() as logs:
+        collect(lookback_days=5, history_from=str(FRIDAY))
+
+    first_notice = missing_gauge(pushed)
+    assert first_notice[1] == 1
+    monday_epoch = 1_797_206_400
+    assert pushed[QUOTES]["ofl_missing_trading_days_first_timestamp_seconds"][1] == monday_epoch
+    assert pushed[QUOTES]["ofl_missing_trading_days_last_timestamp_seconds"][1] == monday_epoch
+    entry = missing_days_entry(logs)
+    assert entry["log_level"] == "error"
+    assert entry["load_with"] == [f"OFL_B3_WINDOW={MONDAY}..{MONDAY} ofl ingest --series {QUOTES}"]
+    # The run itself is a success: the days that arrived are stored and the series is not marked as failed.
+    assert bronze() == [FRIDAY, TUESDAY, WEDNESDAY]
+    assert pushed[QUOTES]["ofl_ingest_failed"][1] == 0
+
+    # The next daily run finds the same gap: same labels and value, so it is the same alert.
+    collect(history_from=str(FRIDAY))
+    assert missing_gauge(pushed) == first_notice
+
+    # A person loads the window, and the alert clears.
+    portal.files[MONDAY] = quote_file(MONDAY)
+    monkeypatch.setenv("OFL_B3_WINDOW", f"{MONDAY}..{MONDAY}")
+    with capture_logs() as logs:
+        collect(history_from=str(FRIDAY))
+    assert missing_gauge(pushed) == (first_notice[0], 0)
+    assert missing_days_entry(logs) is None
+
+
+def test_a_growing_gap_keeps_the_labels_of_its_alert(pushed):
+    series = load_registry().series[QUOTES]
+    metrics.record_missing_days(series, [MONDAY])
+    labels, _count = missing_gauge(pushed)
+    metrics.record_missing_days(series, [MONDAY, TUESDAY])
+    assert missing_gauge(pushed) == (labels, 2)
+
+
+def test_a_file_without_a_contract_group_is_noticed(portal, bronze, pushed):
+    portal.files = {TUESDAY: quote_file(TUESDAY, contracts=("DI1F27", "DAPK27"))}
+    with capture_logs() as logs:
+        collect(history_from=str(TUESDAY))
+    # The 15th is a known absence of DAP at B3, but nothing explains the missing Copom options.
+    assert missing_days_entry(logs)["windows"] == ["2026-12-15..2026-12-15 (CPM)"]
+
+
+def test_what_b3s_own_file_lacked_raises_no_alert(portal, bronze, pushed):
+    portal.files = {TUESDAY: quote_file(TUESDAY, contracts=("DI1F27", "CPMF27C100000"))}
+    collect(history_from=str(TUESDAY))
+    assert missing_gauge(pushed)[1] == 0
+
+
+def test_a_run_that_brings_nothing_still_checks_the_days(portal, bronze, pushed):
+    collect(history_from=str(MONDAY))
+    assert missing_gauge(pushed)[1] == 2  # noqa: PLR2004 - Monday and Tuesday
+
+
+def test_a_refused_run_still_checks_the_days(portal, bronze, pushed):
+    portal.token_status = {TUESDAY: 403}
+    with pytest.raises(B3RefusedError):
+        collect(history_from=str(TUESDAY))
+    assert missing_gauge(pushed)[1] == 1
+
+
+def test_without_a_floor_the_check_starts_at_the_first_stored_day(portal, bronze, pushed):
+    portal.files = {FRIDAY: quote_file(FRIDAY), TUESDAY: quote_file(TUESDAY)}
+    collect(lookback_days=5, history_from=None)
+    assert missing_gauge(pushed)[1] == 1
+
+
+def test_only_the_series_that_keep_a_history_are_checked():
+    registry = load_registry()
+    checked = {
+        series.key
+        for series in registry.by_handler("b3_arquivos")
+        if "history_from" in series.extra
+    }
+    assert checked == {"b3_deriv_quotes", "b3_oi"}
+    assert all(registry.series[key].extra["contract_groups"] == GROUPS for key in checked)
+
+
+def test_the_instrument_snapshot_pushes_no_missing_days(portal, bronze, pushed):
+    collect("b3_instruments")
+    assert "ofl_missing_trading_days" not in pushed.get("b3_instruments", {})

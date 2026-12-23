@@ -37,6 +37,7 @@ import polars as pl
 import requests
 
 from ofl.b3_trading_days import is_trading_day, last_day_with_a_file_due
+from ofl.ingestion.b3_missing_days import report_missing_days
 from ofl.ingestion.landing import land_bronze
 from ofl.platform import http
 from ofl.platform.http import RequestLimitExceeded
@@ -391,6 +392,8 @@ def ingest_b3_arquivos(series: Series) -> dict:
     else:
         log.warning("b3_arquivos_no_files", series=series.key, file=file_name, dates=len(dates))
 
+    if not instruments:
+        report_missing_days(series, date.today())
     if collected.failure:
         raise collected.failure
     return result

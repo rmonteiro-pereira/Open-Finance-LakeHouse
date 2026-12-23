@@ -40,7 +40,10 @@ def test_b3_trades_on_bank_business_days_except_the_two_year_end_eves(day, expec
 @pytest.mark.parametrize(
     ("today", "due"),
     [
-        (date(2026, 12, 17), date(2026, 12, 15)),  # Thursday: Wednesday's file may still be on its way
+        (
+            date(2026, 12, 17),
+            date(2026, 12, 15),
+        ),  # Thursday: Wednesday's file may still be on its way
         (date(2026, 12, 21), date(2026, 12, 17)),  # Monday, over a weekend
         (date(2026, 12, 29), date(2026, 12, 23)),  # over Christmas
     ],

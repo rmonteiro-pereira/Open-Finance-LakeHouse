@@ -904,8 +904,18 @@ The parts that make this behave like a system rather than a set of scripts:
   `{series, source, domain, cadence}` — the same series key joins Prometheus, OpenMetadata and the
   OpenLineage job name. Alerts fire per series, only after retries are exhausted.
 - **Resilient extractors.** The BACEN SGS lane walks the API's forced 10-year windows and dedups the
-  overlap; the B3 portal lane retries its two-step token handshake and skips holidays and
-  empty/malformed files instead of failing a multi-year backfill.
+  overlap; the B3 portal lane retries its two-step token handshake, logs why a day brought no data
+  (`no_file`, `empty_answer`, `unreadable_file`, `no_answer`) and goes on with the others. A refusal by B3
+  (HTTP 401, 403 or 429) stops the run, which fails after storing the days that arrived.
+- **Missing trading days.** After each run, `b3_deriv_quotes` and `b3_oi` compare the days they stored since
+  `history_from` with B3's trading days (`ofl/b3_trading_days.py`), and require DI1, DAP and CPM in each. The
+  gauge `ofl_missing_trading_days` counts what lacks, with the first and last dates beside it as
+  `ofl_missing_trading_days_first_timestamp_seconds` and `..._last_timestamp_seconds`. Alert on a count above
+  zero: the labels never change while a gap lasts, and the count returns to zero once the days arrive. A day
+  is due only after the next session has ended, because B3 does not say when its files come out. Nothing is
+  loaded again by itself: the log line `b3_missing_days` gives the command, such as
+  `OFL_B3_WINDOW=2026-10-19..2026-12-02 ofl ingest --series b3_oi`. A day that B3's own file lacks goes in
+  `sources/b3_known_absences.yml`, with the reason.
 - **Delta housekeeping.** A `maintain()` routine compacts and `ZORDER`s the conformed fact by
   `(series_id, date)` and `VACUUM`s old files — implemented and callable, not yet on a schedule,
   because at this scale it isn't earning its run time.

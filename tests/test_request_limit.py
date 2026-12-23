@@ -75,6 +75,8 @@ def no_landing(monkeypatch):
             "land_bronze",
             lambda series, _frame, **_options: {"series": series.key},
         )
+    # Without landed frames there is no stored history to compare with the trading days.
+    monkeypatch.setattr(b3_arquivos, "report_missing_days", lambda _series, _today: None)
 
 
 def _zipped(content):

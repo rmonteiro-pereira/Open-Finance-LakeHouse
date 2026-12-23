@@ -8,7 +8,7 @@ the conformed ``fact_observation`` and friends.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import polars as pl
 
@@ -31,6 +31,19 @@ def _last_obs_epoch(df: pl.DataFrame) -> float | None:
     if d is None:
         return None
     return datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp()
+
+
+def read_bronze(series: Series, columns: list[str], *, since: date | None = None) -> pl.DataFrame | None:
+    """Read ``columns`` of what is stored for ``series``, from the data date ``since`` on. None before its first landing."""
+    from deltalake import DeltaTable
+
+    uri = bronze_uri(series.fact, series.key)
+    storage_options = delta_storage_options()
+    if not DeltaTable.is_deltatable(uri, storage_options=storage_options):
+        return None
+    table = DeltaTable(uri, storage_options=storage_options)
+    filters = [("date", ">=", since)] if since else None
+    return pl.from_arrow(table.to_pyarrow_table(columns=columns, filters=filters))
 
 
 def land_bronze(
