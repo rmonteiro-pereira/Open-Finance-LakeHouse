@@ -77,11 +77,13 @@ def _rows_to_replace(table: DeltaTable, predicate: str | None) -> pl.DataFrame:
     """The stored rows that an overwrite with ``predicate`` would erase."""
     if predicate is None:
         return pl.from_arrow(table.to_pyarrow_table())
+    import pyarrow as pa
     from deltalake import QueryBuilder
 
     # Delta's own engine reads the predicate, so these are exactly the rows that the write replaces.
     query = QueryBuilder().register("stored", table).execute(f"SELECT * FROM stored WHERE {predicate}")
-    return pl.from_arrow(query.read_all())
+    # Newer versions of polars read the engine's own table type as one column, so it goes through pyarrow.
+    return pl.from_arrow(pa.table(query.read_all()))
 
 
 def _check_contract(series: Series, answer: pl.DataFrame) -> None:
