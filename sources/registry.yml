@@ -692,6 +692,7 @@ series:
     # COTAHIST_A{year}.ZIP is the full year for ALL securities; the tickers filter
     # keeps the bronze table tight. Drop `tickers` to land the whole round-lot
     # universe; switch to a daily pull by removing `years_back` (handler appends today).
+    # The run replaces only the years it brings, so a stored year stays when the window moves past it.
     years_back: 2             # this year and the two before it; rolls on 1 January
     codbdi: ["02"]            # lote padrão (round lot)
     tpmerc: ["010"]          # mercado à vista (cash)

@@ -169,7 +169,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `tesouro_flows` | 2 | Tesouro Transparente buybacks ("Recompras") and sales ("Vendas"), summed by bond product, maturity and day; no investor-level field is kept (ODbL) |
 | `bacen_demab` | 1 | BCB Demab secondary-market trades of federal bonds, one monthly ZIP, from 2003-01. Private: the licence is waiting for a check, so it is collected and modelled but never published |
 | `b3` | 1 | Ibovespa index levels |
-| `b3_cotahist` | 1 | Official B3 COTAHIST annual files (15-ticker blue-chip watchlist, 2024–2025) |
+| `b3_cotahist` | 1 | Official B3 COTAHIST annual files (15-ticker blue-chip watchlist): the current year and the two before it, collected again each day. Older stored years are kept. In January the new year's file may be missing until a week after the first session |
 | `ibge` | 1 | IBGE PNAD Contínua unemployment |
 
 ### Silver star schema
@@ -910,7 +910,7 @@ The parts that make this behave like a system rather than a set of scripts:
   overlap; the B3 portal lane retries its two-step token handshake, logs why a day brought no data
   (`no_file`, `empty_answer`, `unreadable_file`, `no_answer`) and goes on with the others. A refusal by B3
   (HTTP 401, 403 or 429) stops the run, which fails after storing the days that arrived. The yearly price
-  files treat a web page sent instead of a ZIP as a refusal too, and store nothing unless every file arrived;
+  files treat a web page sent instead of a ZIP as a refusal too, and store nothing unless every file that is due arrived;
   timeouts, server errors and damaged ZIPs are tried 3 times.
 - **Missing trading days.** After each run, the days `b3_deriv_quotes` stored since its `history_from` are
   compared with B3's trading days (`ofl/b3_trading_days.py`), and each must have DI1, DAP and CPM. The gauge
