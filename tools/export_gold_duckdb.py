@@ -18,7 +18,8 @@ Usage
     # endpoint + credentials come from the environment / .env (see ofl.config)
     python tools/export_gold_duckdb.py
     python tools/export_gold_duckdb.py --out-dir D:/somewhere/_artifacts
-    python tools/export_gold_duckdb.py --marts mart_fx mart_yield_curve
+    python tools/export_gold_duckdb.py --marts mart_fx mart_real_interest
+    python tools/export_gold_duckdb.py --include-private    # this computer only, never shared
     python tools/export_gold_duckdb.py --strict     # non-zero exit if any mart is missing
 
 The default output is ``<repo parent>/_artifacts/ofl_gold.duckdb`` — deliberately
@@ -42,7 +43,8 @@ from typing import TYPE_CHECKING
 from ofl.config import get_settings
 from ofl.platform.io import gold_uri
 from ofl.platform.logging import get_logger
-from ofl.transform.gold.computed_tables import RATE_FUTURES_MARTS
+from ofl.publish import mart_tier
+from ofl.registry import load_registry
 from ofl.transform.gold.runner import MODELS, configure_minio
 
 if TYPE_CHECKING:
@@ -54,13 +56,15 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT_DIR = REPO_ROOT.parent / "_artifacts"
 DB_NAME = "ofl_gold.duckdb"
 
-# The file is handed to other readers, and the curves of B3's futures are for the screen only.
-# They are exported only when asked for by name.
-DEFAULT_MARTS = [name for name in MODELS if name not in RATE_FUTURES_MARTS]
-
 # Row counts + source URIs of what was actually exported, so a consumer can tell a
 # genuinely empty mart from one that was never exported. Not fabricated data.
 MANIFEST_TABLE = "_export_manifest"
+
+
+def private_marts() -> set[str]:
+    """The marts whose licence forbids handing them to other readers, as ``ofl publish`` decides it."""
+    registry = load_registry()
+    return {name for name in MODELS if mart_tier(name, registry) == "private"}
 
 
 def _export_mart(
@@ -129,19 +133,24 @@ def main(argv: list[str] | None = None) -> int:
         description="Export gold marts from MinIO (read-only) to a local DuckDB file + parquet.",
     )
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="artifact directory")
+    parser.add_argument("--marts", nargs="+", help="marts to export (default: every one that is not private)")
     parser.add_argument(
-        "--marts",
-        nargs="+",
-        default=DEFAULT_MARTS,
-        help="marts to export (default: all but the curves of B3's futures)",
+        "--include-private",
+        action="store_true",
+        help="also allow marts with data that must not be shared (B3, ANBIMA, central bank trades)",
     )
     parser.add_argument("--no-parquet", action="store_true", help="skip the parquet siblings")
     parser.add_argument("--strict", action="store_true", help="exit non-zero if a mart is missing")
     args = parser.parse_args(argv)
 
-    unknown = [m for m in args.marts if m not in MODELS]
+    withheld = set() if args.include_private else private_marts()
+    marts = args.marts or [name for name in MODELS if name not in withheld]
+    unknown = [m for m in marts if m not in MODELS]
     if unknown:
         parser.error(f"unknown mart(s): {', '.join(unknown)}. Known: {', '.join(MODELS)}")
+    refused = [m for m in marts if m in withheld]
+    if refused:
+        parser.error(f"private mart(s): {', '.join(refused)}. Add --include-private to export them.")
 
     settings = get_settings()
     out_dir = args.out_dir.resolve()
@@ -149,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"source : s3://{settings.bucket}/gold  @ {settings.minio_endpoint} (read-only)")
     print(f"target : {out_dir / DB_NAME}")
 
-    results = export(args.marts, out_dir, parquet=not args.no_parquet)
+    results = export(marts, out_dir, parquet=not args.no_parquet)
 
     width = max(len(m) for m in results)
     print(f"\n{'mart'.ljust(width)}  status   rows")
@@ -161,6 +170,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\n{ok}/{len(results)} marts exported with rows > 0")
     if missing:
         print(f"missing / unreadable: {', '.join(missing)}")
+
+    if withheld:
+        print(f"private, left out: {', '.join(sorted(withheld))} (--include-private exports them)")
+        print("an artifact from an earlier run keeps the marts it already had: use a new --out-dir to share this one")
 
     if not ok:
         print("no mart produced any rows — nothing usable was exported", file=sys.stderr)

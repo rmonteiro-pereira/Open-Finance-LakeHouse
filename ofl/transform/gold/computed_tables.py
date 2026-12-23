@@ -37,9 +37,6 @@ COPOM_EXPECTATION_MARTS = (
     "mart_copom_decision_eve",
 )
 
-# What is computed from B3's futures and options: for the screen only, never handed over as a file.
-SCREEN_ONLY_MARTS = (*RATE_FUTURES_MARTS, *COPOM_EXPECTATION_MARTS)
-
 
 def register_bond_families(con: duckdb.DuckDBPyConnection) -> None:
     """Expose the Tesouro Direto product -> Selic acronym mapping as ``dim_bond_family``."""
@@ -139,7 +136,7 @@ def register_rate_futures_curves(con: duckdb.DuckDBPyConnection) -> None:
         name="rate_futures_curves",
         inputs={"settlements": RATE_FUTURES_SETTLEMENTS},
         compute=_rate_futures_by_table,
-        marts=SCREEN_ONLY_MARTS,
+        marts=(*RATE_FUTURES_MARTS, *COPOM_EXPECTATION_MARTS),
     )
 
 

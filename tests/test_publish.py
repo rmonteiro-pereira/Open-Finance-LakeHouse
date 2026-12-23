@@ -20,7 +20,7 @@ from ofl.publish import (
     publish,
 )
 from ofl.registry import load_registry
-from ofl.transform.gold.computed_tables import SCREEN_ONLY_MARTS
+from ofl.transform.gold.computed_tables import COPOM_EXPECTATION_MARTS, RATE_FUTURES_MARTS
 from ofl.transform.gold.runner import MODELS
 
 
@@ -104,8 +104,9 @@ def test_an_unreleased_series_is_in_no_published_file_although_its_licence_is_op
 
 
 def test_what_is_computed_from_b3_futures_and_options_never_reach_a_snapshot(con, tmp_path, registry, monkeypatch):
-    assert set(SCREEN_ONLY_MARTS) <= UNRELEASED_MARTS
-    for mart in SCREEN_ONLY_MARTS:
+    b3_marts = (*RATE_FUTURES_MARTS, *COPOM_EXPECTATION_MARTS)
+    assert set(b3_marts) <= UNRELEASED_MARTS
+    for mart in b3_marts:
         assert mart_tier(mart, registry) == "private"
         assert mart not in SITE_SLICES
         con.execute(f"CREATE TABLE {mart} AS SELECT DATE '2026-03-02' AS trade_date, 77.125 AS rate")
@@ -114,12 +115,12 @@ def test_what_is_computed_from_b3_futures_and_options_never_reach_a_snapshot(con
     monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
     manifest = _publish(con, tmp_path / "named", registry, run_id="r1")
 
-    for mart in SCREEN_ONLY_MARTS:
+    for mart in b3_marts:
         assert {"name": mart, "reason": "private"} in manifest["skipped"]
         assert mart not in {entry["name"] for entry in manifest["marts"]}
         assert list(tmp_path.rglob(f"{mart}*")) == []
     texts = [path.read_text() for path in (tmp_path / "unnamed").rglob("*.json")]
-    assert texts and not any(mart in text for mart in SCREEN_ONLY_MARTS for text in texts)
+    assert texts and not any(mart in text for mart in b3_marts for text in texts)
 
 
 def test_tiers_come_from_the_source_and_the_most_restrictive_wins(registry):

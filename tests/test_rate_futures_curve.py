@@ -287,7 +287,7 @@ def test_a_source_not_collected_yet_is_skipped_without_an_alert(monkeypatch, pus
 def test_a_source_that_lost_a_column_raises_the_alert(monkeypatch, pushed):
     without_rates = pl.DataFrame({"date": [DAY], "symbol": ["DI1F27"], "contracts": [1.0]})
     assert _build_from(monkeypatch, without_rates) == (set(), ["rate_futures_curves_failed"])
-    assert _alerts(pushed) == set(computed_tables.SCREEN_ONLY_MARTS)
+    assert _alerts(pushed) == {TERMS, CONTRACTS, *computed_tables.COPOM_EXPECTATION_MARTS}
 
 
 def test_a_failed_calculation_leaves_out_only_the_marts_of_b3_futures(monkeypatch, pushed):
@@ -298,5 +298,5 @@ def test_a_failed_calculation_leaves_out_only_the_marts_of_b3_futures(monkeypatc
     assert set(errors) == {"rate_futures_curves_failed"}
     assert str(TOTAL_LOSS_DAY) in errors["rate_futures_curves_failed"]["error"]
     assert "ZeroDivisionError" in errors["rate_futures_curves_failed"]["traceback"]
-    assert _alerts(pushed) == set(computed_tables.SCREEN_ONLY_MARTS)
+    assert _alerts(pushed) == {TERMS, CONTRACTS, *computed_tables.COPOM_EXPECTATION_MARTS}
     assert all('check="rate_futures_curves_can_be_computed"' in pushed[mart] for mart in (TERMS, CONTRACTS))
