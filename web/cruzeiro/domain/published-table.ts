@@ -14,3 +14,10 @@ export function isOpenMart(mart: Mart, name: string, inputs: string[]): boolean 
   const published = mart.inputs ?? [];
   return mart.name === name && mart.redistribution === "open" && mart.download === true && published.length === inputs.length && inputs.every((input) => published.includes(input));
 }
+
+/** How the site reads one published table: which licence it must have, the columns it asks for, and the check of each row. */
+export type PublishedTable<Row> = {
+  isPublished: (mart: Mart) => boolean;
+  columns: string[];
+  parse: (rows: Record<string, unknown>[]) => Row[];
+};

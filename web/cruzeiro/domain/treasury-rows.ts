@@ -37,6 +37,19 @@ const flowSchema = z.object({
 });
 const bondDaySchema = z.object({ trade_date: publishedDate, bond_key: bondKey, business_days: z.number().int(), first_quote_date: publishedDate });
 
+/** What the curves read from the same mart: where the bond is drawn, and the values computed at its maturity. */
+const curveBondSchema = bondDaySchema.pick({ trade_date: true, bond_key: true }).extend({
+  maturity: publishedDate,
+  rate: z.number().finite(),
+  drawn_on_curve: z.enum(["nominal", "real"]).nullable(),
+  implied_inflation: numeric,
+  forward_rate: numeric,
+});
+/** Columns that the curves read from the mart with one row per bond and trade date. */
+export const TREASURY_CURVE_BOND_COLUMNS = Object.keys(curveBondSchema.shape);
+
+/** A bond on one trade date, as the curves use it. */
+export type TreasuryCurveBond = z.infer<typeof curveBondSchema>;
 /** What the bond mart adds to a quote: business days to maturity and the first day the bond was ever quoted. */
 export type TreasuryBondDay = z.infer<typeof bondDaySchema>;
 /** A validated quote from the public Tesouro slice. */
@@ -69,6 +82,11 @@ export function parseTreasuryBondDays(rows: Record<string, unknown>[]): Treasury
   return rows.map((row) => bondDaySchema.parse(row));
 }
 
+/** Validate the bonds of the curves at the boundary. */
+export function parseTreasuryCurveBonds(rows: Record<string, unknown>[]): TreasuryCurveBond[] {
+  return rows.map((row) => curveBondSchema.parse(row));
+}
+
 /** Exclude other sources before validating or preparing any quote for the public screens. */
 export function parseTreasuryQuotes(rows: Record<string, unknown>[]): TreasuryQuote[] {
   return rows
@@ -90,7 +108,7 @@ export function parseTreasuryFlows(rows: Record<string, unknown>[]): TreasuryFlo
 }
 
 /** Equality predicate pushed into the Parquet scan before any row objects are built. */
-export type TreasuryRowFilter = { column: "date" | "bond_key" | "trade_date"; value: string | Date };
+export type TreasuryRowFilter = { column: "date" | "bond_key" | "trade_date" | "symbol"; value: string | Date };
 
 /** Physical matches within a projected column, including Parquet dates decoded as Date objects. */
 export function matchingTreasuryRows(values: ArrayLike<unknown>, expected: string | Date): number[] {

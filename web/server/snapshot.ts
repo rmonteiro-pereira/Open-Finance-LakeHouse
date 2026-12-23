@@ -24,7 +24,7 @@ import {
   matchingTreasuryRows,
   type TreasuryRowFilter,
 } from "../cruzeiro/domain/treasury-rows";
-import { isSiteSlice } from "../cruzeiro/domain/published-table";
+import { isSiteSlice, type PublishedTable } from "../cruzeiro/domain/published-table";
 import { COPOM_DECISION_COLUMNS, isCopomDecisionMart, parseCopomDecisions, type CopomDecision } from "../cruzeiro/domain/copom-decisions";
 
 export type Tier = "open" | "derived" | "private";
@@ -387,6 +387,13 @@ export async function readTreasuryDay(manifestPath: string, day: string) {
     bondDays ? getRows(bondDays.path, TREASURY_BOND_DAY_COLUMNS, { column: "trade_date", value: date }, bondDays).then(parseTreasuryBondDays) : [],
   ]);
   return { quotes: quoteRows, bondDays: bondDayRows };
+}
+
+/** Read a published table, whole or only the rows with one value, or nothing from a release that does not carry it with its licence. */
+export async function readPublishedTable<Row>(manifestPath: string, table: PublishedTable<Row>, filter?: TreasuryRowFilter): Promise<Row[]> {
+  const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
+  const mart = manifest.marts.find(table.isPublished);
+  return mart ? table.parse(await getRows(mart.path, table.columns, filter, mart)) : [];
 }
 
 /** Read the Copom decisions, a table of a few dozen rows. A release from before it has none. */
