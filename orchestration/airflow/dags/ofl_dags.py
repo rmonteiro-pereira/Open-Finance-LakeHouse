@@ -24,7 +24,8 @@ Granularity (committee decision, see ofl-pipeline-observability memory):
     raises one individually-attributable alert. (Static tasks, not dynamic
     mapping: a KubernetesPodOperator can't emit per-map-index Asset events.)
     The B3 portal is the exception: its tasks run in registry order and stop at
-    the first failure, so that B3 is not asked again after refusing us.
+    the first failure, so that it is not asked again after refusing us. B3's yearly
+    files (b3_cotahist) come from another site and are not affected.
   * silver/gold stay shared singletons, scheduled by Asset events with
     max_active_runs=1 + idempotent MERGE, so partial/bursty bronze is safe.
   * silver runs ONCE per ingest wave: it waits for every source DAG to finish
