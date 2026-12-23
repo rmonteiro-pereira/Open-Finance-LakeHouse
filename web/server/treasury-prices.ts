@@ -1,9 +1,11 @@
 import { scheduleBondWarmup } from "./warm-up";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
-import { readTreasuryRelease, readTreasurySummary, getLatestManifestPath } from "./snapshot";
+import { readCopomDecisions, readTreasuryDay, readTreasuryRelease, readTreasurySummary, getLatestManifestPath } from "./snapshot";
 import { buildTreasuryCurve, treasuryBondSummaries } from "../cruzeiro/domain/treasury-curve";
-import type { TreasuryFlow } from "../cruzeiro/domain/treasury-bonds";
+import type { CopomDecision } from "../cruzeiro/domain/copom-decisions";
+import { treasuryDay, unknownProducts, unquotedBond, type DayBond } from "../cruzeiro/domain/treasury-day";
+import type { TreasuryBond, TreasuryFlow } from "../cruzeiro/domain/treasury-bonds";
 import type { TreasuryQuote, TreasuryFlowRow } from "../cruzeiro/domain/treasury-rows";
 
 async function currentTreasuryPath(): Promise<string> {
@@ -26,7 +28,7 @@ export async function getTreasuryReleasePath(): Promise<string> {
   return path;
 }
 
-/** Cache only bond metadata and the latest curve for each immutable release. */
+/** Cache only bond metadata, the days with quotes and the latest curve for each immutable release. */
 export async function getTreasuryReleaseAt(manifestPath: string) {
   "use cache";
   cacheLife("max");
@@ -34,6 +36,7 @@ export async function getTreasuryReleaseAt(manifestPath: string) {
   return {
     generatedAt: release.generatedAt,
     latestDate: release.latestDate,
+    quoteDays: release.quoteDays,
     bonds: treasuryBondSummaries(release.quotes, release.flows, release.latestDate),
     curve: buildTreasuryCurve(release.currentQuotes, release.latestDate),
     flowBondKeys: release.flows.map((flow) => flow.bond_key),
@@ -47,6 +50,39 @@ export async function getTreasuryHistoryAt(manifestPath: string, bondKey: string
   const history = await readTreasuryRelease(manifestPath, bondKey);
   history.quotes.sort((first, second) => first.date.localeCompare(second.date));
   return packTreasuryHistory(history);
+}
+
+/** Cache the quoted bonds of one trade date. The caller asks only for days that the release lists. */
+export async function getTreasuryDayAt(manifestPath: string, day: string): Promise<DayBond[]> {
+  "use cache";
+  cacheLife("max");
+  const { quotes, bondDays } = await readTreasuryDay(manifestPath, day);
+  const unknown = unknownProducts(quotes);
+  if (unknown.length) console.warn(`The bonds page has no type for: ${unknown.join(", ")}`);
+  return treasuryDay(quotes, bondDays);
+}
+
+/** The bonds that the Treasury was already selling on a day, never quoted and not matured. Their first sale stands for a first quote. */
+export async function getUnquotedBondsAt(manifestPath: string, bonds: TreasuryBond[], day: string): Promise<DayBond[]> {
+  const candidates = bonds.filter((bond) => bond.quoteDate === null && bond.maturity > day);
+  const firstSales = await Promise.all(candidates.map((bond) => getFirstSaleAt(manifestPath, bond.key)));
+  return candidates.flatMap((bond, index) => {
+    const firstSale = firstSales[index];
+    return firstSale !== null && firstSale <= day ? (unquotedBond(bond) ?? []) : [];
+  });
+}
+
+async function getFirstSaleAt(manifestPath: string, bondKey: string): Promise<string | null> {
+  const { flows } = treasuryHistory(await getTreasuryHistoryAt(manifestPath, bondKey), bondKey);
+  const saleDates = flows.filter((flow) => flow.sale_quantity !== null).map((flow) => flow.date);
+  return saleDates.sort()[0] ?? null;
+}
+
+/** Cache the Copom decisions of one release. */
+export async function getCopomDecisionsAt(manifestPath: string): Promise<CopomDecision[]> {
+  "use cache";
+  cacheLife("max");
+  return readCopomDecisions(manifestPath);
 }
 
 type QuoteHistoryPoint = Pick<TreasuryQuote, "date" | "yield" | "buy_rate" | "sell_price">;
