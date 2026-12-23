@@ -14,7 +14,8 @@ from ofl.transform.gold.runner import GoldCheckError, execute_models, register_c
 REFERENCE = pl.read_csv(
     Path(__file__).parent / "fixtures" / "copom" / "decisions.csv", try_parse_dates=True
 )
-MINIMUM_DAYS_AHEAD = 183
+# The bank announced the 2027 calendar on 23 June 2026; five months leave time to add the next one.
+MINIMUM_DAYS_AHEAD = 153
 MEETINGS_A_YEAR = 8
 
 
@@ -40,12 +41,12 @@ def _decisions(target: pl.DataFrame) -> pl.DataFrame:
     return connection.execute("SELECT * FROM mart_copom_decisions ORDER BY meeting_date").pl()
 
 
-def test_the_calendar_reaches_at_least_six_months_ahead():
+def test_the_calendar_reaches_at_least_five_months_ahead():
     remedy = "add the next year to sources/copom_meetings.yml from the central bank's notice"
     assert _days_ahead(date.today()) >= MINIMUM_DAYS_AHEAD, remedy
 
 
-def test_the_six_month_rule_fails_once_the_last_calendar_is_half_used():
+def test_the_five_month_rule_fails_as_the_last_calendar_runs_out():
     last_meeting = load_copom_calendars()[-1].meetings[-1].date
     assert _days_ahead(last_meeting - timedelta(days=MINIMUM_DAYS_AHEAD)) >= MINIMUM_DAYS_AHEAD
     assert _days_ahead(last_meeting - timedelta(days=MINIMUM_DAYS_AHEAD - 1)) < MINIMUM_DAYS_AHEAD
