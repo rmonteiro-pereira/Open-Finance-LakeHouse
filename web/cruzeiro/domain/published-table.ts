@@ -4,6 +4,11 @@ import type { Mart } from "../../server/snapshot";
 /** A date column of a published table, which the Parquet reader gives as a Date. */
 export const publishedDate = z.preprocess((value) => (value instanceof Date ? value.toISOString().slice(0, 10) : value), z.iso.date());
 
+/** Accept rows that the publisher released for the site alone: derived, no download, and from one series. */
+export function isSiteSlice(mart: Mart, name: string, source: string): boolean {
+  return mart.name === name && mart.redistribution === "derived" && mart.download === false && mart.inputs?.length === 1 && mart.inputs[0] === source;
+}
+
 /** Accept a table only when it is open, downloadable and built from exactly these series, in any order. */
 export function isOpenMart(mart: Mart, name: string, inputs: string[]): boolean {
   const published = mart.inputs ?? [];

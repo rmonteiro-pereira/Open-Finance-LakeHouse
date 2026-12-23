@@ -16,7 +16,10 @@ const bondDay = { trade_date: new Date("2026-12-16"), bond_key: "LTN:2028-01-01"
 const decision = { effective_date: new Date("2026-12-10"), selic_target: 13.75, previous_target: 13.75, in_force_since: new Date("2026-09-17") };
 const filtersAsked = [];
 mock.module("hyparquet", () => ({
-  parquetMetadataAsync: async () => ({ row_groups: [] }),
+  parquetMetadataAsync: async (file) => {
+    await file.slice(0, 1);
+    return { row_groups: [] };
+  },
   parquetRead() {},
   parquetScan: async ({ columns, pruningFilter }) => {
     filtersAsked.push(pruningFilter);
@@ -50,6 +53,17 @@ try {
   expect(filtersAsked).toContainEqual({ date: { $eq: new Date("2026-12-16") } });
   expect(filtersAsked).toContainEqual({ trade_date: { $eq: new Date("2026-12-16") } });
   expect(await readCopomDecisions("manifest.json")).toEqual([{ effective_date: "2026-12-10", selic_target: 13.75, previous_target: 13.75, in_force_since: "2026-09-17" }]);
+
+  // The slice in the order of its days takes the place of the one by bond, and only with its own licence.
+  const byDay = { ...curve, name: "mart_yield_curve_by_day", path: "by-day.parquet" };
+  for (const [slice, expected] of [
+    [byDay, "/by-day.parquet"],
+    [{ ...byDay, download: true }, "/curve.parquet"],
+  ]) {
+    const paths = publish([curve, slice, bonds]);
+    expect((await readTreasuryDay("manifest.json", "2026-12-16")).quotes).toHaveLength(1);
+    expect(paths.filter((path) => /curve|by-day/.test(path))).toEqual([expected]);
+  }
 
   // A release from before the two tables, and one where they have another licence, ask for no other file.
   for (const marts of [[curve], [curve, { ...bonds, redistribution: "private" }, { ...decisions, inputs: ["selic_meta", "excluded_source"] }]]) {

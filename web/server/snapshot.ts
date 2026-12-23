@@ -16,6 +16,7 @@ import {
   TREASURY_FLOW_COLUMNS,
   latestTreasuryQuotes,
   isTreasuryBondDayMart,
+  isTreasuryDaySlice,
   parseTreasuryBondDays,
   TREASURY_BOND_DAY_COLUMNS,
   treasuryQuoteDays,
@@ -23,6 +24,7 @@ import {
   matchingTreasuryRows,
   type TreasuryRowFilter,
 } from "../cruzeiro/domain/treasury-rows";
+import { isSiteSlice } from "../cruzeiro/domain/published-table";
 import { COPOM_DECISION_COLUMNS, isCopomDecisionMart, parseCopomDecisions, type CopomDecision } from "../cruzeiro/domain/copom-decisions";
 
 export type Tier = "open" | "derived" | "private";
@@ -266,7 +268,7 @@ const EQUITY_COLUMNS = ["symbol", "date", "open", "high", "low", "close", "volum
  * Any other shape of this table is not meant for the public pages, so it is ignored.
  */
 export function isEquitySlice(mart: Mart): boolean {
-  return mart.name === "mart_equity_daily" && mart.redistribution === "derived" && mart.download === false && mart.inputs?.length === 1 && mart.inputs[0] === "b3_cotahist";
+  return isSiteSlice(mart, "mart_equity_daily", "b3_cotahist");
 }
 
 /**
@@ -352,7 +354,9 @@ export async function readTreasurySummary(manifestPath: string) {
   const latestDate = quoteIndex.reduce((latest, quote) => (quote.date > latest ? quote.date : latest), "");
   const currentQuotes = quotes && latestDate ? parseTreasuryQuotes(await getRows(quotes.path, TREASURY_QUOTE_COLUMNS, { column: "date", value: new Date(latestDate) }, quotes)) : [];
   const flowIndex = flows ? treasuryFlowIdentities(await getColumnArrays(flows.path, ["bond_key", "bond_type"], flows)) : [];
-  const quoteDays = quoteColumns ? treasuryQuoteDays(quoteColumns) : [];
+  // Before the first day of the bond mart, the published prices count one business day less, so that part of the source has no terms.
+  const firstDay = manifest.marts.find(isTreasuryBondDayMart)?.min_date;
+  const quoteDays = quoteColumns ? treasuryQuoteDays(quoteColumns, firstDay) : [];
   return { generatedAt: manifest.generated_at, latestDate, quoteDays, quotes: [...quoteIndex, ...currentQuotes], flows: flowIndex, currentQuotes };
 }
 
@@ -369,10 +373,13 @@ export async function readTreasuryRelease(manifestPath: string, bondKey: string)
   return { generatedAt: manifest.generated_at, quotes: quoteRows, flows: flowRows };
 }
 
-/** Read every bond of one trade date. A release from before the bond mart has the quotes alone. */
+/**
+ * Read every bond of one trade date. A release from before the bond mart has the quotes alone.
+ * The slice in the order of its days has the day in one or two row groups. An older release has only the one by bond, which is read almost whole.
+ */
 export async function readTreasuryDay(manifestPath: string, day: string) {
   const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
-  const quotes = manifest.marts.find(isTreasuryQuoteSlice);
+  const quotes = manifest.marts.find(isTreasuryDaySlice) ?? manifest.marts.find(isTreasuryQuoteSlice);
   const bondDays = manifest.marts.find(isTreasuryBondDayMart);
   const date = new Date(day);
   const [quoteRows, bondDayRows] = await Promise.all([

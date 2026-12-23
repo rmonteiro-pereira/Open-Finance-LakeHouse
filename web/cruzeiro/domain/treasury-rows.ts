@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Mart } from "../../server/snapshot";
-import { isOpenMart, publishedDate } from "./published-table";
+import { isOpenMart, isSiteSlice, publishedDate } from "./published-table";
 import { parseBondKey, type TreasuryFlow } from "./treasury-bonds";
 
 /** Columns explicitly released for the public Tesouro quote screens. */
@@ -46,7 +46,12 @@ export type TreasuryFlowRow = TreasuryFlow & z.infer<typeof flowSchema>;
 
 /** Accept only the fixed source and licence shape that the publisher releases for the curve. */
 export function isTreasuryQuoteSlice(mart: Mart): boolean {
-  return mart.name === "mart_yield_curve" && mart.redistribution === "derived" && mart.download === false && mart.inputs?.length === 1 && mart.inputs[0] === "tesouro_direto";
+  return isSiteSlice(mart, "mart_yield_curve", "tesouro_direto");
+}
+
+/** The same quotes in the order of their days, which a page of one day reads with few requests. */
+export function isTreasuryDaySlice(mart: Mart): boolean {
+  return isSiteSlice(mart, "mart_yield_curve_by_day", "tesouro_direto");
 }
 
 /** The flows are public only when both inputs are the open Tesouro retail datasets. */
@@ -125,13 +130,13 @@ export function latestTreasuryQuotes(columns: Record<string, unknown[]>): Treasu
   );
 }
 
-/** Every day with a Tesouro Direto quote, in order, from the same columns as the bond index. */
-export function treasuryQuoteDays(columns: Record<string, unknown[]>): string[] {
+/** Every day with a Tesouro Direto quote since a first one, in order, from the same columns as the bond index. */
+export function treasuryQuoteDays(columns: Record<string, unknown[]>, firstDay = ""): string[] {
   const days = new Set<number>();
   for (let index = 0; index < columns.date.length; index++) {
     if (columns.source[index] === "tesouro_direto") days.add(treasuryDateValue(columns.date[index]));
   }
-  return [...days].sort((first, second) => first - second).map((day) => new Date(day).toISOString().slice(0, 10));
+  return [...days].sort((first, second) => first - second).map((day) => new Date(day).toISOString().slice(0, 10)).filter((day) => day >= firstDay);
 }
 
 /** One identity per bond with retail flows, without reading any flow measurements or dates. */

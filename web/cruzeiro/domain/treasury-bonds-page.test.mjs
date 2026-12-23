@@ -7,7 +7,7 @@ import { BOND_PERIODS, comparedBondSummary, historyStartNote, historySummary, hi
 import { bondChanges, missingValueReasons, openingSentence } from "./treasury-changes";
 import { bondColumns, defaultBond, treasuryDay, unknownProducts, unquotedBond } from "./treasury-day";
 import { bondFigures } from "./treasury-sheet";
-import { isTreasuryBondDayMart, treasuryQuoteDays } from "./treasury-rows";
+import { isTreasuryBondDayMart, isTreasuryDaySlice, isTreasuryQuoteSlice, treasuryQuoteDays } from "./treasury-rows";
 
 function quote(family, maturity, changes = {}) {
   const products = { LTN: "Tesouro Prefixado", "NTN-F": "Tesouro Prefixado com Juros Semestrais", "NTN-B Principal": "Tesouro IPCA+", LFT: "Tesouro Selic" };
@@ -165,6 +165,7 @@ test("the longest period fits in the point cap of a history chart, so no quote i
 test("the published days are those with a Tesouro quote, once each and in order", () => {
   const columns = { date: [new Date("2026-12-18"), new Date("2026-12-17"), new Date("2026-12-18"), new Date("2026-12-16")], source: ["tesouro_direto", "tesouro_direto", "tesouro_direto", "excluded_source"] };
   expect(treasuryQuoteDays(columns)).toEqual(["2026-12-17", "2026-12-18"]);
+  expect(treasuryQuoteDays(columns, "2026-12-18")).toEqual(["2026-12-18"]);
 });
 
 test("the bond mart is read only as the open table of Tesouro Direto", () => {
@@ -172,4 +173,13 @@ test("the bond mart is read only as the open table of Tesouro Direto", () => {
   expect(isTreasuryBondDayMart(mart)).toBe(true);
   expect(isTreasuryBondDayMart({ ...mart, inputs: ["tesouro_direto", "anbima"] })).toBe(false);
   expect(isTreasuryBondDayMart({ ...mart, redistribution: "private" })).toBe(false);
+});
+
+test("the quotes by day and by bond are two files that are never taken for each other", () => {
+  const slice = { redistribution: "derived", download: false, inputs: ["tesouro_direto"] };
+  const byBond = { ...slice, name: "mart_yield_curve" };
+  const byDay = { ...slice, name: "mart_yield_curve_by_day" };
+  expect([isTreasuryQuoteSlice(byBond), isTreasuryQuoteSlice(byDay)]).toEqual([true, false]);
+  expect([isTreasuryDaySlice(byBond), isTreasuryDaySlice(byDay)]).toEqual([false, true]);
+  expect(isTreasuryDaySlice({ ...byDay, inputs: ["anbima"] })).toBe(false);
 });
