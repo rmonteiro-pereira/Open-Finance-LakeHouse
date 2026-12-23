@@ -69,12 +69,13 @@ export type CycleMark = { date: string; value: number; title: string; detail: st
 /**
  * Where the names of the lines go.
  * "column" lists them right of the plot, in the order of the values. "atEnds" keeps each beside the end of its line.
+ * "columnAboveBelow" is a column too, but each name stands above the height of its line end, and the lowest one under it.
  * "aboveBelow" puts them inside the plot, over the line ends and under the lowest one. "chosenDot" names only the chosen dot. "none" leaves them out.
  *
  * Without a placement, charts of up to four lines keep the names at the right margin, and narrow plots drop them.
  * Only those default names use `endLabelGap` and `endLabelAtPoint`. Every placement here ignores both.
  */
-export type EndLabelPlacement = "column" | "atEnds" | "aboveBelow" | "chosenDot" | "none";
+export type EndLabelPlacement = "column" | "columnAboveBelow" | "atEnds" | "aboveBelow" | "chosenDot" | "none";
 
 /** `gutter` is the space right of the plot, unless `measures.margins.right` sets it. `keys` draws a sample of the line beside its name instead of a connector. */
 export type EndLabelSettings = { placement: EndLabelPlacement; gutter?: number; keys?: boolean };
