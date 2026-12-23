@@ -157,6 +157,35 @@ chartTest("a click on a place chooses it, and a click beside every place chooses
   expect(chosen).toEqual(["R7/2027", "R1/2027", "R12/2027"]);
 });
 
+chartTest("columns around an unnamed place meet halfway, and every part of a column means its own place", () => {
+  const named = (key) => ({ key, name: `Reunião ${key}` });
+  const places = [{ key: "antes" }, { key: "hoje" }, named("a"), named("b"), { key: "sem nome" }, named("c"), { key: "depois" }];
+  const points = places.map(({ key }, index) => [key, 15 - index / 4]);
+  const chosen = [];
+  const plot = new PageElement("div", 400);
+  const settings = chartSettings({ ...chart, lines: [{ ...focus, points }], dateAxis: { ...dateAxis, positions: places } });
+  drawSeriesChart(plot, settings, { onChoosePosition: (key) => chosen.push(key) });
+  const [svg] = plot.children;
+  const columns = svg.querySelectorAll("[data-position]").map(({ attributes }) => [Number(attributes.x), Number(attributes.x) + Number(attributes.width)]);
+  expect(columns[0][1]).toBeCloseTo(columns[1][0], 6);
+  expect(columns[1][1]).toBeCloseTo(columns[2][0], 6);
+  columns.forEach(([start, end]) => [start + 1, end - 1].forEach((clientX) => svg.listeners.click({ target: svg, clientX })));
+  expect(chosen).toEqual(["a", "a", "b", "b", "c", "c"]);
+});
+
+chartTest("a single named place has the whole plot", () => {
+  const places = [{ key: "hoje" }, { key: "a", name: "Reunião" }];
+  const plot = new PageElement("div", 400);
+  const points = [
+    ["hoje", 15],
+    ["a", 14],
+  ];
+  drawSeriesChart(plot, chartSettings({ ...chart, lines: [{ ...focus, points }], dateAxis: { ...dateAxis, positions: places } }), { onChoosePosition() {} });
+  const [svg] = plot.children;
+  const [{ attributes }] = svg.querySelectorAll("[data-position]");
+  expect([Number(attributes.x), Number(attributes.x) + Number(attributes.width)]).toEqual([44, 400 - 18]);
+});
+
 chartTest("the arrows read the places, and Enter or the space bar chooses the one with the focus", () => {
   const chosen = [];
   const { tip, options } = drawn((key) => chosen.push(key), "R1/2027");

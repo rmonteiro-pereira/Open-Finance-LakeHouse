@@ -73,14 +73,31 @@ type PositionChoice = {
   hide: () => void;
 };
 
+/**
+ * The column of each place, up to the middle between it and its neighbours, so that a click in it means the same as the nearest place.
+ * The outer sides are as wide as the inner ones and end with the plot. An outline from there to a far side would not point at one place.
+ */
+function placeColumns(centres: number[], left: number, right: number): { start: number; end: number }[] {
+  return centres.map((centre, index) => {
+    const before = centres[index - 1];
+    const after = centres[index + 1];
+    const halfBefore = (centre - (before ?? 2 * centre - (after ?? Infinity))) / 2;
+    const halfAfter = ((after ?? 2 * centre - (before ?? -Infinity)) - centre) / 2;
+    return { start: Math.max(left, centre - halfBefore), end: Math.min(right, centre + halfAfter) };
+  });
+}
+
 /** Let people choose one of the named places. Each has a transparent column over the plot, and a click anywhere else in the drawing chooses the nearest place. */
 export function makePositionsChoosable(plot: HTMLElement, svg: SVGSVGElement, choice: PositionChoice, focusedKey: string | null) {
   const { keys, inspector, left, right, chosenPosition, onChoosePosition, stopAt, showAt, hide } = choice;
   const { x, top, bottom, name, describe } = inspector;
-  const halfColumn = (keys.length > 1 ? x(1) - x(0) : right - left) / 2;
+  const columns = placeColumns(
+    keys.map((_, index) => x(index)),
+    left,
+    right,
+  );
   const options = keys.map((key, index) => {
-    const start = Math.max(left, x(index) - halfColumn);
-    const end = Math.min(right, x(index) + halfColumn);
+    const { start, end } = columns[index];
     const element = node("rect", { x: start, y: top, width: end - start, height: bottom - top, fill: "transparent", "data-position": key });
     svg.append(element);
     const spoken = describe(index)
