@@ -23,6 +23,7 @@ from ofl.ingestion.tesouro_flows import ingest_tesouro_flows
 from ofl.ingestion.yahoo import ingest_yahoo
 from ofl.platform.http import collection_run
 from ofl.platform.logging import get_logger
+from ofl.platform.metrics import record_ingest_finished
 from ofl.registry import Series, load_registry
 
 log = get_logger(__name__)
@@ -44,6 +45,13 @@ _HANDLERS = {
 
 
 def run_ingestion(series: Series) -> dict:
+    """Collect one series and report that its run ended. A run that raises is reported as a failure by its caller."""
+    result = _run_handler(series)
+    record_ingest_finished(series)
+    return result
+
+
+def _run_handler(series: Series) -> dict:
     handler = _HANDLERS.get(series.handler)
     if handler is None:
         log.warning("handler_not_implemented", series=series.key, handler=series.handler)

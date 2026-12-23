@@ -54,6 +54,7 @@ def test_the_full_rebuild_is_not_retried_because_a_retry_restarts_the_request_co
 
 
 def test_every_task_clears_its_failure_alert_on_success(ofl_dags):
-    for dag in (ofl_dags.silver_dag, ofl_dags.gold_dag, ofl_dags.backfill_dag):
+    dags = (ofl_dags.silver_dag, ofl_dags.gold_dag, ofl_dags.backfill_dag, ofl_dags.expected_series_dag)
+    for dag in dags:
         for task in dag.tasks:
             assert task.on_success_callback, task.task_id

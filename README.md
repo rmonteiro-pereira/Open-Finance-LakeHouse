@@ -82,7 +82,7 @@ s3://lakehouse/
 ### Orchestration topology
 
 Airflow 3 **data-aware Asset scheduling** — not one mega-DAG, not 54 DAGs to babysit. The whole
-topology is generated from the registry at parse time, so it is **15 DAGs / 54 bronze assets**
+topology is generated from the registry at parse time, so it is **16 DAGs / 54 bronze assets**
 today and re-derives itself the moment a series is added:
 
 ```
@@ -97,6 +97,7 @@ ofl_ingest_<handler>   (x12 — one DAG per source handler, the unit that actual
                           ofl_gold    (DuckDB marts) ──emit──▶ Asset(gold/marts)
 
 ofl_backfill — manual full-rebuild button (ingest-all → silver → gold), idempotent.
+ofl_expected_series — once a day, tells the alert service which series must be collected.
 ```
 
 Design decisions worth calling out:
@@ -255,6 +256,7 @@ uv sync                       # core install; add extras as needed
 uv sync --extra spark --extra dev
 
 ofl registry                  # list the registered series, by domain
+ofl expected-series           # send the list of active series to the Pushgateway
 ofl ingest --series selic     # one series  → bronze (Polars)
 ofl ingest --domain rates     # one domain  → bronze
 ofl ingest                    # all active series
@@ -931,6 +933,22 @@ The parts that make this behave like a system rather than a set of scripts:
   and failure gauges, keyed by
   `{series, source, domain, cadence}` — the same series key joins Prometheus, OpenMetadata and the
   OpenLineage job name. Alerts fire per series, only after retries are exhausted.
+- **A series that never runs.** A collection that does not start pushes nothing, so no gauge of its own can
+  tell of it. The DAG `ofl_expected_series` therefore runs `ofl expected-series` once a day, outside the ingest
+  pool. It replaces the list `ofl_series_expected`, with one line per active series, in the Pushgateway group
+  `job="ofl_registry"`. A paused or planned series is not in it. A failed push, or a registry without active
+  series, fails the task and leaves the last list in place. Every run that ends without failing pushes
+  `ofl_ingest_finished_timestamp_seconds`, even when it brought no data, and a failed run pushes its failure. So
+  a group without any push means that nothing ran. The alert service needs two rules, and Prometheus must scrape
+  the Pushgateway with `honor_labels: true`:
+  - *No push for 26 hours*, a day plus two hours for the queue:
+    `(time() - max by (series) (push_time_seconds{job="ofl_ingest"}) > 26 * 3600) and on (series) ofl_series_expected`.
+  - *Never pushed*: `ofl_series_expected unless on (series) push_time_seconds{job="ofl_ingest"}`, held for 26 hours
+    (`for: 26h`), because a new series is on the list before its first collection.
+
+  Both are silent while the list itself is missing; `absent(ofl_series_expected)` tells of that. A B3 series held
+  back because an earlier one failed did not run, so it counts as silent too. A run that ends
+  without data is not a silent series here: the freshness limit and the missing trading days cover it.
 - **Resilient extractors.** The BACEN SGS lane walks the API's forced 10-year windows and dedups the
   overlap; the B3 portal lane retries its two-step token handshake, logs why a day brought no data
   (`no_file`, `empty_answer`, `unreadable_file`, `no_answer`) and goes on with the others. A refusal by B3

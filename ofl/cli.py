@@ -6,6 +6,7 @@ Examples:
     ofl ingest                 # all active series
     ofl publish                # public snapshot of gold, to OFL_PUBLISH_*
     ofl registry               # list the registry
+    ofl expected-series        # tell the alert service which series must be collected
 """
 
 from __future__ import annotations
@@ -197,6 +198,13 @@ def _registry(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _expected_series(_args: argparse.Namespace) -> int:
+    from ofl.platform.metrics import push_expected_series
+
+    push_expected_series(load_registry().active())
+    return 0
+
+
 def _letters(args: argparse.Namespace) -> int:
     from ofl.documents import letters, store
     from ofl.documents.http import PoliteClient
@@ -328,6 +336,9 @@ def main(argv: list[str] | None = None) -> int:
 
     reg = sub.add_parser("registry", help="list the source registry")
     reg.set_defaults(func=_registry)
+
+    expected = sub.add_parser("expected-series", help="push the list of active series to the Pushgateway")
+    expected.set_defaults(func=_expected_series)
 
     let = sub.add_parser("letters", help="archive manager letters (documents lane)")
     let.add_argument("action", choices=["collect", "coverage"])

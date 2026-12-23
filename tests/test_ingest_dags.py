@@ -17,8 +17,9 @@ DEFAULT_RETRIES = 2
 class _Dag:
     current = None
 
-    def __init__(self, dag_id, default_args, **_options):
+    def __init__(self, dag_id, default_args, schedule, **_options):
         self.dag_id = dag_id
+        self.schedule = schedule
         self.default_args = default_args
         self.tasks = {}
 
@@ -31,13 +32,15 @@ class _Dag:
 
 
 class _Task:
-    """An operator: keeps its retries and trigger rule, and the tasks it waits for."""
+    """An operator: keeps its command, pool, retries and trigger rule, and the tasks it waits for."""
 
-    def __init__(self, task_id, retries=None, trigger_rule="all_success", **_options):
+    def __init__(self, task_id, retries=None, trigger_rule="all_success", **options):
         dag = _Dag.current
         self.task_id = task_id
         self.retries = dag.default_args["retries"] if retries is None else retries
         self.trigger_rule = trigger_rule
+        self.arguments = options.get("arguments")
+        self.pool = options.get("pool")
         self.waits_for = set()
         dag.tasks[task_id] = self
 
@@ -105,3 +108,11 @@ def test_the_series_of_the_other_sources_stay_apart_and_keep_their_retries(ofl_d
 
 def test_the_full_rebuild_is_not_retried(ofl_dags):
     assert ofl_dags.backfill_dag.tasks["ingest_all"].retries == 0
+
+
+def test_the_list_of_expected_series_waits_for_no_collection(ofl_dags):
+    dag = ofl_dags.expected_series_dag
+    (task,) = dag.tasks.values()
+    assert task.arguments == ["expected-series"]
+    assert (dag.schedule, task.waits_for) == ("@daily", set())
+    assert task.pool == "default_pool"

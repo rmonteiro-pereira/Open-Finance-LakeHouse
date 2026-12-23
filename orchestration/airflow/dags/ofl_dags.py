@@ -14,7 +14,8 @@ registry currently yields — today 12 handlers / 55 registered series:
                                                       |
     ofl_gold    (schedule = silver asset)      --emit--> Asset(gold/marts)
 
-Plus `ofl_backfill`: a manual full-rebuild button (ingest-all -> silver -> gold).
+Plus `ofl_backfill`: a manual full-rebuild button (ingest-all -> silver -> gold),
+and `ofl_expected_series`: once a day, the list of active series for the alert service.
 
 Granularity (committee decision, see ofl-pipeline-observability memory):
   * DAGs are per-SOURCE/handler — the unit that actually fails together (API
@@ -341,6 +342,20 @@ with DAG(
                 else []
             ),
         )
+
+# --- the list behind the alert for a series that never runs -------------------
+with DAG(
+    dag_id="ofl_expected_series",
+    schedule="@daily",
+    start_date=pendulum.datetime(2026, 1, 1, tz="America/Sao_Paulo"),
+    catchup=False,
+    default_args=_DEFAULTS,
+    max_active_runs=1,
+    tags=["ofl", "alerts"],
+) as expected_series_dag:
+    # Airflow's own pool, which always exists: a stuck ingest queue is what the list helps to detect, so the
+    # list must not wait in it. The pod only reads the registry, so it needs no memory guard.
+    _pod("push_expected_series", ["expected-series"], pool="default_pool")
 
 # --- manual full-rebuild button (idempotent) ----------------------------------
 with DAG(
