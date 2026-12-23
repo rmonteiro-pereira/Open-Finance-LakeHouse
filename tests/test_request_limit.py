@@ -13,6 +13,8 @@ import requests
 
 from ofl import cli, ingestion
 from ofl.documents import letters, news, store
+from ofl.documents.http import PoliteClient
+from ofl.documents.sources import Collector, Manager
 from ofl.ingestion import b3_arquivos, bacen
 from ofl.platform import http, metrics
 from ofl.platform.http import RequestLimitExceeded, collection_run
@@ -67,7 +69,11 @@ def transport(monkeypatch):
 def no_landing(monkeypatch):
     """Drop the collected frames: these tests are about requests, not storage."""
     for handler in ingestion._HANDLERS.values():
-        monkeypatch.setitem(handler.__globals__, "land_bronze", lambda series, _frame, **_options: {"series": series.key})
+        monkeypatch.setitem(
+            handler.__globals__,
+            "land_bronze",
+            lambda series, _frame, **_options: {"series": series.key},
+        )
 
 
 def _zipped(content):
@@ -79,14 +85,30 @@ def _zipped(content):
 
 def _package(request):
     dataset = parse_qs(urlsplit(request.url).query)["id"][0]
-    names = [s.extra["resource_name"] for s in COUNTED_SERIES if s.handler == "tesouro_flows"] + ["prices"]
-    resources = [{"format": "CSV", "name": name, "url": f"https://www.tesourotransparente.gov.br/{dataset}/{name}"} for name in names]
+    names = [s.extra["resource_name"] for s in COUNTED_SERIES if s.handler == "tesouro_flows"] + [
+        "prices"
+    ]
+    resources = [
+        {
+            "format": "CSV",
+            "name": name,
+            "url": f"https://www.tesourotransparente.gov.br/{dataset}/{name}",
+        }
+        for name in names
+    ]
     return json.dumps({"result": {"resources": resources}}).encode()
 
 
 def _tesouro_file(request):
     dataset = urlsplit(request.url).path.split("/")[1]
-    flow = next((s.extra["flow"] for s in COUNTED_SERIES if s.handler == "tesouro_flows" and s.extra["dataset_id"] == dataset), None)
+    flow = next(
+        (
+            s.extra["flow"]
+            for s in COUNTED_SERIES
+            if s.handler == "tesouro_flows" and s.extra["dataset_id"] == dataset
+        ),
+        None,
+    )
     if flow is None:
         return b"Tipo Titulo;Data Vencimento;Data Base\nTesouro Selic;01/03/2029;02/01/2026\n"
     sample = "recompras_sample.csv" if flow == "buyback" else "vendas_sample.csv"
@@ -108,7 +130,9 @@ class _SourceSites:
     def __call__(self, request):
         host = urlsplit(request.url).hostname
         if host == "api.bcb.gov.br":
-            return self._on_the_last_try(request, request.url, b'[{"data": "02/01/2026", "valor": "1.0"}]')
+            return self._on_the_last_try(
+                request, request.url, b'[{"data": "02/01/2026", "valor": "1.0"}]'
+            )
         if host == "arquivos.b3.com.br":
             return self._b3_portal(request)
         return _answer(request, body=self._body(host, request))
@@ -130,7 +154,9 @@ class _SourceSites:
             return _package(request) if "package_show" in request.url else _tesouro_file(request)
         bodies = {
             "olinda.bcb.gov.br": _focus_page,
-            "www4.bcb.gov.br": lambda _: _zipped((FIXTURES / "fixed_income/demab_negt_sample.csv").read_bytes()),
+            "www4.bcb.gov.br": lambda _: _zipped(
+                (FIXTURES / "fixed_income/demab_negt_sample.csv").read_bytes()
+            ),
             "bvmf.bmfbovespa.com.br": lambda _: _zipped(b""),
             "servicodados.ibge.gov.br": lambda _: b"[]",
             "www.ipeadata.gov.br": lambda _: b'{"value": []}',
@@ -149,7 +175,9 @@ def test_the_limit_refuses_the_next_request_and_names_the_host(transport):
     with collection_run(RequestLimits(default=2)):
         http.get("https://site.example/1")
         http.post("https://site.example/2")
-        with pytest.raises(RequestLimitExceeded, match="site.example.*2 already sent.*limit is 2") as refusal:
+        with pytest.raises(
+            RequestLimitExceeded, match="site.example.*2 already sent.*limit is 2"
+        ) as refusal:
             http.get("https://site.example/3")
     assert (refusal.value.host, refusal.value.limit, refusal.value.count) == ("site.example", 2, 2)
     assert transport.sent == ["https://site.example/1", "https://site.example/2"]
@@ -210,11 +238,15 @@ def test_a_request_outside_a_run_is_refused(transport):
         ("b3_cotahist", {"years_back": 15}, {"years_back": None, "years": list(range(2010, 2026))}),
     ],
 )
-def test_a_long_window_needs_the_backfill_option(transport, no_landing, key, long_daily_window, backfill):
+def test_a_long_window_needs_the_backfill_option(
+    transport, no_landing, key, long_daily_window, backfill
+):
     transport.reply = _SourceSites()
     series = REGISTRY.series[key]
     with pytest.raises(RequestLimitExceeded):
-        ingestion.run_ingestion(series.model_copy(update={"extra": series.extra | long_daily_window}))
+        ingestion.run_ingestion(
+            series.model_copy(update={"extra": series.extra | long_daily_window})
+        )
     refused_at = len(transport.sent)
 
     transport.sent.clear()
@@ -243,7 +275,11 @@ def test_ingest_runs_the_other_sources_records_the_failure_and_still_fails(monke
         return {"series": series.key}
 
     monkeypatch.setattr(ingestion, "run_ingestion", run)
-    monkeypatch.setattr(metrics, "record_ingest_failure", lambda series, reason: recorded.append((series.key, reason)))
+    monkeypatch.setattr(
+        metrics,
+        "record_ingest_failure",
+        lambda series, reason: recorded.append((series.key, reason)),
+    )
     with pytest.raises(RequestLimitExceeded):
         cli.main(["ingest", "--domain", "rates"])
     assert "cdi" in collected
@@ -252,11 +288,15 @@ def test_ingest_runs_the_other_sources_records_the_failure_and_still_fails(monke
 
 def _news_command(monkeypatch, limits):
     monkeypatch.setattr(store, "default_backend", lambda: None)
-    monkeypatch.setattr(cli, "load_registry", lambda: REGISTRY.model_copy(update={"request_limits": limits}))
+    monkeypatch.setattr(
+        cli, "load_registry", lambda: REGISTRY.model_copy(update={"request_limits": limits})
+    )
     return cli.main(["news", "collect", "--interval", "0"])
 
 
-def test_a_news_run_asks_every_feed_and_a_refused_host_does_not_stop_the_others(monkeypatch, transport):
+def test_a_news_run_asks_every_feed_and_a_refused_host_does_not_stop_the_others(
+    monkeypatch, transport
+):
     transport.reply = lambda request: _answer(request, HTTP_NOT_FOUND)
     feeds = {source.url for source in news.load_sources() if source.enabled}
     _news_command(monkeypatch, REGISTRY.request_limits)
@@ -274,7 +314,36 @@ def _collect_unless_refused(source, *, client, **_options):
     return {"new": 1}
 
 
-def test_a_letters_run_gets_the_downloads_it_asked_for_and_fails_when_refused(monkeypatch, transport):
+def test_a_refused_letters_run_records_every_letter_it_fetched(tmp_path, transport):
+    page = "https://site.example/cartas/"
+    links = "".join(f'<a href="{number}.pdf">Carta {number}</a>' for number in range(5))
+
+    def site(request):
+        if request.url.endswith("robots.txt"):
+            return _answer(request, HTTP_NOT_FOUND)
+        if request.url == page:
+            return _answer(request, body=links.encode())
+        return _answer(request, body=b"%PDF " + request.url.encode())
+
+    def collect(limits):
+        client = PoliteClient(min_interval=0, limits=limits)
+        return letters.collect_manager(manager, backend=backend, client=client)
+
+    transport.reply = site
+    manager = Manager(id="m", name="M", collectors=[Collector(kind="page_links", urls=[page])])
+    backend = store.LocalBackend(tmp_path)
+
+    # robots.txt and the listing page take two of the four requests, so two letters are fetched.
+    with pytest.raises(RequestLimitExceeded):
+        collect(RequestLimits(default=4))
+    assert set(store.load_manifest(backend, "m")) == {f"{page}0.pdf", f"{page}1.pdf"}
+
+    assert collect(RequestLimits(default=10)) == {"already_seen": 2, "stored": 3}
+
+
+def test_a_letters_run_gets_the_downloads_it_asked_for_and_fails_when_refused(
+    monkeypatch, transport
+):
     managers = ["dynamo", "squadra"]
     asked = Counter()
 
