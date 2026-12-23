@@ -6,7 +6,7 @@
  */
 import path from "node:path";
 
-/** Start the server. `changeManifest` receives each manifest and returns the one to send. */
+/** Start the server. `changeManifest` receives each manifest, or null if the directory has none, and returns the one to send. */
 export function serveRelease(directory, { port = 0, changeManifest = (manifest) => manifest } = {}) {
   const root = path.resolve(directory);
   const requests = [];
@@ -14,8 +14,13 @@ export function serveRelease(directory, { port = 0, changeManifest = (manifest) 
   async function answer(request) {
     const file = path.join(root, decodeURIComponent(new URL(request.url).pathname));
     const contents = Bun.file(file);
-    if (!file.startsWith(root + path.sep) || !(await contents.exists())) return new Response("Not found", { status: 404 });
-    if (file.endsWith("manifest.json")) return Response.json(changeManifest(await contents.json()));
+    const isInside = file.startsWith(root + path.sep);
+    const exists = isInside && (await contents.exists());
+    if (isInside && file.endsWith("manifest.json")) {
+      const manifest = changeManifest(exists ? await contents.json() : null);
+      if (manifest) return Response.json(manifest);
+    }
+    if (!exists) return new Response("Not found", { status: 404 });
     const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get("range") ?? "");
     if (!range) return new Response(contents);
     const start = Number(range[1]);

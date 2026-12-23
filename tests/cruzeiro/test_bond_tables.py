@@ -7,7 +7,7 @@ import json
 import pytest
 from test_mcp import live_mcp, session_at, tool_text  # noqa: F401
 
-from ofl.attribution import ODBL_URL
+from ofl.attribution import ODBL, ODBL_URL
 
 SOURCES = {
     "mart_treasury_bond_daily": ("tesouro_direto", "Tesouro Transparente"),
@@ -34,7 +34,7 @@ def extra_tables():
 def _check_credit(table, source_name):
     [credit] = table["attribution"]
     assert credit["name"] == source_name
-    assert credit["license"] == "ODbL-1.0"
+    assert credit["license"] == ODBL
     assert credit["license_url"] == ODBL_URL
 
 
@@ -53,7 +53,11 @@ def test_the_api_lists_and_serves_the_table_with_its_credit(service, published, 
     assert response.content == (root / entry["path"]).read_bytes()
     assert response.headers["x-checksum-sha256"] == hashlib.sha256(response.content).hexdigest()
     link = response.headers["link"]
-    assert series in link and source_name in link and ODBL_URL in link
+    # A file names its licence and points to the catalog, which has the licence's address.
+    assert series in link
+    assert source_name in link
+    assert f"Licence: {ODBL}." in link
+    assert 'rel="describedby"' in link
 
 
 def test_mcp_lists_every_table_with_their_credit(live_mcp):  # noqa: F811
