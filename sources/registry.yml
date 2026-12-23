@@ -706,8 +706,9 @@ series:
   # ("YYYY-MM-DD..YYYY-MM-DD") or a `start:`/`end:` here; steady-state daily pulls
   # the last `lookback_days` weekdays. (LoanBalance/BTB is NOT here — it 400s on
   # the public endpoint; gated to the paid Up2Data tier.)
-  # After each run the days stored since `history_from` are compared with B3's trading days, and each of
-  # `contract_groups` must be there. The check starts at the first session whose files were counted by hand;
+  # After each run of a series with `history_from`, the days stored since then are compared with B3's trading
+  # days, and each of its `contract_groups`, if it lists any, must be there. The quotes start at the first
+  # session whose files were counted by hand;
   # B3 keeps about 12 months, so an older day could not be loaded again anyway. Days that B3's own file lacks
   # are in b3_known_absences.yml.
   b3_oi:
@@ -720,8 +721,9 @@ series:
     fact: open_interest
     file: DerivativesOpenPosition
     lookback_days: 3
-    history_from: "2025-12-19"
-    contract_groups: [DI1, DAP, CPM]
+    # Whole days only, from the first weekday after the check began. Nobody has counted the earlier days, nor
+    # which contracts B3's own file lacks. B3 is closed on the 24th, so the first day expected is the 28th.
+    history_from: "2026-12-24"
   b3_deriv_quotes:
     domain: derivatives
     handler: b3_arquivos

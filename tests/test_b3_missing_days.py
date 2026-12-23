@@ -6,7 +6,7 @@ B3's portal is a fake transport and every contract row is invented.
 import io
 import json
 import time
-from datetime import date
+from datetime import UTC, date, datetime
 from urllib.parse import parse_qs, urlsplit
 
 import polars as pl
@@ -23,6 +23,7 @@ from ofl.ingestion.b3_missing_days import (
     MissingDay,
     find_missing_days,
     missing_windows,
+    report_missing_days,
 )
 from ofl.platform import metrics
 from ofl.platform.http import RequestLimitExceeded
@@ -367,23 +368,27 @@ def test_a_refused_run_that_stored_a_day_never_clears_the_failure(
     assert pushed[QUOTES]["ofl_ingest_failed"][1] == 0
 
 
-def test_without_a_floor_the_check_starts_at_the_first_stored_day(portal, bronze, pushed):
-    portal.files = {FRIDAY: quote_file(FRIDAY), TUESDAY: quote_file(TUESDAY)}
-    collect(lookback_days=5, history_from=None)
-    assert missing_gauge(pushed)[1] == 1
+def test_the_registry_checks_both_histories_and_asks_only_the_quotes_for_contract_groups():
+    b3_series = load_registry().by_handler("b3_arquivos")
+    groups = {s.key: s.extra.get("contract_groups") for s in b3_series if "history_from" in s.extra}
+    assert groups == {QUOTES: GROUPS, "b3_oi": None}
 
 
-def test_only_the_series_that_keep_a_history_are_checked():
-    registry = load_registry()
-    checked = {
-        series.key
-        for series in registry.by_handler("b3_arquivos")
-        if "history_from" in series.extra
-    }
-    assert checked == {"b3_deriv_quotes", "b3_oi"}
-    assert all(registry.series[key].extra["contract_groups"] == GROUPS for key in checked)
+def test_open_interest_is_expected_from_the_28th_because_b3_is_closed_on_the_24th(bronze, pushed):
+    open_interest = load_registry().series["b3_oi"]
+    first_expected_day = date(2026, 12, 28)
+    # On the 29th the file of the 28th may still be on its way, and no earlier day is expected.
+    report_missing_days(open_interest, date(2026, 12, 29))
+    assert missing_gauge(pushed, "b3_oi")[1] == 0
+
+    report_missing_days(open_interest, date(2026, 12, 30))
+    assert missing_gauge(pushed, "b3_oi")[1] == 1
+    first_missing = pushed["b3_oi"]["ofl_missing_trading_days_first_timestamp_seconds"][1]
+    assert datetime.fromtimestamp(first_missing, UTC).date() == first_expected_day
 
 
-def test_the_instrument_snapshot_pushes_no_missing_days(portal, bronze, pushed):
-    collect("b3_instruments")
+def test_a_series_without_a_first_day_in_the_registry_is_not_checked(portal, bronze, pushed):
+    with capture_logs() as logs:
+        collect("b3_instruments")
     assert "ofl_missing_trading_days" not in pushed.get("b3_instruments", {})
+    assert missing_days_entry(logs) is None

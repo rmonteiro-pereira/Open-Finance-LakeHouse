@@ -392,8 +392,7 @@ def ingest_b3_arquivos(series: Series) -> dict:
     else:
         log.warning("b3_arquivos_no_files", series=series.key, file=file_name, dates=len(dates))
 
-    if not instruments:
-        report_missing_days(series, date.today())
+    report_missing_days(series, date.today())
     if collected.failure:
         raise collected.failure
     return result

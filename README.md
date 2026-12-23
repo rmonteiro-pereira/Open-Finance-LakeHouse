@@ -907,15 +907,17 @@ The parts that make this behave like a system rather than a set of scripts:
   overlap; the B3 portal lane retries its two-step token handshake, logs why a day brought no data
   (`no_file`, `empty_answer`, `unreadable_file`, `no_answer`) and goes on with the others. A refusal by B3
   (HTTP 401, 403 or 429) stops the run, which fails after storing the days that arrived.
-- **Missing trading days.** After each run, `b3_deriv_quotes` and `b3_oi` compare the days they stored since
-  `history_from` with B3's trading days (`ofl/b3_trading_days.py`), and require DI1, DAP and CPM in each. The
-  gauge `ofl_missing_trading_days` counts what lacks, with the first and last dates beside it as
-  `ofl_missing_trading_days_first_timestamp_seconds` and `..._last_timestamp_seconds`. Alert on a count above
-  zero: the labels never change while a gap lasts, and the count returns to zero once the days arrive. A day
-  is due only after the next session has ended, because B3 does not say when its files come out. Nothing is
-  loaded again by itself: the log line `b3_missing_days` gives the command, such as
-  `OFL_B3_WINDOW=2026-10-19..2026-12-02 ofl ingest --series b3_oi`. A day that B3's own file lacks goes in
-  `sources/b3_known_absences.yml`, with the reason.
+- **Missing trading days.** After each run, the days `b3_deriv_quotes` stored since its `history_from` are
+  compared with B3's trading days (`ofl/b3_trading_days.py`), and each must have DI1, DAP and CPM. The gauge
+  `ofl_missing_trading_days` counts what lacks, with the first and last dates beside it as
+  `ofl_missing_trading_days_first_timestamp_seconds` and `..._last_timestamp_seconds`. The alert service needs
+  the rule `max by (series) (ofl_missing_trading_days) > 0`. The labels never change while a gap lasts, so one
+  gap is one alert, and it clears by itself once the days are stored. The task stays green. A day is due only
+  after the next session has ended, because B3 does not say when its files come out. Nothing is loaded again
+  by itself: the log line `b3_missing_days` gives the command, such as
+  `OFL_B3_WINDOW=2026-10-19..2026-12-02 ofl ingest --series b3_deriv_quotes`. A day that B3's own file lacks
+  goes in `sources/b3_known_absences.yml`, with the reason. `b3_oi` is checked for whole days only, from
+  24 December 2026 on.
 - **Delta housekeeping.** A `maintain()` routine compacts and `ZORDER`s the conformed fact by
   `(series_id, date)` and `VACUUM`s old files — implemented and callable, not yet on a schedule,
   because at this scale it isn't earning its run time.

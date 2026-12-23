@@ -100,19 +100,15 @@ def missing_windows(missing: list[MissingDay]) -> list[MissingWindow]:
 def report_missing_days(series: Series, today: date) -> None:
     """Set the missing-day gauges of ``series`` and log what is missing, with the load that brings it.
 
-    The check starts at ``history_from`` in the registry, or at the first stored day without one.
+    Only a series with ``history_from`` in the registry is checked, from that day on.
     """
     history_from = series.extra.get("history_from")
-    first = date.fromisoformat(history_from) if history_from else None
+    if history_from is None:
+        return
+    first = date.fromisoformat(history_from)
     stored = read_bronze(series, ["date", "symbol"], since=first)
     if stored is None:
         stored = pl.DataFrame(schema={"date": pl.Date, "symbol": pl.String})
-    first = first or stored["date"].min()
-    if first is None:
-        log.warning(
-            "b3_missing_days_not_checked", series=series.key, detail="nothing is stored yet"
-        )
-        return
 
     absences = [
         absence for absence in load_known_absences() if absence.file == series.extra["file"]
