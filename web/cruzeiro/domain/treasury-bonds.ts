@@ -74,6 +74,41 @@ export function treasuryIndexer(name: string): string {
   return "Outros";
 }
 
+/** The types of the bonds page, in the order of its buttons. Only rates of the same type can be compared. */
+export const BOND_TYPES = ["prefixado", "ipca", "selic", "educa", "renda", "igpm"] as const;
+export type BondType = (typeof BOND_TYPES)[number];
+export const BOND_TYPE_NAMES: Record<BondType, string> = { prefixado: "Prefixado", ipca: "IPCA+", selic: "Selic", educa: "Educa+", renda: "Renda+", igpm: "IGP-M+" };
+
+const BOND_TYPE_WORDS: [RegExp, BondType][] = [
+  [/Prefixado/i, "prefixado"],
+  [/IPCA/i, "ipca"],
+  [/Selic|Reserva/i, "selic"],
+  [/Educa/i, "educa"],
+  [/Renda/i, "renda"],
+  [/IGPM/i, "igpm"],
+];
+
+/** The type of a product by its published name, or null for a product the page does not know. */
+export function bondType(productName: string): BondType | null {
+  return BOND_TYPE_WORDS.find(([words]) => words.test(productName))?.[1] ?? null;
+}
+
+/** A bond as the bonds page calls it: "IPCA+ com juros semestrais 2035". */
+export function bondDisplayName(productName: string, maturity: string): string {
+  const name = productName
+    .replace(/^Tesouro /, "")
+    .replace("Juros Semestrais", "juros semestrais")
+    .replace("Aposentadoria Extra", "")
+    .replace("IGPM+", "IGP-M+")
+    .trim();
+  return `${name} ${maturity.slice(0, 4)}`;
+}
+
+/** The Treasury's own code of a bond, such as "NTN-B Principal", or an empty text for the bonds that have none. */
+export function bondCode({ family }: BondIdentity): string {
+  return family.startsWith("Tesouro ") ? "" : family.replace(/\s*Principal/, " Principal");
+}
+
 /** Next route segments can retain percent encoding; decode once before validating the pipeline identity. */
 export function parseBondAddress(segment: string): BondIdentity | null {
   try {

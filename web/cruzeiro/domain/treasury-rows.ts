@@ -6,6 +6,8 @@ import { parseBondKey, type TreasuryFlow } from "./treasury-bonds";
 export const TREASURY_QUOTE_COLUMNS = ["date", "bond", "maturity", "years_to_maturity", "yield", "buy_rate", "sell_price", "bond_type", "bond_key", "source"];
 /** Columns read from the public retail-flow mart. */
 export const TREASURY_FLOW_COLUMNS = ["date", "bond_key", "bond_family", "bond_type", "maturity", "sale_quantity", "sale_value", "sale_unit_price", "buyback_quantity", "buyback_value"];
+/** Columns read from the open mart with one row per bond and trade date. */
+export const TREASURY_BOND_DAY_COLUMNS = ["trade_date", "bond_key", "business_days", "first_quote_date"];
 const date = z.preprocess((value) => (value instanceof Date ? value.toISOString().slice(0, 10) : value), z.iso.date());
 const bondKey = z.string().refine((value) => parseBondKey(value) !== null, "Invalid public bond key");
 const numeric = z.number().finite().nullable();
@@ -33,7 +35,10 @@ const flowSchema = z.object({
   buyback_quantity: numeric,
   buyback_value: numeric,
 });
+const bondDaySchema = z.object({ trade_date: date, bond_key: bondKey, business_days: z.number().int(), first_quote_date: date });
 
+/** What the bond mart adds to a quote: business days to maturity and the first day the bond was ever quoted. */
+export type TreasuryBondDay = z.infer<typeof bondDaySchema>;
 /** A validated quote from the public Tesouro slice. */
 export type TreasuryQuote = z.infer<typeof quoteSchema>;
 /** A validated flow with product metadata for bonds without a current quote. */
@@ -57,6 +62,16 @@ export function isTreasuryFlowMart(mart: Mart): boolean {
   );
 }
 
+/** The bond days are public only as the open table built from Tesouro Direto alone. */
+export function isTreasuryBondDayMart(mart: Mart): boolean {
+  return mart.name === "mart_treasury_bond_daily" && mart.redistribution === "open" && mart.download === true && mart.inputs?.length === 1 && mart.inputs[0] === "tesouro_direto";
+}
+
+/** Validate the bond days at the boundary. */
+export function parseTreasuryBondDays(rows: Record<string, unknown>[]): TreasuryBondDay[] {
+  return rows.map((row) => bondDaySchema.parse(row));
+}
+
 /** Exclude other sources before validating or preparing any quote for the public screens. */
 export function parseTreasuryQuotes(rows: Record<string, unknown>[]): TreasuryQuote[] {
   return rows
@@ -78,7 +93,7 @@ export function parseTreasuryFlows(rows: Record<string, unknown>[]): TreasuryFlo
 }
 
 /** Equality predicate pushed into the Parquet scan before any row objects are built. */
-export type TreasuryRowFilter = { column: "date" | "bond_key"; value: string | Date };
+export type TreasuryRowFilter = { column: "date" | "bond_key" | "trade_date"; value: string | Date };
 
 /** Physical matches within a projected column, including Parquet dates decoded as Date objects. */
 export function matchingTreasuryRows(values: ArrayLike<unknown>, expected: string | Date): number[] {
@@ -116,6 +131,15 @@ export function latestTreasuryQuotes(columns: Record<string, unknown[]>): Treasu
       sell_price: null,
     })),
   );
+}
+
+/** Every day with a Tesouro Direto quote, in order, from the same columns as the bond index. */
+export function treasuryQuoteDays(columns: Record<string, unknown[]>): string[] {
+  const days = new Set<number>();
+  for (let index = 0; index < columns.date.length; index++) {
+    if (columns.source[index] === "tesouro_direto") days.add(treasuryDateValue(columns.date[index]));
+  }
+  return [...days].sort((first, second) => first - second).map((day) => new Date(day).toISOString().slice(0, 10));
 }
 
 /** One identity per bond with retail flows, without reading any flow measurements or dates. */
