@@ -12,8 +12,10 @@ import {
   type SeriesChartSettings,
   type ValueRange,
 } from "./chart-settings";
-import { nearestDotIndex, nearestPointIndex, type ThinnedFrom } from "../domain/chart-line";
-import { labelShape, shape, type LabelSettings, type Shape } from "./chart-shapes";
+import type { ThinnedFrom } from "../domain/chart-line";
+import { node, svgElement } from "./chart-elements";
+import { chartInspector, type Inspector } from "./chart-inspector";
+import { shape, type Shape } from "./chart-shapes";
 import { chartScale, horizontalAxis, drawValueAxis, clipRowsToDomain, drawEndLabels, drawCycleMarks, type DateAxis, type NamedPosition } from "./chart-axes";
 import {
   chartDates,
@@ -77,20 +79,6 @@ export type DrawOptions = {
   /** Already chosen for the phone or the wide window. The height and the margins have options of their own. */
   measures?: Omit<ChartMeasures, "height" | "margins">;
 };
-export type TooltipText = { text: string; strong?: boolean; color?: string; dash?: string };
-export type Inspector = {
-  width: number;
-  top: number;
-  bottom: number;
-  x: (index: number) => number;
-  count: number;
-  /** Where each value sits, when the chart is a scatter of dots instead of values in order from left to right. */
-  dots?: { x: number; y: number }[];
-  name: string;
-  describe: (index: number) => TooltipText[];
-  /** The date of each value, when the chart is read along its dates. */
-  dates?: string[];
-};
 /** A described line chart, the left and right ends of its axes, its dots, the named places of its axis, and what its tooltip needs. */
 export type LineDrawing = { svg: Shape; left: number; right: number; dots: PlacedDot[]; positions?: NamedPosition[]; inspector: Inspector };
 /** Below this plot width the chart drops the names at the end of its lines. */
@@ -102,101 +90,6 @@ const DEFAULT_NAMES_WIDTH = 128;
 /** Portuguese month labels shared by the approved axes. */
 export function monthText(date: string) {
   return ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(date.slice(5, 7)) - 1] + "/" + date.slice(2, 4);
-}
-/** Render the approved SVG elements without changing their order. */
-export function node<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number> = {}, textContent?: string) {
-  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
-  if (textContent !== undefined) element.textContent = textContent;
-  return element;
-}
-/** Turn a described drawing into live elements, keeping its order. */
-export function svgElement({ tag, attributes, text, children }: Shape): SVGElement {
-  const element = node(tag, attributes, text);
-  element.append(...children.map(svgElement));
-  return element;
-}
-export function label(x: number, y: number, text: string, settings: LabelSettings = {}) {
-  return svgElement(labelShape(x, y, text, settings)) as SVGTextElement;
-}
-/** A dashed line shows its pattern in the tooltip, so that two lines can be told apart without their colours. */
-function tooltipSwatch(color: string, dash?: string): Element {
-  if (dash) {
-    const sample = node("svg", { width: 22, height: 10, "aria-hidden": "true", style: "flex:none" });
-    sample.append(node("line", { x1: 0, x2: 22, y1: 5, y2: 5, stroke: color, "stroke-width": 2, "stroke-dasharray": dash }));
-    return sample;
-  }
-  const swatch = document.createElement("i");
-  swatch.style.background = color;
-  return swatch;
-}
-/** Inspect the published values with pointer or keyboard. The result lets other controls of the chart show the values too. `onShow` receives the value shown, or null when it is hidden. */
-export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: Inspector, onShow: (index: number | null) => void = () => {}) {
-  const cross = node("line", { y1: config.top, y2: config.bottom, stroke: "var(--d-strong)", "stroke-width": 1, visibility: "hidden" });
-  svg.append(cross);
-  const tip = document.createElement("div");
-  tip.className = "tip";
-  tip.hidden = true;
-  plot.append(tip);
-  const positions = Array.from({ length: config.count }, (_, index) => config.x(index));
-  let selected = config.count - 1;
-  plot.tabIndex = 0;
-  plot.setAttribute("role", "group");
-  plot.setAttribute("aria-label", config.name + ". Use as setas para consultar os valores.");
-  function showAt(index: number) {
-    selected = Math.max(0, Math.min(config.count - 1, index));
-    cross.setAttribute("x1", String(config.x(selected)));
-    cross.setAttribute("x2", String(config.x(selected)));
-    cross.setAttribute("visibility", "visible");
-    const parts = config.describe(selected);
-    tip.replaceChildren(
-      ...parts.map((part) => {
-        const text = document.createElement(part.strong ? "b" : "span");
-        text.textContent = part.text;
-        if (part.color) text.prepend(tooltipSwatch(part.color, part.dash));
-        return text;
-      }),
-    );
-    tip.hidden = false;
-    const ratio = plot.clientWidth / config.width;
-    tip.style.left = Math.max(0, Math.min(plot.clientWidth - tip.offsetWidth, config.x(selected) * ratio + 12)) + "px";
-    plot.setAttribute("aria-description", parts.map((part) => part.text).join(", "));
-    onShow(selected);
-  }
-  function hide() {
-    tip.hidden = true;
-    cross.setAttribute("visibility", "hidden");
-    onShow(null);
-  }
-  function drawingX(clientX: number): number {
-    const box = svg.getBoundingClientRect();
-    return ((clientX - box.left) / box.width) * config.width;
-  }
-  svg.addEventListener("pointermove", (event) => {
-    const box = svg.getBoundingClientRect();
-    const pointerX = drawingX(event.clientX);
-    if (config.dots) {
-      const pointerY = ((event.clientY - box.top) / box.width) * config.width;
-      showAt(nearestDotIndex(config.dots, pointerX, pointerY));
-      return;
-    }
-    showAt(nearestPointIndex(positions, pointerX));
-  });
-  svg.addEventListener("pointerleave", hide);
-  plot.onfocus = () => showAt(selected);
-  plot.onblur = hide;
-  plot.onkeydown = (event) => {
-    const moves: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity };
-    if (!(event.key in moves)) return;
-    event.preventDefault();
-    showAt(selected + moves[event.key]);
-  };
-  return {
-    showAt: (x: number) => showAt(nearestPointIndex(positions, x)),
-    hide,
-    stopAt: (clientX: number) => nearestPointIndex(positions, drawingX(clientX)),
-    selectedStop: () => selected,
-  };
 }
 /** Room above the plot for the texts that stand there. */
 function topSpace({ marks, annotations }: DrawOptions): number {

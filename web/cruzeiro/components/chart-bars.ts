@@ -1,6 +1,8 @@
 import type { Point } from "../domain/numbers";
 import { number, signedPoints } from "../domain/numbers";
-import { node, label, monthText, chartInspector, svgElement } from "./chart-rendering";
+import { label, node, svgElement } from "./chart-elements";
+import { chartInspector } from "./chart-inspector";
+import { monthText } from "./chart-rendering";
 import { datePosition, niceScale, dateTickIndexes } from "./chart-axes";
 import { CHANGE_BARS_HEIGHT, type ChangeBarsSettings } from "./chart-settings";
 import { labelShape, shape, type Shape } from "./chart-shapes";

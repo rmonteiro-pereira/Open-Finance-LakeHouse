@@ -1,6 +1,7 @@
 import { dateLabel } from "../domain/numbers";
 import { dotReadout, hasValue, lineSteps } from "./chart-marks";
-import type { DrawnParts, Geometry, Inspector, RenderLine, TooltipText } from "./chart-rendering";
+import type { Inspector, TooltipText } from "./chart-inspector";
+import type { DrawnParts, Geometry, RenderLine } from "./chart-rendering";
 
 /** Where the tooltip of a chart stops, and what it says there. */
 type Readout = Pick<Inspector, "x" | "count" | "describe" | "dates">;

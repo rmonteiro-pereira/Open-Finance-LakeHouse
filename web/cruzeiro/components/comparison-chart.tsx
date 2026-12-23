@@ -1,6 +1,8 @@
 import type { ComparedSeries } from "../domain/comparison";
 import { number } from "../domain/numbers";
-import { chartInspector, drawLine, label, node, PHONE_WINDOW_WIDTH, type DrawOptions, type RenderLine } from "./chart-rendering";
+import { label, node } from "./chart-elements";
+import { chartInspector } from "./chart-inspector";
+import { drawLine, PHONE_WINDOW_WIDTH, type DrawOptions, type RenderLine } from "./chart-rendering";
 import { niceScale } from "./chart-axes";
 import { boxesTouch, type Box } from "./chart-shapes";
 

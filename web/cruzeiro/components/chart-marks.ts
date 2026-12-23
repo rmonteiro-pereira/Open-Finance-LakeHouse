@@ -1,7 +1,8 @@
 import { dateLabel, signedPoints, type Point } from "../domain/numbers";
 import { labelShape, shape, textWidth, type Shape } from "./chart-shapes";
 import type { ChartAnnotations, ChartDot, DecisionSettings, RangePoint, StepValues, ValueRange } from "./chart-settings";
-import type { Geometry, Inspector, RenderLine, TooltipText } from "./chart-rendering";
+import type { Inspector, TooltipText } from "./chart-inspector";
+import type { Geometry, RenderLine } from "./chart-rendering";
 
 export type Segment = { x1: number; y1: number; x2: number; y2: number };
 /** A dot at the place where the chart draws it. */
