@@ -344,7 +344,17 @@ def test_the_total_stops_a_site_that_fails_on_every_series_and_the_others_still_
     assert {"servicodados.ibge.gov.br", "www.ipeadata.gov.br", "olinda.bcb.gov.br"} <= set(sent)
 
 
-def test_ingest_runs_the_other_sources_records_the_failure_and_still_fails(monkeypatch):
+@pytest.mark.parametrize(
+    ("chosen", "recorded_by_the_command"),
+    [
+        (["--domain", "rates"], [("selic", "RequestLimitExceeded")]),
+        # The Airflow callback of a one-series task records the failure; recording it here too would alert twice.
+        (["--series", "selic"], []),
+    ],
+)
+def test_a_refused_series_fails_the_command_after_the_others_and_is_recorded_once(
+    monkeypatch, chosen, recorded_by_the_command
+):
     collected = []
     recorded = []
 
@@ -361,9 +371,9 @@ def test_ingest_runs_the_other_sources_records_the_failure_and_still_fails(monke
         lambda series, reason: recorded.append((series.key, reason)),
     )
     with pytest.raises(RequestLimitExceeded):
-        cli.main(["ingest", "--domain", "rates"])
-    assert "cdi" in collected
-    assert recorded == [("selic", "RequestLimitExceeded")]
+        cli.main(["ingest", *chosen])
+    assert ("cdi" in collected) == ("--domain" in chosen)
+    assert recorded == recorded_by_the_command
 
 
 def _news_command(monkeypatch, limits):

@@ -41,7 +41,9 @@ def _ingest(args: argparse.Namespace) -> int:
             except RequestLimitExceeded as exc:
                 refusals.append(exc)
                 log.error("ingest_request_limit", series=series.key, host=exc.host, limit=exc.limit, count=exc.count)
-                record_ingest_failure(series, reason=type(exc).__name__)
+                if not args.series:
+                    # A one-series task is reported by its Airflow callback; here the callback knows only the command.
+                    record_ingest_failure(series, reason=type(exc).__name__)
     landed = sum(1 for r in results if not r.get("skipped"))
     log.info("ingest_done", requested=len(targets), landed=landed, refused=len(refusals))
     if refusals:
