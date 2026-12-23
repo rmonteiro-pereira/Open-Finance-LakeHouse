@@ -91,14 +91,26 @@ test("a day is pinned on top of the others and never on a full chart", () => {
   const address = addressesAfterClicks(PinDayButton, pin, ["Fixar este dia"], { query: { pinned: "2026-12-01" } })[0];
   expect(new URLSearchParams(address.split("?")[1]).get("pinned")).toBe("2026-12-01,2026-12-18");
   expect(renderAtAddress(h(PinDayButton, pin))).not.toContain("disabled");
-  expect(renderAtAddress(h(PinDayButton, { ...pin, comparedCount: 5 }))).toContain("disabled");
-  expect(renderAtAddress(h(PinDayButton, { ...pin, pinned: ["2026-12-18"] }))).toContain("disabled");
+  for (const change of [{ comparedCount: 5 }, { pinned: ["2026-12-18"] }]) {
+    const unavailable = { ...pin, ...change };
+    const html = renderAtAddress(h(PinDayButton, unavailable));
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).not.toContain('disabled=""');
+    expect(addressesAfterClicks(PinDayButton, unavailable, ["Fixar este dia"], { query: {} })).toEqual([]);
+  }
 });
 
 test("two clicks on a pinned day take it out and do not put it back", () => {
   const props = { day: "2026-12-18", pressed: true, children: "Fixada · Tirar" };
   const addresses = addressesAfterClicks(UnpinDayButton, props, ["Tirar", "Tirar"], { query: { pinned: "2026-12-18", view: "many" } });
   expect(addresses).toEqual(["/renda-fixa?view=many"]);
+});
+
+test("the focus moves from a day that was unpinned to the button that pins", () => {
+  const focused = [];
+  addressesAfterClicks(UnpinDayButton, { day: "2026-12-18", children: "Tirar" }, ["Tirar"], { query: { pinned: "2026-12-18" }, focused });
+  expect(focused).toEqual(["pin-day"]);
+  expect(renderAtAddress(h(PinDayButton, { day: "2026-12-18", pinned: [], comparedCount: 1 }))).toContain('id="pin-day"');
 });
 
 test("a full chart says why no other line fits", () => {

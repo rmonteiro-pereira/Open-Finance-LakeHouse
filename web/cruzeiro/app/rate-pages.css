@@ -39,6 +39,12 @@
   }
 }
 
+/* A button that is off but still reachable by keyboard looks like a disabled one. The arrows at the end of the published days do not. */
+.curve-screen button[data-unavailable] {
+  opacity: 0.65;
+  cursor: default;
+}
+
 /* The tabs and the desktop buttons keep their approved size. On a touch screen only the area that answers grows to 44 px. */
 @media (pointer: coarse) {
   .curve-screen :is(.tabs a, .options button, .control button, .curve-tags button) {
