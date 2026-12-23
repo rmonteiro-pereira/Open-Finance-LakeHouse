@@ -18,9 +18,9 @@ export type CurveRelease = { days: string[]; slopes: Record<SlopeName, (number |
 export type CurveSourceRelease = CurveRelease & { hasFailed: boolean };
 const NO_DAYS: CurveRelease = { days: [], slopes: { "1-2": [], "2-5": [], "5-10": [] }, daysWithoutReal: 0 };
 
-type FailedCurveRead = { manifestPath: string; source?: CurveSource; part: "release" | "day" | "history" | "decisions"; key?: string };
+type FailedCurveRead = { manifestPath: string; source: CurveSource; part: "release" | "day" | "history"; key?: string };
 
-/** Read a table, or log which one failed and give null. The decisions belong to no source. */
+/** Read a table of one source, or log which one failed and give null. */
 function readCurveOrNull<Value>(read: () => Promise<Value>, { source, ...about }: FailedCurveRead): Promise<Value | null> {
   return readOrNull(read, { event: "curve_source_unavailable", curveSource: source, ...about });
 }
@@ -65,7 +65,7 @@ function openingKeys(pages: PageDays[], known: Map<string, CurveDay>, curve: Cur
 
 /** Read the Copom decisions, which the page draws in both sources, and say whether they could be read. */
 async function prepareDecisions(manifestPath: string): Promise<boolean> {
-  const decisions = await readCurveOrNull(() => getCopomDecisionsAt(manifestPath), { manifestPath, part: "decisions" });
+  const { decisions } = await getCopomDecisionsAt(manifestPath);
   return decisions !== null;
 }
 

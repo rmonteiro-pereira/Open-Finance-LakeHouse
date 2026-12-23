@@ -23,7 +23,8 @@ type BondHistoryProps = {
   chosen: DayBond;
   others: TreasuryBond[];
   sameTypeBonds: DayBond[];
-  decisions: CopomDecision[];
+  /** Null when they could not be read. */
+  decisions: CopomDecision[] | null;
 };
 
 async function readQuotes(releasePath: string, key: string) {

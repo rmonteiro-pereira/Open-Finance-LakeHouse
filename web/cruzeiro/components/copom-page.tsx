@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { getCopomDayAt, getCopomReleaseAt, getEffectiveSelicAt, getMeetingRecordAt, type CopomRelease } from "../../server/copom-expectations";
 import { copomSources, meetingName, meetingsAhead, surveyPublishedBy, yearEndMeeting, type CopomDay, type CopomMeeting } from "../domain/copom-day";
-import { decisionCoverageNote, decisionMarks, selicInForce } from "../domain/copom-decisions";
+import { decisionCoverageNote, decisionMarks, DECISIONS_UNAVAILABLE, selicInForce } from "../domain/copom-decisions";
 import { copomFigures, type FigureDay } from "../domain/copom-figures";
 import { copomNotes, targetGap } from "../domain/copom-notes";
 import { chosenChanceMeeting, chosenMeeting, COPOM_DISTANCES, copomPageDays, copomPageQuery, distanceName, FIGURE_DISTANCES, readCopomChoices, type CopomChoices } from "../domain/copom-query";
@@ -10,7 +10,7 @@ import { chanceCards, chanceMeetings } from "../domain/decision-chances";
 import { evesBefore } from "../domain/decision-eves";
 import { chanceHistory, meetingHistory, meetingHistoryNote, meetingSummary, type MeetingRecord } from "../domain/meeting-history";
 import { comparedMeetingRows, dayMeetingRows, hasSplitMedian, missingDiNotes } from "../domain/meetings-table";
-import { dayWithoutChances, dayWithoutFocus, OPTIONS_UNAVAILABLE } from "../domain/missing-expectations";
+import { dayWithoutChances, dayWithoutFocus, FOCUS_UNAVAILABLE, OPTIONS_UNAVAILABLE } from "../domain/missing-expectations";
 import { dateLabel } from "../domain/numbers";
 import type { Query } from "../domain/query";
 import { parsePinnedDays, publishedDayBefore, selectDay, type DaySelection } from "../domain/rate-page-query";
@@ -122,6 +122,12 @@ function Chances({ shown, chanceDay, meetings, chances }: CopomResults) {
   );
 }
 
+/** Why the table of past decisions has no decision or no survey, or null when the release has both. */
+function evesUnavailable(release: CopomRelease): string | null {
+  if (!release.decisions) return DECISIONS_UNAVAILABLE;
+  return copomSources(release).focus ? null : FOCUS_UNAVAILABLE;
+}
+
 /** The history of one meeting beside the last decisions. */
 function MeetingHistories({ release, choices, shown, listed, chosen, chosenRecord }: CopomResults) {
   const { day } = shown;
@@ -142,7 +148,7 @@ function MeetingHistories({ release, choices, shown, listed, chosen, chosenRecor
         decisions={decisionMarks(release.decisions, firstDay, day)}
         decisionNote={decisionCoverageNote(release.decisions, firstDay)}
       />
-      <DecisionEvesCard eves={evesBefore(release.eves, day)} hasOptionsRelease={copomSources(release).b3} />
+      <DecisionEvesCard eves={evesBefore(release.eves, day)} unavailable={evesUnavailable(release)} hasOptionsRelease={copomSources(release).b3} />
     </div>
   );
 }
@@ -286,7 +292,7 @@ async function readResults({ releasePath, release, query, choices, pinned, selec
 /** The gap between the target and the effective Selic, which only the note about the estimate from the DI names. */
 async function readTargetGap(releasePath: string, { days, decisions, undecidedMeeting, tradeDays }: CopomRelease, day: string): Promise<number | null> {
   // While the new target is not published, the gap would compare the effective rate with the old one.
-  if (!tradeDays.length || !selicInForce(decisions, undecidedMeeting, day).decision) return null;
+  if (!tradeDays.length || !decisions || !selicInForce(decisions, undecidedMeeting, day).decision) return null;
   return targetGap(decisions, await getEffectiveSelicAt(releasePath, days[0]), day);
 }
 

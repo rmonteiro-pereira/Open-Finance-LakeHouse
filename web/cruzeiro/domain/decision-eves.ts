@@ -57,8 +57,9 @@ export function missedDecision({ target, median }: DecisionEve): boolean {
   return median !== null && basisPointChange(target, median) !== 0;
 }
 
-/** How often the survey was right, in words. */
-export function evesSummary(eves: DecisionEve[]): string {
+/** How often the survey was right, in words. `unavailable` is the sentence of a source that could not be read: without it nothing is known of the decisions or of the survey. */
+export function evesSummary(eves: DecisionEve[], unavailable: string | null): string {
+  if (unavailable) return unavailable;
   if (!eves.length) return "Sem dado: as decisões com véspera disponível começam depois deste dia.";
   const known = eves.filter(({ median }) => median !== null);
   if (!known.length) return "Sem dado do Focus antes destas decisões.";

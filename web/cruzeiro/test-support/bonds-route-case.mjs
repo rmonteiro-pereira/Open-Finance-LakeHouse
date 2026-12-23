@@ -38,9 +38,9 @@ mock.module("../../server/treasury-prices", () => ({
   // The oldest quote is from before the first day of the page, so no number of the page may count it.
   treasuryHistory: () => ({ quotes: ["2026-10-01", ...DAYS].map((date) => ({ date, yield: date < DAYS[0] ? 20 : 13.5, buy_rate: 13.4, sell_price: date < DAYS[0] ? 999 : 800 })), flows: [] }),
 }));
-mock.module("../../server/copom-decisions", () => ({
-  getCopomDecisionsAt: async () => (hasNewMarts ? [{ effective_date: "2026-12-17", selic_target: 13.75, previous_target: 14, in_force_since: "2026-12-17" }] : []),
-}));
+const decision = { meeting_date: "2026-12-16", effective_date: "2026-12-17", selic_target: 13.75, previous_target: 14, in_force_since: "2026-12-17" };
+let copom = { decisions: [decision], meetingDates: ["2026-12-16", "2027-01-27"] };
+mock.module("../../server/copom-decisions", () => ({ getCopomDecisionsAt: async () => copom }));
 const route = (await import("../app/renda-fixa/titulos/page")).default;
 const { BondsPage } = await import("../components/bonds-page");
 const { BondHistory } = await import("../components/bond-history");
@@ -82,6 +82,23 @@ expect(opening.html).not.toMatch(/anbima|snapshot|parquet/i);
 const selic = await open({ type: "selic" });
 expect(selic.text).toContain("Selic meta: 13,75% desde 17/12/2026, objetivo do Copom");
 
+// The meeting of 16 December was held and its rate is not published yet, so the old one is in force only until that day.
+copom = { decisions: [{ ...decision, meeting_date: "2026-11-04", effective_date: "2026-11-05" }], meetingDates: ["2026-12-16"] };
+expect((await open({ type: "selic" })).text).toContain("Selic meta: sem dado. A Selic meta em vigor neste dia ainda não estava publicada.");
+expect((await open({ type: "selic", day: "2026-11-18" })).text).toContain("Selic meta: 13,75%");
+// Decisions that could not be read leave the bonds, and the page does not say that the source had nothing.
+copom = { decisions: null, meetingDates: [] };
+const unreadable = await open({ type: "selic" });
+expect(unreadable.text).toContain("Selic meta: sem dado. As decisões do Copom não estão disponíveis agora.");
+expect(unreadable.text).toContain("Todos os títulos do dia · 8");
+expect((await open()).text).toContain("As decisões do Copom não estão disponíveis agora.");
+expect(charts[1].annotations.decisions.marks).toEqual([]);
+expect((await open({ type: "selic", day: "2020-01-04" })).text).toContain("As decisões do Copom não estão disponíveis agora.");
+// Without the meeting dates the known rate stays, with a warning that it may be outdated.
+copom = { decisions: [decision], meetingDates: null };
+expect((await open({ type: "selic" })).text).toContain("Selic meta: 13,75% desde 17/12/2026, objetivo do Copom para a taxa básica. Não foi possível verificar agora se há uma decisão mais recente.");
+copom = { decisions: [decision], meetingDates: [] };
+
 const four = await open({ bond: "LTN:2032-01-01", others: "LTN:2028-01-01,LTN:2029-01-01,LTN:2031-01-01" });
 expect(four.text).toContain("Máximo de quatro títulos. Tire um para acrescentar outro.");
 expect(four.html.match(/Tirar Prefixado/g)).toHaveLength(3);
@@ -118,6 +135,7 @@ expect(loading.text).toContain("Carregando os títulos");
 expect(loading.text).not.toMatch(/\d/);
 
 hasNewMarts = false;
+copom = { decisions: [], meetingDates: [] };
 const older = await open();
 expect(older.text).toContain("Dias úteis até esta data: sem dado.");
 expect(charts[1].annotations.decisions.marks).toEqual([]);

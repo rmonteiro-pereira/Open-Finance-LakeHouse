@@ -68,6 +68,7 @@ const ROWS = { survey: SURVEY, meetings: OUTLOOKS, eves: [], prices: [] };
 const EVERY_TABLE = [...TABLE_NAMES.values()];
 const { getCopomDayAt, getCopomReleaseAt, getEffectiveSelicAt, getMeetingRecordAt } = await import("../../server/copom-expectations");
 const { getCopomReleasePath } = await import("../../server/copom-release");
+const { preparedOrLatestPath, preparedReleasePath } = await import("../../server/release-path");
 
 let releaseCount = 0;
 /** Publish a release and let the page look for it, as after the ten minutes for which its address is kept. */
@@ -163,6 +164,13 @@ try {
     expect(await getCopomReleasePath()).toBe(latest);
     expect(await getCopomReleaseAt(latest)).toMatchObject({ hasFailed: true });
     expect((await getCopomReleaseAt(latest)).days.length).toBeGreaterThan(0);
+  }
+  // Only a refusal leads to the latest release. In production the refusal arrives as another error, which keeps its digest alone.
+  const refusal = await preparedReleasePath(async () => false).catch((error) => error);
+  const inProduction = Object.assign(new Error("An error occurred in the Server Components render."), { digest: refusal.digest });
+  for (const error of [refusal, inProduction]) expect(await preparedOrLatestPath(() => Promise.reject(error))).toBe(release.path);
+  for (const mistake of [new TypeError("days is undefined"), Object.assign(new Error("An error occurred in the Server Components render."), { digest: "123" })]) {
+    await expect(preparedOrLatestPath(() => Promise.reject(mistake))).rejects.toBe(mistake);
   }
   // The refusal was not kept, so the page takes the next good release at once.
   const repaired = publish();

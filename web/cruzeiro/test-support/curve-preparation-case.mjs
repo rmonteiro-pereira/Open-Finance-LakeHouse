@@ -42,6 +42,7 @@ mock.module("../../server/snapshot", () => ({
   readCopomDecisions: () => read("decisions", []),
   readTreasuryRelease: (_path, key) => read(`history ${key}`, { generatedAt: "", quotes: [], flows: [] }),
   async readPublishedTable(_path, table, filter) {
+    if (table === SURVEY_TABLE) return read("survey", []);
     const isTerms = table.columns.includes("term_years");
     const isFutures = table === CURVE_TABLES.di.terms || table === CURVE_TABLES.di.instruments;
     const name = (what) => (isFutures ? `futures ${what}` : what);
@@ -51,6 +52,7 @@ mock.module("../../server/snapshot", () => ({
     return read(name(`day ${day}`), isFutures ? contractsOf(day) : rowsOf(day));
   },
 }));
+const { SURVEY_TABLE } = await import("../domain/copom-rows");
 const { CURVE_TABLES } = await import("../domain/rate-curve-rows");
 const { getCurveDayAt, getCurveHistoryAt, getCurveReleasePath, getCurveReleasesAt } = await import("../../server/rate-curve");
 const { getCopomDecisionsAt } = await import("../../server/copom-decisions");
@@ -67,7 +69,7 @@ function publish({ broken = [], days = PUBLISHED, futureDays = [] } = {}) {
 const HISTORIES = ["history LTN:2032-01-01", "history NTN-B Principal:2035-05-15", "history LTN:2036-01-01"];
 /** The last day, then the published days one day, a month, a year and a week before it. */
 const OPENING_DAYS = [4, 3, 1, 0, 2].map((index) => `day ${DAYS[index]}`);
-const OPENING_READS = ["futures terms", "terms", "decisions", ...OPENING_DAYS, ...HISTORIES];
+const OPENING_READS = ["futures terms", "terms", "decisions", "survey", ...OPENING_DAYS, ...HISTORIES];
 const LAST_DAY = `day ${DAYS[4]}`;
 
 /** The release that a visitor gets while the page looks for the new one, and the one that the next visitor gets. */
@@ -113,21 +115,25 @@ try {
   expect(await visitTwice()).toEqual({ first: path, second: withoutImplied, readsOfPreparation: OPENING_READS });
   expect(logged.map(({ part, key }) => [part, key])).toEqual([["history", "LTN:2036-01-01"]]);
 
+  // Without the survey the page only cannot tell that the rate of a meeting is late.
+  const withoutSurvey = publish({ broken: ["survey"] });
+  expect(await visitTwice()).toEqual({ first: withoutImplied, second: withoutSurvey, readsOfPreparation: OPENING_READS });
+
   // Without something that the page needs to open, the release is refused, and the previous one stays.
   for (const broken of ["decisions", `day ${DAYS[0]}`, "history LTN:2032-01-01"]) {
     publish({ broken: [broken] });
-    expect(await visitTwice()).toEqual({ first: withoutImplied, second: withoutImplied, readsOfPreparation: OPENING_READS });
+    expect(await visitTwice()).toEqual({ first: withoutSurvey, second: withoutSurvey, readsOfPreparation: OPENING_READS });
   }
 
   // The page opens on the futures when the release carries them, so a failure there refuses the release even with the Tesouro in order. Both are read.
   const futureDays = PUBLISHED;
   for (const broken of [`futures ${LAST_DAY}`, "futures terms"]) {
     publish({ futureDays, broken: [broken] });
-    expect(await visitTwice()).toMatchObject({ first: withoutImplied, second: withoutImplied });
+    expect(await visitTwice()).toMatchObject({ first: withoutSurvey, second: withoutSurvey });
     expect(reads).toContain(LAST_DAY);
   }
   // The reverse does not: the page opens on the futures, and says that the Tesouro could not be read when someone chooses it.
-  let previous = withoutImplied;
+  let previous = withoutSurvey;
   for (const broken of [LAST_DAY, "terms"]) {
     const withFutures = publish({ futureDays, broken: [broken] });
     expect(await visitTwice()).toMatchObject({ first: previous, second: withFutures });
@@ -148,7 +154,7 @@ try {
 
   // A release without any curve is not a failure, and there is nothing else to read in it.
   const withoutCurves = publish({ days: [] });
-  expect(await visitTwice()).toEqual({ first: repaired, second: withoutCurves, readsOfPreparation: ["futures terms", "terms", "decisions"] });
+  expect(await visitTwice()).toEqual({ first: repaired, second: withoutCurves, readsOfPreparation: ["futures terms", "terms", "decisions", "survey"] });
 } finally {
   console.error = originalError;
 }

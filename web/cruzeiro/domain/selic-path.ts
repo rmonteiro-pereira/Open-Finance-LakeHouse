@@ -56,8 +56,8 @@ function missingReason(kind: ForecastKind, day: CopomDay): string {
 }
 
 /** The path on one day. `selic` is the rate in force on it, or null when it is not known: the forecasts then have no rate to start from. */
-export function dayPath(shown: CopomDay, meetings: CopomMeeting[], decisions: CopomDecision[], selic: number | null): DayPath {
-  const taken = decisions.filter(({ effective_date }) => effective_date <= shown.day);
+export function dayPath(shown: CopomDay, meetings: CopomMeeting[], decisions: CopomDecision[] | null, selic: number | null): DayPath {
+  const taken = (decisions ?? []).filter(({ effective_date }) => effective_date <= shown.day);
   const today: PathPoint[] = selic === null ? [] : [[TODAY, selic]];
   const past = taken.slice(-PAST_DECISIONS).map(({ effective_date, selic_target }): PathPoint => [effective_date, selic_target]);
   const forecasts = { focus: pointsOf("focus", shown, meetings), di: pointsOf("di", shown, meetings) };

@@ -11,12 +11,19 @@ function wholeText(text: string): string {
   return text.replaceAll(" ", "\u00a0");
 }
 
+type DecisionEvesCardProps = {
+  eves: DecisionEve[];
+  /** Why the decisions or the survey are not there, or null when both are. */
+  unavailable: string | null;
+  hasOptionsRelease: boolean;
+};
+
 /** The last decisions beside what was expected of each on its eve. */
-export function DecisionEvesCard({ eves, hasOptionsRelease }: { eves: DecisionEve[]; hasOptionsRelease: boolean }) {
+export function DecisionEvesCard({ eves, unavailable, hasOptionsRelease }: DecisionEvesCardProps) {
   return (
     <section className="card">
       <h2 id="eves-title">Véspera de cada decisão</h2>
-      <p className="meta">{evesSummary(eves)}</p>
+      <p className="meta">{evesSummary(eves, unavailable)}</p>
       <table className="grid copom-grid" id="past-table" aria-labelledby="eves-title">
         <thead>
           <tr>

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { getCopomDecisionsAt } from "../../server/copom-decisions";
 import { getTreasuryDayAt, getTreasuryReleaseAt, getUnquotedBondsAt } from "../../server/treasury-prices";
-import { selicTargetSentence, type CopomDecision } from "../domain/copom-decisions";
+import { selicOnDay, selicTargetSentence, type CopomDecisions } from "../domain/copom-decisions";
 import { dateLabel } from "../domain/numbers";
 import type { Query } from "../domain/query";
 import { closedDayNotice, COMPARISON_DISTANCES, publishedDayBefore, selectDay, type DaySelection } from "../domain/rate-page-query";
@@ -36,10 +36,10 @@ const CALCULATION_NOTES = [
   "Prazo em anos de 252 dias úteis, até a data de vencimento do arquivo. Dias úteis seguem os feriados nacionais do calendário da curva. No Educa+ e Renda+, o vencimento é a última parcela; não calculamos o início dos pagamentos.",
 ];
 
-type DayData = { bonds: DayBond[]; earlierBonds: DayBond[]; decisions: CopomDecision[] };
+type DayData = { bonds: DayBond[]; earlierBonds: DayBond[]; copom: CopomDecisions };
 
-function typeNote(type: BondType, decisions: CopomDecision[], day: string): string {
-  const target = type === "selic" ? ` ${selicTargetSentence(decisions, day)}` : "";
+function typeNote(type: BondType, copom: CopomDecisions, day: string): string {
+  const target = type === "selic" ? ` ${selicTargetSentence(selicOnDay(copom, day))}` : "";
   return `${TYPE_NOTES[type]}${target} Só comparamos taxas do mesmo tipo.`;
 }
 
@@ -89,13 +89,13 @@ function BondsBeforeFirstDay({ selection, controls }: { selection: DaySelection;
 
 async function readDay(releasePath: string, day: string, earlierDay: string | undefined): Promise<DayData> {
   const release = await getTreasuryReleaseAt(releasePath);
-  const [quoted, unquoted, earlierBonds, decisions] = await Promise.all([
+  const [quoted, unquoted, earlierBonds, copom] = await Promise.all([
     getTreasuryDayAt(releasePath, day),
     getUnquotedBondsAt(releasePath, release.bonds, day),
     earlierDay ? getTreasuryDayAt(releasePath, earlierDay) : [],
     getCopomDecisionsAt(releasePath),
   ]);
-  return { bonds: [...quoted, ...unquoted], earlierBonds, decisions };
+  return { bonds: [...quoted, ...unquoted], earlierBonds, copom };
 }
 
 /** Every Tesouro Direto bond on one day. The server reads two days and the histories on screen, and sends only what the page shows. */
@@ -117,7 +117,7 @@ export async function BondsPage({ releasePath, query }: { releasePath: string; q
 
   const { day, first, last } = selection;
   const earlierDay = publishedDayBefore(day, Number(choices.distance), release.quoteDays);
-  const { bonds, earlierBonds, decisions } = await readDay(releasePath, day, earlierDay);
+  const { bonds, earlierBonds, copom } = await readDay(releasePath, day, earlierDay);
   const shown = bondChanges(bondsOfType(bonds, choices.type), earlierBonds);
   const chosen = chosenBond(query, shown);
   const others = chosen ? comparedBonds(query, chosen, release.bonds) : [];
@@ -126,7 +126,7 @@ export async function BondsPage({ releasePath, query }: { releasePath: string; q
     <UrlState query={bondsPageQuery(selection, choices, chosen, others)}>
       <DayState selection={selection} notice={closedDayNotice(selection)}>
         <RateScreen current="titulos" closing={`Tesouro Direto: taxas e preços dos títulos públicos em ${dateLabel(day)}.`} reading={openingSentence(choices.type, shown, choices.distance)}>
-          <BondsControls choices={choices} earlierDay={earlierDay} note={typeNote(choices.type, decisions, day)} />
+          <BondsControls choices={choices} earlierDay={earlierDay} note={typeNote(choices.type, copom, day)} />
           <div id="title-results">
             <BondsMarket bonds={shown} chosenKey={chosen?.key} earlierDay={earlierDay} reasons={missingValueReasons(shown)} />
             {chosen && <BondSheet bond={chosen} />}
@@ -139,7 +139,7 @@ export async function BondsPage({ releasePath, query }: { releasePath: string; q
                 chosen={chosen}
                 others={others}
                 sameTypeBonds={shown}
-                decisions={decisions}
+                decisions={copom.decisions}
               />
             )}
             <AllBonds columns={bondColumns(bonds)} count={bonds.length} chosenKey={chosen?.key} />

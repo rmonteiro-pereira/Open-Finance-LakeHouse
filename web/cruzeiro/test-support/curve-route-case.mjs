@@ -24,10 +24,11 @@ const releases = {
   di: { days: [], slopes: {}, daysWithoutReal: 0, hasFailed: false },
   tesouro: { days: DAYS, slopes: SLOPES, daysWithoutReal: 0, hasFailed: false },
 };
-let decisions = [
-  { effective_date: "2026-11-05", selic_target: 14, previous_target: 14.25, in_force_since: "2026-11-05" },
-  { effective_date: "2026-12-10", selic_target: 13.75, previous_target: 14, in_force_since: "2026-12-10" },
+const decisions = [
+  { meeting_date: "2026-11-04", effective_date: "2026-11-05", selic_target: 14, previous_target: 14.25, in_force_since: "2026-11-05" },
+  { meeting_date: "2026-12-09", effective_date: "2026-12-10", selic_target: 13.75, previous_target: 14, in_force_since: "2026-12-10" },
 ];
+let copom = { decisions, meetingDates: ["2026-12-09", "2027-01-27"] };
 
 function bond(key, rate, changes = {}) {
   return { key, maturity: key.slice(-10), rate, drawnOn: "nominal", impliedInflation: null, forwardRate: null, hasCoupons: false, contracts: null, ...changes };
@@ -80,7 +81,7 @@ mock.module("../../server/rate-curve", () => ({
     );
   },
 }));
-mock.module("../../server/copom-decisions", () => ({ getCopomDecisionsAt: async () => decisions }));
+mock.module("../../server/copom-decisions", () => ({ getCopomDecisionsAt: async () => copom }));
 const route = (await import("../app/renda-fixa/curva/page")).default;
 
 /** Run the asynchronous components inside a tree, which the static renderer cannot wait for. */
@@ -191,7 +192,30 @@ expect(loading.text).not.toMatch(/\d/);
 expect(idsOf(loading.html).filter((id) => id.startsWith("day"))).toEqual(["day", "day-under-chart"]);
 expectUniqueIds(loading.html);
 
-decisions = [];
+// The meeting of 9 December was held and its rate is not published yet, so the old one is not drawn as the Selic in force.
+copom = { decisions: decisions.slice(0, 1), meetingDates: ["2026-12-09"] };
+const undecided = await open();
+expect(undecided.text).toContain("Selic meta: sem dado. A Selic meta em vigor neste dia ainda não estava publicada.");
+expect(undecided.text).not.toContain("Selic meta 14,00%");
+expect(chartNamed("Juros a termo").lines.map(({ key }) => key)).toEqual(["chosen", "earlier"]);
+expect((await open({ day: "2026-11-18" })).text).toContain("Selic meta 14,00%");
+
+// Decisions that could not be read leave the curves, and the page does not say that the source had nothing.
+copom = { decisions: null, meetingDates: [] };
+const failedDecisions = await open();
+expect(failedDecisions.text).toContain("Selic meta: sem dado. As decisões do Copom não estão disponíveis agora.");
+expect(failedDecisions.text).not.toContain("Decisões do Copom: sem dado.");
+expect(chartNamed("Taxas por vencimento").lines).toHaveLength(3);
+expect(chartNamed("Inclinação por dia").annotations.decisions.marks).toEqual([]);
+
+// Without the meeting dates the known rate stays, on the chart too, with a warning that it may be outdated.
+copom = { decisions, meetingDates: null };
+const unchecked = await open();
+expect(unchecked.text).toContain("Selic meta: 13,75% desde 10/12/2026, objetivo do Copom para a taxa básica. Não foi possível verificar agora se há uma decisão mais recente.");
+expect(chartNamed("Juros a termo").lines.map(({ key }) => key)).toContain("target");
+expect((await open({ day: "2026-11-18" })).text).not.toContain("Não foi possível verificar agora se há uma decisão mais recente.");
+
+copom = { decisions: [], meetingDates: [] };
 const withoutDecisions = await open();
 expect(withoutDecisions.text).toContain("Decisões do Copom: sem dado.");
 expect(withoutDecisions.html).not.toContain("decision-key");
