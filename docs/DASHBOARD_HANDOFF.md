@@ -152,7 +152,7 @@ Build custom views from these. Grain and columns:
 
 ### `dim_instrument` — B3 instrument registry (latest snapshot, the contract dimension)
 `symbol STRING, asset STRING, asset_desc STRING, segment STRING, market STRING, security_category STRING, expiration_date DATE, expiration_code STRING, isin STRING, cfi_code STRING, option_type STRING, contract_multiplier DOUBLE, round_lot DOUBLE, trading_ccy STRING, strike DOUBLE, option_style STRING, underlying STRING, date DATE, source STRING, ingested_at TIMESTAMP`
-- Grain: `symbol` (latest day). Join to the derivatives facts on `symbol` for maturity, multiplier, strike, ISIN. Full-universe (all segments), so any contract resolves.
+- Grain: `symbol` (latest day). Join to the derivatives facts on `symbol` for maturity, multiplier, strike, ISIN. Full-universe (all segments), but only the contracts listed on the snapshot day: one that expired before or was listed later is absent. The gold marts then compute the expiry of a DI1 contract from its code; other contracts have no maturity.
 
 ### `dim_series` — business metadata for every series (the catalog as a table)
 `series_id STRING, name STRING, domain STRING, source STRING, category STRING, unit STRING, frequency STRING, fact STRING`
@@ -182,6 +182,8 @@ Build custom views from these. Grain and columns:
 | **mart_di_curve_points** | tenor × date | `trade_date, tenor_label, target_tenor_years, curve_point_key, lower_symbol, upper_symbol, lower_tenor_years, upper_tenor_years, lower_rate_pct, upper_rate_pct, di_rate_pct, max_leg_gap_years, both_legs_have_open_interest` | The DI1 strip resampled onto a fixed tenor grid (`6m/1y/2y/3y/5y/10y`) by bracketed linear interpolation — **comparable across dates** (contract symbols roll; grid tenors don't). Never extrapolated: a tenor the strip doesn't straddle has no row. |
 | **mart_di_curve_slope** | date | `trade_date, rate_6m_pct … rate_10y_pct, n_curve_points, slope_2s10s_pp, slope_1s5s_pp, slope_6m2y_pp, curve_shape` | One row per day: grid rates pivoted wide, standard slopes, and a `normal/flat/inverted` label (±10 bp dead band on the 2s10s). The "is the curve inverted?" tile. |
 | **mart_copom_decisions** | Copom meeting | `meeting, meeting_date, effective_date, selic_target, previous_target, in_force_since` | Selic target decided at each meeting since 2020. The rate is in force from `effective_date`, never on the meeting day; `in_force_since` is the start of the current level, across meetings that kept it. Not in the public snapshot yet. |
+| **mart_treasury_curve_terms** | term × date | `trade_date, term_years, term_date, nominal_rate, real_rate, implied_inflation` | Tesouro Direto curves at 1, 2, 3, 4, 5, 7 and 10 years, flat-forward on 252 business days, since 2021-09-13. A term outside a curve keeps its row and date with a null rate. A slope is the difference of two rows. Not in the public snapshot yet. |
+| **mart_treasury_bond_daily** | bond × date | `trade_date, bond_key, maturity, business_days, rate, curve, implied_inflation, forward_rate, first_quote_date` | Every Tesouro Direto bond since 2021-09-13. `curve` is `nominal`, `real` or null when the bond is not drawn. Bonds without coupons come first and longer ones with coupons extend the curve. `forward_rate` starts at the previous row that has one, or at the trade date. `first_quote_date` covers the source since 2004. Follow a history by `bond_key`, never by maturity. Not in the public snapshot yet. |
 
 > Marts are full overwrites each gold run. They're small — safe to load entirely
 > into the dashboard process and slice client-side.
@@ -227,7 +229,8 @@ in `fact_observation` unless marked **[T]** (fact_treasury), **[S]** (fact_secur
   BTB (`LoanBalance`) is **not** ingested — it's gated to B3's paid Up2Data tier.
 - For the DI curve, `fact_derivatives_quote.settlement_rate` (or `mart_futures_curve`)
   is the daily ajuste in **% p.a.**; `last_price` is the last traded rate. Use
-  `dim_instrument.expiration_date` (already in `mart_futures_curve` as `maturity`).
+  `mart_futures_curve.maturity`: it is `dim_instrument.expiration_date`, or the expiry computed
+  from the code for a DI1 contract missing from the register.
 
 ---
 

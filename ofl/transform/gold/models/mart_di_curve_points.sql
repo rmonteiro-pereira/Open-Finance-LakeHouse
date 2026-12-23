@@ -14,17 +14,25 @@
 -- every build.
 --
 -- Tenor is calendar-years (`days_to_maturity / 365.25`). DI1 rates are quoted on a
--- 252-business-day basis; converting to a business-day tenor would need a B3
--- holiday calendar, which the lakehouse does not carry. Calendar tenor is fine for
--- placing a contract on the grid — it is not used to compound anything.
+-- 252-business-day basis, but calendar tenor is fine for placing a contract on the
+-- grid — it is not used to compound anything.
 --
 -- Inputs are the silver facts directly (`fact_derivatives_quote` +
 -- `dim_instrument`, plus `fact_open_interest` for the liquidity flag) — the same
 -- tables `mart_futures_curve` reads — so this mart stays independent of the
--- other marts. Contracts whose expiration the instrument snapshot cannot resolve
--- (they expired before it) have no tenor and are dropped, not guessed at: the
--- visible cost is a thinner short end early in the history.
-WITH strip AS (
+-- other marts. The instrument snapshot only knows the contracts listed on its day,
+-- so contracts that expired before it or were listed after it take their expiry
+-- from the contract code (`dim_di_expiry`, see ofl/futures_contract.py). The register
+-- wins where it has a date; the runner logs any date on which the two disagree.
+-- `mart_futures_curve` resolves the expiry the same way: change both together.
+WITH di_expiry AS (
+    SELECT
+        symbol,
+        coalesce(registered.expiration_date, computed.expiration_date) AS expiration_date
+    FROM (SELECT symbol, expiration_date FROM dim_instrument WHERE asset = 'DI1') registered
+    FULL JOIN dim_di_expiry computed USING (symbol)
+),
+strip AS (
     SELECT
         q.date                                               AS trade_date,
         q.symbol                                             AS contract_symbol,
@@ -36,8 +44,8 @@ WITH strip AS (
         -- rather than dropped so consumers can decide.
         coalesce(oi.open_interest, 0) > 0                    AS has_open_interest
     FROM fact_derivatives_quote q
-    JOIN dim_instrument i
-      ON i.symbol = q.symbol AND i.asset = 'DI1'
+    JOIN di_expiry i
+      ON i.symbol = q.symbol
     LEFT JOIN fact_open_interest oi
       ON oi.symbol = q.symbol AND oi.date = q.date
     -- DI1 is rate-quoted; most B3 assets are price-quoted with no settlement_rate.

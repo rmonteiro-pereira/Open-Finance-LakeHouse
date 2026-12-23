@@ -66,6 +66,14 @@ control the Pandera contract already applies at ingest (`ofl/ingestion/landing.p
 the other end of the pipeline. Marts listed in `SELF_WITHHELD_MARTS` (`ofl/transform/gold/runner.py`)
 are the exception: the metric is pushed and only that mart is withheld, so the rest is still published.
 
+**Amended 2026-12-23: a mart may read a table computed in Python from silver.** Python already gave the marts small
+reference tables, such as the expiry of each futures code. `ofl/treasury_curve.py` goes one step further: it reads the Tesouro
+Direto quotes from `fact_treasury` and returns one row per bond and per fixed term of each trade date. Flat-forward rates need the
+holidays known on each trade date, and those rules already live in tested Python functions that SQL would have to repeat. The
+runner registers the result before the models run, so the marts remain SQL files with post-build checks, and no mart reads
+another because of it. The calculation starts on 2021-09-13 and took about 4 seconds of one CPU for 1,315 trade dates. If it cannot be done,
+the two marts that read it are left out with the alert of a failed check, and the rest of the build goes on.
+
 This is the shape both lanes already converged on — SQL files plus a thin runner, batch and
 streaming — and keeping one shape is worth more here than any framework's ecosystem.
 
@@ -110,7 +118,8 @@ and oversight are indistinguishable from the outside unless one of them is writt
 ## Consequences
 
 - No framework to install, pin, upgrade, or explain. The mart layer is readable end to end in
-  one 147-line file plus the SQL beside it, and it is the same shape as the streaming mart.
+  one runner file, the SQL beside it and the Python modules that compute the tables it registers. It is the same shape
+  as the streaming mart. The runner has grown well past the size given in the context above, mostly with checks and registered tables.
 - The checks are a bespoke micro-framework in embryo, and that is the honest cost. Severity
   levels, stored failure rows, generated docs, and `ref()`-style ordering would each have to be
   hand-built if they were ever needed, without an ecosystem behind them. The sum of enough of

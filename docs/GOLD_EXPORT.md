@@ -31,6 +31,8 @@ _artifacts/
 ├── mart_macro_dashboard.parquet
 ├── mart_open_interest.parquet
 ├── mart_real_interest.parquet
+├── mart_treasury_bond_daily.parquet
+├── mart_treasury_curve_terms.parquet
 ├── mart_treasury_flow_daily.parquet
 └── mart_yield_curve.parquet
 ```

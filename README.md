@@ -187,12 +187,15 @@ Heavy deps are **extras**, so the core install stays light:
 
 `mart_macro_dashboard` · `mart_real_interest` · `mart_inflation_panel` · `mart_fx` ·
 `mart_yield_curve` · `mart_treasury_flow_daily` · `mart_bond_secondary_daily` · `mart_equity_daily` · `mart_futures_curve` · `mart_open_interest` ·
-`mart_di_curve_points` · `mart_di_curve_slope` · `mart_copom_decisions`
+`mart_di_curve_points` · `mart_di_curve_slope` · `mart_copom_decisions` ·
+`mart_treasury_curve_terms` · `mart_treasury_bond_daily`
 
 The DI-curve pair resamples the DI1 futures strip onto a fixed tenor grid (6m–10y,
 bracketed linear interpolation, never extrapolated) and reads the curve's shape off it
 (2s10s/1s5s/6m2y slopes, normal/flat/inverted label) — so curves are comparable across
-trade dates even as listed expirations roll.
+trade dates even as listed expirations roll. A DI1 contract missing from B3's instrument register takes its expiry
+from its code, the first business day of the month ([`ofl/futures_contract.py`](ofl/futures_contract.py)); the register wins where it
+has the contract, and the gold run logs `di_expiry_disagrees_with_register` when the two dates differ.
 
 Federal bond marts share one `bond_key`, the bond family and the maturity (`NTN-B:2035-05-15`). The family is the bond's product, not
 the raw acronym. Tesouro Direto products are mapped to their family in [`ofl/bond_identity.py`](ofl/bond_identity.py), so `mart_yield_curve`
@@ -210,6 +213,14 @@ Selic target, read from SGS 432 (`selic_meta`). `in_force_since` is the start of
 The meeting dates are kept by hand in [`sources/copom_meetings.yml`](sources/copom_meetings.yml), with the day the central bank
 announced the 2027 calendar; add the next year when it is announced, or `tests/test_copom_calendar.py` fails once the list ends less
 than five months ahead. The mart is not in the public snapshot yet (`UNRELEASED_MARTS` in [`ofl/publish.py`](ofl/publish.py)).
+
+Two marts carry the Tesouro Direto curves of each trade date, on 252 business days and computed in
+[`ofl/treasury_curve.py`](ofl/treasury_curve.py). `mart_treasury_curve_terms` has the fixed-rate and real rates and the implied
+inflation at 1, 2, 3, 4, 5, 7 and 10 years, with the date of each term; a term no two bonds enclose has null rates.
+`mart_treasury_bond_daily` has every bond with its business days to maturity, the curve it is drawn on, the implied inflation and
+forward rate at its maturity, and the day it was first quoted. Both hold Tesouro Direto rows only, never ANBIMA, and start on
+2021-09-13: from that day the published prices count business days from the trade date, and before it one day less.
+Neither is in the public snapshot yet.
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
@@ -857,7 +868,7 @@ The parts that make this behave like a system rather than a set of scripts:
   legs, and the published 12-month IPCA compounding is reconciled to 1e-9 against an independent
   recomputation (calendar-interval `product()` vs the mart's row-window `exp/sum/ln`). A
   violation fails the gold task and pushes the same DQ metrics the bronze gate does. The marts in
-  `SELF_WITHHELD_MARTS` (today `mart_copom_decisions`) are the exception: a violation holds back only
+  `SELF_WITHHELD_MARTS` (`mart_copom_decisions` and the two `mart_treasury_*` curve marts) are the exception: a violation holds back only
   that mart, whose last good version stays, and the rest of the run and the publication go on. The
   metrics of a mart clear on its next build that passes.
 - **Per-series observability.** Ingest pods push `ofl_series_last_success_timestamp_seconds` (the

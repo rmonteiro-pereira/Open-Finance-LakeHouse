@@ -89,11 +89,16 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
     "mart_di_curve_points": ("b3_deriv_quotes", "b3_oi", "b3_instruments"),
     "mart_di_curve_slope": ("b3_deriv_quotes", "b3_oi", "b3_instruments"),
     "mart_copom_decisions": ("selic_meta",),
+    # Unlike mart_yield_curve, these take no ANBIMA row; a gold check withholds them if one enters.
+    "mart_treasury_curve_terms": ("tesouro_direto",),
+    "mart_treasury_bond_daily": ("tesouro_direto",),
 }
 
 # Marts whose licence allows publication but that no page of the site shows yet.
 # The snapshot does not mention them at all, because the site also lists the marts a snapshot skipped.
-UNRELEASED_MARTS = frozenset({"mart_copom_decisions"})
+UNRELEASED_MARTS = frozenset(
+    {"mart_copom_decisions", "mart_treasury_curve_terms", "mart_treasury_bond_daily"}
+)
 
 
 class SiteSlice(NamedTuple):
