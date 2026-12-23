@@ -2,7 +2,9 @@
 lands it in the bronze Delta layer.
 
 Adding a new source family = implement a handler ``ingest_<x>(series) -> dict``
-and register it in ``_HANDLERS``.
+and register it in ``_HANDLERS``. The handler sends its requests with ``ofl.platform.http``, which
+counts them against the ``request_limits`` of ``sources/registry.yml``; a host that needs more than
+the default gets an entry there. CONTRIBUTING.md has the steps.
 """
 
 from __future__ import annotations
