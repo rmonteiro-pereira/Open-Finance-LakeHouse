@@ -14,7 +14,6 @@ from ofl.publish import (
     SCREEN_ONLY_SLICES,
     SITE_SLICES,
     UNRELEASED_MARTS,
-    UNRELEASED_SERIES,
     LocalTarget,
     PublishError,
     mart_tier,
@@ -123,7 +122,11 @@ def test_a_publication_writes_nothing_of_the_curves_of_b3_futures(con, tmp_path,
 
 
 def test_the_files_that_the_public_address_must_refuse_are_those_with_b3_data():
-    assert set(SCREEN_ONLY_SLICES) == {"mart_equity_daily", *FUTURES_TABLES}
+    assert set(SCREEN_ONLY_SLICES) == {
+        "mart_equity_daily",
+        *FUTURES_TABLES,
+        *COPOM_EXPECTATION_MARTS,
+    }
 
 
 def test_once_released_the_curves_of_b3_futures_leave_only_as_slices_for_the_screen(
@@ -276,9 +279,7 @@ def test_downloaded_files_and_manifest_credit_the_same_inputs(con, tmp_path, reg
     for descriptor in [*manifest["marts"], manifest["observations"]]:
         credits = descriptor["attribution"]
         inputs = descriptor.get("inputs") or sorted(
-            item.key
-            for item in registry.active()
-            if item.redistribution == "open" and item.key not in UNRELEASED_SERIES
+            item.key for item in registry.active() if item.redistribution == "open"
         )
         assert credits == {
             key: attribution(registry.series[key].handler, key).model_dump() for key in inputs
@@ -359,35 +360,86 @@ def test_manifest_with_the_slice_is_accepted_by_the_api_contract(con, tmp_path, 
     assert manifest["run_id"] == "r1"
 
 
-def test_an_unreleased_series_is_in_no_published_file_although_its_licence_is_open(
-    con, tmp_path, registry
-):
-    key = "focus_selic_por_reuniao"
-    assert key in UNRELEASED_SERIES <= set(registry.series)
-    assert registry.series[key].redistribution == "open"
-    con.execute(f"INSERT INTO fact_observation VALUES ('{key}', DATE '2026-12-18', 13.75)")
-    manifest = _publish(con, tmp_path, registry, run_id="r1")
-    catalog = json.loads((tmp_path / manifest["catalog"]).read_text())["series"]
-    assert "selic" in {series["key"] for series in catalog}
-    assert not any(key in path.read_text() for path in tmp_path.rglob("*.json"))
-    observations = (tmp_path / manifest["observations"]["path"]).as_posix()
-    assert duckdb.sql(f"SELECT DISTINCT series_id FROM '{observations}'").fetchall() == [("selic",)]
+COPOM_TABLES = {
+    "mart_copom_meeting_daily": (
+        "SELECT DATE '2026-03-03' - day::INTEGER AS trade_date, 'R' || number::VARCHAR || '/2026' AS meeting, "
+        "DATE '2026-03-18' AS meeting_date, 77.125 AS di_rate, NULL::VARCHAR AS di_missing, "
+        "0.5 AS largest_fit_error, 1.0 AS cut, 2.0 AS keep, 3.0 AS hike, 6.0 AS total, "
+        "10::BIGINT AS contracts_traded, NULL::VARCHAR AS chance_missing, 'x' AS internal_column "
+        "FROM range(2) days(day), range(4, 1, -1) numbers(number)"
+    ),
+    "mart_copom_option_prices": (
+        "SELECT DATE '2026-03-03' - day::INTEGER AS trade_date, 'R2/2026' AS meeting, "
+        "change::INTEGER AS change, 77.125 AS price, 'x' AS internal_column "
+        "FROM range(2) days(day), range(50, -50, -25) changes(change)"
+    ),
+    "mart_copom_decision_eve": (
+        "SELECT 'R1/2026' AS meeting, DATE '2026-01-27' AS trade_date, DATE '2026-01-16' AS survey_date, "
+        "15.0 AS di_rate, NULL::VARCHAR AS di_missing, 77.125 AS chance, NULL::VARCHAR AS chance_missing"
+    ),
+}
 
 
-def test_the_unreleased_copom_marts_never_reach_a_snapshot(con, tmp_path, registry, monkeypatch):
+def _create_copom(con):
+    assert set(COPOM_TABLES) == set(COPOM_EXPECTATION_MARTS)
+    for mart, select in COPOM_TABLES.items():
+        con.execute(f"CREATE TABLE {mart} AS {select}")
+
+
+def test_a_publication_writes_nothing_of_what_b3_prices_say_of_the_copom(con, tmp_path, registry):
     assert set(COPOM_EXPECTATION_MARTS) <= UNRELEASED_MARTS
+    _create_copom(con)
+    _publish(con, tmp_path, registry, run_id="r1")
+
+    written = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert written
+    for path in written:
+        assert path.stem not in COPOM_EXPECTATION_MARTS
+        body = path.read_bytes()
+        assert not any(mart.encode() in body for mart in COPOM_EXPECTATION_MARTS), path
+
+
+def test_once_released_the_copom_marts_leave_only_as_slices_for_the_screen(
+    con, tmp_path, registry, monkeypatch
+):
+    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
+    _create_copom(con)
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+
     for mart in COPOM_EXPECTATION_MARTS:
         assert mart_tier(mart, registry) == "private"
-        assert mart not in SITE_SLICES
-        con.execute(f"CREATE TABLE {mart} AS SELECT DATE '2026-03-02' AS trade_date, 77.125 AS rate")
-    _publish(con, tmp_path / "unnamed", registry, run_id="r1")
-    # Naming them one day must still publish no row, because their source is private.
-    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
-    manifest = _publish(con, tmp_path / "named", registry, run_id="r1")
+        entry = next(item for item in manifest["marts"] if item["name"] == mart)
+        assert (entry["redistribution"], entry["download"]) == ("derived", False)
+        assert set(entry["inputs"]) == set(MART_INPUTS[mart]) == set(entry["attribution"])
+        table = parquet.read_table(tmp_path / entry["path"])
+        assert tuple(table.column_names) == SITE_SLICES[mart].columns
+        assert "internal_column" not in table.column_names
+    meetings = parquet.read_table(tmp_path / "snapshots/r1/marts/mart_copom_meeting_daily.parquet")
+    order = [(row["trade_date"], row["meeting"]) for row in meetings.to_pylist()]
+    assert order == sorted(order)
 
-    for mart in COPOM_EXPECTATION_MARTS:
-        assert {"name": mart, "reason": "private"} in manifest["skipped"]
-        assert mart not in {entry["name"] for entry in manifest["marts"]}
-        assert list(tmp_path.rglob(f"{mart}*")) == []
-    texts = [path.read_text() for path in (tmp_path / "unnamed").rglob("*.json")]
-    assert texts and not any(mart in text for mart in COPOM_EXPECTATION_MARTS for text in texts)
+
+def test_a_slice_refuses_a_mart_that_also_reads_a_series_that_is_not_open(
+    con, tmp_path, registry, monkeypatch
+):
+    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
+    _create_copom(con)
+    mart = "mart_copom_option_prices"
+    monkeypatch.setitem(MART_INPUTS, mart, ("b3_deriv_quotes", "cdi"))
+    monkeypatch.setitem(SITE_SLICES, mart, SITE_SLICES[mart]._replace(open_inputs=("cdi",)))
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+    assert {"name": mart, "reason": "private"} in manifest["skipped"]
+    assert list(tmp_path.rglob(f"{mart}*")) == []
+
+
+@pytest.mark.parametrize("removed", ["b3_deriv_quotes", "over"])
+def test_a_slice_with_an_unknown_input_is_skipped_and_the_rest_is_published(
+    con, tmp_path, registry, monkeypatch, removed
+):
+    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
+    _create_copom(con)
+    del registry.series[removed]
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+    assert {"name": "mart_copom_meeting_daily", "reason": "missing"} in manifest["skipped"]
+    assert list(tmp_path.rglob("mart_copom_meeting_daily*")) == []
+    assert manifest["marts"]

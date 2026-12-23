@@ -25,6 +25,7 @@ table, then writes the same rows to a parquet sibling:
 _artifacts/
 ├── ofl_gold.duckdb          # the exported marts as tables
 ├── mart_copom_decisions.parquet
+├── mart_copom_survey.parquet
 ├── mart_fx.parquet
 ├── mart_inflation_panel.parquet
 ├── mart_macro_dashboard.parquet

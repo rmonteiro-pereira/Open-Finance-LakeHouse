@@ -59,6 +59,7 @@ MODELS = [
     "mart_treasury_bond_daily",
     "mart_rate_futures_curve_terms",
     "mart_rate_futures_daily",
+    "mart_copom_survey",
     "mart_copom_meeting_daily",
     "mart_copom_option_prices",
     "mart_copom_decision_eve",
@@ -91,6 +92,7 @@ CHECKS: dict[str, list[str]] = {
         "assert_rate_futures_are_b3_settlements",
         "assert_rate_futures_daily_has_one_row_per_contract_and_day",
     ],
+    "mart_copom_survey": ["assert_copom_survey_has_one_forecast_per_meeting"],
     "mart_copom_meeting_daily": [
         "assert_selic_target_follows_listed_decisions",
         "assert_copom_meeting_daily_is_complete",
@@ -108,6 +110,7 @@ CHECKS: dict[str, list[str]] = {
 SELF_WITHHELD_MARTS = frozenset(
     {
         "mart_copom_decisions",
+        "mart_copom_survey",
         *TREASURY_CURVE_MARTS,
         *RATE_FUTURES_MARTS,
         *COPOM_EXPECTATION_MARTS,
