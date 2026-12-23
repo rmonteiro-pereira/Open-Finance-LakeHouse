@@ -206,7 +206,8 @@ type AxisDates = {
 /** The left and the right side of the plot. */
 type Sides = Pick<Geometry, "left" | "right">;
 
-function datePosition([first, last]: DateRange, { left, right }: Sides): Geometry["xDate"] {
+/** Where each date is between the two sides of the plot. */
+export function datePosition([first, last]: DateRange, { left, right }: Sides): Geometry["xDate"] {
   const firstTime = Date.parse(first);
   const lastTime = Date.parse(last);
   return (date) => left + ((Date.parse(date) - firstTime) / (lastTime - firstTime || 1)) * (right - left);

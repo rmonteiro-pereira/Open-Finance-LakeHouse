@@ -161,6 +161,21 @@ type OptionalSetting = "dateDomain" | "endLabelGap" | "annotations" | "measures"
 /** Everything the drawing needs, with the defaults applied. The server and the browser both read it from here, so they draw the same chart. */
 export type SeriesChartSettings = Required<Omit<SeriesChartProps, "title" | "bars" | OptionalSetting>> & Pick<SeriesChartProps, OptionalSetting> & { history: boolean };
 
+/** The changes between two days, drawn as bars under the chart that shows the days. */
+export type ChangeBarsSettings = {
+  /** Changes in basis points, in order of date. */
+  changes: Point[];
+  /** The first and last date of the chart above, and its margins, so that each bar stands under its date. */
+  dateDomain: [string, string];
+  margins: { left: number; right: number };
+  title: string;
+  /** What the changes are measured against. */
+  subtitle: string;
+};
+
+/** The changes are never drawn lower than this. */
+export const CHANGE_BARS_HEIGHT = 210;
+
 /** The first line leads and the others stay neutral, unless a line brings its own colour. */
 export function lineColor({ color }: LineLook, index: number): SiteColor {
   return color ?? (index === 0 ? "var(--d-c1)" : "var(--d-neutral)");

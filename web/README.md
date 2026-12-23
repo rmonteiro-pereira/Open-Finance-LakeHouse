@@ -195,5 +195,6 @@ CSS selects the Cruzeiro catalog and stock layouts at first paint. Catalog trend
 />
 ```
 
+- `ChangeBars` draws the `changes` between two days as bars with their values, in basis points. Give it the `dateDomain`, `margins.left` and `margins.right` of the chart above, so that each bar stands under its date. It grows when the values need more rows.
 - `ChanceBar` draws one chance as a bar, with a tick at an `earlier` chance. The table around it writes the numbers.
 - Placed names are measured by character count, because the chart font is monospaced. They wrap between words, never touch and never leave the drawing, and the chart grows when they need more height.

@@ -2,7 +2,7 @@
 
 import { useCallback, useId, useState, type CSSProperties } from "react";
 import { ChartPlot, useVisiblePlot } from "./chart-plot";
-import { chartSettings, isHistoryChart, lineColor, windowMeasures, type ChartLine, type ChooseDot, type SeriesChartProps } from "./chart-settings";
+import { CHANGE_BARS_HEIGHT, chartSettings, isHistoryChart, lineColor, windowMeasures, type ChangeBarsSettings, type ChartLine, type ChooseDot, type SeriesChartProps } from "./chart-settings";
 import { shiftMonths, type Point } from "../domain/numbers";
 
 /** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
@@ -19,11 +19,15 @@ function LegendSample({ line, index }: { line: ChartLine; index: number }) {
   );
 }
 
+function plotHeights(wide: number, phone: number): CSSProperties {
+  return { "--plot-height": `${wide}px`, "--phone-plot-height": `${phone}px` } as CSSProperties;
+}
+
 /** The heights the page keeps free until the browser draws, one for each kind of window. A chart without a height of its own takes them from the style sheet. */
 function reservedHeights({ title, compact, bars, measures, phoneMeasures }: SeriesChartProps): CSSProperties | undefined {
   if (bars || (measures?.height === undefined && phoneMeasures?.height === undefined)) return undefined;
   const settings = { history: isHistoryChart(title), compact, measures, phoneMeasures };
-  return { "--plot-height": `${windowMeasures(settings, false).height}px`, "--phone-plot-height": `${windowMeasures(settings, true).height}px` } as CSSProperties;
+  return plotHeights(windowMeasures(settings, false).height, windowMeasures(settings, true).height);
 }
 
 /** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. `onChooseDot` lets people choose a dot, and `annotations.chosenDot` shows the choice. */
@@ -137,6 +141,16 @@ export function Chart({ firstDrawing, onChooseDot, ...props }: SeriesChartProps 
       )}
     </>
   );
+}
+
+/** The changes between two days as bars with their values, to stand under the chart that shows the days. */
+export function ChangeBars({ changes, dateDomain, margins, title, subtitle }: ChangeBarsSettings) {
+  const load = useCallback(async () => {
+    const { drawChangeBars } = await import("./chart-bars");
+    return (host: HTMLDivElement) => drawChangeBars(host, { changes, dateDomain, margins, title, subtitle });
+  }, [changes, dateDomain, margins, title, subtitle]);
+  if (!changes.length) return <div className="plot">Sem cotação coincidente para comparar.</div>;
+  return <ChartPlot className="plot" load={load} data-chart="changes" data-reserve data-measured style={plotHeights(CHANGE_BARS_HEIGHT, CHANGE_BARS_HEIGHT)} />;
 }
 
 /**
