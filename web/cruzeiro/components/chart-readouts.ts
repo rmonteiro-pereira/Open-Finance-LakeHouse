@@ -4,7 +4,7 @@ import type { Inspector, TooltipText } from "./chart-inspector";
 import type { DrawnParts, Geometry, RenderLine } from "./chart-rendering";
 
 /** Where the tooltip of a chart stops, and what it says there. */
-type Readout = Pick<Inspector, "x" | "count" | "describe" | "dates" | "stopAt">;
+type Readout = Pick<Inspector, "x" | "count" | "describe" | "dates" | "dotKeys" | "stopAt">;
 
 /** A place of the tooltip on the horizontal axis, and the text it starts with there. */
 export type AxisStop = { date: string; name: string };
@@ -28,11 +28,11 @@ export function lineSample({ color, dash, width }: Pick<TooltipText, "color" | "
   return { color, dash, width };
 }
 
-/** The first text of a dot carries the sample of its line. */
+/** The first text of a dot carries the sample of its line. A line without a stroke has nothing to sample, and its dots are told by their names. */
 function describeDot({ dot, line }: PlacedDot): TooltipText[] {
   const format = line.precise ?? line.format;
   const texts = dot.details ?? [`${line.hideStroke ? dateLabel(dot.date) : dot.name}: ${format(dot.value)}`];
-  return texts.map((text, index) => (index ? { text } : { text, ...lineSample(line) }));
+  return texts.map((text, index) => (index || line.hideStroke ? { text } : { text, ...lineSample(line) }));
 }
 
 /** A line as the tooltip reads it. */
@@ -82,7 +82,8 @@ function dotReadout({ dots, readLines, options }: DrawnParts): Readout {
     });
     return [title, ...everyLine];
   }
-  return { x: (index) => stops[index], count: stops.length, describe };
+  const dotKeys = stops.map((stop) => dots.find((dot) => dot.x === stop)!.dot.key);
+  return { x: (index) => stops[index], count: stops.length, describe, dotKeys };
 }
 
 /** The tooltip stops in the middle of each step and says between which dates its value holds. A step answers for all of its width, because the middle of a short neighbour can be nearer. */

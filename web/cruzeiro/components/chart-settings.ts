@@ -24,12 +24,17 @@ export type ChartDot = {
 /** Receives the key of the dot that a person chose. */
 export type ChooseDot = (key: string) => void;
 
+/** Receives the key of the dot that a person reads, or null when nobody reads one any more. */
+export type PointDot = (key: string | null) => void;
+
 /** Receives the key of the place on the axis that a person chose. */
 export type ChoosePosition = (key: string) => void;
 
 /** What a person can do with a chart besides reading it. */
 export type ChartInteractions = {
   onChooseDot?: ChooseDot;
+  /** Told by pointer and keyboard, so that the page can light what belongs to the dot. Dots at one place count as the first of them. */
+  onPointDot?: PointDot;
   onChoosePosition?: ChoosePosition;
   /** Shows the date under the pointer in every chart that has the same shared marker. Only charts read along their dates take part. */
   sharedMarker?: SharedMarker;

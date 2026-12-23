@@ -14,6 +14,8 @@ export type Inspector = {
   describe: (index: number) => TooltipText[];
   /** The value to show for a place in the drawing. Without it, the nearest one is shown. */
   stopAt?: (x: number) => number;
+  /** The dot of each value, when the chart is read at its dots. */
+  dotKeys?: string[];
   /** The date of each value, when the chart is read along its dates. */
   dates?: string[];
 };

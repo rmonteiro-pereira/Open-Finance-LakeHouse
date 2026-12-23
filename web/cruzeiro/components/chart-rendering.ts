@@ -240,7 +240,7 @@ function followOtherCharts(plot: HTMLElement, svg: SVGSVGElement, { top, bottom,
 
 /** Draw a line chart at the plot's own width and let people inspect its values. The interactions let them also choose a dot or a place on the axis, and link it to other charts. The result, when there is one, ends that link. */
 export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOptions = {}, interactions: ChartInteractions = {}): (() => void) | undefined {
-  const { onChooseDot, onChoosePosition, sharedMarker } = interactions;
+  const { onChooseDot, onPointDot, onChoosePosition, sharedMarker } = interactions;
   const drawing = lineDrawing(plot.clientWidth, lines, options);
   if (!drawing) {
     plot.textContent = "Não há valores neste período. Escolha outro período.";
@@ -250,7 +250,8 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
   const svg = svgElement(drawing.svg) as SVGSVGElement;
   plot.replaceChildren(svg);
   const { showAt, hide, stopAt } = chartInspector(plot, svg, drawing.inspector, (index) => {
-    const { dates } = drawing.inspector;
+    const { dates, dotKeys } = drawing.inspector;
+    if (dotKeys) onPointDot?.(index === null ? null : dotKeys[index]);
     if (dates) sharedMarker?.show(plot, index === null ? null : dates[index]);
   });
   const { inspector, left, right, dots, positions } = drawing;

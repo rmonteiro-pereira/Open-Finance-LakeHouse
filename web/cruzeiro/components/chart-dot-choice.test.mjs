@@ -104,3 +104,13 @@ chartTest("dots without a choice are not options", () => {
   expect(options.map((option) => option.attributes.role)).toEqual([undefined, undefined, undefined]);
   expect(svg.attributes.role).toBe("img");
 });
+
+chartTest("the page is told which dot is read, and when nobody reads one", () => {
+  const plot = newPlot();
+  const pointed = [];
+  drawSeriesChart(plot, chartSettings({ title: "Taxas", lines: [{ ...line, dots }] }), { onPointDot: (key) => pointed.push(key) });
+  plot.onfocus();
+  plot.onkeydown({ key: "Home", preventDefault() {} });
+  plot.onblur();
+  expect(pointed).toEqual(["2031-01-01", "2027-01-01", null]);
+});

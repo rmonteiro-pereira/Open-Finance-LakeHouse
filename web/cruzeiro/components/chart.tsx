@@ -40,8 +40,8 @@ type ChartProps = SeriesChartProps &
     legend?: boolean;
   };
 
-/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. `onChooseDot` lets people choose a dot, and `annotations.chosenDot` shows the choice. `onChoosePosition` lets them choose a named place of the axis, and `sharedMarker` links the chart to others. */
-export function Chart({ firstDrawing, onChooseDot, onChoosePosition, sharedMarker, legend = true, ...props }: ChartProps) {
+/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. `onChooseDot` lets people choose a dot, `onPointDot` tells which one they read, and `annotations.chosenDot` shows the choice. `onChoosePosition` lets them choose a named place of the axis, and `sharedMarker` links the chart to others. */
+export function Chart({ firstDrawing, onChooseDot, onPointDot, onChoosePosition, sharedMarker, legend = true, ...props }: ChartProps) {
   const {
     lines,
     title,
@@ -90,7 +90,7 @@ export function Chart({ firstDrawing, onChooseDot, onChoosePosition, sharedMarke
       measures,
       phoneMeasures,
     });
-    return (host: HTMLDivElement) => drawSeriesChart(host, settings, { onChooseDot, onChoosePosition, sharedMarker });
+    return (host: HTMLDivElement) => drawSeriesChart(host, settings, { onChooseDot, onPointDot, onChoosePosition, sharedMarker });
   }, [
     title,
     lines,
@@ -111,6 +111,7 @@ export function Chart({ firstDrawing, onChooseDot, onChoosePosition, sharedMarke
     measures,
     phoneMeasures,
     onChooseDot,
+    onPointDot,
     onChoosePosition,
     sharedMarker,
   ]);
