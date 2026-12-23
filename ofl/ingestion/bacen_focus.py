@@ -124,14 +124,14 @@ def parse_meeting_expectations(rows: list[dict]) -> pl.DataFrame:
 
 
 def _ingest_meeting_expectations(series: Series) -> dict:
-    """Land the whole survey from ``start_date`` on, replacing the previous copy.
+    """Land the whole survey from ``start_date`` on.
 
     The central bank revises days and adds rows late without saying which, so any shorter overlap could miss one.
     A year is about 4,000 rows, less than half of one page, so reading everything again costs one request.
     """
     rows = fetch_focus(series.extra, since=series.start_date, order_by="Data,Reuniao")
     if not rows:
-        # Landing an empty frame would replace the good copy in bronze.
+        # The survey is never empty over years, so this is a failure of the source and not an answer.
         raise RuntimeError(f"{series.key}: the survey returned no rows since {series.start_date}")
     expectations = parse_meeting_expectations(rows)
     log.info("focus_meetings_fetched", series=series.key, rows=expectations.height)

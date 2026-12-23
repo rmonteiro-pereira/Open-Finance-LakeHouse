@@ -202,7 +202,7 @@ def ingest_bacen_demab(series: Series) -> dict:
         return {"series": series.key, "rows": 0, "skipped": True, "reason": "no_month_published"}
     df = pl.concat(frames)
     # A full rebuild replaces the table; a daily run appends and silver keeps the latest copy of each row.
-    mode = "overwrite" if series.extra.get("from_month") else "append"
+    mode = "replace" if series.extra.get("from_month") else "append"
     log.info(
         "bacen_demab_fetched", series=series.key, months=len(frames), rows=df.height, mode=mode
     )

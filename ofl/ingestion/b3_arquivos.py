@@ -349,7 +349,7 @@ def _land_history(series: Series, df: pl.DataFrame, *, is_backfill: bool, run_fa
     returned_dates = df.get_column("date").drop_nulls().unique().sort().to_list()
     date_literals = ", ".join(f"DATE '{day.isoformat()}'" for day in returned_dates)
     predicate = f"date IN ({date_literals})" if returned_dates else "false"
-    return land_bronze(series, df, mode="overwrite", predicate=predicate, run_failed=run_failed)
+    return land_bronze(series, df, mode="replace", predicate=predicate, run_failed=run_failed)
 
 
 def _store_and_check(series: Series, collected: _CollectedDays, *, is_backfill: bool) -> dict:
@@ -369,7 +369,8 @@ def _store_and_check(series: Series, collected: _CollectedDays, *, is_backfill: 
             backfill=is_backfill,
         )
         if series.extra["file"] == _INSTRUMENTS_FILE:
-            result = land_bronze(series, df, mode="overwrite")
+            # The register of one day replaces the one before it on purpose.
+            result = land_bronze(series, df, mode="replace")
         else:
             result = _land_history(series, df, is_backfill=is_backfill, run_failed=collected.failure is not None)
     else:
