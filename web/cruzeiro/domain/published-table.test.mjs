@@ -10,12 +10,19 @@ test("an open table is accepted only with its own name, licence and inputs", () 
   }
 });
 
-test("a site slice is accepted only when it cannot be downloaded and has a single source", () => {
+test("a site slice is accepted only when it cannot be downloaded and has exactly its own sources", () => {
   const slice = { name: "slice_a", redistribution: "derived", download: false, inputs: ["one"] };
   expect(isSiteSlice(slice, "slice_a", "one")).toBe(true);
   for (const change of [{ name: "slice_b" }, { redistribution: "open" }, { download: true }, { inputs: ["two"] }, { inputs: ["one", "two"] }, { inputs: undefined }]) {
     expect(isSiteSlice({ ...slice, ...change }, "slice_a", "one")).toBe(false);
   }
+});
+
+test("a site slice computed from several series names all of them", () => {
+  const slice = { name: "slice_a", redistribution: "derived", download: false, inputs: ["two", "one"] };
+  expect(isSiteSlice(slice, "slice_a", "one", "two")).toBe(true);
+  expect(isSiteSlice(slice, "slice_a", "one")).toBe(false);
+  expect(isSiteSlice(slice, "slice_a", "one", "three")).toBe(false);
 });
 
 test("a published date is read from a Date or a text, and nothing else", () => {

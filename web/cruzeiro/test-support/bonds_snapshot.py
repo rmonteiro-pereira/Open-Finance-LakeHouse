@@ -110,18 +110,19 @@ def sale_rows(data: dict) -> list[dict]:
 
 def decision_rows(data: dict) -> list[dict]:
     """The decisions with the day each came into force, which the approved page does not carry."""
-    meetings = [meeting for calendar in load_copom_calendars() for meeting in calendar.meetings]
-    effective_dates = {meeting.date.isoformat(): meeting.effective_date for meeting in meetings}
+    named = [item for calendar in load_copom_calendars() for item in calendar.named_meetings()]
+    meetings = {meeting.date.isoformat(): (name, meeting.effective_date) for name, meeting in named}
     rows = []
     in_force_since = None
     for meeting_day, target, change in data["events"]:
-        effective_date = effective_dates.get(meeting_day)
-        if effective_date is None:
+        if meeting_day not in meetings:
             continue
+        name, effective_date = meetings[meeting_day]
         if change:
             in_force_since = effective_date
         rows.append(
             {
+                "meeting": name,
                 "meeting_date": date.fromisoformat(meeting_day),
                 "effective_date": effective_date,
                 "selic_target": target,
