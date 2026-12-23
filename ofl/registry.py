@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, Field, PositiveInt
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 
 _DEFAULT_REGISTRY = "sources/registry.yml"
 
@@ -56,14 +56,18 @@ class Series(BaseModel):
 
 
 class HostRequestLimit(BaseModel):
-    """Most requests one run may send to a host; ``backfill`` applies to a run that asked for a back-fill."""
+    """Most requests one run may send to a host. A run that asked for a back-fill gets ``per_backfill_run``."""
 
-    daily: PositiveInt
-    backfill: PositiveInt | None = None
+    model_config = ConfigDict(extra="forbid")
+
+    per_run: PositiveInt
+    per_backfill_run: PositiveInt | None = None
 
 
 class RequestLimits(BaseModel):
     """Request limits per host, with one default for a host that has no entry."""
+
+    model_config = ConfigDict(extra="forbid")
 
     default: PositiveInt = 10
     letters_listing: PositiveInt = 40
@@ -73,9 +77,9 @@ class RequestLimits(BaseModel):
         limit = self.hosts.get(host)
         if limit is None:
             return self.default
-        if backfill and limit.backfill is not None:
-            return limit.backfill
-        return limit.daily
+        if backfill and limit.per_backfill_run is not None:
+            return limit.per_backfill_run
+        return limit.per_run
 
     def for_letters(self, downloads: int) -> RequestLimits:
         """Limits of a letters run: the listing, then two requests per download because a link may redirect."""

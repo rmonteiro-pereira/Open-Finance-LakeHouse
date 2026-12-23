@@ -1,4 +1,7 @@
-from ofl.registry import load_registry
+import pytest
+from pydantic import ValidationError
+
+from ofl.registry import RequestLimits, load_registry
 
 DOMAINS = {
     "rates",
@@ -133,3 +136,15 @@ def test_tesouro_flows_are_open_and_the_bcb_trades_stay_private_until_the_licenc
     assert reg.series["tesouro_buybacks"].redistribution == "open"
     assert reg.series["tesouro_sales"].redistribution == "open"
     assert reg.series["bacen_demab_trades"].redistribution == "private"
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"defualt": 5},
+        {"hosts": {"site.example": {"per_run": 5, "backfill": 50}}},
+    ],
+)
+def test_a_misspelt_request_limit_is_refused_instead_of_ignored(limits):
+    with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+        RequestLimits.model_validate(limits)

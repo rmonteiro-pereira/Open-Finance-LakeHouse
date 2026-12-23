@@ -255,7 +255,7 @@ def test_a_long_window_needs_the_backfill_option(
 
 
 def test_a_backfill_still_has_a_limit(transport):
-    limits = RequestLimits(hosts={"site.example": HostRequestLimit(daily=1, backfill=3)})
+    limits = RequestLimits(hosts={"site.example": HostRequestLimit(per_run=1, per_backfill_run=3)})
     with collection_run(limits):
         http.allow_backfill()
         for page in range(3):
