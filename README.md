@@ -866,7 +866,9 @@ The parts that make this behave like a system rather than a set of scripts:
   12-month `ROWS BETWEEN 11 PRECEDING` window), every DI curve point lies between its bracketing
   legs, and the published 12-month IPCA compounding is reconciled to 1e-9 against an independent
   recomputation (calendar-interval `product()` vs the mart's row-window `exp/sum/ln`). A
-  violation fails the gold task and pushes the same DQ metrics the bronze gate does.
+  violation fails the gold task and pushes the same DQ metrics the bronze gate does. The marts in
+  `SELF_WITHHELD_MARTS` (today `mart_copom_decisions`) are the exception: a violation holds back only
+  that mart, whose last good version stays, and the rest of the run and the publication go on.
 - **Per-series observability.** Ingest pods push `ofl_series_last_success_timestamp_seconds` (the
   latest landed *data* date, not wall-clock), plus DQ and failure gauges, keyed by
   `{series, source, domain, cadence}` — the same series key joins Prometheus, OpenMetadata and the

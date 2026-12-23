@@ -93,7 +93,13 @@ def record_dq_failure(series: Series, *, check: str, breaches: int = 0) -> None:
 
 
 def record_gold_check_failure(mart: str, *, check: str, violations: int) -> None:
-    """Flag a gold post-build check violation (task will fail; the mart withheld).
+    """Flag a gold post-build check violation (the mart is withheld).
+
+    The gold task fails too, unless the mart is in ``SELF_WITHHELD_MARTS``: then this
+    metric is the only alert.
+
+    A later good build does not reset it: no gold code sends a zero, so the gauge stays
+    at 1 until the group is deleted from the Pushgateway.
 
     Marts aren't registry series, so the labels are fixed rather than derived;
     the Pushgateway group key is the mart name — one group per gold table, just
