@@ -38,7 +38,7 @@ export function mainChartMeasures(namesInColumn: boolean): ChartMeasures {
   const margins = { top: 50, right: namesInColumn ? COLUMN_MARGIN : PLAIN_MARGIN, bottom: 75, left: LEFT_MARGIN };
   return { ...curveChartMeasures(460, margins), lastLineOnTop: true };
 }
-const MEASURES = { column: mainChartMeasures(true), aboveBelow: mainChartMeasures(false) };
+const MEASURES = { columnAboveBelow: mainChartMeasures(true), aboveBelow: mainChartMeasures(false) };
 
 function drawnLine({ curve, key, name, endName, style, points }: DrawnCurve, chosenKey: string): ChartLine {
   const dots = points.map((point) => ({
@@ -55,7 +55,8 @@ function drawnLine({ curve, key, name, endName, style, points }: DrawnCurve, cho
 
 type CurveChartProps = {
   lines: DrawnCurve[];
-  names: "column" | "aboveBelow";
+  /** Where the names of the lines stand: right of the plot for several days, or over and under the lines for the three curves. */
+  names: "columnAboveBelow" | "aboveBelow";
   /** The line of the choice, and the bond or contract that is chosen. */
   chosen: { line: string; key: string };
   /** Whether the chosen point is large on every line, or only on its own. */

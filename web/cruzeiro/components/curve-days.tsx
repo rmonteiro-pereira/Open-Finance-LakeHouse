@@ -56,7 +56,7 @@ export function CurveDays({ curve, chosenKey, lines, distances, pinned, missing,
       missing={missing}
     >
       {lines.some(({ points }) => points.length > 0) ? (
-        <CurveChart lines={drawn} names="column" chosen={{ line: days[0], key: chosenKey }} echoesOnEveryLine onChoose={choosePoint} />
+        <CurveChart lines={drawn} names="columnAboveBelow" chosen={{ line: days[0], key: chosenKey }} echoesOnEveryLine onChoose={choosePoint} />
       ) : (
         <EmptyPlot reason={emptyReason}>
           {!emptyReason && curve !== "nominal" && (

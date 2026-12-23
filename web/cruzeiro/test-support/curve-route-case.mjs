@@ -118,6 +118,7 @@ expect(opening.text).toContain("Taxa fixa por ano para emprestar de 18/12/26 at�
 expect(opening.text).toContain("Três curvas em 18/12/2026");
 expect(chartNamed("Taxas por vencimento").lines.map(({ name }) => name)).toEqual(["Prefixada", "Juro real", "Inflação implícita"]);
 expect(chartNamed("Taxas por vencimento").annotations.chosenDot).toBe("nominal|LTN:2032-01-01");
+expect(chartNamed("Taxas por vencimento").annotations.endLabels).toEqual({ placement: "aboveBelow" });
 expect(opening.text).toContain("A distância entre a prefixada e o juro real é, quase toda, a inflação implícita.");
 expect(opening.text).toContain("História de um vencimento: prefixada, jan/32");
 expect(opening.text).toContain("Sem dado: faltam títulos sem juros semestrais antes e depois desse prazo.");
@@ -141,6 +142,7 @@ expect(opening.text).toContain("até 18/12/2026. A Selic meta vem das decisões 
 const several = await open({ view: "many", compare: "1,30" });
 expect(chartNamed("Taxas por vencimento").lines.map(({ name }) => name)).toEqual(["18/12/2026", "17/12/2026", "18/11/2026"]);
 expect(chartNamed("Taxas por vencimento").lines[0].dots.map(({ echoesChoice }) => echoesChoice)).toEqual([false, true, false]);
+expect(chartNamed("Taxas por vencimento").annotations.endLabels).toEqual({ placement: "columnAboveBelow" });
 expect(several.text).toContain("Prefixada em várias datas");
 expectUniqueIds(several.html);
 // The bond of 2032 did not exist on the first day: its cell says so and its bar is left out of a comparison with that day.
