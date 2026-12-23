@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { COPOM_VIEW_OPTIONS } from "../components/copom-controls";
+import { CopomSourceCredits } from "../components/treasury-source";
 
 const siteDirectory = path.resolve(import.meta.dir, "..");
 const rateStyleFiles = ["reference-rate-pages.css", "rate-pages.css"];
@@ -82,6 +85,36 @@ test("the two views of the Copom page share a row on a phone 390 px wide", () =>
   // The row is as wide as the screen less the margins of the page, the card and the row itself.
   expect(widths[0] + widths[1] + Number(gap)).toBeLessThan(320);
   for (const file of ["copom-controls.tsx", "copom-loading.tsx"]) expect(readFileSync(path.join(siteDirectory, "components", file), "utf8")).toContain('id="copom-views"');
+});
+
+/** The credits that the footer of the Copom page shows while the document holds these pages. Every rule with a condition has the same weight, so the last one wins. */
+function creditsShown(pages) {
+  const shown = { "b3-credit": {}, "open-credit": {} };
+  const rules = [...readStyles("treasury.css").matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, header]) => header.includes(".copom-credits"));
+  for (const [, header, body] of rules) {
+    const declarations = Object.fromEntries([...body.matchAll(/([a-z]+): ([a-z]+);/g)].map(([, property, value]) => [property, value]));
+    for (const selector of header.split(/,(?![^(]*\))/)) {
+      const condition = /:has\((\.copom-screen\[[^\]]+\])\)/.exec(selector)?.[1];
+      if (condition && !pages.includes(condition)) continue;
+      for (const name of Object.keys(shown)) if (selector.includes(`.${name}`)) Object.assign(shown[name], declarations);
+    }
+  }
+  return Object.keys(shown).filter((name) => shown[name].display !== "none" && shown[name].visibility !== "hidden");
+}
+
+test("the footer credits B3 whenever the Copom page shows its data", () => {
+  const [withB3, focusOnly, loading] = ['.copom-screen[data-source="b3"]', '.copom-screen[data-source="focus"]', '.copom-screen[aria-busy="true"]'];
+  expect(creditsShown([withB3])).toEqual(["b3-credit"]);
+  expect(creditsShown([focusOnly])).toEqual(["open-credit"]);
+  expect(creditsShown([loading])).toEqual([]);
+  // A page that says nothing gets the whole credit, and so does a visit from another tab before the page arrives.
+  expect(creditsShown([])).toEqual(["b3-credit"]);
+  // Next keeps a page that was left in the document, so an older copy may say something else.
+  for (const older of [focusOnly, loading]) expect(creditsShown([older, withB3])).toEqual(["b3-credit"]);
+
+  const credits = renderToStaticMarkup(createElement(CopomSourceCredits));
+  expect(credits).toContain('<p class="meta b3-credit">Fontes: Banco Central (Selic e Focus) · B3 (DI e opções), uso não comercial</p>');
+  expect(credits).toContain('<p class="meta open-credit">Fonte: Banco Central (Selic e Focus)</p>');
 });
 
 test("only the rate page frame uses the class that turns these rules on", () => {

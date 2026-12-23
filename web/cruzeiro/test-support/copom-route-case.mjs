@@ -120,6 +120,9 @@ function expectOneSetOfControls(html) {
 const opening = await open();
 expectOneSetOfControls(opening.html);
 expect(opening.html).toContain('class="curve-screen copom-screen"');
+/** What the page tells the footer about its data. */
+const creditedSource = (html) => /<div class="curve-screen copom-screen"(?: data-source="([^"]*)")?/.exec(html)[1];
+expect(creditedSource(opening.html)).toBe("b3");
 expect(opening.text).toContain("Focus de 06/12/2030: pesquisa do Banco Central com o mercado. DI futuro e opções da B3 de 20/12/2030.");
 expect(opening.text).toContain("as opções dão 70,0% de chance de manter a Selic em 10,00%.");
 // The survey of 18 December came out later, so the day still has the one of the 6th.
@@ -225,6 +228,7 @@ expectOneSetOfControls(early.html);
 expect(early.text).toContain("Escolha um dia com dados publicados.");
 expect(early.text).toContain("Sem dado em 04/01/2020. Focus começa em 25/04/2030; DI e opções começam em 02/05/2030.");
 expect(early.html).not.toContain('class="numbers"');
+expect(creditedSource(early.html)).toBe("b3");
 expect(early.address.pinned).toBe("2030-11-22");
 expect(early.html).not.toContain('id="copom-results"');
 expect(charts).toHaveLength(0);
@@ -234,6 +238,7 @@ expect(loading.text).toContain("Carregando as previsões");
 expect(loading.text).toContain("Reunião por reunião");
 expect(loading.text).not.toMatch(/\d/);
 expect(loading.html).toContain('aria-busy="true"');
+expect(creditedSource(loading.html)).toBeUndefined();
 
 // A day of which nothing can be read keeps the day and the view on screen, in every view.
 const lastDay = TRADE_DAYS.at(-1);
@@ -245,6 +250,7 @@ for (const view of ["one", "many"]) {
   expect(broken.text).toContain("Tente de novo em alguns minutos ou escolha outro dia.");
   expect(broken.address.pinned).toBe("2030-11-22");
   expect(broken.html).toContain('id="day"');
+  expect(creditedSource(broken.html)).toBe("b3");
   expect(broken.html).not.toContain('id="copom-results"');
   expect(charts).toHaveLength(0);
 }
@@ -280,6 +286,7 @@ const openData = await open();
 expectOneSetOfControls(openData.html);
 expect(openData.text).toContain("Focus de 18/12/2030: pesquisa do Banco Central com o mercado.");
 expect(openData.text).not.toContain("opções da B3 de");
+expect(creditedSource(openData.html)).toBe("focus");
 expect(openData.text).toContain("As opções de Copom da B3 não estão disponíveis agora, então não há chance para a reunião de 29 de janeiro de 2031.");
 expect(openData.text).toContain("DI (estimativa): sem dado. O DI futuro da B3 não está disponível agora.");
 expect(openData.text).toContain("coincidiu com a Selic decidida em 1 das 2 reuniões");
@@ -305,11 +312,18 @@ expect(onMeetingDay.text).toContain("Decidida em 30/10/2030.");
 currentRelease = openRelease;
 expect((await open({ day: "2030-12-23" })).text).toContain("Decidida em 11/12/2030.");
 
+// The chances of the eves come from the options, so B3 is credited for them even when its days could not be read.
+currentRelease = { ...openRelease, eves: EVES, hasFailed: true };
+const withEveChances = await open();
+expect(withEveChances.text).toContain("61,5%");
+expect(creditedSource(withEveChances.html)).toBe("b3");
+
 // Without the survey the page still has B3's data, and does not say that no survey came out.
 currentRelease = { ...release, surveys: [], hasFailed: true };
 const withoutSurvey = await open();
 expect(withoutSurvey.text).toContain("O Focus não está disponível agora. DI futuro e opções da B3 de 20/12/2030.");
 expect(withoutSurvey.text).toContain("as opções dão 70,0% de chance");
+expect(creditedSource(withoutSurvey.html)).toBe("b3");
 expect(withoutSurvey.text).toContain("Véspera de cada decisãoO Focus não está disponível agora.");
 expect(withoutSurvey.text).not.toContain("Sem dado do Focus");
 
@@ -339,6 +353,8 @@ expect(chartNamed("Selic em degraus").lines.find(({ key }) => key === "decided")
 expect(effectiveReads).toBe(readsOfGap);
 
 currentRelease = { days: [], tradeDays: [], surveys: [], decisions: [], undecidedMeeting: null, eves: [], hasFailed: false };
-expect((await open()).text).toContain("Focus, DI futuro e opções: sem dado nesta publicação.");
+const empty = await open();
+expect(empty.text).toContain("Focus, DI futuro e opções: sem dado nesta publicação.");
+expect(creditedSource(empty.html)).toBe("focus");
 currentRelease.hasFailed = true;
 expect((await open()).text).toContain("Focus, DI futuro e opções: não foi possível ler as previsões agora.");

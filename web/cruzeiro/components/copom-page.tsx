@@ -153,12 +153,17 @@ function MeetingHistories({ release, choices, shown, listed, chosen, chosenRecor
   );
 }
 
+/** Whether the page has anything of B3 to show, which its footer then credits. The chances on the eve of past decisions can be there without the days of B3. */
+function creditedSource({ tradeDays, eves }: CopomRelease): "b3" | "focus" {
+  return tradeDays.length || eves.some(({ chance }) => chance !== null) ? "b3" : "focus";
+}
+
 /** The page of a release without Focus and without B3's data, or of one that could not be read. The tabs lead to the other rate pages. */
 function NoExpectations({ hasFailed }: { hasFailed: boolean }) {
   const closing = hasFailed ? "Focus, DI futuro e opções: não foi possível ler as previsões agora." : "Focus, DI futuro e opções: sem dado nesta publicação.";
   const reading = hasFailed ? "Tente de novo em alguns minutos." : "As previsões para o Copom não vieram nesta publicação.";
   return (
-    <RateScreen current="copom" closing={closing} reading={reading}>
+    <RateScreen current="copom" source="focus" closing={closing} reading={reading}>
       {null}
     </RateScreen>
   );
@@ -172,6 +177,7 @@ async function readCopomDays(releasePath: string, release: CopomRelease, days: s
 }
 
 type WithoutResultsProps = {
+  release: CopomRelease;
   selection: DaySelection;
   choices: CopomChoices;
   pinned: string[];
@@ -182,11 +188,11 @@ type WithoutResultsProps = {
 };
 
 /** A day that has nothing to show. The controls stay where they are on every other day, so the reader can choose another one and keeps the keyboard focus. */
-function WithoutResults({ selection, choices, pinned, closing, reading, empty }: WithoutResultsProps) {
+function WithoutResults({ release, selection, choices, pinned, closing, reading, empty }: WithoutResultsProps) {
   return (
     <UrlState query={copomPageQuery(selection, pinned, choices)}>
       <DayState selection={selection} notice="">
-        <RateScreen current="copom" closing={closing} reading={reading}>
+        <RateScreen current="copom" source={creditedSource(release)} closing={closing} reading={reading}>
           {null}
           <Units />
           <div>
@@ -302,14 +308,14 @@ async function CopomDayPage(props: CopomDayPageProps) {
   const [read, gap] = await Promise.all([readResults(props), readTargetGap(releasePath, release, selection.day)]);
   if (!read) {
     const closing = `Não foi possível ler agora as previsões de ${dateLabel(selection.day)}.`;
-    return <WithoutResults selection={selection} choices={choices} pinned={pinned} closing={closing} reading="Tente de novo em alguns minutos ou escolha outro dia." />;
+    return <WithoutResults release={release} selection={selection} choices={choices} pinned={pinned} closing={closing} reading="Tente de novo em alguns minutos ou escolha outro dia." />;
   }
   const { results, days } = read;
   const { shown, chosen, chances } = results;
   return (
     <UrlState query={copomPageQuery(selection, pinned, choices, { meeting: chosen, chance: chances?.meeting })}>
       <DayState selection={selection} notice={closedDayText(selection, release)}>
-        <RateScreen current="copom" closing={closingText(shown)} reading={openingSentence(results)}>
+        <RateScreen current="copom" source={creditedSource(release)} closing={closingText(shown)} reading={openingSentence(results)}>
           <Figures days={days} results={results} />
           <Units />
           <div id="copom-results">
@@ -334,7 +340,7 @@ export async function CopomPage({ releasePath, query }: { releasePath: string; q
   if (!selection.hasData) {
     const closing = `Sem dado em ${dateLabel(selection.requested)}.`;
     const empty = <EmptyDay reason={emptyReason(selection, release)} />;
-    return <WithoutResults selection={selection} choices={choices} pinned={pinned} closing={closing} reading="Escolha um dia com dados publicados." empty={empty} />;
+    return <WithoutResults release={release} selection={selection} choices={choices} pinned={pinned} closing={closing} reading="Escolha um dia com dados publicados." empty={empty} />;
   }
   return <CopomDayPage releasePath={releasePath} release={release} query={query} choices={choices} pinned={pinned} selection={selection} />;
 }

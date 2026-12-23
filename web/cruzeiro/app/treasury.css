@@ -138,8 +138,29 @@
 .ofl:has(.curve-page[aria-busy="true"]) .curve-credits :is(.treasury-source, .futures-source) {
   visibility: hidden;
 }
-.ofl:has(.copom-screen[aria-busy="true"]) .copom-credits {
+/*
+ * The Copom page says whether it shows data of B3. The credit of B3 is the line that stays when nothing is said.
+ * The rules for a page with that data come last: they win over what an older copy of the page, hidden in the document, says.
+ */
+.copom-credits {
+  display: contents;
+}
+.copom-credits .open-credit,
+.ofl:has(.copom-screen[data-source="focus"]) .copom-credits .b3-credit {
+  display: none;
+}
+.ofl:has(.copom-screen[data-source="focus"]) .copom-credits .open-credit {
+  display: block;
+}
+.ofl:has(.copom-screen[aria-busy="true"]) .copom-credits :is(.b3-credit, .open-credit) {
   visibility: hidden;
+}
+.ofl:has(.copom-screen[data-source="b3"]) .copom-credits .open-credit {
+  display: none;
+}
+.ofl:has(.copom-screen[data-source="b3"]) .copom-credits .b3-credit {
+  display: block;
+  visibility: visible;
 }
 .site-footer[data-treasury] {
   display: flex;

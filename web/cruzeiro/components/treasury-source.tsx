@@ -29,9 +29,17 @@ export function CurveSourceCredits() {
   );
 }
 
-/** The credits of the Copom page. B3 is credited, for non-commercial use, by the change that releases the tables computed from its prices. */
+/**
+ * The credits of the Copom page. The footer does not know whether the page shows B3's data, so it has both lines and the style sheet leaves one.
+ * The line with B3 stays unless the page says that it shows nothing of B3, so that the data never appears without its credit.
+ */
 export function CopomSourceCredits() {
-  return <p className="meta copom-credits">Fonte: Banco Central (Selic e Focus)</p>;
+  return (
+    <div className="copom-credits">
+      <p className="meta b3-credit">Fontes: Banco Central (Selic e Focus) · B3 (DI e opções), uso não comercial</p>
+      <p className="meta open-credit">Fonte: Banco Central (Selic e Focus)</p>
+    </div>
+  );
 }
 
 /** Use the series quality wording for daily data more than seven days old. */
