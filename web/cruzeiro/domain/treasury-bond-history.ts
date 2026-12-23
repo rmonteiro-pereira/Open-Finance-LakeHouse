@@ -39,24 +39,27 @@ export type SummaryItem = { label: string; value: string };
 
 /** The last, lowest and highest value of the period and the change across it. A bond younger than the period says since when. */
 export function historySummary(quotes: Quote[], measure: "rate" | "price", firstDay: string): SummaryItem[] {
-  const values = quotes.map((quote) => (measure === "rate" ? quote.yield : quote.sell_price)).filter((value) => value !== null);
-  if (!values.length) return [];
+  const valued = quotes.flatMap((quote) => {
+    const value = measure === "rate" ? quote.yield : quote.sell_price;
+    return value === null ? [] : [{ date: quote.date, value }];
+  });
+  if (!valued.length) return [];
+  const values = valued.map(({ value }) => value);
   const last = values[values.length - 1];
   const format = measure === "rate" ? rateText : priceText;
   const change = measure === "rate" ? basisPointText(basisPointChange(last, values[0])) : priceText(last - values[0]);
-  const firstQuote = quotes[0].date;
   return [
     { label: "Última", value: format(last) },
     { label: "Menor", value: format(Math.min(...values)) },
     { label: "Maior", value: format(Math.max(...values)) },
-    { label: firstQuote > firstDay ? `Variação desde ${dateLabel(firstQuote)}` : "Variação", value: change },
+    { label: valued[0].date > firstDay ? `Variação desde ${dateLabel(valued[0].date)}` : "Variação", value: change },
   ];
 }
 
 /** The last rate of a compared bond and how it moved in the period. */
 export function comparedBondSummary(quotes: Quote[]): { rate: string; note: string } {
-  const first = quotes[0];
-  const last = quotes.at(-1);
+  const first = quotes.find((quote) => quote.yield !== null);
+  const last = quotes.findLast((quote) => quote.yield !== null);
   if (!first || !last) return { rate: "sem dado", note: "sem cotação no período" };
   return { rate: rateText(last.yield), note: `${basisPointText(basisPointChange(last.yield, first.yield))} desde ${dateLabel(first.date)}` };
 }

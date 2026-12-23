@@ -138,8 +138,11 @@ test("a day without a quote is null on the chart, and no value is carried into i
 test("the summary of a young bond says since when it moved, and an empty one has nothing", () => {
   expect(historySummary(history, "rate", "2026-12-01").at(-1)).toEqual({ label: "Variação desde 15/12/2026", value: "−20 pontos-base" });
   expect(historySummary(history, "price", "2026-12-15").at(-1)).toEqual({ label: "Variação", value: "R$\u00a020,00" });
+  expect(historySummary(history.slice(1), "rate", "2026-12-17").at(-1).label).toBe("Variação desde 18/12/2026");
+  expect(historySummary(history.slice(1), "price", "2026-12-17").at(-1).label).toBe("Variação");
   expect(historySummary([], "rate", "2026-12-01")).toEqual([]);
   expect(comparedBondSummary(history)).toEqual({ rate: "13,50%", note: "−20 pontos-base desde 15/12/2026" });
+  expect(comparedBondSummary(history.slice(1)).note).toBe("0 pontos-base desde 18/12/2026");
   expect(comparedBondSummary([])).toEqual({ rate: "sem dado", note: "sem cotação no período" });
 });
 
@@ -160,6 +163,8 @@ test("the longest period fits in the point cap of a history chart, so no quote i
   const weekdays = (BOND_PERIODS["5A"] / 7) * 5 + 5;
   expect(weekdays).toBeLessThan(HISTORY_POINT_CAP);
   expect(periodFirstDay("2026-12-18", "1A")).toBe("2025-12-18");
+  expect(periodFirstDay("2026-12-18", "2A")).toBe("2024-12-18");
+  expect(periodFirstDay("2026-12-18", "5A")).toBe("2021-12-19");
 });
 
 test("the published days are those with a Tesouro quote, once each and in order", () => {
