@@ -152,7 +152,7 @@ Build custom views from these. Grain and columns:
 
 ### `dim_instrument` — B3 instrument registry (latest snapshot, the contract dimension)
 `symbol STRING, asset STRING, asset_desc STRING, segment STRING, market STRING, security_category STRING, expiration_date DATE, expiration_code STRING, isin STRING, cfi_code STRING, option_type STRING, contract_multiplier DOUBLE, round_lot DOUBLE, trading_ccy STRING, strike DOUBLE, option_style STRING, underlying STRING, date DATE, source STRING, ingested_at TIMESTAMP`
-- Grain: `symbol` (latest day). Join to the derivatives facts on `symbol` for maturity, multiplier, strike, ISIN. Full-universe (all segments), so any contract resolves.
+- Grain: `symbol` (latest day). Join to the derivatives facts on `symbol` for maturity, multiplier, strike, ISIN. Full-universe (all segments), but only the contracts listed on the snapshot day: one that expired before or was listed later is absent. The gold marts then compute the expiry of a DI1 contract from its code; other contracts have no maturity.
 
 ### `dim_series` — business metadata for every series (the catalog as a table)
 `series_id STRING, name STRING, domain STRING, source STRING, category STRING, unit STRING, frequency STRING, fact STRING`
@@ -227,7 +227,8 @@ in `fact_observation` unless marked **[T]** (fact_treasury), **[S]** (fact_secur
   BTB (`LoanBalance`) is **not** ingested — it's gated to B3's paid Up2Data tier.
 - For the DI curve, `fact_derivatives_quote.settlement_rate` (or `mart_futures_curve`)
   is the daily ajuste in **% p.a.**; `last_price` is the last traded rate. Use
-  `dim_instrument.expiration_date` (already in `mart_futures_curve` as `maturity`).
+  `mart_futures_curve.maturity`: it is `dim_instrument.expiration_date`, or the expiry computed
+  from the code for a DI1 contract missing from the register.
 
 ---
 

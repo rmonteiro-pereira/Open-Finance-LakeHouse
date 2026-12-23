@@ -192,7 +192,9 @@ Heavy deps are **extras**, so the core install stays light:
 The DI-curve pair resamples the DI1 futures strip onto a fixed tenor grid (6m–10y,
 bracketed linear interpolation, never extrapolated) and reads the curve's shape off it
 (2s10s/1s5s/6m2y slopes, normal/flat/inverted label) — so curves are comparable across
-trade dates even as listed expirations roll.
+trade dates even as listed expirations roll. A DI1 contract missing from B3's instrument register takes its expiry
+from its code, the first business day of the month ([`ofl/di_contract.py`](ofl/di_contract.py)); the register wins where it
+has the contract, and the gold run logs `di_expiry_disagrees_with_register` when the two dates differ.
 
 Federal bond marts share one `bond_key`, the bond family and the maturity (`NTN-B:2035-05-15`). The family is the bond's product, not
 the raw acronym. Tesouro Direto products are mapped to their family in [`ofl/bond_identity.py`](ofl/bond_identity.py), so `mart_yield_curve`
