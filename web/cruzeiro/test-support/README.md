@@ -39,7 +39,7 @@ A seleção de período exclui o dia do limite de calendário e inclui a última
 
 `scratch_public.py MOCK_SOURCE SAVED_COMPARISON_SOURCE SCRATCH_DIRECTORY PUBLIC_CATALOG_JSON` extends the same scratch builder, preserves the approved comparison calculation and applies the content changes documented in `docs/cruzeiro-telas-diferencas.md`. It writes `scratch-sha256.json`. `port_styles.py MOCK_SOURCE --public-only` extracts the overview and connection cascade without rewriting existing catalog or detail CSS; format the generated CSS with Prettier at 200 columns.
 
-`port_styles.py APPROVED_RATE_CURVE_HTML --rate-pages` writes `app/reference-rate-pages.css` from the approved curve page. It takes the rules that at least two of the three interest rate pages use, listed in `rate-page-style-selectors.json`, in their original order. Rules without the page frame's class in the approved file get `:where(.curve-screen)` in front, which limits them to those pages without changing their weight in the cascade. Format the result with Prettier at 200 columns. Rules of a single page belong to that page's own style file.
+`port_styles.py APPROVED_RATE_CURVE_HTML --rate-pages` writes `app/reference-rate-pages.css` from the approved curve page. It takes the rules that at least two of the three interest rate pages use, listed in `rate-page-style-selectors.json`, in their original order. Rules without the page frame's class in the approved file get `:where(.curve-screen)` in front, which limits them to those pages without changing their weight in the cascade. Format the result with Prettier at 200 columns. Rules of a single page belong to that page's own style file: `port_styles.py APPROVED_BONDS_HTML --rate-pages bonds` writes `app/reference-bonds-page.css` with the rules of `.titles-screen` and the common rules listed in `bonds-page-style-selectors.json`, all limited to that page.
 
 `capture-public.mjs REFERENCE_HTML CANDIDATE_ORIGIN OUTPUT_DIRECTORY` uses the same capture method for entry, overview, two comparison selections, API and MCP at 1440/390 in both themes, plus overflow scans at 768. `CAPTURE_SCREENS` restricts new captures. Run `pixels.py OUTPUT_DIRECTORY` for unmasked RGB comparisons.
 
@@ -48,6 +48,23 @@ A seleção de período exclui o dia do limite de calendário e inclui a última
 `public_numbers.py OUTPUT_DIRECTORY` independently computes twenty visible overview and comparison numbers from the public observations and real-interest Parquets. Pass its `expected.json` to `check-public.mjs` against an application configured with the same public release. No fixture values enter the production modules.
 
 `stryker-public.config.json` scopes mutation testing to the comparison domain. With Stryker 9.4.0 installed in an external tooling directory, run `node TOOLING/node_modules/@stryker-mutator/core/bin/stryker.js run web/cruzeiro/test-support/stryker-public.config.json` from the repository root. It uses the Bun tests, two workers and a 95% threshold; generated sandboxes stay under `.stryker-public`, which is temporary and must not be published. Node 22 is required for this tooling; the application still runs with Bun.
+
+## Títulos do Tesouro
+
+`bonds-fixture.mjs` executa as funções da página aprovada sobre as linhas dela e grava as linhas e as respostas em `domain/bonds-fixture.json`, que `bonds-fixture.test.mjs` compara com os módulos do site. O arquivo tem só cotações do Tesouro Direto, que são dados abertos (Tesouro Transparente, ODbL).
+
+```sh
+bun web/cruzeiro/test-support/bonds-fixture.mjs TITULOS_HTML web/cruzeiro/domain/bonds-fixture.json
+```
+
+`bonds_snapshot.py` monta, com os dados da mesma página, uma publicação local para a comparação visual de `/renda-fixa/titulos`. Requer Polars e o pacote `ofl` do repositório, que fornece o início da vigência de cada decisão do Copom. Nunca publique essa pasta.
+
+```sh
+PYTHONPATH=. python web/cruzeiro/test-support/bonds_snapshot.py TITULOS_HTML DIRETORIO_DE_SAIDA
+python -m http.server 8766 --bind 127.0.0.1 --directory DIRETORIO_DE_SAIDA
+```
+
+`measure-bonds-page.mjs ORIGEM` mede os dados que a página envia ao navegador, em um build de produção, e falha quando a abertura passa de 60 kB.
 
 ## Conjunto de períodos
 
