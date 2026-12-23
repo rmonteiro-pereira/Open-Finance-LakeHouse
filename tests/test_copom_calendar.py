@@ -32,11 +32,14 @@ def _daily_target(last_day: date) -> pl.DataFrame:
     return days.set_sorted("date").join_asof(levels, on="date")
 
 
-def _decisions(target: pl.DataFrame) -> pl.DataFrame:
+def _decisions(target: pl.DataFrame, unlisted_meeting: date | None = None) -> pl.DataFrame:
     connection = duckdb.connect()
     fact = target.with_columns(pl.lit("selic_meta").alias("series_id"))
     connection.register("fact_observation", fact.to_arrow())
     register_copom_meetings(connection)
+    if unlisted_meeting:
+        listed = copom_meeting_table().filter(pl.col("meeting_date") != unlisted_meeting)
+        connection.register("dim_copom_meeting", listed.to_arrow())
     execute_models(connection, write=False, models=["mart_copom_decisions"])
     return connection.execute("SELECT * FROM mart_copom_decisions ORDER BY meeting_date").pl()
 
@@ -125,3 +128,9 @@ def test_a_hole_in_the_target_series_withholds_the_mart(missing_day):
     target = _daily_target(date(2026, 12, 23)).filter(pl.col("date") != missing_day)
     with pytest.raises(GoldCheckError, match="assert_copom_decisions_are_complete"):
         _decisions(target)
+
+
+def test_a_rate_change_at_an_unlisted_meeting_withholds_the_mart():
+    target = _daily_target(date(2026, 12, 23))
+    with pytest.raises(GoldCheckError, match="assert_copom_decisions_are_complete"):
+        _decisions(target, unlisted_meeting=date(2026, 9, 16))
