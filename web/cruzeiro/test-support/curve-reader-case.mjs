@@ -25,13 +25,17 @@ rowsByFile["/contracts.parquet"] = [contractRow];
 const asked = [];
 let paths = [];
 let releaseCount = 0;
+let footerReads = 0;
 /** The columns of a read tell which file it is. */
 function fileOf(columns) {
   if (columns.includes("term_years")) return "/terms.parquet";
   return columns.includes("symbol") ? "/contracts.parquet" : "/bonds.parquet";
 }
 mock.module("hyparquet", () => ({
-  parquetMetadataAsync: async () => ({ row_groups: [] }),
+  parquetMetadataAsync: async () => {
+    footerReads++;
+    return { row_groups: [] };
+  },
   parquetRead() {},
   parquetScan: async ({ columns, pruningFilter }) => {
     asked.push({ columns, pruningFilter });
@@ -40,6 +44,8 @@ mock.module("hyparquet", () => ({
   },
   parquetReadObjects: async ({ columns }) => rowsByFile[fileOf(columns)],
 }));
+const { readPublishedTable } = await import("../../server/snapshot");
+const { CURVE_TABLES } = await import("../domain/rate-curve-rows");
 const { getCurveDayAt, getCurveHistoryAt, getCurveReleaseAt } = await import("../../server/rate-curve");
 const open = { bytes: 1, redistribution: "open", download: true, inputs: ["tesouro_direto"] };
 const terms = { ...open, name: "mart_treasury_curve_terms", path: "terms.parquet" };
@@ -76,6 +82,22 @@ try {
   ]);
   expect(await getCurveHistoryAt(release, "tesouro", "implied", "LTN:2028-01-01")).toEqual([["2026-12-18", 13.5, 5.4, null]]);
   expect(asked.map(({ pruningFilter }) => pruningFilter)).toEqual([{ trade_date: { $eq: day } }, { trade_date: { $eq: day } }, { bond_key: { $eq: "LTN:2028-01-01" } }]);
+
+  // Another day of the same release asks again for neither the manifest nor the footers.
+  const requestsSoFar = paths.filter((path) => path === `/${release}`).length;
+  const footersSoFar = footerReads;
+  await getCurveDayAt(release, "tesouro", "2026-12-17");
+  expect([requestsSoFar, footersSoFar]).toEqual([1, 2]);
+  expect(paths.filter((path) => path === `/${release}`)).toHaveLength(1);
+  expect(footerReads).toBe(footersSoFar);
+
+  // A manifest that could not be read is asked for again.
+  const flaky = publish([terms, bonds]);
+  const working = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, { status: 404 });
+  await expect(readPublishedTable(flaky, CURVE_TABLES.tesouro.terms)).rejects.toThrow("404");
+  globalThis.fetch = working;
+  expect(await readPublishedTable(flaky, CURVE_TABLES.tesouro.terms)).toHaveLength(2);
 
   // The futures are read only as the slices released for the screen.
   const futures = publish([futureTerms, contracts]);

@@ -49,20 +49,23 @@ const curve = { name: "mart_yield_curve", path: "curve.parquet", bytes: 1, redis
 const flow = { name: "mart_treasury_flow_daily", path: "flow.parquet", bytes: 1, redistribution: "open", download: true, inputs: ["tesouro_sales", "tesouro_buybacks"] };
 const originalFetch = globalThis.fetch;
 process.env.SNAPSHOT_URL = "http://localhost:8766";
+let releaseCount = 0;
+/** Publish a release under a name of its own, because the reader keeps the manifest of each one. */
 async function readWith(marts) {
+  const manifestPath = `manifest-${++releaseCount}.json`;
   const paths = [];
   globalThis.fetch = async (url) => {
     const path = new URL(url).pathname;
     paths.push(path);
-    if (path === "/manifest.json") return Response.json({ marts, generated_at: "2026-12-17T00:00:00Z" });
+    if (path === `/${manifestPath}`) return Response.json({ marts, generated_at: "2026-12-17T00:00:00Z" });
     return new Response(new ArrayBuffer(1));
   };
-  const release = await readTreasuryRelease("manifest.json", "LTN:2028-01-01");
-  return { paths, release };
+  const release = await readTreasuryRelease(manifestPath, "LTN:2028-01-01");
+  return { manifestPath, paths, release };
 }
 try {
   const accepted = await readWith([curve, flow, { name: "private_table", path: "private.parquet" }]);
-  expect(accepted.paths.sort()).toEqual(["/curve.parquet", "/flow.parquet", "/manifest.json"]);
+  expect(accepted.paths.sort()).toEqual(["/curve.parquet", "/flow.parquet", `/${accepted.manifestPath}`]);
   expect(accepted.release.quotes).toHaveLength(1);
   expect(accepted.release.flows).toHaveLength(1);
   expect(accepted.release.quotes[0].bond_key).toBe("LTN:2028-01-01");
@@ -78,7 +81,7 @@ try {
     { ...flow, inputs: ["excluded_source"] },
   ]) {
     const result = await readWith([mart]);
-    expect(result.paths).toEqual(["/manifest.json"]);
+    expect(result.paths).toEqual([`/${result.manifestPath}`]);
     expect(result.release.quotes).toEqual([]);
     expect(result.release.flows).toEqual([]);
   }

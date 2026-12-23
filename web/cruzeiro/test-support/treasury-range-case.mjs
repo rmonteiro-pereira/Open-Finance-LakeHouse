@@ -14,19 +14,21 @@ let ranges = [];
 let supportsRanges = true;
 let activeRequests = 0;
 let maximumActiveRequests = 0;
-const manifest = {
+/** The files of a release have a directory of their own, because the reader keeps the footer of each file. */
+const manifestIn = (directory) => ({
   generated_at: "2026-12-17T00:00:00Z",
   marts: [
-    { name: "mart_yield_curve", path: "quotes", bytes: quotes.length, redistribution: "derived", download: false, inputs: ["tesouro_direto"] },
-    { name: "mart_treasury_flow_daily", path: "flows", bytes: flows.length, redistribution: "open", download: true, inputs: ["tesouro_sales", "tesouro_buybacks"] },
+    { name: "mart_yield_curve", path: `${directory}/quotes`, bytes: quotes.length, redistribution: "derived", download: false, inputs: ["tesouro_direto"] },
+    { name: "mart_treasury_flow_daily", path: `${directory}/flows`, bytes: flows.length, redistribution: "open", download: true, inputs: ["tesouro_sales", "tesouro_buybacks"] },
   ],
-};
+});
 const server = Bun.serve({
   port: 0,
   async fetch(request) {
     const path = new URL(request.url).pathname;
-    if (path === "/manifest") return Response.json(manifest);
-    const data = path === "/quotes" ? quotes : flows;
+    const [, directory, file] = path.split("/");
+    if (file === "manifest") return Response.json(manifestIn(directory));
+    const data = file === "quotes" ? quotes : flows;
     const range = request.headers.get("range");
     ranges.push(range);
     activeRequests++;
@@ -49,8 +51,9 @@ try {
   let ranged;
   for (const supported of [true, false]) {
     supportsRanges = supported;
+    const manifestPath = supported ? "with-ranges/manifest" : "without-ranges/manifest";
     ranges = [];
-    const release = await readTreasuryRelease("manifest", "LTN:2028-01-01");
+    const release = await readTreasuryRelease(manifestPath, "LTN:2028-01-01");
     expect(maximumActiveRequests).toBeLessThanOrEqual(6);
     expect(release.quotes).toHaveLength(1);
     expect(release.flows).toHaveLength(1);
@@ -65,7 +68,7 @@ try {
       expect(release).toEqual(ranged);
       expect(ranges).toHaveLength(2);
     }
-    const summary = await readTreasurySummary("manifest");
+    const summary = await readTreasurySummary(manifestPath);
     expect(summary.latestDate).toBe("2026-12-16");
     expect(summary.quoteDays).toEqual(["2026-12-15", "2026-12-16"]);
     expect(summary.currentQuotes.map((quote) => quote.bond_key)).toEqual(["LFT:2030-03-01"]);

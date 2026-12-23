@@ -107,22 +107,26 @@ function keepLast<Value>(limit: number) {
 const releaseManifests = keepLast<Manifest>(4);
 const fileFooters = keepLast<FileMetaData>(16);
 
-async function readFooter(file: AsyncBuffer): Promise<FileMetaData> {
-  return parquetMetadataAsync(file, { initialFetchSize: 8 });
+/** The manifest of one release, which every reader shares. `latest.json` changes between releases, so it is never kept here. */
+async function readManifest(path: string): Promise<Manifest> {
+  return releaseManifests(path, () => getJson<Manifest>(path, AbortSignal.timeout(30_000)));
 }
 
-async function getRows(path: string, columns: string[], filter?: TreasuryRowFilter, mart?: Mart): Promise<Record<string, unknown>[]> {
-  if (!filter || !mart) {
-    const { bytes } = await requestSnapshot(`${baseUrl()}/${path}`);
-    return parquetReadObjects({ file: bytes, columns, compressors });
-  }
-  return getMatchingRows(mart, { columns, filter });
+/** The footer of a published file, which says where each row group is. */
+async function readFooter(mart: Mart, file: AsyncBuffer): Promise<FileMetaData> {
+  return fileFooters(mart.path, () => parquetMetadataAsync(file, { initialFetchSize: 8 }));
 }
 
-/** Read only the row groups that can hold a value. A caller that reads the same file several times gives its footer. */
-async function getMatchingRows(mart: Mart, { columns, filter, footer }: { columns: string[]; filter: TreasuryRowFilter; footer?: Promise<FileMetaData> }): Promise<Record<string, unknown>[]> {
+/** Read a whole file. */
+async function getRows(path: string, columns: string[]): Promise<Record<string, unknown>[]> {
+  const { bytes } = await requestSnapshot(`${baseUrl()}/${path}`);
+  return parquetReadObjects({ file: bytes, columns, compressors });
+}
+
+/** Read only the row groups that can hold a value. */
+async function getMatchingRows(mart: Mart, columns: string[], filter: TreasuryRowFilter): Promise<Record<string, unknown>[]> {
   const file = await treasuryFile(mart);
-  const metadata = await (footer ?? readFooter(file));
+  const metadata = await readFooter(mart, file);
   const scan = await parquetScan({ file: coalescedTreasuryFile(file, metadata, columns), metadata, columns, compressors, pruningFilter: { [filter.column]: { $eq: filter.value } } });
   const rows: Record<string, unknown>[] = [];
   for (const range of scan.ranges) {
@@ -158,7 +162,7 @@ export async function getDashboard(): Promise<Dashboard> {
   cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
 
   const latest = await getJson<{ manifest: string }>("latest.json");
-  const manifest = await getJson<Manifest>(latest.manifest);
+  const manifest = await readManifest(latest.manifest);
   const mart = (name: string) => {
     const found = manifest.marts.find((m) => m.name === name);
     if (!found) throw new Error(`snapshot ${manifest.run_id} has no ${name}`);
@@ -239,7 +243,7 @@ async function readCatalogIndex(): Promise<CatalogIndex> {
 
   const deadline = AbortSignal.timeout(30_000);
   const latest = await getJson<{ manifest: string }>("latest.json", deadline);
-  const manifest = await getJson<Manifest>(latest.manifest, deadline);
+  const manifest = await readManifest(latest.manifest);
   const catalog = await getJson<{ series: PublicSeries[] }>(manifest.catalog, deadline);
   const hasRealInterest = manifest.marts.some((mart) => mart.name === "mart_real_interest" && mart.redistribution === "open" && mart.download);
   return { catalog: catalog.series, generatedAt: manifest.generated_at, hasRealInterest };
@@ -269,7 +273,7 @@ export async function readRealInterest(mart: Mart): Promise<Record<string, unkno
 /** The parsed observations of one release. Not cached on its own: the caller caches what it builds from them. */
 export async function readReleaseObservations(manifestPath: string): Promise<Omit<PublicSnapshot, "tables">> {
   const deadline = AbortSignal.timeout(30_000);
-  const manifest = await getJson<Manifest>(manifestPath, deadline);
+  const manifest = await readManifest(manifestPath);
   const catalog = await getJson<{ series: PublicSeries[] }>(manifest.catalog, deadline);
   if (!manifest.observations) throw new Error("The snapshot has no public observations.");
   const rows = await getColumnArrays(manifest.observations.path, ["series_id", "date", "value"]);
@@ -302,7 +306,7 @@ export function isEquitySlice(mart: Mart): boolean {
  * Only the seven columns above are read; nothing else in the table ever reaches a page.
  */
 export async function readEquityRelease(manifestPath: string): Promise<EquityColumns | null> {
-  const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
+  const manifest = await readManifest(manifestPath);
   const mart = manifest.marts.find(isEquitySlice);
   return mart ? getColumns(mart.path) : null;
 }
@@ -316,7 +320,7 @@ async function getColumnArrays(path: string, columns: string[], mart?: Mart): Pr
     const { bytes } = await requestSnapshot(`${baseUrl()}/${path}`);
     file = bytes;
   }
-  const metadata = mart ? await parquetMetadataAsync(file, { initialFetchSize: 8 }) : undefined;
+  const metadata = mart ? await readFooter(mart, file) : undefined;
   const chunks: Record<string, { rowStart: number; values: ArrayLike<unknown> }[]> = {};
   await parquetRead({
     file: metadata ? coalescedTreasuryFile(file, metadata, columns) : file,
@@ -372,13 +376,13 @@ function coalescedTreasuryFile(file: AsyncBuffer, metadata: FileMetaData, column
 
 /** Read a small bond index and the current curve, without retaining quote or flow histories. */
 export async function readTreasurySummary(manifestPath: string) {
-  const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
+  const manifest = await readManifest(manifestPath);
   const quotes = manifest.marts.find(isTreasuryQuoteSlice);
   const flows = manifest.marts.find(isTreasuryFlowMart);
   const quoteColumns = quotes && (await getColumnArrays(quotes.path, ["date", "bond", "bond_type", "bond_key", "source"], quotes));
   const quoteIndex = quoteColumns ? latestTreasuryQuotes(quoteColumns) : [];
   const latestDate = quoteIndex.reduce((latest, quote) => (quote.date > latest ? quote.date : latest), "");
-  const currentQuotes = quotes && latestDate ? parseTreasuryQuotes(await getRows(quotes.path, TREASURY_QUOTE_COLUMNS, { column: "date", value: new Date(latestDate) }, quotes)) : [];
+  const currentQuotes = quotes && latestDate ? parseTreasuryQuotes(await getMatchingRows(quotes, TREASURY_QUOTE_COLUMNS, { column: "date", value: new Date(latestDate) })) : [];
   const flowIndex = flows ? treasuryFlowIdentities(await getColumnArrays(flows.path, ["bond_key", "bond_type"], flows)) : [];
   // Before the first day of the bond mart, the published prices count one business day less, so that part of the source has no terms.
   const firstDay = manifest.marts.find(isTreasuryBondDayMart)?.min_date;
@@ -388,13 +392,13 @@ export async function readTreasurySummary(manifestPath: string) {
 
 /** Read only one bond's quotes and retail flows from an immutable release. */
 export async function readTreasuryRelease(manifestPath: string, bondKey: string) {
-  const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
+  const manifest = await readManifest(manifestPath);
   const quotes = manifest.marts.find(isTreasuryQuoteSlice);
   const flows = manifest.marts.find(isTreasuryFlowMart);
   const filter: TreasuryRowFilter = { column: "bond_key", value: bondKey };
   const [quoteRows, flowRows] = await Promise.all([
-    quotes ? getRows(quotes.path, TREASURY_QUOTE_COLUMNS, filter, quotes).then(parseTreasuryQuotes) : [],
-    flows ? getRows(flows.path, TREASURY_FLOW_COLUMNS, filter, flows).then(parseTreasuryFlows) : [],
+    quotes ? getMatchingRows(quotes, TREASURY_QUOTE_COLUMNS, filter).then(parseTreasuryQuotes) : [],
+    flows ? getMatchingRows(flows, TREASURY_FLOW_COLUMNS, filter).then(parseTreasuryFlows) : [],
   ]);
   return { generatedAt: manifest.generated_at, quotes: quoteRows, flows: flowRows };
 }
@@ -404,31 +408,28 @@ export async function readTreasuryRelease(manifestPath: string, bondKey: string)
  * The slice in the order of its days has the day in one or two row groups. An older release has only the one by bond, which is read almost whole.
  */
 export async function readTreasuryDay(manifestPath: string, day: string) {
-  const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
+  const manifest = await readManifest(manifestPath);
   const quotes = manifest.marts.find(isTreasuryDaySlice) ?? manifest.marts.find(isTreasuryQuoteSlice);
   const bondDays = manifest.marts.find(isTreasuryBondDayMart);
   const date = new Date(day);
   const [quoteRows, bondDayRows] = await Promise.all([
-    quotes ? getRows(quotes.path, TREASURY_QUOTE_COLUMNS, { column: "date", value: date }, quotes).then(parseTreasuryQuotes) : [],
-    bondDays ? getRows(bondDays.path, TREASURY_BOND_DAY_COLUMNS, { column: "trade_date", value: date }, bondDays).then(parseTreasuryBondDays) : [],
+    quotes ? getMatchingRows(quotes, TREASURY_QUOTE_COLUMNS, { column: "date", value: date }).then(parseTreasuryQuotes) : [],
+    bondDays ? getMatchingRows(bondDays, TREASURY_BOND_DAY_COLUMNS, { column: "trade_date", value: date }).then(parseTreasuryBondDays) : [],
   ]);
   return { quotes: quoteRows, bondDays: bondDayRows };
 }
 
 /** Read a published table, whole or only the rows with one value, or nothing from a release that does not carry it with its licence. */
 export async function readPublishedTable<Row>(manifestPath: string, table: PublishedTable<Row>, filter?: TreasuryRowFilter): Promise<Row[]> {
-  const manifest = await releaseManifests(manifestPath, () => getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000)));
+  const manifest = await readManifest(manifestPath);
   const mart = manifest.marts.find(table.isPublished);
   if (!mart) return [];
-  const { columns } = table;
-  if (!filter) return table.parse(await getRows(mart.path, columns));
-  const footer = fileFooters(mart.path, async () => readFooter(await treasuryFile(mart)));
-  return table.parse(await getMatchingRows(mart, { columns, filter, footer }));
+  return table.parse(await (filter ? getMatchingRows(mart, table.columns, filter) : getRows(mart.path, table.columns)));
 }
 
 /** Read the Copom decisions, a table of a few dozen rows. A release from before it has none. */
 export async function readCopomDecisions(manifestPath: string): Promise<CopomDecision[]> {
-  const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
+  const manifest = await readManifest(manifestPath);
   const decisions = manifest.marts.find(isCopomDecisionMart);
   return decisions ? parseCopomDecisions(await getRows(decisions.path, COPOM_DECISION_COLUMNS)) : [];
 }
