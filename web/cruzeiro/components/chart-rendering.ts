@@ -29,7 +29,6 @@ import {
   drawStepValues,
   drawValueRange,
   hasContent,
-  hasValue,
   lineEnd,
   linePath,
   ownStroke,
