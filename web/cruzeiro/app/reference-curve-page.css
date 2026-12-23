@@ -1,0 +1,422 @@
+:where(.curve-page) .numbers b em {
+  font: 500 12px var(--font-sans);
+}
+:where(.curve-page) #curve-controls:empty,
+:where(.curve-page) #date-tags:empty {
+  display: none;
+}
+:where(.curve-page) .comparison-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+:where(.curve-page) #results {
+  display: grid;
+  gap: 16px;
+}
+:where(.curve-page) .curve-main {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 16px;
+  align-items: stretch;
+}
+:where(.curve-page) .curve-more {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+:where(.curve-page) .slope-layout {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+:where(.curve-page) #curve-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+:where(.curve-page) #curve-card > p {
+  margin: 0;
+}
+.curve-page .plot {
+  position: relative;
+  min-width: 0;
+}
+.curve-page svg path {
+  pointer-events: none;
+}
+.curve-page .tip {
+  max-width: min(290px, 100%);
+  white-space: normal;
+  z-index: 3;
+  background: var(--d-surface);
+  border: 1px solid var(--d-strong);
+  color: var(--d-text);
+}
+.curve-page .tip span {
+  display: block;
+}
+.curve-page table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.curve-page table.grid thead th {
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 12px 7px;
+  vertical-align: middle;
+}
+.curve-page table.grid tbody td {
+  font-size: 13px;
+  padding: 12px 7px;
+  vertical-align: middle;
+}
+.curve-page td,
+.curve-page th {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  text-align: right;
+}
+.curve-page td:first-child,
+.curve-page th:first-child {
+  text-align: left;
+}
+.curve-page td small {
+  display: block;
+  color: var(--d-muted);
+  font-size: 11px;
+  margin-top: 3px;
+}
+.curve-page td button,
+.curve-page th button {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+}
+.curve-page .grid [data-chosen] {
+  background: var(--d-row);
+  font-weight: 600;
+}
+.curve-page .grid thead [data-chosen] {
+  box-shadow: inset 0 -3px var(--d-accent);
+}
+:where(.curve-page) #curve-table[data-mode="three"] th:nth-child(2) {
+  box-shadow: inset 0 -3px var(--d-c1);
+}
+:where(.curve-page) #curve-table[data-mode="three"] th:nth-child(3) {
+  box-shadow: inset 0 -3px var(--d-c2);
+}
+:where(.curve-page) #curve-table[data-mode="three"] th:nth-child(4) {
+  box-shadow: inset 0 -3px var(--d-c3);
+}
+:where(.curve-page) #curve-table[data-mode="many"] {
+  table-layout: auto;
+}
+:where(.curve-page) #curve-table[data-mode="many"] th,
+:where(.curve-page) #curve-table[data-mode="many"] td {
+  padding: 7px 5px;
+}
+:where(.curve-page) #curve-table[data-mode="many"] th button {
+  min-width: 62px;
+}
+:where(.curve-page) #curve-table .traded {
+  color: var(--d-muted);
+  font-size: 11px;
+}
+:where(.curve-page) #slopes table {
+  table-layout: auto;
+}
+:where(.curve-page) #slopes th,
+:where(.curve-page) #slopes td {
+  padding: 12px 6px;
+}
+:where(.curve-page) #slopes td:first-child {
+  min-width: 110px;
+}
+:where(.curve-page) #slopes td:last-child {
+  width: 33%;
+  font: 12px/1.55 var(--font-sans);
+  text-align: left;
+}
+:where(.curve-page) #slopes tr[data-selected] {
+  background: var(--d-row);
+}
+:where(.curve-page) #slopes tr[data-selected] td:first-child {
+  box-shadow: inset 3px 0 var(--d-accent);
+  padding-left: 9px;
+}
+:where(.curve-page) #slopes button {
+  text-align: left;
+}
+:where(.curve-page) #slopes .inverted {
+  display: block;
+  width: fit-content;
+  margin-left: auto;
+}
+:where(.curve-page) .inverted {
+  display: inline-block;
+  font: 10px/1.4 var(--font-sans);
+  border: 1px solid var(--d-border);
+  border-radius: 4px;
+  padding: 1px 3px;
+  color: var(--d-muted);
+}
+:where(.curve-page) .history-now {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font: 12px/1.6 var(--font-sans);
+  color: var(--d-muted);
+  margin-block: 10px;
+}
+:where(.curve-page) .history-now b {
+  font: 600 13px var(--font-mono);
+  color: var(--d-text);
+}
+:where(.curve-page) #maturities {
+  margin: 8px 0;
+}
+:where(.curve-page) #maturities {
+  border: 0;
+  padding: 0;
+  gap: 4px;
+}
+:where(.curve-page) #maturities button {
+  min-width: 70px;
+}
+:where(.curve-page) .contract-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+.curve-page .contracts {
+  table-layout: auto;
+}
+.curve-page .contracts th {
+  font-size: 11px;
+  padding: 10px 4px;
+  color: var(--d-muted);
+  border-bottom: 1px solid var(--d-strong);
+}
+.curve-page .contracts td {
+  font: 11px var(--font-mono);
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--d-border);
+}
+:where(.curve-page) .contracts td:first-child {
+  font-family: var(--font-sans);
+}
+:where(.curve-page) .plot-empty {
+  min-height: 460px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 16px;
+}
+:where(.curve-page) .plot-empty p {
+  max-width: 44ch;
+}
+@media (max-width: 600px) {
+  :where(.curve-page) .plot-empty {
+    min-height: 370px;
+  }
+}
+@media (max-width: 1250px) {
+  :where(.curve-page) .slope-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 1100px) {
+  :where(.curve-page) .curve-main,
+  :where(.curve-page) .curve-more {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  :where(.curve-page) #curve-controls {
+    gap: 6px;
+  }
+  .curve-page table.grid thead th {
+    padding: 12px 4px;
+  }
+  .curve-page table.grid tbody td {
+    padding: 12px 4px;
+    font-size: 12px;
+  }
+  .curve-page th {
+    hyphens: none;
+  }
+  :where(.curve-page) #curve-table[data-mode="three"] th:first-child {
+    width: 23%;
+  }
+  :where(.curve-page) #curve-table[data-mode="many"] {
+    table-layout: fixed;
+  }
+  :where(.curve-page) #curve-table[data-mode="many"] thead {
+    display: none;
+  }
+  :where(.curve-page) #curve-table[data-mode="many"] tbody {
+    display: block;
+  }
+  :where(.curve-page) #curve-table[data-mode="many"] tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-bottom: 1px solid var(--d-border);
+  }
+  :where(.curve-page) #curve-table[data-mode="many"] td {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: space-between;
+    align-items: center;
+    padding: 9px 7px;
+    border: 0;
+  }
+  :where(.curve-page) #curve-table[data-mode="many"] td::before {
+    content: attr(data-date);
+    font-size: 11px;
+  }
+  :where(.curve-page) #curve-table[data-mode="many"] td:first-child {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    background: var(--d-elev);
+  }
+  :where(.curve-page) #curve-table[data-mode="many"] td:first-child::before {
+    content: none;
+  }
+  :where(.curve-page) #curve-table[data-mode="many"] td small {
+    width: 100%;
+    margin: 0;
+  }
+  :where(.curve-page) #slopes table,
+  :where(.curve-page) #slopes tbody,
+  :where(.curve-page) #slopes thead {
+    display: block;
+  }
+  :where(.curve-page) #slopes tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  :where(.curve-page) #slopes th:first-child,
+  :where(.curve-page) #slopes th:last-child {
+    display: none;
+  }
+  .curve-page #slopes td:first-child,
+  .curve-page #slopes td:last-child {
+    grid-column: 1 / -1;
+    width: auto;
+    text-align: left;
+  }
+  :where(.curve-page) #slopes td:last-child {
+    padding: 10px;
+  }
+  .curve-page #slopes td {
+    text-align: right;
+  }
+  :where(.curve-page) .contract-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .curve-page .contracts {
+    table-layout: fixed;
+  }
+  :where(.curve-page) .contracts th:first-child {
+    width: 42%;
+  }
+  :where(.curve-page) .contracts th:nth-child(2) {
+    width: 18%;
+  }
+  :where(.curve-page) .contracts th:nth-child(3) {
+    width: 17%;
+  }
+  :where(.curve-page) .contracts th:last-child {
+    width: 23%;
+  }
+  :where(.curve-page) .contracts + .contracts thead {
+    visibility: collapse;
+  }
+  .curve-page .contracts td {
+    font-size: 11px;
+    padding-block: 9px;
+  }
+}
+.curve-page #forward-legend {
+  font: 12px/1.5 var(--font-sans);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.curve-page #slopes th:last-child {
+  text-align: left;
+}
+@media (min-width: 901px) {
+  .curve-page #curve-table[data-mode="three"] tbody td {
+    padding-block: 10px;
+  }
+}
+.curve-page th button {
+  color: inherit;
+}
+.curve-page .grid thead [data-chosen] {
+  background: var(--d-head-bg);
+  color: var(--d-head-text);
+}
+.curve-page #curve-table th.traded {
+  color: var(--d-head-text);
+}
+:where(.curve-page) #curve-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+:where(.curve-page) #curve-controls.options {
+  width: fit-content;
+}
+:where(.curve-page) #pin-day {
+  flex: 0 0 auto;
+}
+:where(.curve-page) #line-limit {
+  flex: 1 1 170px;
+  font: 12px/1.4 var(--font-sans);
+  color: var(--d-muted);
+}
+:where(.curve-page) .comparison-controls > .curve-tags {
+  width: 100%;
+}
+:where(.curve-page) .numbers .slope-value {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.curve-page .contracts td:first-child {
+  font-size: 11px;
+}
+.curve-page .contracts td {
+  padding-block: 8px;
+  line-height: 16px;
+}
+:where(.curve-page) .history-now {
+  gap: 3px 12px;
+  margin-block: 8px;
+}
+@media (max-width: 900px) {
+  :where(.curve-page) #curve-controls.curve-tags,
+  :where(.curve-page) .comparison-controls > .curve-tags {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .curve-page #slopes td:first-child {
+    padding-block: 3px;
+  }
+  :where(.curve-page) #slopes td:first-child button {
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,39 @@
+/*
+ * The approved page moves its controls under the chart with a script on a narrow screen.
+ * Here the page writes them in both places and shows one, so that nothing moves when it becomes interactive.
+ */
+@media (min-width: 901px) {
+  .curve-page .narrow-controls {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .curve-page .wide-controls {
+    display: none;
+  }
+  .curve-page #curve-table .traded {
+    display: none;
+  }
+}
+/* The date field of the second place looks as the first one. */
+.curve-page #day-under-chart {
+  flex: 1;
+  width: 108px;
+  font-family: var(--font-mono);
+  padding-inline: 7px;
+}
+.curve-page .inversion-key {
+  display: inline-block;
+  width: 14px;
+  height: 9px;
+  margin-right: 5px;
+  background: var(--d-c2);
+  opacity: 0.24;
+}
+/* The buttons inside the tables keep their approved size. On a touch screen they grow to 44 px. */
+@media (pointer: coarse) {
+  .curve-page :is(td, th) button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

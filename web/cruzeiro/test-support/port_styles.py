@@ -3,6 +3,7 @@
 Usage: python port_styles.py MOCK_DIRECTORY [--public-only]
        python port_styles.py APPROVED_RATE_CURVE_HTML --rate-pages
        python port_styles.py APPROVED_BONDS_HTML --rate-pages bonds
+       python port_styles.py APPROVED_RATE_CURVE_HTML --rate-pages curve
 Requires tinycss2. Run only when deliberately updating the frozen presentation.
 """
 
@@ -25,6 +26,10 @@ BONDS_PAGE_RENAMED = {
     ".titles-screen select": ".titles-screen button.select",
     ".titles-screen #add-bond": ".titles-screen #history-comparison button.select",
 }
+CURVE_PAGE_SELECTORS = Path(__file__).parent / "curve-page-style-selectors.json"
+CURVE_PAGE_SCOPE = ".curve-page"
+# The approved page moves this row with a script on narrow screens. The site has it in both places, so it is a class.
+CURVE_PAGE_RENAMED = {"#comparison-controls": ".comparison-controls"}
 
 
 def select_rules(content: str) -> str:
@@ -166,6 +171,24 @@ def bonds_page_selectors(prelude: str, common: set[str]) -> list[str]:
     return kept
 
 
+def curve_page_selectors(prelude: str, allowed: set[str]) -> list[str]:
+    """Limit the selectors that only the curve page uses to that page.
+
+    One class takes the place of another and `:where()` adds no specificity, so the approved cascade keeps its result.
+    """
+    kept = []
+    for selector in (" ".join(part.split()) for part in prelude.split(",")):
+        if selector not in allowed:
+            continue
+        for approved, name in CURVE_PAGE_RENAMED.items():
+            selector = selector.replace(approved, name)
+        if selector.startswith(RATE_PAGE_SCOPE):
+            kept.append(selector.replace(RATE_PAGE_SCOPE, CURVE_PAGE_SCOPE, 1))
+        else:
+            kept.append(f":where({CURVE_PAGE_SCOPE}) {selector}")
+    return kept
+
+
 def rate_rules(
     content: str, choose_selectors: Callable[[str], list[str]], *, keep_animations: bool
 ) -> str:
@@ -219,9 +242,23 @@ def bonds_page_styles(approved_page: Path) -> None:
     (directory / "reference-bonds-page.css").write_text(styles)
 
 
+def curve_page_styles(approved_page: Path) -> None:
+    """Extract the styles that only the curve page uses from its approved page."""
+    allowed = set(json.loads(CURVE_PAGE_SELECTORS.read_text()))
+    # The animation of the loading bars is already in the shared file.
+    styles = rate_rules(
+        approved_rate_rules(approved_page),
+        lambda prelude: curve_page_selectors(prelude, allowed),
+        keep_animations=False,
+    )
+    directory = Path(__file__).resolve().parents[1] / "app"
+    (directory / "reference-curve-page.css").write_text(styles)
+
+
 if __name__ == "__main__":
     if "--rate-pages" in sys.argv:
-        extract_styles = bonds_page_styles if "bonds" in sys.argv else rate_page_styles
+        page_styles = {"bonds": bonds_page_styles, "curve": curve_page_styles}
+        extract_styles = page_styles.get(sys.argv[-1], rate_page_styles)
         extract_styles(Path(sys.argv[1]))
     elif "--public-only" in sys.argv:
         public_screen_styles(Path(sys.argv[1]))
