@@ -4,7 +4,7 @@ import { getTreasuryDayAt, getTreasuryReleaseAt, getUnquotedBondsAt } from "../.
 import { selicTargetSentence, type CopomDecision } from "../domain/copom-decisions";
 import { dateLabel } from "../domain/numbers";
 import type { Query } from "../domain/query";
-import { closedDayNotice, publishedDayBefore, selectDay, type DaySelection } from "../domain/rate-page-query";
+import { closedDayNotice, COMPARISON_DISTANCES, publishedDayBefore, selectDay, type DaySelection } from "../domain/rate-page-query";
 import { BOND_TYPES, BOND_TYPE_NAMES, type BondType } from "../domain/treasury-bonds";
 import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices, type BondsChoices } from "../domain/treasury-bonds-query";
 import { bondChanges, missingValueReasons, openingSentence } from "../domain/treasury-changes";

@@ -1,16 +1,7 @@
 import { getTreasuryHistoryAt, treasuryHistory } from "../../server/treasury-prices";
 import { decisionCoverageNote, decisionMarks, type CopomDecision } from "../domain/copom-decisions";
 import { bondDisplayName, type TreasuryBond } from "../domain/treasury-bonds";
-import {
-  BOND_PERIODS,
-  comparedBondSummary,
-  historyStartNote,
-  historySummary,
-  historyWindow,
-  periodFirstDay,
-  priceNote,
-  quotesBetween,
-} from "../domain/treasury-bond-history";
+import { BOND_PERIODS, comparedBondSummary, historyStartNote, historySummary, historyWindow, periodFirstDay, priceNote, quotesBetween } from "../domain/treasury-bond-history";
 import type { DayBond } from "../domain/treasury-day";
 import { PERIOD_NAMES, type HistoryPeriod } from "../domain/rate-history";
 import { ComparedBonds, type ComparedBond } from "./bond-comparison";

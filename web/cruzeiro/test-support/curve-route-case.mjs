@@ -245,7 +245,11 @@ expect(realDays.text).toContain("História de um vencimento: juro real, mai/29")
 const [chosenDayLine, otherDayLine] = chartNamed("Taxas por vencimento").lines;
 expect(chosenDayLine.dots).toHaveLength(0);
 expect(otherDayLine.dots.map(({ date, echoesChoice }) => [date, echoesChoice])).toEqual([["2029-05-15", true]]);
-expect(chartNamed("Taxa do vencimento por dia").lines[0].points.filter(([, rate]) => !Number.isNaN(rate)).map(([shownDay]) => shownDay)).toEqual(["2026-11-18"]);
+expect(
+  chartNamed("Taxa do vencimento por dia")
+    .lines[0].points.filter(([, rate]) => !Number.isNaN(rate))
+    .map(([shownDay]) => shownDay),
+).toEqual(["2026-11-18"]);
 // With one day on the chart there is no other line to choose from.
 expect((await open({ day: DAY_WITHOUT_DAP, curve: "real" })).text).toContain("História de um vencimento: juro real, sem dado");
 const threeDays = await open({ view: "many", compare: "1,30" });

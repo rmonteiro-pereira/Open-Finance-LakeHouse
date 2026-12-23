@@ -70,18 +70,7 @@ function ForwardChart({ forwards, height }: { forwards: ForwardRates; height: nu
     return drawn;
   }, [day, steps, earlierSteps, selicTarget]);
   const measures = useMemo(() => ({ ...curveChartMeasures(height, { top: 30, right: 14, bottom: 35, left: 54 }), pointerTop: 20 }), [height]);
-  return (
-    <Chart
-      title="Juros a termo"
-      lines={lines}
-      annotations={FORWARD_ANNOTATIONS}
-      measures={measures}
-      phoneMeasures={PHONE_FORWARD_MEASURES}
-      dateAxis={DATE_AXIS}
-      legend={false}
-      minusSign
-    />
-  );
+  return <Chart title="Juros a termo" lines={lines} annotations={FORWARD_ANNOTATIONS} measures={measures} phoneMeasures={PHONE_FORWARD_MEASURES} dateAxis={DATE_AXIS} legend={false} minusSign />;
 }
 
 function ForwardLegend({ day, earlierDay, earlierSteps, selicTarget }: ForwardRates) {

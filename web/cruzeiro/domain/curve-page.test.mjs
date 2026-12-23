@@ -70,7 +70,9 @@ test("the opening sentence counts falls and rises and names the largest move", (
     "Em 1 mês, o juro prefixado caiu em 1, subiu em 1 e ficou igual em 1 dos 3 vencimentos comparados. O maior movimento foi em jan/30: de 13,90% para 13,50%, queda de 40 pontos-base. O prazo de 5 anos está abaixo do de 2 anos em 13 pontos-base.",
   );
   const lower = curveDay("2026-12-17", { rates: { "LTN:2028-01-01": 13.59, "LTN:2030-01-01": 13.49, "LTN:2032-01-01": 13.39 } });
-  expect(curveOpeningSentence(shown, lower, "1")).toStartWith("Em 1 dia, o juro prefixado subiu em todos os vencimentos. O maior movimento foi em jan/28: de 13,59% para 13,60%, alta de 1 ponto-base.");
+  expect(curveOpeningSentence(shown, lower, "1")).toStartWith(
+    "Em 1 dia, o juro prefixado subiu em todos os vencimentos. O maior movimento foi em jan/28: de 13,59% para 13,60%, alta de 1 ponto-base.",
+  );
   expect(curveOpeningSentence(shown, shown, "7")).toContain("ficou estável em todos os vencimentos. O maior movimento foi em jan/28: de 13,60% para 13,60%, sem variação em pontos-base.");
   expect(curveOpeningSentence(shown, undefined, "365")).toBe("Sem dado para comparar os vencimentos prefixados neste intervalo.");
 });
@@ -186,7 +188,16 @@ test("the history of the futures opens on the contract of January 2029 while the
 
 test("every DI contract is listed by maturity in three columns, with its change in a day", () => {
   const contract = (key, maturity, rate) => ({ key, maturity, rate, contracts: 7 });
-  const listed = { day: "2026-05-04", instruments: [contract("DI1F30", "2030-01-02", 11), contract("DAPK29", "2029-05-15", 6), contract("DI1F28", "2028-01-03", 11.5), contract("DI1F29", "2029-01-02", 11.2), contract("DI1F31", "2031-01-02", 11.1)] };
+  const listed = {
+    day: "2026-05-04",
+    instruments: [
+      contract("DI1F30", "2030-01-02", 11),
+      contract("DAPK29", "2029-05-15", 6),
+      contract("DI1F28", "2028-01-03", 11.5),
+      contract("DI1F29", "2029-01-02", 11.2),
+      contract("DI1F31", "2031-01-02", 11.1),
+    ],
+  };
   const columns = contractColumns(listed, { instruments: [contract("DI1F28", "2028-01-03", 11.625), contract("DI1F29", "2029-01-02", 11.2)] });
   expect(columns.map((column) => column.map(({ symbol, change }) => [symbol, change]))).toEqual([
     [

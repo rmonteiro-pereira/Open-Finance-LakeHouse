@@ -13,16 +13,7 @@ import { contractColumns } from "../domain/futures-contracts";
 import { dateLabel, shortDateLabel, shortMonthLabel } from "../domain/numbers";
 import type { Query } from "../domain/query";
 import { curvePoints, lacksRealContracts, type CurveDay, type CurveName, type CurvePoint, type CurveSource } from "../domain/rate-curve";
-import {
-  closedDayNotice,
-  comparedDays,
-  COMPARISON_DISTANCES,
-  parsePinnedDays,
-  publishedDayBefore,
-  selectDay,
-  type ComparisonDistance,
-  type DaySelection,
-} from "../domain/rate-page-query";
+import { closedDayNotice, comparedDays, COMPARISON_DISTANCES, parsePinnedDays, publishedDayBefore, selectDay, type ComparisonDistance, type DaySelection } from "../domain/rate-page-query";
 import { CalculationNotes } from "./calculation-notes";
 import { CurveControls } from "./curve-controls";
 import type { DayPoints } from "./curve-days-table";
@@ -112,9 +103,7 @@ function MissingSource({ choices, hasFailed, selection }: MissingSourceProps) {
   const closing = hasFailed ? `${name}: não foi possível ler as taxas agora.` : `${name}: sem dado nesta publicação.`;
   const retry = selection ? "Tente de novo em alguns minutos, ou escolha outro dia ou outra fonte." : "Tente de novo em alguns minutos ou escolha outra fonte.";
   const reading = hasFailed ? retry : "As taxas desta fonte não vieram nesta publicação. Escolha outra fonte.";
-  return (
-    <CurveFrame selection={selection ?? null} choices={choices} pinned={[]} chosenKey="" notice="" closing={closing} reading={reading} figures={null} shown={{ view: "none" }} />
-  );
+  return <CurveFrame selection={selection ?? null} choices={choices} pinned={[]} chosenKey="" notice="" closing={closing} reading={reading} figures={null} shown={{ view: "none" }} />;
 }
 
 /** A day before the first one of the source: the controls stay, the numbers say so, and the results give place to the reason. */

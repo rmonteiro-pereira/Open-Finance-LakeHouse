@@ -44,11 +44,7 @@ export function SlopeRow({ slopesCard, summary, history, isLongHistory, decision
       <section className="card">
         <h2>Histórico da inclinação</h2>
         {summary}
-        {isDrawn ? (
-          <Chart title="Inclinação por dia" lines={lines} annotations={annotations} measures={measures} dateAxis={DATE_AXIS} legend={false} minusSign />
-        ) : (
-          <EmptyPlot reason={emptyReason} />
-        )}
+        {isDrawn ? <Chart title="Inclinação por dia" lines={lines} annotations={annotations} measures={measures} dateAxis={DATE_AXIS} legend={false} minusSign /> : <EmptyPlot reason={emptyReason} />}
         {isDrawn && (decisions.length > 0 || !decisionNote) && (
           <DecisionKey>
             <span className="inversion-key" aria-hidden="true" />

@@ -5,10 +5,8 @@ export type FuturesCoverage = { days: string[]; daysWithoutReal: number };
 
 const CONTRACTS_NOTE =
   "DI futuro: contratos da B3 que fixam o juro até uma data. DAP: contrato da B3 que fixa o juro acima da inflação (IPCA). Ajuste: taxa de referência publicada pela B3 no fechamento.";
-const RATES_NOTE =
-  "Prefixada: juro nominal contratado. Juro real: taxa acima do IPCA. Inflação implícita: inflação que iguala as duas taxas; inclui prêmio de risco e não é previsão pura.";
-const LIQUIDITY_NOTE =
-  "DI: vencimentos trimestrais com ao menos 10 mil contratos no dia principal. DAP: ao menos mil contratos e prazo mínimo de um ano. As comparações usam os mesmos contratos.";
+const RATES_NOTE = "Prefixada: juro nominal contratado. Juro real: taxa acima do IPCA. Inflação implícita: inflação que iguala as duas taxas; inclui prêmio de risco e não é previsão pura.";
+const LIQUIDITY_NOTE = "DI: vencimentos trimestrais com ao menos 10 mil contratos no dia principal. DAP: ao menos mil contratos e prazo mínimo de um ano. As comparações usam os mesmos contratos.";
 const INTERPOLATION_NOTE =
   "Interpolação entre cotações pela taxa a termo constante, em anos de 252 dias úteis. Nenhuma taxa é estimada fora do intervalo disponível. " +
   "Tesouro: pontos vazados têm juros semestrais; os prazos fixos usam só os títulos sem cupons.";

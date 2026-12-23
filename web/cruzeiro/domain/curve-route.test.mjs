@@ -18,7 +18,8 @@ test("the curve readers ask only for the tables that the site may show", () => r
 test("the script that compares with the approved page refuses to write the rows of B3 inside any git repository", () => {
   const script = fileURLToPath(new URL("../test-support/curve-fixture.mjs", import.meta.url));
   const folder = mkdtempSync(path.join(tmpdir(), "curve-fixture-"));
-  const refusal = "must not be written inside a git repository";
+  // Bun prints the lines around an error too, and they have the same words. Only the error itself starts this way.
+  const refusal = "error: The rows of B3 must not be written inside a git repository.";
   const messageOf = (destination) => Bun.spawnSync([process.execPath, script, "no-page.html", destination, "di"], { stdout: "pipe", stderr: "pipe" }).stderr.toString();
   try {
     // Outside a repository the script goes on to read the page, which does not exist here.

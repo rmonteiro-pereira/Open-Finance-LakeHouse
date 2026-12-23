@@ -143,7 +143,10 @@ try {
 
   // Without any readable curve the path is refused, so the cache keeps the previous release. The missing slices of B3 do not make up for it.
   const brokenTerms = { ...terms, path: "broken-treasury-terms.parquet" };
-  for (const marts of [[brokenTerms, bonds], [brokenTerms, bonds, { ...futureTerms, path: "broken-terms.parquet" }, contracts]]) {
+  for (const marts of [
+    [brokenTerms, bonds],
+    [brokenTerms, bonds, { ...futureTerms, path: "broken-terms.parquet" }, contracts],
+  ]) {
     publish(marts);
     await expect(getCurveReleasePath()).rejects.toThrow("could be read");
   }
@@ -165,7 +168,13 @@ try {
   expect(paths).toEqual([`/${downloadable}`]);
 
   // A release from before the curves, and one where their tables have another licence, ask for no other file.
-  for (const marts of [[], [{ ...terms, redistribution: "private" }, { ...bonds, inputs: ["tesouro_direto", "excluded_source"] }]]) {
+  for (const marts of [
+    [],
+    [
+      { ...terms, redistribution: "private" },
+      { ...bonds, inputs: ["tesouro_direto", "excluded_source"] },
+    ],
+  ]) {
     const older = publish(marts);
     expect((await getCurveReleaseAt(older, "tesouro")).days).toEqual([]);
     expect((await getCurveDayAt(older, "tesouro", "2026-12-18")).instruments).toEqual([]);

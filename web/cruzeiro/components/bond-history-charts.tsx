@@ -28,7 +28,15 @@ type BondHistoryChartsProps = {
 };
 
 function rateLines(names: string[], { days, rates }: HistoryWindow): ChartLine[] {
-  return names.map((name, index) => ({ key: `bond_${index}`, name, unit: "percent", points: dailyPoints({ days, values: rates[index] }), ...BOND_LINE_STYLES[index].line, sharp: true, hideEndDot: true }));
+  return names.map((name, index) => ({
+    key: `bond_${index}`,
+    name,
+    unit: "percent",
+    points: dailyPoints({ days, values: rates[index] }),
+    ...BOND_LINE_STYLES[index].line,
+    sharp: true,
+    hideEndDot: true,
+  }));
 }
 
 function priceLines({ days, prices }: HistoryWindow): ChartLine[] {

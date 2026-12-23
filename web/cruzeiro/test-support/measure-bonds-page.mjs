@@ -10,8 +10,7 @@ import { gzipSync } from "node:zlib";
 const LIMIT_IN_BYTES = 60_000;
 const BONDS_OPENING = "/renda-fixa/titulos";
 /** Four bonds over five years, the most that the bonds page can send. */
-const BONDS_HEAVIEST =
-  "/renda-fixa/titulos?type=ipca&period=5A&bond=NTN-B+Principal%3A2029-05-15&others=NTN-B+Principal%3A2035-05-15%2CNTN-B+Principal%3A2040-08-15%2CNTN-B+Principal%3A2050-08-15";
+const BONDS_HEAVIEST = "/renda-fixa/titulos?type=ipca&period=5A&bond=NTN-B+Principal%3A2029-05-15&others=NTN-B+Principal%3A2035-05-15%2CNTN-B+Principal%3A2040-08-15%2CNTN-B+Principal%3A2050-08-15";
 
 const [origin, ...givenPaths] = process.argv.slice(2);
 if (!origin) throw new Error("Usage: bun measure-bonds-page.mjs CANDIDATE_ORIGIN [PATH ...]");
