@@ -214,7 +214,7 @@ def _letters(args: argparse.Namespace) -> int:
             bytes=sum(r["bytes"] for r in rows),
         )
         return 0
-    limits = load_registry().request_limits.for_letters(downloads_asked=args.limit or 0)
+    limits = load_registry().request_limits.for_letters(downloads=args.limit)
     client = PoliteClient(min_interval=args.interval, limits=limits)
     failed = 0
     refused = 0
@@ -323,7 +323,9 @@ def main(argv: list[str] | None = None) -> int:
     let = sub.add_parser("letters", help="archive manager letters (documents lane)")
     let.add_argument("action", choices=["collect", "coverage"])
     let.add_argument("--manager", action="append", help="manager id (repeatable); default: all")
-    let.add_argument("--limit", type=int, help="most downloads per manager in this run")
+    let.add_argument(
+        "--limit", type=int, default=20, help="most downloads per manager in this run (default 20)"
+    )
     let.add_argument("--interval", type=float, default=3.0, help="seconds between requests to a host")
     let.add_argument("--dry-run", action="store_true", help="list and classify, download nothing")
     let.set_defaults(func=_letters)

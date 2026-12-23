@@ -66,7 +66,7 @@ class RequestLimits(BaseModel):
     """Request limits per host, with one default for a host that has no entry."""
 
     default: PositiveInt = 10
-    letters_default: PositiveInt = 40
+    letters_listing: PositiveInt = 40
     hosts: dict[str, HostRequestLimit] = Field(default_factory=dict)
 
     def limit_for(self, host: str, *, backfill: bool = False) -> int:
@@ -77,9 +77,9 @@ class RequestLimits(BaseModel):
             return limit.backfill
         return limit.daily
 
-    def for_letters(self, downloads_asked: int) -> RequestLimits:
-        """Limits of a letters run: listing pages take more requests, plus the downloads asked with ``--limit``."""
-        return self.model_copy(update={"default": self.letters_default + downloads_asked})
+    def for_letters(self, downloads: int) -> RequestLimits:
+        """Limits of a letters run: the listing, then two requests per download because a link may redirect."""
+        return self.model_copy(update={"default": self.letters_listing + 2 * downloads})
 
 
 class Registry(BaseModel):

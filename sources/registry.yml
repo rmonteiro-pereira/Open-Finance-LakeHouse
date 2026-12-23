@@ -29,7 +29,9 @@ version: 1
 # Retries, pages and redirects count. `backfill` applies only when the run asks for a back-fill.
 request_limits:
   default: 10                 # a normal run sends 1 to 3 requests to a host without its own entry
-  letters_default: 40         # robots.txt and up to 17 listing pages, plus about 20 new letters; `--limit N` adds N
+  # A letters run lists each site first: robots.txt and up to 17 pages is 18, doubled for redirects and rounded up.
+  # `ofl letters collect --limit N` adds 2 requests for each of its N downloads (20 when not given).
+  letters_listing: 40
   hosts:
     # 4 windows of 10 years since 1994, each tried up to 3 times, is 12; one more window is 15.
     api.bcb.gov.br: { daily: 15 }

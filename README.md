@@ -279,8 +279,9 @@ and redirects count. The request over the limit is refused with `RequestLimitExc
 the limit and the count: that source lands nothing, the other sources still run, and the command exits with
 an error. A series also raises the usual ingest failure alert; letters and news have no metric, only the log and the exit code. An Airflow retry is a new run with a new count.
 A back-fill gets its own, higher limit only when asked for: `OFL_B3_WINDOW` or `start` for the B3 portal,
-`from_month` for the central bank's bond trades, `years` for COTAHIST. `ofl letters collect --limit N`
-adds N requests per host. Yahoo series are not counted, because `yfinance` opens its own connections.
+`from_month` for the central bank's bond trades, `years` for COTAHIST. `ofl letters collect` allows each site
+40 requests to list its letters and 2 for each download, 20 downloads unless `--limit N` says otherwise.
+Yahoo series are not counted, because `yfinance` opens its own connections.
 
 **Containers.** Two offline images (pods have no external egress), built from `docker/`:
 
@@ -1014,7 +1015,9 @@ Separate from the series pipeline: an archive of the letters and management repo
 Brazilian asset managers publish on their own sites. `sources/letters.yml` lists the
 managers and how each one publishes; `ofl letters collect` lists what is there, keeps what
 looks like a letter, and stores each PDF once (keyed by content hash) with a manifest per
-manager, so a second run only fetches what is new. `ofl letters coverage` reports what the
+manager, so a second run only fetches what is new. A run downloads at most 20 new letters per
+manager and leaves the rest for the next one, counted as `deferred`; `--limit N` changes that number.
+`ofl letters coverage` reports what the
 archive holds. A letter's title is the link text on the listing page, except when that
 text is a generic button ("Mais informações", "Leia aqui", "PDF"): then the PDF's file name
 becomes the title. On a listing page that groups letters under year headings ("2026",

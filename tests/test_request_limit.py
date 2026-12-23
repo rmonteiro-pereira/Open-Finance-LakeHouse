@@ -12,7 +12,7 @@ import pytest
 import requests
 
 from ofl import cli, ingestion
-from ofl.documents import letters, news, store
+from ofl.documents import letters, news, sources, store
 from ofl.documents.http import PoliteClient
 from ofl.documents.sources import Collector, Manager
 from ofl.ingestion import b3_arquivos, bacen
@@ -314,31 +314,56 @@ def _collect_unless_refused(source, *, client, **_options):
     return {"new": 1}
 
 
-def test_a_refused_letters_run_records_every_letter_it_fetched(tmp_path, transport):
-    page = "https://site.example/cartas/"
-    links = "".join(f'<a href="{number}.pdf">Carta {number}</a>' for number in range(5))
+LETTERS_PAGE = "https://site.example/cartas/"
+LETTERS_MANAGER = Manager(
+    id="m", name="M", collectors=[Collector(kind="page_links", urls=[LETTERS_PAGE])]
+)
 
-    def site(request):
+
+def _letters_site(letter_urls):
+    """A manager's site without robots.txt, listing ``letter_urls``; http links redirect to https."""
+    links = "".join(f'<a href="{url}">Carta {number}</a>' for number, url in enumerate(letter_urls))
+
+    def reply(request):
         if request.url.endswith("robots.txt"):
             return _answer(request, HTTP_NOT_FOUND)
-        if request.url == page:
+        if request.url == LETTERS_PAGE:
             return _answer(request, body=links.encode())
+        if request.url.startswith("http://"):
+            secure = request.url.replace("http://", "https://")
+            return _answer(request, 302, headers={"location": secure})
         return _answer(request, body=b"%PDF " + request.url.encode())
+
+    return reply
+
+
+def test_a_refused_letters_run_records_every_letter_it_fetched(tmp_path, transport):
+    letter_urls = [f"{LETTERS_PAGE}{number}.pdf" for number in range(5)]
+    transport.reply = _letters_site(letter_urls)
+    backend = store.LocalBackend(tmp_path)
 
     def collect(limits):
         client = PoliteClient(min_interval=0, limits=limits)
-        return letters.collect_manager(manager, backend=backend, client=client)
-
-    transport.reply = site
-    manager = Manager(id="m", name="M", collectors=[Collector(kind="page_links", urls=[page])])
-    backend = store.LocalBackend(tmp_path)
+        return letters.collect_manager(LETTERS_MANAGER, backend=backend, client=client)
 
     # robots.txt and the listing page take two of the four requests, so two letters are fetched.
     with pytest.raises(RequestLimitExceeded):
         collect(RequestLimits(default=4))
-    assert set(store.load_manifest(backend, "m")) == {f"{page}0.pdf", f"{page}1.pdf"}
+    assert set(store.load_manifest(backend, "m")) == set(letter_urls[:2])
 
     assert collect(RequestLimits(default=10)) == {"already_seen": 2, "stored": 3}
+
+
+def test_a_letters_backlog_ends_as_deferred_and_not_as_a_refusal(monkeypatch, tmp_path, transport):
+    letter_urls = [f"http://site.example/cartas/{number}.pdf" for number in range(30)]
+    transport.reply = _letters_site(letter_urls)
+    backend = store.LocalBackend(tmp_path)
+    monkeypatch.setattr(store, "default_backend", lambda: backend)
+    monkeypatch.setattr(sources, "load_managers", lambda: [LETTERS_MANAGER])
+
+    assert cli.main(["letters", "collect", "--interval", "0"]) == 0
+    # The default is 20 downloads, whatever the number of letters waiting.
+    assert set(store.load_manifest(backend, "m")) == set(letter_urls[:20])
 
 
 def test_a_letters_run_gets_the_downloads_it_asked_for_and_fails_when_refused(
@@ -356,5 +381,5 @@ def test_a_letters_run_gets_the_downloads_it_asked_for_and_fails_when_refused(
     monkeypatch.setattr(letters, "collect_manager", collect)
     chosen = [argument for manager in managers for argument in ("--manager", manager)]
     assert cli.main(["letters", "collect", "--interval", "0", "--limit", "5", *chosen]) == 1
-    allowed = REGISTRY.request_limits.letters_default + 5
+    allowed = REGISTRY.request_limits.letters_listing + 2 * 5
     assert list(transport.per_host().values()) == [allowed, allowed]
