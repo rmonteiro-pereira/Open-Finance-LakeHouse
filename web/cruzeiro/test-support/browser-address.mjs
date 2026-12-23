@@ -25,18 +25,29 @@ function collectButtons(node, found) {
   else collectButtons(node.props.children, found);
 }
 
+/** Click a button on a page where every id exists. The page is there only during the click, because the server renderer runs without one. */
+function clickOnPage(button, focused) {
+  const page = globalThis.document;
+  globalThis.document = { getElementById: (id) => ({ focus: () => focused.push(id) }) };
+  try {
+    button.props.onClick();
+  } finally {
+    globalThis.document = page;
+  }
+}
+
 /**
  * Click the buttons with these visible texts or accessible names, in order, before any navigation completes. Returns the addresses asked for.
- * `wrap` places the control inside the state it needs.
+ * `wrap` places the control inside the state it needs. The id of every element that a click gives the focus to is added to `focused`.
  */
-export function addressesAfterClicks(Control, props, names, { query = {}, wrap = (control) => control } = {}) {
+export function addressesAfterClicks(Control, props, names, { query = {}, wrap = (control) => control, focused = [] } = {}) {
   const visited = [];
   function ClickedControl() {
     const buttons = [];
     collectButtons(createElement(Control, props), buttons);
     for (const name of names) {
       const isNamed = ({ props: button }) => button["aria-label"] === name || renderToStaticMarkup(createElement(Fragment, null, button.children)).includes(name);
-      buttons.find(isNamed).props.onClick();
+      clickOnPage(buttons.find(isNamed), focused);
     }
     return null;
   }

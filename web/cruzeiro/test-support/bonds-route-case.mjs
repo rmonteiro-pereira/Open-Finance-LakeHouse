@@ -35,7 +35,8 @@ mock.module("../../server/treasury-prices", () => ({
   getTreasuryDayAt: async (_path, day) => dayBonds(day),
   getUnquotedBondsAt: async () => [unquotedBond(reserve)],
   getTreasuryHistoryAt: async () => "",
-  treasuryHistory: () => ({ quotes: DAYS.map((date) => ({ date, yield: 13.5, buy_rate: 13.4, sell_price: 800 })), flows: [] }),
+  // The oldest quote is from before the first day of the page, so no number of the page may count it.
+  treasuryHistory: () => ({ quotes: ["2026-10-01", ...DAYS].map((date) => ({ date, yield: date < DAYS[0] ? 20 : 13.5, buy_rate: 13.4, sell_price: date < DAYS[0] ? 999 : 800 })), flows: [] }),
 }));
 mock.module("../../server/copom-decisions", () => ({
   getCopomDecisionsAt: async () => (hasNewMarts ? [{ effective_date: "2026-12-17", selic_target: 13.75, previous_target: 14, in_force_since: "2026-12-17" }] : []),
@@ -68,6 +69,9 @@ expect(opening.text).toContain("Todos os títulos do dia · 8");
 expect(opening.text).toContain("Tesouro Reserva 2036: o Tesouro publica as vendas, mas não a taxa nem o preço.");
 expect(opening.html).toContain('href="/renda-fixa/LTN%3A2028-01-01"');
 expect(opening.html).not.toContain('id="bond-cards"');
+expect(opening.text).not.toMatch(/20,00%|999,00/);
+expect(opening.text).toContain("Variação desde 18/11/2026");
+expect(opening.text).toContain("Os dados desta página começam em 18/11/2026; a linha começa nesse dia.");
 expect(charts).toHaveLength(3);
 expect(charts[1].annotations.decisions.marks).toHaveLength(1);
 expect(charts[2].annotations.toldDecisions).toEqual(charts[1].annotations.decisions.marks);
@@ -81,9 +85,11 @@ expect(selic.text).toContain("Selic meta: 13,75% desde 17/12/2026, objetivo do C
 const four = await open({ bond: "LTN:2032-01-01", others: "LTN:2028-01-01,LTN:2029-01-01,LTN:2031-01-01" });
 expect(four.text).toContain("Máximo de quatro títulos. Tire um para acrescentar outro.");
 expect(four.html.match(/Tirar Prefixado/g)).toHaveLength(3);
+expect(four.text).toContain("0 pontos-base desde 18/11/2026");
+expect(four.text).not.toContain("01/10/2026");
 expect(charts[1].lines.map(({ name }) => name)).toEqual(["Prefixado 2032", "Prefixado 2028", "Prefixado 2029", "Prefixado 2031"]);
 expect(charts[1].legend).toBe(false);
-expect(four.html).toMatch(/<button type="button" id="add" aria-disabled="true" aria-describedby="limit">/);
+expect(four.html).toMatch(/<button type="button" id="add" aria-disabled="true" data-unavailable="true" aria-describedby="limit">/);
 expect(four.html).not.toMatch(/<table(?![^>]*aria-labelledby)/);
 
 const single = await open({ type: "igpm" });

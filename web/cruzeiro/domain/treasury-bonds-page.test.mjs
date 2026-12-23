@@ -3,7 +3,7 @@ import { HISTORY_POINT_CAP } from "./chart-line";
 import { selectDay } from "./rate-page-query";
 import { bondType } from "./treasury-bonds";
 import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices } from "./treasury-bonds-query";
-import { BOND_PERIODS, comparedBondSummary, historyStartNote, historySummary, historyWindow, periodFirstDay, priceNote } from "./treasury-bond-history";
+import { BOND_PERIODS, comparedBondSummary, historyStartNote, historySummary, historyWindow, periodFirstDay, priceNote, quotesBetween } from "./treasury-bond-history";
 import { bondChanges, missingValueReasons, openingSentence } from "./treasury-changes";
 import { bondColumns, defaultBond, treasuryDay, unknownProducts, unquotedBond } from "./treasury-day";
 import { bondFigures } from "./treasury-sheet";
@@ -36,7 +36,7 @@ test("a release without the bond mart still shows its quotes, and says what it d
   expect(bondFigures(bond)[3].notes).toEqual(["Dias úteis até esta data: sem dado."]);
   expect(defaultBond([bond])).toBe(bond);
   expect(missingValueReasons(bondChanges([bond], []))).toBe("Prefixado 2032: sem dado na comparação.");
-  expect(historyStartNote(bond, "2026-01-01")).toBe("Taxas de venda dos títulos escolhidos, no mesmo período.");
+  expect(historyStartNote(bond, "2026-01-01", "2021-09-13")).toBe("Taxas de venda dos títulos escolhidos, no mesmo período.");
 });
 
 test("the page opens with the bond nearest to five years, without coupons when there is one", () => {
@@ -148,8 +148,43 @@ test("the summary of a young bond says since when it moved, and an empty one has
 
 test("the start of the data is the first quote in the whole source", () => {
   const [bond] = treasuryDay([quote("LTN", "2032-01-01")], [bondDay("LTN:2032-01-01", 1261, "2026-02-03")]);
-  expect(historyStartNote(bond, "2025-12-18")).toBe("Este título tem dados desde 03/02/2026; a linha começa nesse dia.");
-  expect(historyStartNote(bond, "2026-02-03")).toBe("Taxas de venda dos títulos escolhidos, no mesmo período.");
+  expect(historyStartNote(bond, "2025-12-18", "2021-09-13")).toBe("Este título tem dados desde 03/02/2026; a linha começa nesse dia.");
+  expect(historyStartNote(bond, "2026-02-03", "2021-09-13")).toBe("Taxas de venda dos títulos escolhidos, no mesmo período.");
+});
+
+test("a period that starts before the page counts only the days drawn, and says where they start", () => {
+  const quotes = [
+    { date: "2021-06-01", yield: 8, sell_price: 990 },
+    { date: "2021-09-13", yield: 11, sell_price: 700 },
+    { date: "2022-06-01", yield: 12.5, sell_price: 650 },
+  ];
+  const firstDay = periodFirstDay("2022-06-01", "1A");
+  expect(firstDay).toBe("2021-06-01");
+  const { days, rates } = historyWindow([quotes], ["2021-09-13", "2022-06-01"], firstDay, "2022-06-01");
+  expect(rates).toEqual([[11, 12.5]]);
+  const drawn = quotesBetween(quotes, days[0], "2022-06-01");
+  expect(historySummary(drawn, "rate", firstDay)).toEqual([
+    { label: "Última", value: "12,50%" },
+    { label: "Menor", value: "11,00%" },
+    { label: "Maior", value: "12,50%" },
+    { label: "Variação desde 13/09/2021", value: "+150 pontos-base" },
+  ]);
+  expect(comparedBondSummary(drawn).note).toBe("+150 pontos-base desde 13/09/2021");
+  const old = { firstQuoteDate: "2015-01-02" };
+  expect(historyStartNote(old, firstDay, days[0])).toBe("Os dados desta página começam em 13/09/2021; a linha começa nesse dia.");
+  expect(historyStartNote({ firstQuoteDate: "2022-02-01" }, firstDay, days[0])).toBe("Este título tem dados desde 01/02/2022; a linha começa nesse dia.");
+});
+
+test("a period that starts on a weekend is not missing data, and one with more than seven days without data is", () => {
+  const samePeriod = "Taxas de venda dos títulos escolhidos, no mesmo período.";
+  const pageStart = "Os dados desta página começam em 20/12/2021; a linha começa nesse dia.";
+  const sunday = periodFirstDay("2026-12-18", "5A");
+  expect(sunday).toBe("2021-12-19");
+  for (const firstQuoteDate of ["2015-01-02", "2021-12-20", null]) {
+    expect(historyStartNote({ firstQuoteDate }, sunday, "2021-12-20")).toBe(samePeriod);
+    expect(historyStartNote({ firstQuoteDate }, "2021-12-13", "2021-12-20")).toBe(samePeriod);
+    expect(historyStartNote({ firstQuoteDate }, "2021-12-12", "2021-12-20")).toBe(pageStart);
+  }
 });
 
 test("the price note follows the type and the coupons", () => {

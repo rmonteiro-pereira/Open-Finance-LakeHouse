@@ -4,7 +4,9 @@ Usage: PYTHONPATH=REPOSITORY python bond_day_files.py OUTPUT_DIRECTORY
 Requires duckdb. The rows are invented: 480 days of 60 bonds, enough for four row groups.
 """
 
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import duckdb
@@ -37,18 +39,19 @@ FROM mart_yield_curve
 
 def write_tables(directory: Path) -> None:
     """Publish the made-up rows and keep only the files that the test reads."""
-    release = directory / "release"
-    with duckdb.connect(config={"threads": 1}) as connection:
+    directory.mkdir(parents=True, exist_ok=True)
+    with (
+        tempfile.TemporaryDirectory(prefix="bond-days-") as temporary,
+        duckdb.connect(config={"threads": 1}) as connection,
+    ):
+        release = Path(temporary)
         connection.execute(QUOTES)
         connection.execute(BOND_DAYS)
         target = LocalTarget(release)
         manifest = publish(connection, target, run_id=RUN, relation=lambda _layer, table: table)
-    for entry in manifest["marts"]:
-        if entry["name"] in TABLES:
-            (release / entry["path"]).rename(directory / f"{entry['name']}.parquet")
-    for path in sorted(release.rglob("*"), reverse=True):
-        path.unlink() if path.is_file() else path.rmdir()
-    release.rmdir()
+        for entry in manifest["marts"]:
+            if entry["name"] in TABLES:
+                shutil.move(release / entry["path"], directory / f"{entry['name']}.parquet")
 
 
 if __name__ == "__main__":
