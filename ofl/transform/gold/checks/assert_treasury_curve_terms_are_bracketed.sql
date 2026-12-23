@@ -1,4 +1,5 @@
 -- Every rate at a fixed term must be an interpolation between two bonds, and every term two bonds enclose must have one.
+-- Every trade date must have a row for each of the seven terms, even when no rate exists there.
 --
 -- With a constant forward rate between two bonds, the rate at a term always lies between the rates of those two.
 -- The neighbours are found again here from the bonds without coupons, apart from the code that interpolated.
@@ -12,6 +13,11 @@ WITH vertices AS (
     FROM treasury_bond_day
     WHERE split_part(bond_key, ':', 1) IN ('LTN', 'NTN-B Principal')
       AND maturity - trade_date >= 30
+),
+expected_terms AS (
+    SELECT trade_date, term_years
+    FROM (SELECT DISTINCT trade_date FROM treasury_bond_day)
+    CROSS JOIN (VALUES (1), (2), (3), (4), (5), (7), (10)) AS fixed_terms(term_years)
 ),
 terms AS (
     SELECT trade_date, term_years, term_years * 252 AS business_days, 'nominal' AS curve, nominal_rate AS rate
@@ -52,6 +58,10 @@ failures AS (
     FROM mart_treasury_curve_terms
     GROUP BY trade_date, term_years
     HAVING count(*) > 1
+    UNION ALL
+    SELECT trade_date, term_years, 'all' AS curve, 'missing_term' AS failure_reason
+    FROM expected_terms
+    ANTI JOIN mart_treasury_curve_terms USING (trade_date, term_years)
 )
 SELECT *
 FROM failures

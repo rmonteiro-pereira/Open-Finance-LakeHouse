@@ -2,6 +2,7 @@
 --
 -- `fact_treasury` also holds ANBIMA rows, which are private, while both Tesouro marts are open. Both run this check,
 -- because a single foreign bond also moves the rates at the fixed terms around it.
+-- With no quote at all there is nothing to compare, so that is a failure of its own: empty marts would replace the last good ones.
 WITH published AS (
     SELECT
         quote.date AS trade_date,
@@ -23,3 +24,6 @@ FROM (SELECT * FROM used EXCEPT SELECT * FROM published)
 UNION ALL
 SELECT *, 'quote_left_out' AS failure_reason
 FROM (SELECT * FROM published EXCEPT SELECT * FROM used)
+UNION ALL
+SELECT NULL AS trade_date, NULL AS bond_key, NULL AS rate, 'no_quotes' AS failure_reason
+WHERE NOT EXISTS (SELECT * FROM published)

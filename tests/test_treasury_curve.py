@@ -5,12 +5,13 @@ from datetime import date
 import duckdb
 import polars as pl
 import pytest
+from deltalake import DeltaTable
 
 from ofl.business_calendar import business_days_between
 from ofl.platform import metrics
 from ofl.transform.gold import runner
 from ofl.transform.gold.runner import _check_sql
-from ofl.treasury_curve import FIXED_TERMS_IN_YEARS, treasury_curve_tables
+from ofl.treasury_curve import FIXED_TERMS_IN_YEARS, TreasuryCurveTables, treasury_curve_tables
 
 TERMS = "mart_treasury_curve_terms"
 BONDS = "mart_treasury_bond_daily"
@@ -62,6 +63,10 @@ TOTAL_LOSS_QUOTES = [
 ]
 
 
+# `_run_gold` replaces `duckdb.connect`, and a second run in the same test needs the real one.
+_connect = duckdb.connect
+
+
 def _treasury_table(quotes, source: str) -> pl.DataFrame:
     columns = {"date": pl.Date, "bond": pl.String, "maturity": pl.Date, "sell_rate": pl.Float64}
     return pl.DataFrame(quotes, schema=columns, orient="row").with_columns(
@@ -71,14 +76,14 @@ def _treasury_table(quotes, source: str) -> pl.DataFrame:
     )
 
 
-def _run_gold(monkeypatch, quotes) -> tuple[duckdb.DuckDBPyConnection, dict[str, int]]:
+def _run_gold(monkeypatch, quotes, *, write: bool = False) -> tuple[duckdb.DuckDBPyConnection, dict[str, int]]:
     """Run the whole gold build with only the storage and the silver tables replaced."""
     treasury = pl.concat([_treasury_table(quotes, "tesouro_direto"), _treasury_table(ANBIMA_QUOTES, "anbima")])
-    connection = duckdb.connect()
+    connection = _connect()
     monkeypatch.setattr(duckdb, "connect", lambda: connection)
     monkeypatch.setattr(runner, "configure_minio", lambda con: None)
     monkeypatch.setattr(runner, "register_silver", lambda con: con.register("fact_treasury", treasury.to_arrow()))
-    return connection, runner.run_gold(write=False)
+    return connection, runner.run_gold(write=write)
 
 
 @pytest.fixture
@@ -216,6 +221,50 @@ def test_the_terms_check_finds_each_mistake(gold, tampered, reason):
     gold.register("terms", gold.execute(f"SELECT * FROM {TERMS}").to_arrow_table())
     gold.register(TERMS, gold.execute(tampered).to_arrow_table())
     assert reason in {row[-1] for row in gold.execute(_check_sql(TERMS_CHECK)).fetchall()}
+
+
+def _without_one_term(tables: TreasuryCurveTables) -> TreasuryCurveTables:
+    one_term = (pl.col("trade_date") == DAY) & (pl.col("term_years") == FIXED_TERMS_IN_YEARS[0])
+    return tables._replace(term_days=tables.term_days.filter(~one_term))
+
+
+def _without_the_terms_of_one_day(tables: TreasuryCurveTables) -> TreasuryCurveTables:
+    return tables._replace(term_days=tables.term_days.filter(pl.col("trade_date") != DAY))
+
+
+def _without_one_day(tables: TreasuryCurveTables) -> TreasuryCurveTables:
+    other_days = pl.col("trade_date") != DAY
+    return TreasuryCurveTables(tables.bond_days.filter(other_days), tables.term_days.filter(other_days))
+
+
+@pytest.mark.parametrize(
+    ("quotes", "lose_rows", "withheld", "reason"),
+    [
+        ([], lambda tables: tables, {TERMS, BONDS}, "no_quotes"),
+        (QUOTES, _without_one_term, {TERMS}, "missing_term"),
+        (QUOTES, _without_the_terms_of_one_day, {TERMS}, "missing_term"),
+        (QUOTES, _without_one_day, {TERMS, BONDS}, "quote_left_out"),
+    ],
+    ids=["empty slice", "one term", "the terms of one day", "one day in both tables"],
+)
+def test_missing_rows_keep_the_stored_version(monkeypatch, tmp_path, *, quotes, lose_rows, withheld, reason):
+    monkeypatch.setattr(runner, "gold_uri", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(runner, "delta_storage_options", dict)
+    _run_gold(monkeypatch, QUOTES, write=True)
+    good_rows = {mart: DeltaTable(str(tmp_path / mart)).to_pyarrow_table() for mart in withheld}
+
+    failures = {}
+    monkeypatch.setattr(runner.log, "error", lambda event, **fields: failures.setdefault(event, []).append(fields))
+    monkeypatch.setattr(runner, "treasury_curve_tables", lambda quotes: lose_rows(treasury_curve_tables(quotes)))
+    _, built = _run_gold(monkeypatch, quotes, write=True)
+
+    assert set(built) == {"mart_yield_curve", TERMS, BONDS} - withheld
+    assert {failure["model"] for failure in failures["gold_check_failed"]} == withheld
+    assert {row["failure_reason"] for failure in failures["gold_check_failed"] for row in failure["sample"]} == {reason}
+    for mart, rows in good_rows.items():
+        stored = DeltaTable(str(tmp_path / mart))
+        assert stored.version() == 0
+        assert stored.to_pyarrow_table().equals(rows)
 
 
 def test_a_repeated_bond_fails_the_key_check(gold):
