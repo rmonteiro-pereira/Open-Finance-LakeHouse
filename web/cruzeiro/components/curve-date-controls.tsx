@@ -1,9 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { dateLabel, shortDateLabel } from "../domain/numbers";
-import { MAX_COMPARED_DAYS } from "../domain/rate-page-query";
-import { COMPARISON_DISTANCES, type ComparisonDistance } from "../domain/treasury-changes";
+import { COMPARISON_DISTANCES, MAX_COMPARED_DAYS, type ComparisonDistance } from "../domain/rate-page-query";
 import { LineSwatch } from "./line-swatch";
 import { UnpinDayButton } from "./pinned-days";
 import { COMPARED_LINE_WIDTH, MAIN_LINE_WIDTH, rateLineStyle } from "./rate-line-styles";
@@ -26,7 +24,6 @@ type CurveDateControlsProps = {
   distances: ComparedDistance[];
   pinned: string[];
   className?: string;
-  children?: ReactNode;
 };
 
 /** The days compared with the chosen one: fixed distances to turn on and off, and the days that the reader pinned. */

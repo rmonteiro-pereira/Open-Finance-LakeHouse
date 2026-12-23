@@ -3,8 +3,7 @@ import { SLOPE_NAMES, type SlopeName } from "./curve-slope";
 import type { Query } from "./query";
 import { CURVE_NAMES, CURVE_SOURCES, type CurveName, type CurvePoint, type CurveSource } from "./rate-curve";
 import type { HistoryPeriod } from "./rate-history";
-import { parseChoice, parseChoiceList, ratePageQuery, requestedList, type DaySelection, type RatePageQuery } from "./rate-page-query";
-import { COMPARISON_DISTANCES, type ComparisonDistance } from "./treasury-changes";
+import { COMPARISON_DISTANCES, parseChoice, parseChoiceList, ratePageQuery, requestedList, type ComparisonDistance, type DaySelection, type RatePageQuery } from "./rate-page-query";
 
 /** Three curves on one day, or one curve on several days. */
 export const CURVE_VIEWS = ["three", "many"] as const;

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { isInverted, missingSlopeReasons, slopeOn } from "./curve-slope";
-import { curvePoints, lacksRealContracts, termRate } from "./rate-curve";
+import { curvePoints, lacksRealContracts, REAL_CONTRACT_RULE, termRate } from "./rate-curve";
 import { CURVE_TABLES } from "./rate-curve-rows";
 
 function bond(key, rate, changes = {}) {
@@ -178,4 +179,11 @@ test("rows are checked, their dates read and the noise of computed rates cleared
   expect(instruments.parse([{ ...row, bond_key: "NTN-B Principal:2040-08-15" }])[0].hasCoupons).toBe(false);
   expect(() => instruments.parse([{ ...row, drawn_on_curve: "other" }])).toThrow();
   expect(() => termTable.parse([{ ...term, nominal_rate: "13" }])).toThrow();
+});
+
+test("the page compares real contracts by the rule that the published curve uses", () => {
+  const publisher = readFileSync(new URL("../../../ofl/interest_rate_curve.py", import.meta.url), "utf8");
+  const [, rule] = /"DAP": CurveRule\(([^)]*)/.exec(publisher);
+  const published = (name) => Number(new RegExp(`${name}=([\\d_]+)`).exec(rule)[1].replaceAll("_", ""));
+  expect(REAL_CONTRACT_RULE).toEqual({ minimumContracts: published("minimum_contracts_traded"), minimumDays: published("minimum_calendar_days") });
 });

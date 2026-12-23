@@ -2,7 +2,7 @@
 
 import { BOND_TYPES, BOND_TYPE_NAMES } from "../domain/treasury-bonds";
 import { BOND_PERIODS } from "../domain/treasury-bond-history";
-import { COMPARISON_DISTANCES } from "../domain/treasury-changes";
+import { COMPARISON_DISTANCES } from "../domain/rate-page-query";
 import { LoadingControls, LoadingDay, LoadingNote, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
 import { RateScreen } from "./rate-screen";
 

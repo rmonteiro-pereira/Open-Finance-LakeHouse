@@ -107,21 +107,6 @@ export function parseTreasuryFlows(rows: Record<string, unknown>[]): TreasuryFlo
   });
 }
 
-/** Equality predicate pushed into the Parquet scan before any row objects are built. */
-export type TreasuryRowFilter = { column: "date" | "bond_key" | "trade_date" | "symbol"; value: string | Date };
-
-/** Physical matches within a projected column, including Parquet dates decoded as Date objects. */
-export function matchingTreasuryRows(values: ArrayLike<unknown>, expected: string | Date): number[] {
-  const indexes: number[] = [];
-  const target = expected instanceof Date ? expected.getTime() : expected;
-  for (let index = 0; index < values.length; index++) {
-    const value = values[index];
-    const comparable = value instanceof Date ? value.getTime() : value;
-    if (comparable === target) indexes.push(index);
-  }
-  return indexes;
-}
-
 /** Keep only the last quote identity per bond; numeric history columns are never read for this index. */
 export function latestTreasuryQuotes(columns: Record<string, unknown[]>): TreasuryQuote[] {
   const latest = new Map<string, number>();

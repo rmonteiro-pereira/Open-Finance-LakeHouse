@@ -1,15 +1,7 @@
 import { basisPointChange, basisPointUnit, dateLabel, number, rateText } from "./numbers";
+import { COMPARISON_DISTANCES, type ComparisonDistance } from "./rate-page-query";
 import { BOND_TYPE_NAMES, type BondType } from "./treasury-bonds";
 import type { DayBond } from "./treasury-day";
-
-/** How far back the page can compare: calendar days and the words for them. */
-export const COMPARISON_DISTANCES = [
-  ["1", "1 dia"],
-  ["7", "1 semana"],
-  ["30", "1 mês"],
-  ["365", "1 ano"],
-] as const;
-export type ComparisonDistance = (typeof COMPARISON_DISTANCES)[number][0];
 
 /** A bond with its sell rate on an earlier day and the change since then in basis points. */
 export type BondChange = DayBond & { earlierRate: number | null; change: number | null };

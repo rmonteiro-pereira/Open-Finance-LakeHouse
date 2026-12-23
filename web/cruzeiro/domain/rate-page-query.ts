@@ -19,6 +19,15 @@ export const COMPARISON_LIMIT_REASONS = {
 /** Published days sent to the browser on each side of the day on screen, enough for quick clicks on the arrows while the server answers. */
 const NEARBY_DAYS = 10;
 
+/** How far back a page can compare: calendar days and the words for them. */
+export const COMPARISON_DISTANCES = [
+  ["1", "1 dia"],
+  ["7", "1 semana"],
+  ["30", "1 mês"],
+  ["365", "1 ano"],
+] as const;
+export type ComparisonDistance = (typeof COMPARISON_DISTANCES)[number][0];
+
 type PublishedRange = {
   /** The day the reader asked for. It differs from the day on screen when nothing was published on it. */
   requested: string;

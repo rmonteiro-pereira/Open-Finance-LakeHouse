@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isOpenMart, isSiteSlice, publishedDate } from "./published-table";
+import { isOpenMart, isSiteSlice, matchingRows, publishedDate } from "./published-table";
 
 const mart = { name: "mart_a", redistribution: "open", download: true, inputs: ["one", "two"] };
 
@@ -23,4 +23,11 @@ test("a published date is read from a Date or a text, and nothing else", () => {
   expect(publishedDate.parse("2026-12-18")).toBe("2026-12-18");
   expect(() => publishedDate.parse("18/12/2026")).toThrow();
   expect(() => publishedDate.parse(null)).toThrow();
+});
+
+test("the rows with one value are found by text and by date", () => {
+  const days = [new Date("2026-12-16"), new Date("2026-12-18"), new Date("2026-12-16")];
+  expect(matchingRows(["one", "two", "one"], "one")).toEqual([0, 2]);
+  expect(matchingRows(days, new Date("2026-12-16"))).toEqual([0, 2]);
+  expect(matchingRows(days, new Date("1990-01-01"))).toEqual([]);
 });

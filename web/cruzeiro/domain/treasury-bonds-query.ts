@@ -1,9 +1,8 @@
 import { field, type Query } from "./query";
 import type { HistoryPeriod } from "./rate-history";
-import { parseChoice, ratePageQuery, requestedList, type DaySelection, type RatePageQuery } from "./rate-page-query";
+import { COMPARISON_DISTANCES, parseChoice, ratePageQuery, requestedList, type ComparisonDistance, type DaySelection, type RatePageQuery } from "./rate-page-query";
 import { BOND_PERIODS } from "./treasury-bond-history";
 import { bondType, BOND_TYPES, type BondType, type TreasuryBond } from "./treasury-bonds";
-import { COMPARISON_DISTANCES, type ComparisonDistance } from "./treasury-changes";
 import { defaultBond, type DayBond } from "./treasury-day";
 
 /** More lines than this can no longer be told apart on the chart of rates. */

@@ -35,8 +35,8 @@ export type CurveDay = { day: string; instruments: CurveInstrument[]; terms: Cur
 export type CurvePoint = Pick<CurveInstrument, "key" | "maturity" | "hasCoupons" | "contracts"> & { rate: number };
 export type CurvePoints = Record<CurveName, CurvePoint[]>;
 
-/** What makes a contract of real interest (DAP) part of the drawn curve, as the published tables decide it for each day. */
-const REAL_CONTRACT_RULE = { minimumContracts: 1000, minimumDays: 365 };
+/** What makes a contract of real interest (DAP) part of the drawn curve, as CURVE_RULES in ofl/interest_rate_curve.py decides it for each day. */
+export const REAL_CONTRACT_RULE = { minimumContracts: 1000, minimumDays: 365 };
 
 function isRealContract({ key, contracts }: CurveInstrument): boolean {
   return contracts !== null && key.startsWith("DAP");

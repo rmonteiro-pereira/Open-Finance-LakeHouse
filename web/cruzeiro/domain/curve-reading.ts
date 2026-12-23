@@ -1,7 +1,7 @@
 import { slopeOn } from "./curve-slope";
 import { basisPointChange, basisPointDifference, basisPointUnit, number, rateText, shortMonthLabel, wholePoints } from "./numbers";
 import { curvePoints, type CurveDay } from "./rate-curve";
-import { COMPARISON_DISTANCES, type ComparisonDistance } from "./treasury-changes";
+import { COMPARISON_DISTANCES, type ComparisonDistance } from "./rate-page-query";
 
 type Move = { maturity: string; rate: number; earlierRate: number; change: number };
 

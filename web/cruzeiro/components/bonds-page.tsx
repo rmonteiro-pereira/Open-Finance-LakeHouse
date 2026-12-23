@@ -7,7 +7,7 @@ import type { Query } from "../domain/query";
 import { closedDayNotice, publishedDayBefore, selectDay, type DaySelection } from "../domain/rate-page-query";
 import { BOND_TYPES, BOND_TYPE_NAMES, type BondType } from "../domain/treasury-bonds";
 import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices, type BondsChoices } from "../domain/treasury-bonds-query";
-import { bondChanges, COMPARISON_DISTANCES, missingValueReasons, openingSentence } from "../domain/treasury-changes";
+import { bondChanges, missingValueReasons, openingSentence } from "../domain/treasury-changes";
 import { bondColumns, bondsOfType, type DayBond } from "../domain/treasury-day";
 import { AllBonds } from "./all-bonds";
 import { BondHistory } from "./bond-history";

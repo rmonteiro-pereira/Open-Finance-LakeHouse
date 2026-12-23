@@ -21,10 +21,8 @@ import {
   TREASURY_BOND_DAY_COLUMNS,
   treasuryQuoteDays,
   treasuryFlowIdentities,
-  matchingTreasuryRows,
-  type TreasuryRowFilter,
 } from "../cruzeiro/domain/treasury-rows";
-import { isSiteSlice, type PublishedTable } from "../cruzeiro/domain/published-table";
+import { isSiteSlice, matchingRows, type PublishedTable, type RowFilter } from "../cruzeiro/domain/published-table";
 import { COPOM_DECISION_COLUMNS, isCopomDecisionMart, parseCopomDecisions, type CopomDecision } from "../cruzeiro/domain/copom-decisions";
 
 export type Tier = "open" | "derived" | "private";
@@ -124,14 +122,14 @@ async function getRows(path: string, columns: string[]): Promise<Record<string, 
 }
 
 /** Read only the row groups that can hold a value. */
-async function getMatchingRows(mart: Mart, columns: string[], filter: TreasuryRowFilter): Promise<Record<string, unknown>[]> {
-  const file = await treasuryFile(mart);
+async function getMatchingRows(mart: Mart, columns: string[], filter: RowFilter): Promise<Record<string, unknown>[]> {
+  const file = await martFile(mart);
   const metadata = await readFooter(mart, file);
-  const scan = await parquetScan({ file: coalescedTreasuryFile(file, metadata, columns), metadata, columns, compressors, pruningFilter: { [filter.column]: { $eq: filter.value } } });
+  const scan = await parquetScan({ file: coalescedFile(file, metadata, columns), metadata, columns, compressors, pruningFilter: { [filter.column]: { $eq: filter.value } } });
   const rows: Record<string, unknown>[] = [];
   for (const range of scan.ranges) {
     const values = await scan.readColumn({ ...range, column: filter.column });
-    const indexes = matchingTreasuryRows(values, filter.value);
+    const indexes = matchingRows(values, filter.value);
     if (!indexes.length) continue;
     const selected = indexes.map((): Record<string, unknown> => ({}));
     // Keep one row group in flight while independent columns share the network wait.
@@ -315,7 +313,7 @@ export async function readEquityRelease(manifestPath: string): Promise<EquityCol
 async function getColumnArrays(path: string, columns: string[], mart?: Mart): Promise<Record<string, unknown[]>> {
   let file: AsyncBuffer;
   if (mart) {
-    file = await treasuryFile(mart);
+    file = await martFile(mart);
   } else {
     const { bytes } = await requestSnapshot(`${baseUrl()}/${path}`);
     file = bytes;
@@ -323,7 +321,7 @@ async function getColumnArrays(path: string, columns: string[], mart?: Mart): Pr
   const metadata = mart ? await readFooter(mart, file) : undefined;
   const chunks: Record<string, { rowStart: number; values: ArrayLike<unknown> }[]> = {};
   await parquetRead({
-    file: metadata ? coalescedTreasuryFile(file, metadata, columns) : file,
+    file: metadata ? coalescedFile(file, metadata, columns) : file,
     metadata,
     columns,
     compressors,
@@ -349,11 +347,11 @@ async function getColumns(path: string): Promise<EquityColumns> {
   };
 }
 
-async function treasuryFile(mart: Mart): Promise<AsyncBuffer> {
+async function martFile(mart: Mart): Promise<AsyncBuffer> {
   return snapshotRangeBuffer(`${baseUrl()}/${mart.path}`, mart.bytes);
 }
 
-function coalescedTreasuryFile(file: AsyncBuffer, metadata: FileMetaData, columns: string[]): AsyncBuffer {
+function coalescedFile(file: AsyncBuffer, metadata: FileMetaData, columns: string[]): AsyncBuffer {
   const spans = metadata.row_groups.map((group) => {
     const chunks = group.columns.flatMap(({ meta_data: column }) => {
       if (!column || !columns.includes(column.path_in_schema[0])) return [];
@@ -395,7 +393,7 @@ export async function readTreasuryRelease(manifestPath: string, bondKey: string)
   const manifest = await readManifest(manifestPath);
   const quotes = manifest.marts.find(isTreasuryQuoteSlice);
   const flows = manifest.marts.find(isTreasuryFlowMart);
-  const filter: TreasuryRowFilter = { column: "bond_key", value: bondKey };
+  const filter: RowFilter = { column: "bond_key", value: bondKey };
   const [quoteRows, flowRows] = await Promise.all([
     quotes ? getMatchingRows(quotes, TREASURY_QUOTE_COLUMNS, filter).then(parseTreasuryQuotes) : [],
     flows ? getMatchingRows(flows, TREASURY_FLOW_COLUMNS, filter).then(parseTreasuryFlows) : [],
@@ -420,7 +418,7 @@ export async function readTreasuryDay(manifestPath: string, day: string) {
 }
 
 /** Read a published table, whole or only the rows with one value, or nothing from a release that does not carry it with its licence. */
-export async function readPublishedTable<Row>(manifestPath: string, table: PublishedTable<Row>, filter?: TreasuryRowFilter): Promise<Row[]> {
+export async function readPublishedTable<Row>(manifestPath: string, table: PublishedTable<Row>, filter?: RowFilter): Promise<Row[]> {
   const manifest = await readManifest(manifestPath);
   const mart = manifest.marts.find(table.isPublished);
   if (!mart) return [];

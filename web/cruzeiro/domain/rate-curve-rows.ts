@@ -1,15 +1,15 @@
 import { z } from "zod";
-import { isOpenMart, isSiteSlice, publishedDate, type PublishedTable } from "./published-table";
+import { isOpenMart, isSiteSlice, publishedDate, type PublishedTable, type RowFilter } from "./published-table";
 import type { CurveInstrument, CurveSource, CurveTerm } from "./rate-curve";
 import { parseBondKey } from "./treasury-bonds";
-import { isTreasuryBondDayMart, parseTreasuryCurveBonds, TREASURY_CURVE_BOND_COLUMNS, type TreasuryRowFilter } from "./treasury-rows";
+import { isTreasuryBondDayMart, parseTreasuryCurveBonds, TREASURY_CURVE_BOND_COLUMNS } from "./treasury-rows";
 
 type OnDay<Item> = Item & { day: string };
 export type DatedTerm = OnDay<CurveTerm>;
 export type DatedInstrument = OnDay<CurveInstrument>;
 
 /** The two tables of a source, and the column that follows one bond or contract from day to day. */
-type CurveTables = { terms: PublishedTable<DatedTerm>; instruments: PublishedTable<DatedInstrument>; keyColumn: TreasuryRowFilter["column"] };
+type CurveTables = { terms: PublishedTable<DatedTerm>; instruments: PublishedTable<DatedInstrument>; keyColumn: RowFilter["column"] };
 
 /** Computed rates carry binary noise far below a millionth of a basis point, which must not decide which way a half goes. */
 const COMPUTED_DECIMALS = 8;

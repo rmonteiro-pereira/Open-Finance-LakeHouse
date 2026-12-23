@@ -12,8 +12,16 @@ import { contractColumns } from "../domain/futures-contracts";
 import { dateLabel, shortDateLabel, shortMonthLabel } from "../domain/numbers";
 import type { Query } from "../domain/query";
 import { curvePoints, lacksRealContracts, type CurveDay, type CurvePoint } from "../domain/rate-curve";
-import { closedDayNotice, comparedDays, parsePinnedDays, publishedDayBefore, selectDay, type DaySelection } from "../domain/rate-page-query";
-import { COMPARISON_DISTANCES, type ComparisonDistance } from "../domain/treasury-changes";
+import {
+  closedDayNotice,
+  comparedDays,
+  COMPARISON_DISTANCES,
+  parsePinnedDays,
+  publishedDayBefore,
+  selectDay,
+  type ComparisonDistance,
+  type DaySelection,
+} from "../domain/rate-page-query";
 import { CalculationNotes } from "./calculation-notes";
 import { CurveControls } from "./curve-controls";
 import { CurveDays } from "./curve-days";
