@@ -3,34 +3,9 @@ import { createHash } from "node:crypto";
 import { drawBars } from "./chart-bars";
 import { drawSeriesChart } from "./chart-rendering";
 import { chartSettings } from "./chart-settings";
-import { drawComparison } from "./comparison-chart";
+import { drawComparison, drawComparisonRisk } from "./comparison-chart";
 import { firstSeriesDrawing } from "./first-drawing";
-
-/** Records what a chart puts on the page, so a whole drawing can be compared as text. */
-class RecordedElement {
-  attributes = {};
-  children = [];
-  style = {};
-  textContent = "";
-  offsetWidth = 80;
-  constructor(tag, clientWidth = 0) {
-    this.tag = tag;
-    this.clientWidth = clientWidth;
-  }
-  setAttribute(name, value) {
-    this.attributes[name] = String(value);
-  }
-  append(...children) {
-    this.children.push(...children);
-  }
-  prepend(...children) {
-    this.children.unshift(...children);
-  }
-  replaceChildren(...children) {
-    this.children = children;
-  }
-  addEventListener() {}
-}
+import { onTestPage, PageElement } from "../test-support/page-elements.mjs";
 
 function written({ tag, attributes, style, className, hidden, textContent, children }) {
   return [tag, attributes, style, className, hidden, textContent, children.map(written)];
@@ -38,18 +13,16 @@ function written({ tag, attributes, style, className, hidden, textContent, child
 
 /** The gradient of a band is numbered per page, so its number says nothing about the drawing. */
 function drawn(width, draw) {
-  const { document, window } = globalThis;
-  globalThis.document = { createElement: (tag) => new RecordedElement(tag), createElementNS: (_, tag) => new RecordedElement(tag) };
-  globalThis.window = { innerWidth: width < 500 ? 390 : 1440 };
-  try {
-    const plot = new RecordedElement("div", width);
-    draw(plot);
-    plot.onfocus();
-    return JSON.stringify(written(plot)).replaceAll(/band-\d+/g, "band");
-  } finally {
-    globalThis.document = document;
-    globalThis.window = window;
-  }
+  const page = onTestPage(
+    () => {
+      const plot = new PageElement("div", width);
+      draw(plot);
+      plot.onfocus();
+      return written(plot);
+    },
+    width < 500 ? 390 : 1440,
+  );
+  return JSON.stringify(page).replaceAll(/band-\d+/g, "band");
 }
 
 const months = Array.from({ length: 30 }, (_, index) => new Date(Date.UTC(2024, index, 1)).toISOString().slice(0, 10));
@@ -63,6 +36,11 @@ const change = { date: months[8], value: 11, title: "Começo da alta", detail: "
 const compared = [
   { key: "a", name: "Série A", color: "var(--d-c1)", points: wave(110, 8) },
   { key: "b", name: "Série B", color: "var(--d-c2)", points: wave(95, 12) },
+];
+const risks = [
+  { ...compared[0], total: 12, volatility: 8 },
+  { ...compared[1], total: 11.5, volatility: 8.2 },
+  { ...compared[1], key: "c", name: "Série C", total: -4, volatility: 15 },
 ];
 
 const seriesCharts = {
@@ -91,6 +69,7 @@ function drawings() {
   for (const width of [332, 841]) {
     for (const [name, chart] of Object.entries(seriesCharts)) all[`${name} ${width}`] = drawn(width, (plot) => drawSeriesChart(plot, chartSettings(chart)));
     all[`bars ${width}`] = drawn(width, (plot) => drawBars(plot, "taxa", wave(0, 2)));
+    all[`risk ${width}`] = drawn(width, (plot) => drawComparisonRisk(plot, risks));
     for (const mode of ["Base 100", "Variação %"]) all[`comparison ${mode} ${width}`] = drawn(width, (plot) => drawComparison(plot, compared, mode, "b"));
   }
   for (const name of ["history", "history with marks", "steps", "yearly axis"]) all[`first drawing of ${name}`] = firstSeriesDrawing(seriesCharts[name], 841);
@@ -121,6 +100,8 @@ const approved = {
   "history 841": "f9bb6e8052147f8c",
   "history with marks 332": "ef1a69bc6d2c1aa8",
   "history with marks 841": "7686a8d9887d7499",
+  "risk 332": "5e9df3568de19ed6",
+  "risk 841": "21444d2bc8066258",
   "steps 332": "684a3b4c42cbd37b",
   "steps 841": "2feefea423d687e7",
   "yearly axis 332": "d663670bdfaa7b78",
