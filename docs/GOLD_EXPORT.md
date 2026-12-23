@@ -5,41 +5,33 @@ local DuckDB database plus one parquet file per mart. It is a **read-only** cons
 of the lakehouse: it does not build the marts, and it never writes to the bucket.
 
 > TL;DR — `python tools/export_gold_duckdb.py` → `../_artifacts/ofl_gold.duckdb`
-> with 15 of the 17 `mart_*` tables inside. The artifact lives **outside the repo** and is
+> with every `mart_*` table that is not private. The artifact lives **outside the repo** and is
 > never committed.
 
-The artifact holds the private-tier marts too, including `mart_bond_secondary_daily` (BCB trades whose
-licence is still being checked), so it must not be shared or uploaded.
-
-The curves of B3's futures, `mart_rate_futures_curve_terms` and `mart_rate_futures_daily`, are for the screen only and stay
-out unless `--marts` names them. An artifact that holds them must not reach the agent or a browser.
+Private marts hold data that must not be handed to other readers: B3 prices and futures, ANBIMA rates and the central
+bank's secondary-market trades. The tier is the one `ofl publish` uses (`mart_tier`). They stay out unless you pass
+`--include-private`, also when `--marts` names them. An artifact that holds them stays on this computer: it must not
+be shared, uploaded, or given to the agent's readers.
 
 ---
 
 ## 1. What it does
 
-For each mart in `ofl.transform.gold.runner.MODELS`, except those two, it runs
+For each mart in `ofl.transform.gold.runner.MODELS` that is not private, it runs
 `delta_scan('s3://<bucket>/gold/<mart>')` and materializes the result as a local
 table, then writes the same rows to a parquet sibling:
 
 ```
 _artifacts/
 ├── ofl_gold.duckdb          # the exported marts as tables
-├── mart_bond_secondary_daily.parquet
 ├── mart_copom_decisions.parquet
-├── mart_di_curve_points.parquet
-├── mart_di_curve_slope.parquet
-├── mart_equity_daily.parquet
-├── mart_futures_curve.parquet
 ├── mart_fx.parquet
 ├── mart_inflation_panel.parquet
 ├── mart_macro_dashboard.parquet
-├── mart_open_interest.parquet
 ├── mart_real_interest.parquet
 ├── mart_treasury_bond_daily.parquet
 ├── mart_treasury_curve_terms.parquet
-├── mart_treasury_flow_daily.parquet
-└── mart_yield_curve.parquet
+└── mart_treasury_flow_daily.parquet
 ```
 
 The database also carries a small `_export_manifest` table — one row per mart with
@@ -50,7 +42,8 @@ table is created for it.
 
 **Re-runnable.** Tables are written with `CREATE OR REPLACE TABLE` and parquet files
 are overwritten, so a second run is indistinguishable from a first one. Re-run it
-whenever you want a fresher snapshot.
+whenever you want a fresher snapshot. A run never deletes: marts exported earlier into the
+same folder stay there, so use a new `--out-dir` for an artifact that leaves this computer.
 
 ---
 
@@ -99,7 +92,8 @@ Useful flags:
 | Flag | Effect |
 |---|---|
 | `--out-dir PATH` | where to write (default: `<repo parent>/_artifacts`) |
-| `--marts mart_fx mart_yield_curve` | export only these; the only way to export the `mart_rate_futures_*` pair |
+| `--marts mart_fx mart_real_interest` | export only these |
+| `--include-private` | also export private marts, for use on this computer only |
 | `--no-parquet` | DuckDB file only |
 | `--strict` | exit non-zero if any requested mart is missing |
 
