@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 
-from ofl.yield_curve import (
+from ofl.interest_rate_curve import (
     FuturesQuote,
     Vertex,
     basis_point_change,
