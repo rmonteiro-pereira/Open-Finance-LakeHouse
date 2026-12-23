@@ -3,7 +3,9 @@
 # The rate itself is not here: it comes from SGS 432 (`selic_meta` in registry.yml). See ofl/copom_calendar.py.
 #
 #   meetings  : decision days in order, so the first one of 2027 is the survey's meeting R1/2027
-#   effective : first day the decision is in force, written only where it is not the day after the meeting
+#   effective : first day the decision is in force, written only where it is not the day after the meeting.
+#               SGS 432 already shows the new rate one day earlier, on the holiday itself, on 2022-06-16,
+#               2023-11-02 and 2025-06-19
 #   published : day the central bank announced the calendar of that year; before it, nobody knew the dates.
 #               Years without it have no recorded announcement date
 #   notice    : the central bank's notice that announced it
@@ -82,6 +84,8 @@ calendars:
       - { date: 2026-11-04 }
       - { date: 2026-12-09 }
   - year: 2027
+    # The announcement date comes from press reports: the notice itself has not been read yet. It should be at
+    # https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?numero=45452&tipo=Comunicado
     published: 2026-06-23
     notice: "Comunicado 45.452"
     meetings:
