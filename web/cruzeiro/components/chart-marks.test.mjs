@@ -17,7 +17,7 @@ const line = {
 };
 
 function drawingOf(lines, annotations, width = 841, measures = undefined) {
-  const { lines: rendered, options } = seriesChartInput(chartSettings({ title: "Histórico inventado", lines, annotations, measures }), width < 500);
+  const { lines: rendered, options } = seriesChartInput(chartSettings({ title: "Histórico inventado", lines, annotations, measures }), width < 500 ? "phone" : "wide");
   return lineDrawing(width, rendered, options);
 }
 
@@ -100,7 +100,7 @@ test("dots reach past the observations, and those outside the chosen dates are l
   const dots = [{ key: "late", date: "2025-03-10", value: 4, name: "Depois" }];
   const drawing = drawingOf([{ ...line, dots }]);
   expect(shapes(drawing, "circle", { "data-dot": "late" })[0].attributes.cx).toBe(drawing.right);
-  const { lines, options } = seriesChartInput(chartSettings({ title: "Taxas", lines: [{ ...line, points: [], dots }], dateDomain: ["2025-01-01", "2025-02-10"] }), false);
+  const { lines, options } = seriesChartInput(chartSettings({ title: "Taxas", lines: [{ ...line, points: [], dots }], dateDomain: ["2025-01-01", "2025-02-10"] }), "wide");
   expect(lineDrawing(841, lines, options)).toBeNull();
 });
 

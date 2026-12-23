@@ -176,6 +176,8 @@ export type ChartMargins = {
 /** Sizes in pixels and the scale of one chart. What is left out keeps the measure every chart has. */
 export type ChartMeasures = {
   height?: number;
+  /** Replaces the height in a medium window, from 600 to 1100 px wide. Every other measure is that of a wide window there. */
+  mediumHeight?: number;
   margins?: ChartMargins;
   /** Where the line under the pointer starts. */
   pointerTop?: number;
@@ -188,6 +190,8 @@ export type ChartMeasures = {
   /** Paint the lines in their order, so that the last one covers the others. The first one is on top without this. */
   lastLineOnTop?: boolean;
 };
+
+type PhoneMeasures = Omit<ChartMeasures, "mediumHeight">;
 
 export type SeriesChartProps = {
   lines: ChartLine[];
@@ -209,7 +213,7 @@ export type SeriesChartProps = {
   annotations?: ChartAnnotations;
   measures?: ChartMeasures;
   /** The measures that change in a phone window. Each margin is replaced on its own. */
-  phoneMeasures?: ChartMeasures;
+  phoneMeasures?: PhoneMeasures;
 };
 
 type OptionalSetting = "dateDomain" | "endLabelGap" | "annotations" | "measures" | "phoneMeasures";
@@ -228,7 +232,7 @@ export type ChangeBarsSettings = {
    * That holds while the chart above keeps its right margin, which grows for end names that need more room, and does not use the axis of years, which reaches past its dates.
    */
   measures?: ChartMeasures;
-  phoneMeasures?: ChartMeasures;
+  phoneMeasures?: PhoneMeasures;
   title: string;
   /** What the changes are measured against. */
   subtitle: string;
@@ -249,12 +253,17 @@ export function isHistoryChart(title: string): boolean {
 
 type WindowSettings = { history: boolean } & Pick<SeriesChartProps, "compact" | "measures" | "phoneMeasures">;
 
+/** A phone window is under 600 px wide, and a wide one over 1100 px. */
+export type WindowKind = "phone" | "medium" | "wide";
+
 /** The measures of one kind of window. A phone margin replaces only its own side. The page reserves the height given here, and the chart is drawn with it. */
-export function windowMeasures({ history, compact, measures, phoneMeasures }: WindowSettings, phoneWindow: boolean): ChartMeasures & { height: number } {
+export function windowMeasures({ history, compact, measures = {}, phoneMeasures }: WindowSettings, kind: WindowKind): PhoneMeasures & { height: number } {
+  const { mediumHeight, ...wideMeasures } = measures;
   let height = compact ? 150 : 230;
-  if (history) height = phoneWindow ? 300 : 380;
-  const margins = { ...measures?.margins, ...(phoneWindow ? phoneMeasures?.margins : {}) };
-  return { height, ...measures, ...(phoneWindow ? phoneMeasures : {}), margins };
+  if (history) height = kind === "phone" ? 300 : 380;
+  if (kind === "phone") return { height, ...wideMeasures, ...phoneMeasures, margins: { ...measures.margins, ...phoneMeasures?.margins } };
+  const chosen = { height, ...wideMeasures };
+  return kind === "medium" && mediumHeight !== undefined ? { ...chosen, height: mediumHeight } : chosen;
 }
 
 export function chartSettings({

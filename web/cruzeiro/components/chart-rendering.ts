@@ -11,6 +11,7 @@ import {
   type LineLook,
   type SeriesChartSettings,
   type ValueRange,
+  type WindowKind,
 } from "./chart-settings";
 import type { ThinnedFrom } from "../domain/chart-line";
 import { focusedOption } from "./chart-choice";
@@ -79,7 +80,7 @@ export type DrawOptions = {
   /** The spaces besides `left`, already chosen for the phone or the wide window. */
   margins?: Omit<ChartMargins, "left">;
   /** Already chosen for the phone or the wide window. The height and the margins have options of their own. */
-  measures?: Omit<ChartMeasures, "height" | "margins">;
+  measures?: Omit<ChartMeasures, "height" | "mediumHeight" | "margins">;
 };
 /** A described line chart, the left and right ends of its axes, its dots, the named places of its axis, and what its tooltip needs. */
 export type LineDrawing = { svg: Shape; left: number; right: number; dots: PlacedDot[]; positions?: NamedPosition[]; inspector: Inspector };
@@ -87,6 +88,8 @@ export type LineDrawing = { svg: Shape; left: number; right: number; dots: Place
 export const PHONE_PLOT_WIDTH = 500;
 /** Below this window width the tall charts are lower. */
 export const PHONE_WINDOW_WIDTH = 600;
+/** Up to this window width a chart can have its medium height. */
+const MEDIUM_WINDOW_WIDTH = 1100;
 /** The room that the default names need right of the plot. */
 const DEFAULT_NAMES_WIDTH = 128;
 /** Portuguese month labels shared by the approved axes. */
@@ -260,17 +263,22 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
   return sharedMarker && followOtherCharts(plot, svg, drawing.inspector, sharedMarker);
 }
 
+export function windowKind(windowWidth: number): WindowKind {
+  if (windowWidth < PHONE_WINDOW_WIDTH) return "phone";
+  return windowWidth <= MEDIUM_WINDOW_WIDTH ? "medium" : "wide";
+}
+
 /** A phone window can need more space between the names of an axis. */
-function windowAxis(axis: DateAxis, phoneWindow: boolean): DateAxis {
-  if (typeof axis === "string" || !phoneWindow) return axis;
+function windowAxis(axis: DateAxis, kind: WindowKind): DateAxis {
+  if (typeof axis === "string" || kind !== "phone") return axis;
   return { ...axis, spacing: axis.phoneSpacing ?? axis.spacing };
 }
 
 /** Set up the approved lines, axes and labels of a series chart. */
-export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boolean): { lines: RenderLine[]; options: DrawOptions } {
+export function seriesChartInput(settings: SeriesChartSettings, kind: WindowKind): { lines: RenderLine[]; options: DrawOptions } {
   const { lines, dateDomain, annotations } = placeOnPositions(settings);
   const { band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, endLabelGap, unavailableLabel, minusSign } = settings;
-  const { height, margins: { left: ownLeft, ...margins } = {}, ...measures } = windowMeasures(settings, phoneWindow);
+  const { height, margins: { left: ownLeft, ...margins } = {}, ...measures } = windowMeasures(settings, kind);
   const signed = (text: string) => (minusSign ? withMinusSign(text) : text);
   const shortNames: Record<string, string> = {
     selic_meta: "Meta Selic",
@@ -319,7 +327,7 @@ export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boo
   const options: DrawOptions = {
     height,
     left: ownLeft ?? left,
-    dateAxis: windowAxis(dateAxis, phoneWindow),
+    dateAxis: windowAxis(dateAxis, kind),
     dateDomain,
     endLabelGap,
     unavailableLabel,
@@ -338,6 +346,6 @@ export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boo
 
 /** Draw a series chart once the plot has a visible width. The result, when there is one, ends its link to other charts. */
 export function drawSeriesChart(host: HTMLElement, settings: SeriesChartSettings, interactions: ChartInteractions = {}): (() => void) | undefined {
-  const { lines, options } = seriesChartInput(settings, window.innerWidth < PHONE_WINDOW_WIDTH);
+  const { lines, options } = seriesChartInput(settings, windowKind(window.innerWidth));
   return drawLine(host, lines, options, interactions);
 }

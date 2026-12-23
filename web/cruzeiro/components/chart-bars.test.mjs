@@ -11,7 +11,7 @@ const changes = [
 ];
 
 function drawingOf(values, width = 841, others = {}) {
-  return changeBarsDrawing(width, { ...settings, ...others, changes: values }, width < 500);
+  return changeBarsDrawing(width, { ...settings, ...others, changes: values }, width < 500 ? "phone" : "wide");
 }
 
 function shapes(drawing, tag, matches = {}) {
@@ -48,7 +48,7 @@ test("each bar stands under its date in the chart above, also with the margins o
   const phoneMeasures = { margins: { right: 60 } };
   const chart = chartSettings({ title: "Curva", lines: [{ key: "a", name: "A", unit: "percent", points: changes }], measures, phoneMeasures, annotations: { endLabels: { placement: "none" } } });
   for (const width of [332, 841]) {
-    const { lines, options } = seriesChartInput(chart, width < 500);
+    const { lines, options } = seriesChartInput(chart, width < 500 ? "phone" : "wide");
     const above = lineDrawing(width, lines, options);
     const texts = changeTexts(drawingOf(changes, width, { measures, phoneMeasures }));
     texts.forEach((text, index) => expect(text.attributes.x).toBeCloseTo(above.inspector.x(index), 6));

@@ -2,9 +2,9 @@ import type { Point } from "../domain/numbers";
 import { number, signedPoints } from "../domain/numbers";
 import { label, node, svgElement } from "./chart-elements";
 import { chartInspector } from "./chart-inspector";
-import { monthText, PHONE_WINDOW_WIDTH } from "./chart-rendering";
+import { monthText, windowKind } from "./chart-rendering";
 import { datePosition, niceScale, dateTickIndexes } from "./chart-axes";
-import { CHANGE_BARS_HEIGHT, windowMeasures, type ChangeBarsSettings } from "./chart-settings";
+import { CHANGE_BARS_HEIGHT, windowMeasures, type ChangeBarsSettings, type WindowKind } from "./chart-settings";
 import { labelShape, shape, type Shape } from "./chart-shapes";
 
 /** Approved monthly change bars, ticks and element order. */
@@ -102,8 +102,8 @@ function drawChange(svg: Shape, { x, y, value }: ChangeBar, { barWidth, zeroY, t
 }
 
 /** Describe the change bars at one width. The drawing grows when texts need more rows. */
-export function changeBarsDrawing(width: number, { changes, dateDomain, measures, phoneMeasures, title, subtitle }: ChangeBarsSettings, phoneWindow: boolean): Shape {
-  const { margins = {} } = windowMeasures({ history: false, measures, phoneMeasures }, phoneWindow);
+export function changeBarsDrawing(width: number, { changes, dateDomain, measures, phoneMeasures, title, subtitle }: ChangeBarsSettings, kind: WindowKind): Shape {
+  const { margins = {} } = windowMeasures({ history: false, measures, phoneMeasures }, kind);
   const left = margins.left ?? 44;
   const right = width - (margins.right ?? 16);
   const xDate = datePosition(dateDomain, { left, right });
@@ -130,5 +130,5 @@ export function changeBarsDrawing(width: number, { changes, dateDomain, measures
 
 /** Draw the change bars at the plot's own width. */
 export function drawChangeBars(plot: HTMLElement, settings: ChangeBarsSettings) {
-  plot.replaceChildren(svgElement(changeBarsDrawing(plot.clientWidth, settings, window.innerWidth < PHONE_WINDOW_WIDTH)));
+  plot.replaceChildren(svgElement(changeBarsDrawing(plot.clientWidth, settings, windowKind(window.innerWidth))));
 }
