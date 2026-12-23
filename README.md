@@ -190,7 +190,8 @@ Heavy deps are **extras**, so the core install stays light:
 `mart_yield_curve` · `mart_treasury_flow_daily` · `mart_bond_secondary_daily` · `mart_equity_daily` · `mart_futures_curve` · `mart_open_interest` ·
 `mart_di_curve_points` · `mart_di_curve_slope` · `mart_copom_decisions` ·
 `mart_treasury_curve_terms` · `mart_treasury_bond_daily` ·
-`mart_rate_futures_curve_terms` · `mart_rate_futures_daily`
+`mart_rate_futures_curve_terms` · `mart_rate_futures_daily` ·
+`mart_copom_meeting_daily` · `mart_copom_option_prices` · `mart_copom_decision_eve`
 
 The DI-curve pair resamples the DI1 futures strip onto a fixed tenor grid (6m–10y,
 bracketed linear interpolation, never extrapolated) and reads the curve's shape off it
@@ -239,6 +240,13 @@ DAP keeps its nominal rates with empty real ones. `mart_rate_futures_daily` has 
 code), business days, settlement rate and contracts traded, the curve it is drawn on that day (`drawn_on_curve`), the implied inflation and the
 forward rate. B3's terms keep both out of every download, the API and MCP, and the snapshot does not name them. New screens read
 these two and not `mart_di_curve_points`, which interpolates in a straight line over calendar days.
+
+Three more private marts say what B3's DI futures and Copom options expected of the Copom since 2025-12-19, computed in
+[`ofl/copom_expectations.py`](ofl/copom_expectations.py). `mart_copom_meeting_daily` has, for each trade date and meeting ahead, the
+Selic estimated after the meeting, the largest error of the fit, and the chances to cut, keep and raise. `mart_copom_option_prices`
+has the price of each change, and `mart_copom_decision_eve` what was known on the last day before each past decision. An empty rate
+or chance has its reason beside it. The option prices are kept as published, so the chances of a meeting may not add up to 100. The
+estimate needs the Selic target (`selic_meta`) and the effective rate (`over`), and the eves need the Focus survey per meeting.
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
@@ -886,7 +894,7 @@ The parts that make this behave like a system rather than a set of scripts:
   legs, and the published 12-month IPCA compounding is reconciled to 1e-9 against an independent
   recomputation (calendar-interval `product()` vs the mart's row-window `exp/sum/ln`). A
   violation fails the gold task and pushes the same DQ metrics the bronze gate does. The marts in
-  `SELF_WITHHELD_MARTS` (`mart_copom_decisions`, the two `mart_treasury_*` curve marts and the two `mart_rate_futures_*` marts) are the exception: a violation holds back only
+  `SELF_WITHHELD_MARTS` (`mart_copom_decisions`, the two `mart_treasury_*` curve marts, the two `mart_rate_futures_*` marts and the three marts of `ofl/copom_expectations.py`) are the exception: a violation holds back only
   that mart, whose last good version stays, and the rest of the run and the publication go on. The
   metrics of a mart clear on its next build that passes.
 - **Per-series observability.** Ingest pods push `ofl_series_last_success_timestamp_seconds` (the

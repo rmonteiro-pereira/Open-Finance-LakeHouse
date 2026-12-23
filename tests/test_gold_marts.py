@@ -138,7 +138,9 @@ def test_marts_named_by_a_rule_of_the_runner_exist():
 
 def test_all_marts_execute(con):
     # Also exercises every post-build check on clean data: a violation would raise.
-    counts = execute_models(con, write=False)
+    # The Copom expectation marts need options and surveys, and tests/test_copom_expectations.py builds them.
+    models = [name for name in runner.MODELS if name not in computed_tables.COPOM_EXPECTATION_MARTS]
+    counts = execute_models(con, write=False, models=models)
     assert set(counts) == {
         "mart_real_interest",
         "mart_inflation_panel",

@@ -73,7 +73,7 @@ _connect = duckdb.connect
 def _run_gold(monkeypatch, settlements, *, write: bool = False) -> tuple[duckdb.DuckDBPyConnection, dict[str, int]]:
     """Run the whole gold build with only the storage and the silver tables replaced."""
     schema = {"date": pl.Date, "symbol": pl.String, "settlement_rate": pl.Float64, "contracts": pl.Float64}
-    quotes = pl.DataFrame(settlements, schema=schema, orient="row")
+    quotes = pl.DataFrame(settlements, schema=schema, orient="row").with_columns(pl.lit(None, dtype=pl.Float64).alias("ref_price"))
     connection = _connect()
     monkeypatch.setattr(duckdb, "connect", lambda: connection)
     monkeypatch.setattr(runner, "configure_minio", lambda con: None)
@@ -287,10 +287,10 @@ def test_a_source_not_collected_yet_is_skipped_without_an_alert(monkeypatch, pus
 def test_a_source_that_lost_a_column_raises_the_alert(monkeypatch, pushed):
     without_rates = pl.DataFrame({"date": [DAY], "symbol": ["DI1F27"], "contracts": [1.0]})
     assert _build_from(monkeypatch, without_rates) == (set(), ["rate_futures_curves_failed"])
-    assert _alerts(pushed) == {TERMS, CONTRACTS}
+    assert _alerts(pushed) == set(computed_tables.SCREEN_ONLY_MARTS)
 
 
-def test_a_failed_calculation_leaves_out_only_the_two_marts(monkeypatch, pushed):
+def test_a_failed_calculation_leaves_out_only_the_marts_of_b3_futures(monkeypatch, pushed):
     errors = {}
     monkeypatch.setattr(computed_tables.log, "error", lambda event, **fields: errors.update({event: fields}))
     _, built = _run_gold(monkeypatch, [*SETTLEMENTS, *TOTAL_LOSS])
@@ -298,5 +298,5 @@ def test_a_failed_calculation_leaves_out_only_the_two_marts(monkeypatch, pushed)
     assert set(errors) == {"rate_futures_curves_failed"}
     assert str(TOTAL_LOSS_DAY) in errors["rate_futures_curves_failed"]["error"]
     assert "ZeroDivisionError" in errors["rate_futures_curves_failed"]["traceback"]
-    assert _alerts(pushed) == {TERMS, CONTRACTS}
+    assert _alerts(pushed) == set(computed_tables.SCREEN_ONLY_MARTS)
     assert all('check="rate_futures_curves_can_be_computed"' in pushed[mart] for mart in (TERMS, CONTRACTS))

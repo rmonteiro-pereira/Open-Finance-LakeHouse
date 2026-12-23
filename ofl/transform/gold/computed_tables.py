@@ -6,11 +6,13 @@ Some are reference tables built from rules alone. Others are calculated from sil
 from __future__ import annotations
 
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ofl.bond_identity import bond_family_table
-from ofl.copom_calendar import copom_meeting_table
+from ofl.copom_calendar import FIRST_TRADE_DATE, copom_meeting_table, load_copom_calendars
+from ofl.copom_expectations import copom_expectation_tables
 from ofl.futures_contract import di_expiry_table
 from ofl.platform.logging import get_logger
 from ofl.rate_futures_curve import rate_futures_tables
@@ -27,6 +29,16 @@ TREASURY_CURVE_MARTS = ("mart_treasury_curve_terms", "mart_treasury_bond_daily")
 
 # The marts that read the tables of ofl/rate_futures_curve.py.
 RATE_FUTURES_MARTS = ("mart_rate_futures_curve_terms", "mart_rate_futures_daily")
+
+# The marts that read the tables of ofl/copom_expectations.py.
+COPOM_EXPECTATION_MARTS = (
+    "mart_copom_meeting_daily",
+    "mart_copom_option_prices",
+    "mart_copom_decision_eve",
+)
+
+# What is computed from B3's futures and options: for the screen only, never handed over as a file.
+SCREEN_ONLY_MARTS = (*RATE_FUTURES_MARTS, *COPOM_EXPECTATION_MARTS)
 
 
 def register_bond_families(con: duckdb.DuckDBPyConnection) -> None:
@@ -94,14 +106,14 @@ def register_treasury_curves(con: duckdb.DuckDBPyConnection) -> None:
     _register_calculation(
         con,
         name="treasury_curves",
-        quotes_sql=TESOURO_DIRETO_QUOTES,
+        inputs={"quotes": TESOURO_DIRETO_QUOTES},
         compute=_treasury_curves_by_table,
         marts=TREASURY_CURVE_MARTS,
     )
 
 
-def _treasury_curves_by_table(quotes: pl.DataFrame) -> dict[str, pl.DataFrame]:
-    tables = treasury_curve_tables(quotes)
+def _treasury_curves_by_table(frames: Mapping[str, pl.DataFrame]) -> dict[str, pl.DataFrame]:
+    tables = treasury_curve_tables(frames["quotes"])
     return {"treasury_bond_day": tables.bond_days, "treasury_curve_term": tables.term_days}
 
 
@@ -118,21 +130,65 @@ RATE_FUTURES_SETTLEMENTS = """
 
 
 def register_rate_futures_curves(con: duckdb.DuckDBPyConnection) -> None:
-    """Expose the DI1 and DAP curves as ``rate_futures_day`` and ``rate_futures_curve_term``."""
+    """Expose the DI1 and DAP curves as ``rate_futures_day`` and ``rate_futures_curve_term``.
+
+    The Copom estimate reads ``rate_futures_day``, so a failure here leaves its marts out too.
+    """
     _register_calculation(
         con,
         name="rate_futures_curves",
-        quotes_sql=RATE_FUTURES_SETTLEMENTS,
+        inputs={"settlements": RATE_FUTURES_SETTLEMENTS},
         compute=_rate_futures_by_table,
-        marts=RATE_FUTURES_MARTS,
+        marts=SCREEN_ONLY_MARTS,
     )
 
 
-def _rate_futures_by_table(settlements: pl.DataFrame) -> dict[str, pl.DataFrame]:
-    tables = rate_futures_tables(settlements)
+def _rate_futures_by_table(frames: Mapping[str, pl.DataFrame]) -> dict[str, pl.DataFrame]:
+    tables = rate_futures_tables(frames["settlements"])
     return {
         "rate_futures_day": tables.contract_days,
         "rate_futures_curve_term": tables.term_days,
+    }
+
+
+# The decisions come from the SQL of their own mart, which no computed table can read because models run later.
+COPOM_EXPECTATION_INPUTS = {
+    "settlements": "SELECT trade_date, symbol, rate, contracts_traded FROM rate_futures_day",
+    "options": f"""
+        SELECT
+            date AS trade_date,
+            symbol,
+            ref_price AS reference_price,
+            CAST(coalesce(contracts, 0) AS BIGINT) AS contracts_traded
+        FROM fact_derivatives_quote
+        WHERE symbol LIKE 'CPM%' AND date >= DATE '{FIRST_TRADE_DATE}'
+    """,
+    "decisions": (Path(__file__).parent / "models" / "mart_copom_decisions.sql").read_text(encoding="utf-8"),
+    "effective_rates": "SELECT date, value FROM fact_observation WHERE series_id = 'over'",
+    "surveys": "SELECT date, published_date, meeting, median FROM fact_copom_expectation",
+}
+
+
+def register_copom_expectations(con: duckdb.DuckDBPyConnection) -> None:
+    """Expose ``copom_meeting_day``, ``copom_option_price`` and ``copom_decision_eve``.
+
+    It runs after ``register_rate_futures_curves`` and ``register_copom_meetings``, whose tables it reads.
+    """
+    _register_calculation(
+        con,
+        name="copom_expectations",
+        inputs=COPOM_EXPECTATION_INPUTS,
+        compute=_copom_expectations_by_table,
+        marts=COPOM_EXPECTATION_MARTS,
+    )
+
+
+def _copom_expectations_by_table(frames: Mapping[str, pl.DataFrame]) -> dict[str, pl.DataFrame]:
+    tables = copom_expectation_tables(**frames, calendars=load_copom_calendars())
+    return {
+        "copom_meeting_day": tables.meeting_days,
+        "copom_option_price": tables.option_prices,
+        "copom_decision_eve": tables.decision_eves,
     }
 
 
@@ -140,14 +196,14 @@ def _register_calculation(
     con: duckdb.DuckDBPyConnection,
     *,
     name: str,
-    quotes_sql: str,
-    compute: Callable[[pl.DataFrame], dict[str, pl.DataFrame]],
+    inputs: Mapping[str, str],
+    compute: Callable[[Mapping[str, pl.DataFrame]], dict[str, pl.DataFrame]],
     marts: tuple[str, ...],
 ) -> None:
-    """Read quotes, compute tables from them and expose each table under its name.
+    """Run the query of each input, compute tables from the results and expose each table under its name.
 
     Only the interest rate pages use these tables, so a failure here leaves out ``marts`` and not the whole build.
-    Without the silver view there is no upstream yet, which logs ``<name>_skipped``. Any other error, in the read or in
+    Without the table of an input there is no upstream yet, which logs ``<name>_skipped``. Any other error, in the read or in
     the calculation, logs ``<name>_failed`` and raises the alert of a failed check, ``<name>_can_be_computed``.
 
     Calculations run before every check. A failed check withholds its own mart but leaves the computed table in place,
@@ -158,7 +214,7 @@ def _register_calculation(
     from ofl.platform.metrics import record_gold_check_failure
 
     try:
-        tables = compute(con.execute(quotes_sql).pl())
+        tables = compute({key: con.execute(query).pl() for key, query in inputs.items()})
     except duckdb.CatalogException as exc:
         log.warning(f"{name}_skipped", error=str(exc))
         return
