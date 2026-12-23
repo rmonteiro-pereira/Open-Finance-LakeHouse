@@ -40,7 +40,7 @@ from ofl.b3_trading_days import is_trading_day, last_day_with_a_file_due
 from ofl.ingestion.b3_missing_days import report_missing_days
 from ofl.ingestion.landing import land_bronze
 from ofl.platform import http
-from ofl.platform.http import RequestLimitExceeded
+from ofl.platform.http import RequestLimitExceeded, SourceRefusedError
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -82,7 +82,7 @@ class DayWithoutData(Exception):
         super().__init__(f"{reason}: {detail}" if detail else str(reason))
 
 
-class B3RefusedError(RuntimeError):
+class B3RefusedError(SourceRefusedError):
     """B3 refused to serve us. Asking for more days would only insist, so the run must stop."""
 
     def __init__(self, day: date, status: int):

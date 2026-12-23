@@ -103,7 +103,9 @@ Design decisions worth calling out:
 
 - **Per-series isolation.** Every series is its own static task with its own bronze Asset and its
   own `on_failure_callback`. A failing API or a rejected data contract withholds exactly one asset
-  and raises exactly one individually-attributable alert — siblings keep running.
+  and raises exactly one individually-attributable alert — siblings keep running. The B3 portal is the
+  exception: its tasks run one after the other, without Airflow retries, and stop at the first failure, so
+  that B3 is not asked again on the day it refuses us.
 - **DAG per *handler*, not per domain.** The blast radius of an API outage, an expired token or a
   rate-limit is the *source*, so that is the DAG boundary.
 - **Silver/gold stay singletons** with `max_active_runs=1` and idempotent `MERGE`, so a bursty

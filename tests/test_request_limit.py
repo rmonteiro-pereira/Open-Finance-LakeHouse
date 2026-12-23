@@ -17,7 +17,7 @@ from ofl.documents.http import PoliteClient
 from ofl.documents.sources import Collector, Manager
 from ofl.ingestion import b3_arquivos, bacen
 from ofl.platform import http, metrics
-from ofl.platform.http import RequestLimitExceeded, collection_run
+from ofl.platform.http import RequestLimitExceeded, SourceRefusedError, collection_run
 from ofl.quality.contracts import ContractBreach
 from ofl.registry import HostRequestLimit, RequestLimits, load_registry
 
@@ -411,6 +411,29 @@ def test_a_failed_series_fails_the_command_after_the_others_and_is_recorded_once
     assert raised.value is error
     assert ("cdi" in collected) == ("--domain" in chosen)
     assert recorded == recorded_by_the_command
+
+
+def test_a_source_that_refuses_one_series_is_not_asked_for_the_others(monkeypatch):
+    asked = []
+    recorded = []
+
+    def run(series):
+        asked.append(series)
+        if series.handler == "b3_arquivos":
+            raise SourceRefusedError("HTTP 403")
+        return {"series": series.key}
+
+    monkeypatch.setattr(ingestion, "run_ingestion", run)
+    monkeypatch.setattr(
+        metrics, "record_ingest_failure", lambda series, reason: recorded.append(series.key)
+    )
+    with pytest.raises(SourceRefusedError, match="HTTP 403"):
+        cli.main(["ingest"])
+    b3_series = [series.key for series in REGISTRY.by_handler("b3_arquivos")]
+    assert [s.key for s in asked if s.handler == "b3_arquivos"] == b3_series[:1]
+    assert {s.handler for s in asked} == {s.handler for s in REGISTRY.active()}
+    # The series that were not asked for are as absent as the refused one.
+    assert recorded == b3_series
 
 
 def test_the_command_raises_the_first_of_several_errors(monkeypatch):

@@ -711,6 +711,19 @@ series:
   # session whose files were counted by hand;
   # B3 keeps about 12 months, so an older day could not be loaded again anyway. Days that B3's own file lacks
   # are in b3_known_absences.yml.
+  # The daily tasks of this handler run in the order below and stop at the first failure: the quotes come first.
+  b3_deriv_quotes:
+    domain: derivatives
+    handler: b3_arquivos
+    name: "B3 derivatives prices & settlement (TradeInformationConsolidated)"
+    category: derivative
+    unit: price
+    frequency: daily
+    fact: derivatives_quote
+    file: TradeInformationConsolidated
+    lookback_days: 3
+    history_from: "2025-12-19"
+    contract_groups: [DI1, DAP, CPM]
   b3_oi:
     domain: derivatives
     handler: b3_arquivos
@@ -724,18 +737,6 @@ series:
     # Whole days only, from the first weekday after the check began. Nobody has counted the earlier days, nor
     # which contracts B3's own file lacks. B3 is closed on the 24th, so the first day expected is the 28th.
     history_from: "2026-12-24"
-  b3_deriv_quotes:
-    domain: derivatives
-    handler: b3_arquivos
-    name: "B3 derivatives prices & settlement (TradeInformationConsolidated)"
-    category: derivative
-    unit: price
-    frequency: daily
-    fact: derivatives_quote
-    file: TradeInformationConsolidated
-    lookback_days: 3
-    history_from: "2025-12-19"
-    contract_groups: [DI1, DAP, CPM]
   # Instrument registry (listed) — the dimension that resolves expiry, multiplier,
   # strike and ISIN for every contract. Snapshot: the handler always pulls the
   # latest available day and overwrites (kept full-universe so any listed contract

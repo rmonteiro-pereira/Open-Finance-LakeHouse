@@ -36,6 +36,10 @@ class RequestLimitExceeded(RuntimeError):
         super().__init__(f"{host}: request refused, {count} already sent in this {scope} and the limit is {limit}")
 
 
+class SourceRefusedError(RuntimeError):
+    """A source refused to serve us. Nothing may ask it again by itself, neither another series nor a retry."""
+
+
 class CommandCounter:
     """Counts the requests of all the runs of one ``ofl ingest`` command, per host."""
 

@@ -23,6 +23,8 @@ Granularity (committee decision, see ofl-pipeline-observability memory):
     on_failure_callback, so a failing series never blocks/masks its siblings and
     raises one individually-attributable alert. (Static tasks, not dynamic
     mapping: a KubernetesPodOperator can't emit per-map-index Asset events.)
+    The B3 portal is the exception: its tasks run in registry order and stop at
+    the first failure, so that B3 is not asked again after refusing us.
   * silver/gold stay shared singletons, scheduled by Asset events with
     max_active_runs=1 + idempotent MERGE, so partial/bursty bronze is safe.
   * silver runs ONCE per ingest wave: it waits for every source DAG to finish
@@ -40,6 +42,7 @@ pools must exist in Airflow (created via Helm values / `airflow pools set`).
 from __future__ import annotations
 
 import os
+from itertools import pairwise
 
 import pendulum
 from airflow import DAG
@@ -175,6 +178,11 @@ _DEFAULTS = {
 }
 
 
+# Sources that must not be asked again on the day they refuse us. Their tasks run one after the other, so a failure
+# holds back the rest, and Airflow does not retry them: their collectors already try passing errors again.
+_STOP_AT_THE_FIRST_FAILURE = {"b3_arquivos"}
+
+
 def asset_bronze(series_key: str) -> Asset:
     """Per-series bronze asset — a failed series withholds only its own."""
     return Asset(f"lakehouse://bronze/{series_key}")
@@ -256,10 +264,16 @@ for handler in registry.handlers():
         # One independent task per series — no inter-task deps, so a failure or DQ
         # rejection on one series leaves the others untouched and emits only its
         # own bronze asset. Concurrency is bounded globally by the shared pool.
+        # The exception is a source in _STOP_AT_THE_FIRST_FAILURE.
+        stops_at_the_first_failure = handler in _STOP_AT_THE_FIRST_FAILURE
+        retries = 0 if stops_at_the_first_failure else _DEFAULTS["retries"]
         tasks = [
-            _pod(f"ingest_{s.key}", ["ingest", "--series", s.key], outlets=[asset_bronze(s.key)])
+            _pod(f"ingest_{s.key}", ["ingest", "--series", s.key], outlets=[asset_bronze(s.key)], retries=retries)
             for s in series
         ]
+        if stops_at_the_first_failure:
+            for earlier, later in pairwise(tasks):
+                earlier >> later
         # Marks the source as finished for this wave whatever the series outcomes were.
         done_asset = asset_ingest_done(handler)
         _ALL_INGEST_DONE.append(done_asset)

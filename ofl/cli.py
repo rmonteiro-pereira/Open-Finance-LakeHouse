@@ -21,7 +21,7 @@ log = get_logger("ofl.cli")
 
 def _ingest(args: argparse.Namespace) -> int:
     from ofl.ingestion import run_ingestion
-    from ofl.platform.http import ingest_command
+    from ofl.platform.http import SourceRefusedError, ingest_command
     from ofl.platform.metrics import record_ingest_failure
     from ofl.quality.contracts import ContractBreach
 
@@ -35,12 +35,17 @@ def _ingest(args: argparse.Namespace) -> int:
 
     results = []
     failures = []
+    refused_handlers = set()
     with ingest_command(reg.request_limits, targets):
         for series in targets:
             try:
+                if series.handler in refused_handlers:
+                    raise SourceRefusedError(f"{series.key}: not asked for, its source refused an earlier series")
                 results.append(run_ingestion(series))
             except Exception as exc:  # one series must not stop the others
                 failures.append(exc)
+                if isinstance(exc, SourceRefusedError):
+                    refused_handlers.add(series.handler)
                 log.exception("ingest_series_failed", series=series.key, reason=type(exc).__name__)
                 # A one-series task is reported by its Airflow callback; over several series the callback knows only
                 # the command. A contract breach has already raised its own alert.
