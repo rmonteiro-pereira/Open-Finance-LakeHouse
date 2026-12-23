@@ -39,7 +39,7 @@ A seleção de período exclui o dia do limite de calendário e inclui a última
 
 `scratch_public.py MOCK_SOURCE SAVED_COMPARISON_SOURCE SCRATCH_DIRECTORY PUBLIC_CATALOG_JSON` extends the same scratch builder, preserves the approved comparison calculation and applies the content changes documented in `docs/cruzeiro-telas-diferencas.md`. It writes `scratch-sha256.json`. `port_styles.py MOCK_SOURCE --public-only` extracts the overview and connection cascade without rewriting existing catalog or detail CSS; format the generated CSS with Prettier at 200 columns.
 
-`port_styles.py APPROVED_RATE_CURVE_HTML --rate-pages` writes `app/reference-rate-pages.css` from the approved curve page. It takes the rules that at least two of the three interest rate pages use, listed in `rate-page-style-selectors.json`, in their original order. Rules without the page frame's class in the approved file get `:where(.curve-screen)` in front, which limits them to those pages without changing their weight in the cascade. Format the result with Prettier at 200 columns. Rules of a single page belong to that page's own style file: `port_styles.py APPROVED_BONDS_HTML --rate-pages bonds` writes `app/reference-bonds-page.css` with the rules of `.titles-screen` and the common rules listed in `bonds-page-style-selectors.json`, all limited to that page.
+`port_styles.py APPROVED_RATE_CURVE_HTML --rate-pages` writes `app/reference-rate-pages.css` from the approved curve page. It takes the rules that at least two of the three interest rate pages use, listed in `rate-page-style-selectors.json`, in their original order. Rules without the page frame's class in the approved file get `:where(.curve-screen)` in front, which limits them to those pages without changing their weight in the cascade. Format the result with Prettier at 200 columns. Rules of a single page belong to that page's own style file: `port_styles.py APPROVED_BONDS_HTML --rate-pages bonds` writes `app/reference-bonds-page.css` with the rules of `.titles-screen` and the common rules listed in `bonds-page-style-selectors.json`, all limited to that page. `port_styles.py APPROVED_RATE_CURVE_HTML --rate-pages curve` writes `app/reference-curve-page.css` with the rules listed in `curve-page-style-selectors.json`.
 
 `capture-public.mjs REFERENCE_HTML CANDIDATE_ORIGIN OUTPUT_DIRECTORY` uses the same capture method for entry, overview, two comparison selections, API and MCP at 1440/390 in both themes, plus overflow scans at 768. `CAPTURE_SCREENS` restricts new captures. Run `pixels.py OUTPUT_DIRECTORY` for unmasked RGB comparisons.
 
@@ -111,3 +111,24 @@ Cada medida abaixo usa cinco contextos novos do Chromium, cache de navegador vaz
 | `/renda-fixa` | 1440 | 0.000000 | 0.000000 |
 
 As oito capturas de página inteira de `/series`, `/series/ipca`, `/comparar` e `/acoes`, em 390/1440, têm zero pixels RGB alterados contra esse HEAD (sem máscaras nem tolerância). O caso `/series?page=3&selected=none` muda intencionalmente de linhas 6–10 para 16–20 no telefone; selecionar uma linha preserva `page=3&size=5`. Os testes de interação cobrem a mudança de comportamento dos seletores e de seguir/parar de seguir. A geometria do título, valor, ações e resumo de IPCA é idêntica antes/depois da hidratação nas larguras 390/1000/1440; os scripts externos foram bloqueados na leitura anterior à hidratação, mantendo a revelação inline do streaming. A varredura de texto nesses estados não encontrou recorte.
+
+## Curva de juros
+
+`curve-fixture.mjs` executa as funções da página aprovada da curva sobre as linhas dela e grava as linhas e as respostas em `domain/curve-fixture.json`, que `curve-fixture.test.mjs` compara com os módulos do site. O arquivo do repositório tem só dados do Tesouro Direto, e o teste recusa nele qualquer contrato da B3.
+
+```sh
+bun web/cruzeiro/test-support/curve-fixture.mjs CURVA_HTML web/cruzeiro/domain/curve-fixture.json
+```
+
+Os dados da B3 não podem ser redistribuídos e nunca entram no repositório. Para a mesma comparação com eles, grave o arquivo em uma pasta de rascunho fora de qualquer repositório git (o script recusa outro destino) e indique-o na variável `CURVE_FIXTURE`, lida somente por esse teste:
+
+```sh
+bun web/cruzeiro/test-support/curve-fixture.mjs CURVA_HTML RASCUNHO/curva-di.json di
+CURVE_FIXTURE=RASCUNHO/curva-di.json bun test web/cruzeiro/domain/curve-fixture.test.mjs
+```
+
+`curve_snapshot.py TITULOS_HTML PASTA` acrescenta as quatro tabelas das curvas à publicação local de `bonds_snapshot.py`, com contratos de DI e DAP inventados. Sirva a pasta com `release-server.mjs`. `measure-curve-day.mjs PASTA di` e `measure-curve-day.mjs PASTA tesouro` medem a primeira visita a um dia, com limite de 2 segundos, e `measure-bonds-page.mjs` mede os dados enviados ao navegador. Cada endereço indicado tem o limite de 60 kB, e basta um acima dele para falhar:
+
+```sh
+bun web/cruzeiro/test-support/measure-bonds-page.mjs ORIGEM '/renda-fixa/curva' '/renda-fixa/curva?view=many' '/renda-fixa/curva?source=tesouro&period=5A'
+```

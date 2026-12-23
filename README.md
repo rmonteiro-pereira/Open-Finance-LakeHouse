@@ -847,7 +847,7 @@ sources/registry.yml          # single source of truth — drives ingestion, DAG
 orchestration/airflow/dags/   # Asset DAGs generated from the registry + failure-alert callback
 docker/                       # :slim and :spark offline images (see docker/README.md)
 docs/                         # architecture/redesign.md · STREAMING.md · DASHBOARD_HANDOFF.md · GOLD_EXPORT.md
-tools/                        # gold export + the streaming idempotence harness
+tools/                        # gold export, the check of the private slices + the streaming idempotence harness
 tests/                        # pytest suite
 notebooks/                    # exploratory analysis
 ```
