@@ -152,7 +152,7 @@ test("only the chosen dot is named, nearer to it than to any other dot", () => {
 test("the tooltip stops at each dot and says what the page wrote about it", () => {
   const { inspector } = drawingOf([{ ...bonds, dots: [{ ...bonds.dots[0], details: ["Venda: 11%", "Preço: R$ 900,00"] }, bonds.dots[3]] }], {});
   expect(inspector.count).toBe(2);
-  expect(inspector.describe(0).map((part) => part.text)).toEqual(["Título A 2027", "Venda: 11%", "Preço: R$ 900,00", "Antes: 10,00%"]);
+  expect(inspector.describe(0).map((part) => part.text)).toEqual(["Título A 2027", "Venda: 11%", "Preço: R$ 900,00"]);
   expect(inspector.describe(1).map((part) => part.text)).toEqual(["Título D 2035", "01/01/2035: 13,00%"]);
 });
 

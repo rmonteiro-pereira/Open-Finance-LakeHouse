@@ -16,7 +16,7 @@ export type ChartDot = {
   hollow?: boolean;
   /** An earlier value, joined to the dot by a stem that ends in a tick. */
   earlier?: number;
-  /** What the tooltip says about the dot, one text per line, in place of its name and value. The earlier value is always added. */
+  /** What the tooltip says about the dot, one text per line, in place of its name and value. The stem shows the earlier value; add it here when the tooltip should say it too. */
   details?: string[];
 };
 

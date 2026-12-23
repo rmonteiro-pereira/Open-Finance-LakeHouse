@@ -170,19 +170,23 @@ export function dotReadout(dots: PlacedDot[]): Pick<Inspector, "x" | "count" | "
   };
 }
 
-/** Everything the tooltip says about one dot, for people who hear the chart. The name, date and value come first when the page left them out of its own texts. */
+/**
+ * One dot in words, for people who hear the chart: the texts of the tooltip, with the name, date and value first when the
+ * page left them out, and the earlier value that the stem shows only as a drawing.
+ */
 export function dotDescription(placed: PlacedDot): string {
   const { dot, line } = placed;
+  const format = line.precise ?? line.format;
   const texts = describeDot(placed).map(({ text }) => text);
-  const facts = [dot.name, dateLabel(dot.date), (line.precise ?? line.format)(dot.value)];
-  const unsaid = facts.filter((fact) => !texts.some((text) => text.includes(fact)));
-  return [...unsaid, ...texts].join(", ");
+  const isUnsaid = (fact: string) => !texts.some((text) => text.includes(fact));
+  const facts = [dot.name, dateLabel(dot.date), format(dot.value)].filter(isUnsaid);
+  const earlier = dot.earlier !== undefined && isUnsaid(format(dot.earlier)) ? [`Antes: ${format(dot.earlier)}`] : [];
+  return [...facts, ...texts, ...earlier].join(", ");
 }
 
 /** The first text of a dot carries the sample of its line. */
 function describeDot({ dot, line }: PlacedDot): TooltipText[] {
   const format = line.precise ?? line.format;
   const texts = dot.details ?? [`${line.hideStroke ? dateLabel(dot.date) : dot.name}: ${format(dot.value)}`];
-  const earlier = dot.earlier === undefined ? [] : [`Antes: ${format(dot.earlier)}`];
-  return [...texts, ...earlier].map((text, index) => (index ? { text } : { text, color: line.color, dash: line.dash }));
+  return texts.map((text, index) => (index ? { text } : { text, color: line.color, dash: line.dash }));
 }
