@@ -30,8 +30,15 @@ function reservedHeights({ title, compact, bars, measures, phoneMeasures }: Seri
   return plotHeights(windowMeasures(settings, false).height, windowMeasures(settings, true).height);
 }
 
+type ChartProps = SeriesChartProps &
+  ChartInteractions & {
+    firstDrawing?: string;
+    /** The names of several lines above the plot. A page that turns it off has to name every line in its own legend, in text. */
+    legend?: boolean;
+  };
+
 /** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. `onChooseDot` lets people choose a dot, and `annotations.chosenDot` shows the choice. `onChoosePosition` lets them choose a named place of the axis, and `sharedMarker` links the chart to others. */
-export function Chart({ firstDrawing, onChooseDot, onChoosePosition, sharedMarker, ...props }: SeriesChartProps & ChartInteractions & { firstDrawing?: string }) {
+export function Chart({ firstDrawing, onChooseDot, onChoosePosition, sharedMarker, legend = true, ...props }: ChartProps) {
   const {
     lines,
     title,
@@ -116,7 +123,7 @@ export function Chart({ firstDrawing, onChooseDot, onChoosePosition, sharedMarke
           </span>
         </div>
       )}
-      {lines.length > 1 && (
+      {legend && lines.length > 1 && (
         <div className="legend">
           {lines.map((item, index) => (
             <span key={item.key}>

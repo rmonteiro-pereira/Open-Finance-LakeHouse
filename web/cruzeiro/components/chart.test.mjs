@@ -19,6 +19,16 @@ test("the legend shows the dash of a dashed line and keeps the plain sample of t
   expect(html).toMatch(/<svg[^>]*aria-hidden="true"><line[^>]*stroke="var\(--d-c2\)"[^>]*stroke-dasharray="8 4"/);
 });
 
+test("a page with its own legend can leave out the one of the chart, but not the one of the bars", () => {
+  const written = (props) => renderToStaticMarkup(createElement(Chart, { title: "Taxas", lines: [line, { ...line, key: "b", name: "Outra" }], ...props }));
+  expect(written({})).toContain('class="legend"');
+  expect(written({ legend: false })).not.toContain('class="legend"');
+  expect(written({ legend: false })).toContain('data-reserve="true"');
+  const bars = written({ legend: false, bars: true });
+  expect(bars).toContain("▲ Alta");
+  expect(bars).not.toContain("Outra");
+});
+
 test("a chart with only dots has a plot, and one with neither says so", () => {
   const written = (dots) => renderToStaticMarkup(createElement(Chart, { title: "Taxas", lines: [{ ...line, points: [], dots }] }));
   expect(written([{ key: "a", date: "2027-01-01", value: 11, name: "Título A" }])).toContain('data-reserve="true"');
