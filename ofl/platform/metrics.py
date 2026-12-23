@@ -145,3 +145,13 @@ def record_ingest_failure_raw(series_key: str, *, reason: str) -> None:
     """Failure path when the series can't be resolved against the registry."""
     labels = {"source": "unknown", "domain": "unknown", "cadence": "unknown", "reason": reason}
     _push(series_key, _line("ofl_ingest_failed", 1, labels))
+
+
+def record_task_success(task_key: str) -> None:
+    """Clear the gauge of a task that is not a series, such as silver, gold or the full rebuild.
+
+    A push replaces every value of the same metric name in the group, so the gauge goes to zero whatever
+    reason :func:`record_ingest_failure_raw` had given it.
+    """
+    labels = {"source": "unknown", "domain": "unknown", "cadence": "unknown"}
+    _push(task_key, _line("ofl_ingest_failed", 0, labels))

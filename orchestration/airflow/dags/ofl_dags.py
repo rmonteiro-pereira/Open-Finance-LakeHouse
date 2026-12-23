@@ -56,7 +56,7 @@ except ImportError:  # pragma: no cover - fallback for shims without AssetAny
 
 from ofl.registry import load_registry
 
-from _alerts import ofl_failure_alert
+from _alerts import ofl_clear_failure_alert, ofl_failure_alert
 
 # --- cluster wiring (override via Airflow env) --------------------------------
 # Two lane-specific images (see docker/): the slim image runs Polars ingest +
@@ -223,6 +223,7 @@ def _pod(
         kubernetes_conn_id=None,
         in_cluster=True,
         on_failure_callback=ofl_failure_alert,
+        on_success_callback=ofl_clear_failure_alert,
         get_logs=True,
         is_delete_operator_pod=True,
         # Provider default is 120 s; a busy node can take longer just to start the pod,

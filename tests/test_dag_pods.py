@@ -51,3 +51,9 @@ def test_publish_task_passes_first_public_run(monkeypatch):
 def test_the_full_rebuild_is_not_retried_because_a_retry_restarts_the_request_count(ofl_dags):
     assert ofl_dags.backfill_dag.get_task("ingest_all").retries == 0
     assert ofl_dags.backfill_dag.get_task("gold").retries > 0
+
+
+def test_every_task_clears_its_failure_alert_on_success(ofl_dags):
+    for dag in (ofl_dags.silver_dag, ofl_dags.gold_dag, ofl_dags.backfill_dag):
+        for task in dag.tasks:
+            assert task.on_success_callback, task.task_id
