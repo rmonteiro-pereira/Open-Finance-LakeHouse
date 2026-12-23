@@ -15,6 +15,7 @@ from ofl.transform.gold.computed_tables import (
     register_bond_families,
     register_copom_meetings,
     register_di_expiries,
+    register_rate_futures_curves,
     register_treasury_curves,
 )
 from ofl.transform.gold.runner import (
@@ -124,6 +125,7 @@ def con():
     c.register("fact_security_price", sec.to_arrow())
     c.register("fact_open_interest", oi.to_arrow())
     c.register("fact_derivatives_quote", dq.to_arrow())
+    register_rate_futures_curves(c)
     c.register("dim_instrument", inst.to_arrow())
     register_di_expiries(c)
     return c
@@ -153,6 +155,8 @@ def test_all_marts_execute(con):
         "mart_copom_decisions",
         "mart_treasury_curve_terms",
         "mart_treasury_bond_daily",
+        "mart_rate_futures_curve_terms",
+        "mart_rate_futures_daily",
     }
     assert all(v > 0 for v in counts.values())
 

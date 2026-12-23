@@ -13,6 +13,7 @@ from ofl.bond_identity import bond_family_table
 from ofl.copom_calendar import copom_meeting_table
 from ofl.futures_contract import di_expiry_table
 from ofl.platform.logging import get_logger
+from ofl.rate_futures_curve import rate_futures_tables
 from ofl.treasury_curve import treasury_curve_tables
 
 if TYPE_CHECKING:
@@ -23,6 +24,9 @@ log = get_logger(__name__)
 
 # The marts that read the tables of ofl/treasury_curve.py.
 TREASURY_CURVE_MARTS = ("mart_treasury_curve_terms", "mart_treasury_bond_daily")
+
+# The marts that read the tables of ofl/rate_futures_curve.py.
+RATE_FUTURES_MARTS = ("mart_rate_futures_curve_terms", "mart_rate_futures_daily")
 
 
 def register_bond_families(con: duckdb.DuckDBPyConnection) -> None:
@@ -99,6 +103,37 @@ def register_treasury_curves(con: duckdb.DuckDBPyConnection) -> None:
 def _treasury_curves_by_table(quotes: pl.DataFrame) -> dict[str, pl.DataFrame]:
     tables = treasury_curve_tables(quotes)
     return {"treasury_bond_day": tables.bond_days, "treasury_curve_term": tables.term_days}
+
+
+RATE_FUTURES_SETTLEMENTS = """
+    SELECT
+        date AS trade_date,
+        symbol,
+        settlement_rate AS rate,
+        CAST(coalesce(contracts, 0) AS BIGINT) AS contracts_traded
+    FROM fact_derivatives_quote
+    WHERE settlement_rate IS NOT NULL
+      AND (symbol LIKE 'DI1%' OR symbol LIKE 'DAP%')
+"""
+
+
+def register_rate_futures_curves(con: duckdb.DuckDBPyConnection) -> None:
+    """Expose the DI1 and DAP curves as ``rate_futures_day`` and ``rate_futures_curve_term``."""
+    _register_calculation(
+        con,
+        name="rate_futures_curves",
+        quotes_sql=RATE_FUTURES_SETTLEMENTS,
+        compute=_rate_futures_by_table,
+        marts=RATE_FUTURES_MARTS,
+    )
+
+
+def _rate_futures_by_table(settlements: pl.DataFrame) -> dict[str, pl.DataFrame]:
+    tables = rate_futures_tables(settlements)
+    return {
+        "rate_futures_day": tables.contract_days,
+        "rate_futures_curve_term": tables.term_days,
+    }
 
 
 def _register_calculation(

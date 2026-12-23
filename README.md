@@ -188,7 +188,8 @@ Heavy deps are **extras**, so the core install stays light:
 `mart_macro_dashboard` · `mart_real_interest` · `mart_inflation_panel` · `mart_fx` ·
 `mart_yield_curve` · `mart_treasury_flow_daily` · `mart_bond_secondary_daily` · `mart_equity_daily` · `mart_futures_curve` · `mart_open_interest` ·
 `mart_di_curve_points` · `mart_di_curve_slope` · `mart_copom_decisions` ·
-`mart_treasury_curve_terms` · `mart_treasury_bond_daily`
+`mart_treasury_curve_terms` · `mart_treasury_bond_daily` ·
+`mart_rate_futures_curve_terms` · `mart_rate_futures_daily`
 
 The DI-curve pair resamples the DI1 futures strip onto a fixed tenor grid (6m–10y,
 bracketed linear interpolation, never extrapolated) and reads the curve's shape off it
@@ -221,6 +222,13 @@ inflation at 1, 2, 3, 4, 5, 7 and 10 years, with the date of each term; a term n
 forward rate at its maturity, and the day it was first quoted. Both hold Tesouro Direto rows only, never ANBIMA, and start on
 2021-09-13: from that day the published prices count business days from the trade date, and before it one day less.
 Neither is in the public snapshot yet.
+
+Two private marts carry the same curves from B3's futures, computed in [`ofl/rate_futures_curve.py`](ofl/rate_futures_curve.py):
+nominal from DI1 and real from DAP. `mart_rate_futures_curve_terms` has the same columns as the Tesouro terms, and a day without
+DAP keeps its nominal rates with empty real ones. `mart_rate_futures_daily` has every contract with its expiry (read from its
+code), business days, settlement rate and contracts traded, the curve it is drawn on that day, the implied inflation and the
+forward rate. B3's terms keep both out of every download, the API and MCP, and the snapshot does not name them. New screens read
+these two and not `mart_di_curve_points`, which interpolates in a straight line over calendar days.
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).

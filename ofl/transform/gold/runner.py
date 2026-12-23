@@ -13,10 +13,12 @@ from ofl.config import get_settings
 from ofl.platform.io import delta_storage_options, gold_uri, silver_uri
 from ofl.platform.logging import get_logger
 from ofl.transform.gold.computed_tables import (
+    RATE_FUTURES_MARTS,
     TREASURY_CURVE_MARTS,
     register_bond_families,
     register_copom_meetings,
     register_di_expiries,
+    register_rate_futures_curves,
     register_treasury_curves,
     warn_of_di_expiry_disagreements,
 )
@@ -35,8 +37,8 @@ CHECKS_DIR = Path(__file__).parent / "checks"
 # computed mart back into the connection under its own name, in list order — so
 # order matters only for that one edge. Most marts read `fact_observation`;
 # `mart_yield_curve` reads `fact_treasury`; the DI-curve marts read the
-# derivatives facts. The marts in `TREASURY_CURVE_MARTS` read tables that Python
-# computes from `fact_treasury` before any model runs (see computed_tables.py).
+# derivatives facts. The marts in `TREASURY_CURVE_MARTS` and `RATE_FUTURES_MARTS`
+# read tables that Python computes from silver before any model runs (see computed_tables.py).
 MODELS = [
     "mart_real_interest",
     "mart_inflation_panel",
@@ -53,6 +55,8 @@ MODELS = [
     "mart_copom_decisions",
     "mart_treasury_curve_terms",
     "mart_treasury_bond_daily",
+    "mart_rate_futures_curve_terms",
+    "mart_rate_futures_daily",
 ]
 
 # Post-build data checks — the dbt-singular convention without dbt: each file in
@@ -74,12 +78,22 @@ CHECKS: dict[str, list[str]] = {
         "assert_treasury_bonds_are_tesouro_direto_quotes",
         "assert_treasury_bond_daily_has_one_row_per_bond_and_day",
     ],
+    "mart_rate_futures_curve_terms": [
+        "assert_rate_futures_are_b3_settlements",
+        "assert_rate_futures_curve_terms_are_bracketed",
+    ],
+    "mart_rate_futures_daily": [
+        "assert_rate_futures_are_b3_settlements",
+        "assert_rate_futures_daily_has_one_row_per_contract_and_day",
+    ],
 }
 
 # Marts whose failed check holds back only themselves: the stored version stays, the alert metric
 # is sent, and the other marts are still built and published. They feed only the interest rate
 # pages, which can show the previous version, so a mistake in them must not stop the whole site.
-SELF_WITHHELD_MARTS = frozenset({"mart_copom_decisions", *TREASURY_CURVE_MARTS})
+SELF_WITHHELD_MARTS = frozenset(
+    {"mart_copom_decisions", *TREASURY_CURVE_MARTS, *RATE_FUTURES_MARTS}
+)
 
 
 class GoldCheckError(RuntimeError):
@@ -265,4 +279,5 @@ def run_gold(write: bool = True) -> dict[str, int]:
     warn_of_di_expiry_disagreements(con)
     register_copom_meetings(con)
     register_treasury_curves(con)
+    register_rate_futures_curves(con)
     return execute_models(con, write=write, skip_on_error=True)

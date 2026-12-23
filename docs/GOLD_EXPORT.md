@@ -9,7 +9,7 @@ of the lakehouse: it does not build the marts, and it never writes to the bucket
 > never committed.
 
 The artifact holds the private-tier marts too, including `mart_bond_secondary_daily` (BCB trades whose
-licence is still being checked), so it must not be shared or uploaded.
+licence is still being checked) and the curves of B3's futures (`mart_rate_futures_*`), so it must not be shared or uploaded.
 
 ---
 
@@ -30,6 +30,8 @@ _artifacts/
 ├── mart_inflation_panel.parquet
 ├── mart_macro_dashboard.parquet
 ├── mart_open_interest.parquet
+├── mart_rate_futures_curve_terms.parquet
+├── mart_rate_futures_daily.parquet
 ├── mart_real_interest.parquet
 ├── mart_treasury_bond_daily.parquet
 ├── mart_treasury_curve_terms.parquet
