@@ -6,24 +6,13 @@
  * The rows of B3 may not be redistributed, so "di" is refused for a file inside any git repository: keep it in a scratch folder.
  */
 import fs from "node:fs";
-import path from "node:path";
 import vm from "node:vm";
+import { refuseRepository } from "./private-rows.mjs";
 
 const [page, destination, source = "tesouro"] = process.argv.slice(2);
 
-/** Whether a file would be in a git repository. A worktree has a file named .git instead of a folder. */
-function isInRepository(file) {
-  // The file or its folder may be a link into a repository, so the real place is what counts.
-  let folder = fs.existsSync(file) ? path.dirname(fs.realpathSync(file)) : fs.realpathSync(path.dirname(path.resolve(file)));
-  while (!fs.existsSync(path.join(folder, ".git"))) {
-    if (folder === path.dirname(folder)) return false;
-    folder = path.dirname(folder);
-  }
-  return true;
-}
-
 if (!["tesouro", "di"].includes(source)) throw new Error(`Unknown source: ${source}`);
-if (source === "di" && isInRepository(destination)) throw new Error("The rows of B3 must not be written inside a git repository.");
+if (source === "di") refuseRepository(destination);
 const html = fs.readFileSync(page, "utf8");
 const payload = html.match(/<script type="application\/json" id="curve-data">(.*?)<\/script>/s)[1];
 const script = html.slice(html.indexOf("const DATA = JSON.parse(")).split("</script>")[0];
