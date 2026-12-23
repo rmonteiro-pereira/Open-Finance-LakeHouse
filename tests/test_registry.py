@@ -15,7 +15,7 @@ DOMAINS = {
 
 def test_registry_loads_all_series():
     reg = load_registry("sources/registry.yml")
-    assert len(reg.series) == 54
+    assert len(reg.series) == 55
     assert set(reg.domains()) == DOMAINS
 
 
@@ -63,6 +63,13 @@ def test_focus_handler_series():
     assert s.handler == "bacen_focus"
     assert s.extra["resource"] == "ExpectativasMercadoInflacao12Meses"
     assert reg.series["focus_selic_fim_ano"].extra["horizon"] == "current_year"
+
+
+def test_the_selic_per_meeting_is_open_and_starts_where_the_pages_need_it():
+    series = load_registry("sources/registry.yml").series["focus_selic_por_reuniao"]
+    assert series.fact == "copom_expectation"
+    assert series.redistribution == "open"
+    assert series.start_date == "2025-11-17"
 
 
 def test_yahoo_global_and_anbima_ima():

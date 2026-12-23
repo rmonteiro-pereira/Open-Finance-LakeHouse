@@ -90,6 +90,7 @@ def business_days_between(start: date, end: date, *, known_on: date) -> int:
 
 
 def business_day_on_or_after(day: date, *, known_on: date | None = None) -> date:
+    """``day`` itself when it is a business day, otherwise the next one."""
     while not is_business_day(day, known_on=known_on):
         day += timedelta(days=1)
     return day
