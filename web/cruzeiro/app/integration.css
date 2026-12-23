@@ -417,6 +417,15 @@ button.select {
     min-height: var(--phone-plot-height);
   }
 }
+@media (min-width: 600px) and (max-width: 1100px) {
+  .plot[data-reserve][data-measured][data-medium-height] {
+    min-height: var(--medium-plot-height);
+  }
+  /* The server's wide version has the height of a wide window, so it would jump when the browser draws. */
+  .first-drawing[data-medium-height] > [data-size="wide"] {
+    display: none;
+  }
+}
 
 /*
  * The server draws a phone and a wide version of the first chart. The browser picks the height from the window and the labels from the plot,

@@ -21,7 +21,7 @@ const annotations = { dayMark: { date: "hoje", text: "21/12/2026" }, endLabels: 
 const chart = { title: "Selic por reunião", lines: [focus, decided], dateAxis, annotations };
 
 function drawingOf(changes = {}, width = 841) {
-  const { lines, options } = seriesChartInput(chartSettings({ ...chart, ...changes }), width < 500);
+  const { lines, options } = seriesChartInput(chartSettings({ ...chart, ...changes }), width < 500 ? "phone" : "wide");
   return lineDrawing(width, lines, options);
 }
 

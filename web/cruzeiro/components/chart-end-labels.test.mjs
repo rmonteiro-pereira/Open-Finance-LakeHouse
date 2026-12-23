@@ -33,7 +33,7 @@ function wanderingLine(random, name, index, { low, high, days, missing = 0.05 })
 }
 
 function drawingOf(width, lines, annotations, chart = {}) {
-  const { lines: rendered, options } = seriesChartInput(chartSettings({ title: "Histórico inventado", dateDomain: [day(0), day(59)], ...chart, lines, annotations }), width < 500);
+  const { lines: rendered, options } = seriesChartInput(chartSettings({ title: "Histórico inventado", dateDomain: [day(0), day(59)], ...chart, lines, annotations }), width < 500 ? "phone" : "wide");
   return lineDrawing(width, rendered, options);
 }
 

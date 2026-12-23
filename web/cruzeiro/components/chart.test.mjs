@@ -48,6 +48,14 @@ test("the page reserves the height that the chart will have in each window", () 
   expect(reserved({ title: "Histórico", phoneMeasures: { height: 370 } })).toEqual([true, 380, 370]);
 });
 
+test("the page reserves a medium height only for a chart that has one", () => {
+  const written = (measures) => renderToStaticMarkup(createElement(Chart, { title: "Taxas", lines: [line], measures }));
+  expect(written({ height: 300, mediumHeight: 350 })).toContain("--plot-height:300px;--phone-plot-height:300px;--medium-plot-height:350px");
+  expect(written({ height: 300, mediumHeight: 350 })).toContain('data-medium-height="true"');
+  expect(written({ mediumHeight: 350 })).toContain("--plot-height:230px;--phone-plot-height:230px;--medium-plot-height:350px");
+  expect(written({ height: 300 })).not.toContain("medium");
+});
+
 test("change bars reserve their least height, and say when there is nothing to compare", () => {
   const settings = { dateDomain: ["2027-01-01", "2030-01-01"], measures: { margins: { left: 52, right: 12 } }, title: "Variação", subtitle: "contra 21/11/26" };
   const written = (changes) => renderToStaticMarkup(createElement(ChangeBars, { ...settings, changes }));

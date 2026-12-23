@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { lineDrawing, seriesChartInput } from "./chart-rendering";
+import { lineDrawing, seriesChartInput, windowKind } from "./chart-rendering";
 import { chartSettings } from "./chart-settings";
 import { firstSeriesDrawing } from "./first-drawing";
 
@@ -32,8 +32,15 @@ function chart(changes = {}) {
 }
 
 function drawingOf(props, width = 841) {
-  const { lines, options } = seriesChartInput(chartSettings(props), width < 500);
+  const { lines, options } = seriesChartInput(chartSettings(props), width < 500 ? "phone" : "wide");
   return lineDrawing(width, lines, options);
+}
+
+/** The height of a chart drawn in a window, and that of its plot. */
+function heightsIn(kind, props) {
+  const { lines, options } = seriesChartInput(chartSettings(props), kind);
+  const drawing = lineDrawing(841, lines, options);
+  return [drawing.svg.attributes.height, drawing.inspector.bottom - drawing.inspector.top];
 }
 
 function shapes(drawing, tag, matches = {}) {
@@ -170,6 +177,35 @@ test("further rows of years add to the bottom margin and stay inside the drawing
   expect(height).toBeGreaterThan(300);
   expect(drawing.inspector.bottom).toBe(300 - 48);
   expect(Math.max(...years.map((text) => text.attributes.y))).toBeLessThan(height);
+});
+
+test("a medium window is from 600 to 1100 px", () => {
+  expect([390, 599, 600, 1100, 1101, 1920].map(windowKind)).toEqual(["phone", "phone", "medium", "medium", "wide", "wide"]);
+});
+
+test("a medium height replaces only the height, and only in a medium window", () => {
+  const props = chart({ measures: { ...measures, mediumHeight: 350 }, phoneMeasures: { height: 370 } });
+  const spaces = 48 + 15;
+  expect(["phone", "medium", "wide"].map((kind) => heightsIn(kind, props))).toEqual([
+    [370, 370 - spaces],
+    [350, 350 - spaces],
+    [300, 300 - spaces],
+  ]);
+  const { left, right } = drawingOf(props);
+  const { lines, options } = seriesChartInput(chartSettings(props), "medium");
+  const medium = lineDrawing(841, lines, options);
+  expect([medium.left, medium.right]).toEqual([left, right]);
+});
+
+test("a chart without a medium height is the same in a medium and in a wide window", () => {
+  const drawn = (kind, props) => {
+    const { lines, options } = seriesChartInput(chartSettings(props), kind);
+    return JSON.stringify(lineDrawing(841, lines, options));
+  };
+  const charts = [chart(), chart({ measures: undefined, annotations: undefined, dateAxis: undefined }), { title: "Histórico inventado", lines: [line] }, { title: "Pequeno", lines: [line], compact: true }];
+  charts.forEach((props) => expect(drawn("medium", props)).toBe(drawn("wide", props)));
+  expect(firstSeriesDrawing(chart(), 841)).not.toContain("data-medium-height");
+  expect(firstSeriesDrawing(chart({ measures: { ...measures, mediumHeight: 350 } }), 841)).toContain('<div class="first-drawing" data-medium-height>');
 });
 
 test("a phone window has its own measures, in the browser and in the server's first drawing", () => {

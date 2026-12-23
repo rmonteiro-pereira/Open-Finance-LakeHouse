@@ -25,9 +25,12 @@ function plotHeights(wide: number, phone: number): CSSProperties {
 
 /** The heights the page keeps free until the browser draws, one for each kind of window. A chart without a height of its own takes them from the style sheet. */
 function reservedHeights({ title, compact, bars, measures, phoneMeasures }: SeriesChartProps): CSSProperties | undefined {
-  if (bars || (measures?.height === undefined && phoneMeasures?.height === undefined)) return undefined;
+  const ownHeights = [measures?.height, measures?.mediumHeight, phoneMeasures?.height];
+  if (bars || ownHeights.every((height) => height === undefined)) return undefined;
   const settings = { history: isHistoryChart(title), compact, measures, phoneMeasures };
-  return plotHeights(windowMeasures(settings, false).height, windowMeasures(settings, true).height);
+  const heights = plotHeights(windowMeasures(settings, "wide").height, windowMeasures(settings, "phone").height);
+  if (measures?.mediumHeight === undefined) return heights;
+  return { ...heights, "--medium-plot-height": `${measures.mediumHeight}px` } as CSSProperties;
 }
 
 type ChartProps = SeriesChartProps &
@@ -144,6 +147,7 @@ export function Chart({ firstDrawing, onChooseDot, onChoosePosition, sharedMarke
           data-reserve
           data-history={history || undefined}
           data-measured={ownHeights ? true : undefined}
+          data-medium-height={ownHeights && measures?.mediumHeight !== undefined ? true : undefined}
           style={ownHeights}
           firstDrawing={firstDrawing}
         />

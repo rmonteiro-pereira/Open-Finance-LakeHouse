@@ -25,7 +25,7 @@ const chart = {
 };
 
 function browserDrawing(width) {
-  const { lines, options } = seriesChartInput(chartSettings(chart), width < 500);
+  const { lines, options } = seriesChartInput(chartSettings(chart), width < 500 ? "phone" : "wide");
   return lineDrawing(width, lines, options);
 }
 
@@ -93,7 +93,7 @@ test("a stepped line leaves out the days that keep the value and still draws the
   const rate = (index) => (index < 40 ? 12 : index < 41 ? 12.5 : index < 90 ? 13 : 12);
   const points = Array.from({ length: 120 }, (_, index) => [day(index), rate(index)]);
   const stepped = { ...chart, lines: [{ ...chart.lines[0], stepped: true, points }] };
-  const { lines, options } = seriesChartInput(chartSettings(stepped), false);
+  const { lines, options } = seriesChartInput(chartSettings(stepped), "wide");
   const full = lineDrawing(WIDE, lines, options).svg.children.find((item) => item.tag === "path").attributes.d;
   const [, short] = firstSeriesDrawing(stepped, WIDE).split('data-size="wide"')[1].match(/<path d="([^"]+)"/);
   expect(full.match(/H/g).length).toBe(119);
