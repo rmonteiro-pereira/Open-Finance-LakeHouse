@@ -99,7 +99,7 @@ Parts for the three interest rate pages (Curva de juros at `/renda-fixa`, Copom 
 
 Address fields: `day` (`YYYY-MM-DD`; absent or invalid means the last published day; a closed day shows the published one before it, with a message), `pinned` (published days separated by commas) and lists of choices separated by commas, where `none` means that all are off. Unknown values fall back to the page's default. A page passes `UrlState` the canonical address that `ratePageQuery` builds from the checked values.
 
-`UrlState` remembers the last query asked for (`domain/requested-query.ts`), and every URL control on the site builds on it, so a second change made before the server answers keeps the first. When all navigations have ended, the query on screen counts again.
+`UrlState` remembers the last query asked for (`domain/requested-query.ts`), and every control that uses `useUrlField` builds on it (the catalog controls in `catalog-controls.tsx` and `catalog-detail.tsx` still navigate on their own), so a second change made before the server answers keeps the first. When all navigations have ended, the query on screen counts again.
 
 Treasury histories label month starts at their true calendar positions, skipping labels closer than 88 pixels. Price and flow ticks carry R$ (and the flow scale); rate ticks carry %. End labels include the last displayed quote date. Periods count back from the
 last observation, including on matured titles, which state that anchor visibly. The maturity curve labels every calendar year, including years with no maturity; dense labels stagger rather than
