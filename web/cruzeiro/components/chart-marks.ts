@@ -1,7 +1,7 @@
 import { dateLabel, signedPoints, type Point } from "../domain/numbers";
 import { labelShape, shape, textWidth, type Shape } from "./chart-shapes";
 import type { ChartAnnotations, ChartDot, DecisionSettings, RangePoint, StepValues, ValueRange } from "./chart-settings";
-import type { Inspector, TooltipText } from "./chart-inspector";
+import type { TooltipText } from "./chart-inspector";
 import type { Geometry, RenderLine } from "./chart-rendering";
 
 export type Segment = { x1: number; y1: number; x2: number; y2: number };
@@ -278,20 +278,6 @@ export function drawDecisions(svg: Shape, { marks, below }: DecisionSettings, { 
   });
 }
 
-/** The tooltip stops at each dot. Dots of several lines at one date share a stop. */
-export function dotReadout(dots: PlacedDot[]): Pick<Inspector, "x" | "count" | "describe"> {
-  const stops = [...new Set(dots.map((dot) => dot.x))].sort((first, second) => first - second);
-  return {
-    x: (index) => stops[index],
-    count: stops.length,
-    describe: (index) => {
-      const here = dots.filter((dot) => dot.x === stops[index]);
-      const [{ dot, line }] = here;
-      return [{ text: line.hideStroke ? dot.name : dateLabel(dot.date), strong: true }, ...here.flatMap(describeDot)];
-    },
-  };
-}
-
 /**
  * One dot in words, for people who hear the chart: the texts of the tooltip, with the name, date and value first when the
  * page left them out, and the earlier value that the stem shows only as a drawing.
@@ -306,9 +292,14 @@ export function dotDescription(placed: PlacedDot): string {
   return [...facts, ...texts, ...earlier].join(", ");
 }
 
+/** What the tooltip needs to draw a sample of a line. */
+export function lineSample({ color, dash, width }: Pick<TooltipText, "color" | "dash" | "width">): Omit<TooltipText, "text"> {
+  return { color, dash, width };
+}
+
 /** The first text of a dot carries the sample of its line. */
-function describeDot({ dot, line }: PlacedDot): TooltipText[] {
+export function describeDot({ dot, line }: PlacedDot): TooltipText[] {
   const format = line.precise ?? line.format;
   const texts = dot.details ?? [`${line.hideStroke ? dateLabel(dot.date) : dot.name}: ${format(dot.value)}`];
-  return texts.map((text, index) => (index ? { text } : { text, color: line.color, dash: line.dash }));
+  return texts.map((text, index) => (index ? { text } : { text, ...lineSample(line) }));
 }

@@ -1,7 +1,7 @@
 import { nearestDotIndex, nearestPointIndex } from "../domain/chart-line";
 import { node } from "./chart-elements";
 
-export type TooltipText = { text: string; strong?: boolean; color?: string; dash?: string };
+export type TooltipText = { text: string; strong?: boolean; color?: string; dash?: string; width?: number };
 export type Inspector = {
   width: number;
   top: number;
@@ -15,11 +15,11 @@ export type Inspector = {
   /** The date of each value, when the chart is read along its dates. */
   dates?: string[];
 };
-/** A dashed line shows its pattern in the tooltip, so that two lines can be told apart without their colours. */
-function tooltipSwatch(color: string, dash?: string): Element {
-  if (dash) {
+/** A line with its own dash or width shows a sample of itself in the tooltip, so that two lines can be told apart without their colours. The others show a dot. */
+function tooltipSwatch({ color = "", dash = "", width }: TooltipText): Element {
+  if (dash || width !== undefined) {
     const sample = node("svg", { width: 22, height: 10, "aria-hidden": "true", style: "flex:none" });
-    sample.append(node("line", { x1: 0, x2: 22, y1: 5, y2: 5, stroke: color, "stroke-width": 2, "stroke-dasharray": dash }));
+    sample.append(node("line", { x1: 0, x2: 22, y1: 5, y2: 5, stroke: color, "stroke-width": width ?? 2, "stroke-dasharray": dash }));
     return sample;
   }
   const swatch = document.createElement("i");
@@ -49,7 +49,7 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
       ...parts.map((part) => {
         const text = document.createElement(part.strong ? "b" : "span");
         text.textContent = part.text;
-        if (part.color) text.prepend(tooltipSwatch(part.color, part.dash));
+        if (part.color) text.prepend(tooltipSwatch(part));
         return text;
       }),
     );

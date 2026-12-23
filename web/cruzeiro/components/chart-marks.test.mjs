@@ -280,6 +280,31 @@ test("a range on dates joins its values with straight edges, leaves a gap where 
   expect(drawing.svg.children.indexOf(areas[1])).toBeLessThan(drawing.svg.children.findIndex((item) => item.attributes.class === "ln"));
 });
 
+test("a chart can name every line at each dot, and says where a line has no value", () => {
+  const curve = (name, dates, look = {}) => {
+    const dots = dates.map((date) => ({ key: name + date, date, value: 13, name }));
+    return { ...line, key: name, name, points: dates.map((date) => [date, 13]), dots, ...look };
+  };
+  const lines = [curve("Prefixada", ["2027-01-01", "2029-01-01"]), curve("Juro real", ["2029-01-01"]), curve("Inflação implícita", [], { color: "var(--d-c3)", dash: "2 4" })];
+  const told = (annotations, index) => drawingOf(lines, annotations).inspector.describe(index).map((part) => part.text);
+  expect(told({}, 0)).toEqual(["01/01/2027", "Prefixada: 13,00%"]);
+  expect(told({ nameMissingValues: true }, 0)).toEqual(["01/01/2027", "Prefixada: 13,00%", "Juro real: sem dado", "Inflação implícita: sem dado"]);
+  expect(told({ nameMissingValues: true }, 1)).toEqual(["01/01/2029", "Prefixada: 13,00%", "Juro real: 13,00%", "Inflação implícita: sem dado"]);
+  expect(drawingOf(lines, { nameMissingValues: true }).inspector.describe(0)[3]).toMatchObject({ color: "var(--d-c3)", dash: "2 4" });
+});
+
+test("the tooltip can read other lines than those of the chart, only at their own dates", () => {
+  const tooltipLines = [
+    { name: "Tesouro A", unit: "percent", color: "var(--d-c1)", width: 2.8, points: line.points.slice(0, 2) },
+    { name: "Preço de venda", unit: "brl", points: [["2025-01-01", 900]] },
+  ];
+  const { inspector } = drawingOf([line], { tooltipLines, decisions: { ...decisions, detailFirst: true } });
+  expect(inspector.describe(0).map((part) => part.text)).toEqual(["01/01/2025", "Tesouro A: 2,00%", "Preço de venda: R$ 900,00"]);
+  expect(inspector.describe(0)[1]).toMatchObject({ color: "var(--d-c1)", width: 2.8 });
+  expect(inspector.describe(0)[2].color).toBeUndefined();
+  expect(inspector.describe(1).map((part) => part.text)).toEqual(["11/01/2025", "Copom: −25 pontos-base", "Tesouro A: -2,00%", "Preço de venda: sem dado"]);
+});
+
 test("the server's first drawing has every mark", () => {
   const valueRange = { points: line.points.map(([date]) => [date, 0, 2]), stepped: true };
   const annotations = { shadeBelowZero: true, dayMark: { date: "2025-01-11", text: "11/01/2025" }, chosenDot: "x", decisions, valueRange, endLabels: { placement: "column" } };

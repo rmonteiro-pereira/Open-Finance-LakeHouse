@@ -43,6 +43,16 @@ test("the tooltip stops only at the named places and says their names", () => {
   expect(inspector.describe(3).map((part) => part.text)).toEqual(["Reunião 4", "Focus: sem dado"]);
 });
 
+test("a line without any value is named as unavailable when the chart asks", () => {
+  const empty = { ...line, key: "antes", name: "21/12/25", points: meetings.map(({ key }) => [key, NaN]) };
+  const told = (nameMissingValues) => {
+    const { inspector } = drawingOf({ lines: [empty, focus], annotations: { ...annotations, nameMissingValues } });
+    return inspector.describe(0).map((part) => part.text);
+  };
+  expect(told(true)).toEqual(["Reunião 1", "21/12/25: sem dado", "Focus: 15,00%"]);
+  expect(told(false)).toEqual(["Reunião 1", "Focus: 15,00%"]);
+});
+
 test("the axis writes as many names as fit, with more space between them on a phone", () => {
   const written = (width) => shapes(drawingOf({}, width), "text", { "font-size": 9 });
   expect(written(841).map((text) => text.text)).toEqual(meetings.map(({ axisText }) => axisText));

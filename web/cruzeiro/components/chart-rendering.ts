@@ -30,13 +30,14 @@ import {
   hasContent,
   hasValue,
   lineEnd,
+  lineSample,
   linePath,
   ownStroke,
   placeDots,
   showsEndDot,
   type PlacedDot,
 } from "./chart-marks";
-import { chartReadout } from "./chart-readouts";
+import { chartReadout, type ReadLine } from "./chart-readouts";
 import { makePositionsChoosable, placeOnPositions } from "./chart-positions";
 import { markerFollower, type SharedMarker } from "./chart-shared-marker";
 import { focusedDot, makeDotsChoosable } from "./chart-dot-choice";
@@ -74,6 +75,8 @@ export type DrawOptions = {
   endLabelGap?: number;
   unavailableLabel?: string;
   annotations?: ChartAnnotations;
+  /** Read by the tooltip in place of the lines. */
+  tooltipLines?: ReadLine[];
   /** The spaces besides `left`, already chosen for the phone or the wide window. */
   margins?: Omit<ChartMargins, "left">;
   /** Already chosen for the phone or the wide window. The height and the margins have options of their own. */
@@ -139,7 +142,7 @@ function drawLineWithDots(svg: Shape, geometry: Geometry, { line, dots, color, s
 }
 
 /** What a drawing is made of, once every position is known. */
-export type DrawnParts = { lines: RenderLine[]; dots: PlacedDot[]; frame: Geometry & { width: number; height: number }; options: DrawOptions };
+export type DrawnParts = { lines: RenderLine[]; readLines: RenderLine[]; dots: PlacedDot[]; frame: Geometry & { width: number; height: number }; options: DrawOptions };
 
 /** Every line, each over its own dots. */
 function drawLines(svg: Shape, { lines, dots, frame, options: { focus, annotations, measures } }: DrawnParts) {
@@ -175,8 +178,15 @@ function drawMarksOverLines(svg: Shape, { lines, dots, frame, options }: DrawnPa
   if (stepValues) drawStepValues(svg, lines, stepValues, frame);
 }
 
+/** The lines that the tooltip names, in the order given: those that are drawn and, when the chart asks, also those without any value. */
+function linesToRead(given: RenderLine[], drawn: RenderLine[], annotations: ChartAnnotations): RenderLine[] {
+  const named = annotations.nameMissingValues ? given.map((line) => drawn.find(({ key }) => key === line.key) ?? { ...line, rows: [], dots: [] }) : drawn;
+  return named.filter((line) => !line.hideInTooltip);
+}
+
 /** Describe a line chart at one width without touching the page. The server draws its first version from this, and the browser every later one. */
 export function lineDrawing(width: number, lines: RenderLine[], options: DrawOptions = {}): LineDrawing | null {
+  const givenLines = lines;
   lines = lines.filter(hasContent);
   if (!lines.length) return null;
   const phone = width < PHONE_PLOT_WIDTH;
@@ -209,7 +219,7 @@ export function lineDrawing(width: number, lines: RenderLine[], options: DrawOpt
   drawValueAxis(svg, { scale, measures, format: options.axis ?? number, baseline: options.baseline, strongZero: annotations.shadeBelowZero }, frame);
   dateAxis.draw(svg, bottom);
   const dots = placeDots(lines, frame, annotations);
-  const parts: DrawnParts = { lines, dots, frame, options };
+  const parts: DrawnParts = { lines, readLines: linesToRead(givenLines, lines, annotations), dots, frame, options };
   drawMarksUnderLines(svg, parts);
   drawLines(svg, parts);
   drawMarksOverLines(svg, parts, { placedLabels: placedLabels?.labels ?? [], defaultEndLabels });
@@ -289,6 +299,12 @@ export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boo
     format: (value) => signed(valueScale === 1 ? formatValue(item.unit, value, item.valueDigits) : `${number(value / valueScale, 2)} ${valueSuffix}`),
     precise: valueScale === 1 ? undefined : (value) => signed(formatValue(item.unit, value, item.valueDigits)),
   }));
+  const tooltipLines = annotations?.tooltipLines?.map((line) => ({
+    ...lineSample(line),
+    name: line.name,
+    rows: line.points,
+    format: (value: number) => signed(formatValue(line.unit, value, line.valueDigits)),
+  }));
   let left = compact && lines[0]?.unit === "brl" ? 60 : 44;
   if (currencyAxis) left = 94;
   function tickText(value: number, digits: number, step: number): string {
@@ -307,6 +323,7 @@ export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boo
     endLabelGap,
     unavailableLabel,
     annotations,
+    tooltipLines,
     margins,
     measures,
     small: compact,

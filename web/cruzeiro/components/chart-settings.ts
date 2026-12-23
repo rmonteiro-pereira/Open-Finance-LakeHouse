@@ -103,6 +103,12 @@ export type RangePoint = readonly [date: string, low: number, high: number];
  */
 export type ValueRange = { points: RangePoint[]; stepped?: boolean };
 
+/**
+ * What the tooltip of a chart of dates reads at each date, in place of the lines of the chart, so that two charts can say the same.
+ * A date without a point reads as unavailable. An entry without a colour has no sample of a line.
+ */
+export type TooltipLine = Pick<LineLook, "color" | "dash" | "width" | "valueDigits"> & { name: string; unit: string; points: Point[] };
+
 /** Optional marks. A chart without them is drawn exactly as before they existed. */
 export type ChartAnnotations = {
   endLabels?: EndLabelSettings;
@@ -116,6 +122,12 @@ export type ChartAnnotations = {
   decisions?: DecisionSettings;
   stepValues?: StepValues;
   valueRange?: ValueRange;
+  tooltipLines?: TooltipLine[];
+  /**
+   * The tooltip names every line at each stop, and says that the value is unavailable where a line has none.
+   * Without it, a chart with dots reads only its dots, and a line without any value is left out.
+   */
+  nameMissingValues?: boolean;
 };
 
 /**
