@@ -32,7 +32,8 @@ CHECKS_DIR = Path(__file__).parent / "checks"
 # computed mart back into the connection under its own name, in list order — so
 # order matters only for that one edge. Most marts read `fact_observation`;
 # `mart_yield_curve` reads `fact_treasury`; the DI-curve marts read the
-# derivatives facts.
+# derivatives facts. The marts in `TREASURY_CURVE_MARTS` read tables that Python
+# computes from `fact_treasury` before any model runs (see `register_treasury_curves`).
 MODELS = [
     "mart_real_interest",
     "mart_inflation_panel",

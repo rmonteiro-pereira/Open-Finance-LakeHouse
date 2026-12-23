@@ -118,7 +118,8 @@ and oversight are indistinguishable from the outside unless one of them is writt
 ## Consequences
 
 - No framework to install, pin, upgrade, or explain. The mart layer is readable end to end in
-  one 147-line file plus the SQL beside it, and it is the same shape as the streaming mart.
+  one runner file, the SQL beside it and the Python modules that compute the tables it registers. It is the same shape
+  as the streaming mart. The runner has grown well past the size given in the context above, mostly with checks and registered tables.
 - The checks are a bespoke micro-framework in embryo, and that is the honest cost. Severity
   levels, stored failure rows, generated docs, and `ref()`-style ordering would each have to be
   hand-built if they were ever needed, without an ecosystem behind them. The sum of enough of
