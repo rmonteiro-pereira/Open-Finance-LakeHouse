@@ -100,7 +100,10 @@ The bridge reads existing S3 objects only; it does not crawl source URLs. Config
 `OFL_RESEARCH_SNAPSHOT_BUCKET` (default `ofl-public`), using the existing core S3
 connection settings. Object, metadata and original-size bounds are configured by
 `OFL_RESEARCH_BRIDGE_OBJECT_LIMIT`, `OFL_RESEARCH_BRIDGE_METADATA_BYTES` and
-`OFL_RESEARCH_BRIDGE_ASSET_BYTES`. Ship `sources/news.yml` with the runtime so
+`OFL_RESEARCH_BRIDGE_ASSET_BYTES`. A news sync without `--collection` walks the whole
+library one listing page at a time and has no object limit; the object limit applies to
+a news sync of one selected collection. Each run still imports at most `--sync-limit`
+batches, newest first, and reports how many remain. Ship `sources/news.yml` with the runtime so
 recorded source policy and current configured policy can be enforced together.
 Unknown news sources default to headline-only. Restricted source bodies are
 excluded from both indexing and preserved research captures. Publication dates
