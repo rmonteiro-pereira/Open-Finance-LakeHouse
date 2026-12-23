@@ -529,7 +529,6 @@ series:
     unit: mixed
     frequency: daily
     fact: treasury_flow
-    freshness_sla: "5d"
     dataset_id: "f30db6e4-6123-416c-b094-be8dfc823601"
     resource_name: "Recompras"
     flow: buyback
@@ -541,7 +540,6 @@ series:
     unit: mixed
     frequency: daily
     fact: treasury_flow
-    freshness_sla: "5d"
     dataset_id: "f0468ecc-ae97-4287-89c2-6d8139fb4343"
     resource_name: "Vendas"
     flow: sale
@@ -556,7 +554,6 @@ series:
     unit: mixed
     frequency: daily
     fact: bond_trade
-    freshness_sla: "5d"
     months_back: 1
   b3:
     domain: market
@@ -603,7 +600,6 @@ series:
     fact: observation
     status: paused
     unavailable_reason: "sem acesso"
-    freshness_sla: "5d"
     ima_code: "IMA-B"
   anbima_ima_b5:
     domain: market
@@ -615,7 +611,6 @@ series:
     fact: observation
     status: paused
     unavailable_reason: "sem acesso"
-    freshness_sla: "5d"
     ima_code: "IMA-B 5"
   anbima_irf_m:
     domain: market
@@ -627,7 +622,6 @@ series:
     fact: observation
     status: paused
     unavailable_reason: "sem acesso"
-    freshness_sla: "5d"
     ima_code: "IRF-M"
 
   # ------------------------------------------------------------- equities ----
@@ -694,7 +688,6 @@ series:
     unit: price
     frequency: daily
     fact: security_price
-    freshness_sla: "5d"
     # Annual backfill of a blue-chip watchlist (round lot, cash market). Each
     # COTAHIST_A{year}.ZIP is the full year for ALL securities; the tickers filter
     # keeps the bronze table tight. Drop `tickers` to land the whole round-lot
@@ -721,7 +714,6 @@ series:
     unit: contracts
     frequency: daily
     fact: open_interest
-    freshness_sla: "5d"
     file: DerivativesOpenPosition
     lookback_days: 3
   b3_deriv_quotes:
@@ -732,7 +724,6 @@ series:
     unit: price
     frequency: daily
     fact: derivatives_quote
-    freshness_sla: "5d"
     file: TradeInformationConsolidated
     lookback_days: 3
   # Instrument registry (listed) — the dimension that resolves expiry, multiplier,
@@ -747,5 +738,4 @@ series:
     unit: none
     frequency: daily
     fact: instrument
-    freshness_sla: "5d"
     file: InstrumentsConsolidated
