@@ -64,8 +64,13 @@ export function comparedBondSummary(quotes: Quote[]): { rate: string; note: stri
   return { rate: rateText(last.yield), note: `${basisPointText(basisPointChange(last.yield, first.yield))} desde ${dateLabel(first.date)}` };
 }
 
-/** Where the line of the chosen bond starts. */
-export function historyStartNote({ firstQuoteDate }: DayBond, firstDay: string): string {
+/**
+ * Why the line of the chosen bond starts later than the period, if it does. `firstPageDay` is the first day that the page has.
+ * A bond that is younger than that day starts for a reason of its own.
+ */
+export function historyStartNote({ firstQuoteDate }: DayBond, firstDay: string, firstPageDay: string): string {
+  const isYounger = firstQuoteDate !== null && firstQuoteDate > firstPageDay;
+  if (firstPageDay > firstDay && !isYounger) return `Os dados desta página começam em ${dateLabel(firstPageDay)}; a linha começa nesse dia.`;
   if (firstQuoteDate === null || firstQuoteDate <= firstDay) return "Taxas de venda dos títulos escolhidos, no mesmo período.";
   return `Este título tem dados desde ${dateLabel(firstQuoteDate)}; a linha começa nesse dia.`;
 }

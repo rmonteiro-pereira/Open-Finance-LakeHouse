@@ -61,17 +61,20 @@ export async function BondHistory({ releasePath, day, quoteDays, period, chosen,
   const firstDay = periodFirstDay(day, period);
   const names = [chosen.name, ...others.map((bond) => bondDisplayName(bond.name, bond.maturity))];
   const keys = [chosen.key, ...others.map((bond) => bond.key)];
-  const histories = await Promise.all(keys.map(async (key) => quotesBetween(await readQuotes(releasePath, key), firstDay, day)));
+  const everyQuote = await Promise.all(keys.map((key) => readQuotes(releasePath, key)));
+  const history = historyWindow(everyQuote, quoteDays, firstDay, day);
+  // The source is older than the page. The numbers count only the quotes that the charts draw.
+  const firstDrawnDay = history.days[0];
+  const histories = everyQuote.map((quotes) => quotesBetween(quotes, firstDrawnDay, day));
   const compared: ComparedBond[] = keys.map((key, index) => ({ key, name: names[index], ...comparedBondSummary(histories[index]) }));
   const choices = sameTypeBonds.filter((bond) => bond.isQuoted && !keys.includes(bond.key)).map(({ key, name }): [string, string] => [key, name]);
-  const history = historyWindow(histories, quoteDays, firstDay, day);
   const rateHeader = (
     <>
       <h2>História da taxa</h2>
       <ComparedBonds bonds={compared} />
       <HistorySummary id="rate-summary" items={historySummary(histories[0], "rate", firstDay)} />
       <p id="history-reason" className="meta">
-        <RateText>{historyStartNote(chosen, firstDay)}</RateText>
+        <RateText>{historyStartNote(chosen, firstDay, quoteDays[0])}</RateText>
       </p>
     </>
   );
@@ -96,8 +99,8 @@ export async function BondHistory({ releasePath, day, quoteDays, period, chosen,
       <BondHistoryCharts
         names={names}
         history={history}
-        decisions={decisionMarks(decisions, history.days[0], day)}
-        decisionNote={decisionCoverageNote(decisions, history.days[0])}
+        decisions={decisionMarks(decisions, firstDrawnDay, day)}
+        decisionNote={decisionCoverageNote(decisions, firstDrawnDay)}
         rateHeader={rateHeader}
         priceHeader={priceHeader}
         priceNote={priceNote(chosen)}
