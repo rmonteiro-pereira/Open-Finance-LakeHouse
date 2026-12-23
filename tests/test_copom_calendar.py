@@ -9,7 +9,8 @@ import pytest
 
 from ofl.copom_calendar import YearCalendar, copom_meeting_table, load_copom_calendars
 from ofl.platform import metrics
-from ofl.transform.gold.runner import execute_models, register_copom_meetings
+from ofl.transform.gold.computed_tables import register_copom_meetings
+from ofl.transform.gold.runner import execute_models
 
 # The central bank's own list of decisions from 2020 on.
 REFERENCE = pl.read_csv(

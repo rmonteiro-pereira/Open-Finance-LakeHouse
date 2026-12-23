@@ -1,0 +1,136 @@
+"""The tables that Python computes and the gold SQL marts read by name.
+
+Some are reference tables built from rules alone. Others are calculated from silver, for the few marts that need them.
+"""
+
+from __future__ import annotations
+
+import traceback
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+from ofl.bond_identity import bond_family_table
+from ofl.copom_calendar import copom_meeting_table
+from ofl.futures_contract import di_expiry_table
+from ofl.platform.logging import get_logger
+from ofl.treasury_curve import treasury_curve_tables
+
+if TYPE_CHECKING:
+    import duckdb
+    import polars as pl
+
+log = get_logger(__name__)
+
+# The marts that read the tables of ofl/treasury_curve.py.
+TREASURY_CURVE_MARTS = ("mart_treasury_curve_terms", "mart_treasury_bond_daily")
+
+
+def register_bond_families(con: duckdb.DuckDBPyConnection) -> None:
+    """Expose the Tesouro Direto product -> Selic acronym mapping as ``dim_bond_family``."""
+    con.register("dim_bond_family", bond_family_table().to_arrow())
+
+
+DI_EXPIRY_DISAGREEMENTS = """
+    SELECT
+        registered.symbol,
+        registered.expiration_date AS registered_expiry,
+        computed.expiration_date AS computed_expiry
+    FROM dim_instrument registered
+    LEFT JOIN dim_di_expiry computed USING (symbol)
+    WHERE registered.asset = 'DI1'
+      AND registered.expiration_date IS NOT NULL
+      AND registered.expiration_date IS DISTINCT FROM computed.expiration_date
+    ORDER BY registered.symbol
+"""
+
+
+def register_di_expiries(con: duckdb.DuckDBPyConnection) -> None:
+    """Expose the expiry of every DI1 contract code as ``dim_di_expiry``."""
+    con.register("dim_di_expiry", di_expiry_table().to_arrow())
+
+
+def warn_of_di_expiry_disagreements(con: duckdb.DuckDBPyConnection) -> None:
+    """Log every DI1 contract whose registered expiry differs from the one computed from its code.
+
+    A difference means the rule or the holiday calendar is wrong, and then so are the contracts missing from the register.
+    This is not one of the ``CHECKS`` because those withhold the mart, and here the register's date, which the marts use, is still good.
+    A register that cannot be read skips the comparison and leaves the build running.
+    """
+    import duckdb
+
+    try:
+        disagreements = con.execute(DI_EXPIRY_DISAGREEMENTS).to_arrow_table()
+    except duckdb.Error as exc:
+        log.warning("di_expiry_comparison_skipped", error=str(exc))
+        return
+    if disagreements.num_rows:
+        log.warning(
+            "di_expiry_disagrees_with_register",
+            contracts=disagreements.num_rows,
+            sample=disagreements.slice(0, 5).to_pylist(),
+        )
+
+
+def register_copom_meetings(con: duckdb.DuckDBPyConnection) -> None:
+    """Expose the Copom meeting calendar as ``dim_copom_meeting``."""
+    con.register("dim_copom_meeting", copom_meeting_table().to_arrow())
+
+
+TESOURO_DIRETO_QUOTES = """
+    SELECT date, bond, maturity, sell_rate
+    FROM fact_treasury
+    WHERE source = 'tesouro_direto'
+      AND sell_rate IS NOT NULL
+      AND maturity > date
+"""
+
+
+def register_treasury_curves(con: duckdb.DuckDBPyConnection) -> None:
+    """Expose the Tesouro Direto curves as ``treasury_bond_day`` and ``treasury_curve_term``."""
+    _register_calculation(
+        con,
+        name="treasury_curves",
+        quotes_sql=TESOURO_DIRETO_QUOTES,
+        compute=_treasury_curves_by_table,
+        marts=TREASURY_CURVE_MARTS,
+    )
+
+
+def _treasury_curves_by_table(quotes: pl.DataFrame) -> dict[str, pl.DataFrame]:
+    tables = treasury_curve_tables(quotes)
+    return {"treasury_bond_day": tables.bond_days, "treasury_curve_term": tables.term_days}
+
+
+def _register_calculation(
+    con: duckdb.DuckDBPyConnection,
+    *,
+    name: str,
+    quotes_sql: str,
+    compute: Callable[[pl.DataFrame], dict[str, pl.DataFrame]],
+    marts: tuple[str, ...],
+) -> None:
+    """Read quotes, compute tables from them and expose each table under its name.
+
+    Only the interest rate pages use these tables, so a failure here leaves out ``marts`` and not the whole build.
+    Quotes that cannot be read count as a missing upstream and log ``<name>_skipped``. Any error in the calculation
+    logs ``<name>_failed`` and raises the alert of a failed check, ``<name>_can_be_computed``.
+    """
+    import duckdb
+
+    from ofl.platform.metrics import record_gold_check_failure
+
+    try:
+        quotes = con.execute(quotes_sql).pl()
+    except duckdb.Error as exc:
+        log.warning(f"{name}_skipped", error=str(exc))
+        return
+    try:
+        tables = compute(quotes)
+    except Exception as exc:  # noqa: BLE001 - whatever the mistake, the other marts must still be built
+        # The JSON log keeps only the fields it is given, so the traceback goes in as text.
+        log.error(f"{name}_failed", error=str(exc), traceback=traceback.format_exc())
+        for mart in marts:
+            record_gold_check_failure(mart, check=f"{name}_can_be_computed", violations=1)
+        return
+    for table, rows in tables.items():
+        con.register(table, rows.to_arrow())

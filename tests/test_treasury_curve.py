@@ -9,7 +9,7 @@ from deltalake import DeltaTable
 
 from ofl.business_calendar import business_days_between
 from ofl.platform import metrics
-from ofl.transform.gold import runner
+from ofl.transform.gold import computed_tables, runner
 from ofl.transform.gold.runner import _check_sql
 from ofl.treasury_curve import FIXED_TERMS_IN_YEARS, TreasuryCurveTables, treasury_curve_tables
 
@@ -255,7 +255,7 @@ def test_missing_rows_keep_the_stored_version(monkeypatch, tmp_path, *, quotes, 
 
     failures = {}
     monkeypatch.setattr(runner.log, "error", lambda event, **fields: failures.setdefault(event, []).append(fields))
-    monkeypatch.setattr(runner, "treasury_curve_tables", lambda quotes: lose_rows(treasury_curve_tables(quotes)))
+    monkeypatch.setattr(computed_tables, "treasury_curve_tables", lambda quotes: lose_rows(treasury_curve_tables(quotes)))
     _, built = _run_gold(monkeypatch, quotes, write=True)
 
     assert set(built) == {"mart_yield_curve", TERMS, BONDS} - withheld
@@ -286,8 +286,8 @@ def test_a_failed_calculation_leaves_out_only_the_two_marts(monkeypatch, calcula
     pushed = {}
     errors = []
     monkeypatch.setattr(metrics, "_push", lambda group, body: pushed.update({group: body}))
-    monkeypatch.setattr(runner.log, "error", lambda event, **fields: errors.append((event, fields)))
-    monkeypatch.setattr(runner, "treasury_curve_tables", calculation)
+    monkeypatch.setattr(computed_tables.log, "error", lambda event, **fields: errors.append((event, fields)))
+    monkeypatch.setattr(computed_tables, "treasury_curve_tables", calculation)
     _, built = _run_gold(monkeypatch, [*QUOTES, *TOTAL_LOSS_QUOTES])
     assert set(built) == {"mart_yield_curve"}
     [(event, fields)] = errors
@@ -305,7 +305,7 @@ def test_a_failed_calculation_names_the_trade_date():
 
 
 def test_anbima_rows_let_in_by_mistake_withhold_the_two_marts_and_not_the_others(monkeypatch):
-    every_source = runner.TESOURO_DIRETO_QUOTES.replace("source = 'tesouro_direto'", "true")
-    monkeypatch.setattr(runner, "TESOURO_DIRETO_QUOTES", every_source)
+    every_source = computed_tables.TESOURO_DIRETO_QUOTES.replace("source = 'tesouro_direto'", "true")
+    monkeypatch.setattr(computed_tables, "TESOURO_DIRETO_QUOTES", every_source)
     _, built = _run_gold(monkeypatch, QUOTES)
     assert set(built) == {"mart_yield_curve"}
