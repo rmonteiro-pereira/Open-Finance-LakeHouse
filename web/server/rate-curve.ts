@@ -1,6 +1,7 @@
 // The interest rate curves of each source, for the curve page. Every read names one immutable release.
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
+import type { InstrumentDay } from "../cruzeiro/domain/curve-history";
 import { SLOPE_NAMES, slopeOn, type SlopeName } from "../cruzeiro/domain/curve-slope";
 import type { CurveDay } from "../cruzeiro/domain/rate-curve";
 import { CURVE_SOURCES, CURVE_TABLES, type CurveSource, type DatedTerm } from "../cruzeiro/domain/rate-curve-rows";
@@ -8,9 +9,6 @@ import { getLatestManifestPath, readPublishedTable } from "./snapshot";
 
 /** The published days of a source and the slopes of its curve on each of them. */
 export type CurveRelease = { days: string[]; slopes: Record<SlopeName, (number | null)[]> };
-
-/** One bond or contract on the days it was quoted: day, rate and implied inflation at its maturity. */
-export type InstrumentDay = [day: string, rate: number, impliedInflation: number | null];
 
 async function currentCurvePath(): Promise<string> {
   "use cache";

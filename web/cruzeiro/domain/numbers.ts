@@ -10,6 +10,12 @@ export function shiftMonths(date: string, months: number): string {
   shifted.setUTCDate(Math.min(day, lastDay));
   return shifted.toISOString().slice(0, 10);
 }
+/** Shift a date by calendar days. */
+export function shiftDays(date: string, days: number): string {
+  const shifted = new Date(`${date}T12:00:00Z`);
+  shifted.setUTCDate(shifted.getUTCDate() + days);
+  return shifted.toISOString().slice(0, 10);
+}
 /** Calendar cutoff relative to the latest published observation. */
 export function periodStart(rows: readonly Point[], period: Period): string | null {
   const months = { Tudo: 0, "2A": 24, "1A": 12, "6M": 6 }[period];

@@ -12,6 +12,7 @@ import {
   periodPoints,
   periodStart,
   roundAxis,
+  shiftDays,
   shiftMonths,
   shortDateLabel,
   signedPoints as pointsWithSign,
@@ -269,6 +270,12 @@ test("a difference keeps its decimals without binary noise, and its halves round
   expect(basisPointText(-0.5)).toBe("−1 ponto-base");
   expect(basisPointDifference(null, 1)).toBeNull();
   expect(basisPointDifference(1, undefined)).toBeNull();
+});
+
+test("calendar days cross months and leap years", () => {
+  expect(shiftDays("2028-03-01", -1)).toBe("2028-02-29");
+  expect(shiftDays("2026-12-18", -365)).toBe("2025-12-18");
+  expect(shiftDays("2026-12-31", 1)).toBe("2027-01-01");
 });
 
 test("the short date keeps the day, the month and two digits of the year", () => {

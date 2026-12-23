@@ -1,0 +1,59 @@
+import { CURVE_PERIODS, type CurvePeriod } from "./curve-history";
+import { SLOPE_NAMES, type SlopeName } from "./curve-slope";
+import type { Query } from "./query";
+import { CURVE_NAMES, type CurveName, type CurvePoint } from "./rate-curve";
+import { CURVE_SOURCES, type CurveSource } from "./rate-curve-rows";
+import { parseChoice, parseChoiceList, ratePageQuery, requestedList, type DaySelection, type RatePageQuery } from "./rate-page-query";
+import { COMPARISON_DISTANCES, type ComparisonDistance } from "./treasury-changes";
+
+/** Three curves on one day, or one curve on several days. */
+export const CURVE_VIEWS = ["three", "many"] as const;
+export type CurveView = (typeof CURVE_VIEWS)[number];
+
+const DISTANCES = COMPARISON_DISTANCES.map(([days]) => days);
+const DEFAULT_DISTANCES: ComparisonDistance[] = ["30", "365"];
+const PERIODS = Object.keys(CURVE_PERIODS) as CurvePeriod[];
+
+/** The choices of the page that do not depend on the quotes of the day. */
+export type CurveChoices = {
+  source: CurveSource;
+  view: CurveView;
+  /** Calendar days back to each day compared, in the order they were turned on. */
+  distances: ComparisonDistance[];
+  period: CurvePeriod;
+  slope: SlopeName;
+  /** The curve of the comparison between days and of the history of one maturity. */
+  curve: CurveName;
+  /** The bond or contract asked for, which may not be on that curve. */
+  requestedKey: string;
+};
+
+/** Read the choices in the address, each with the value the page opens with when it is absent or unknown. */
+export function readCurveChoices(query: Query): CurveChoices {
+  const [curve = "", requestedKey = ""] = requestedList(query, "curve");
+  return {
+    source: parseChoice(query, "source", CURVE_SOURCES, "tesouro"),
+    view: parseChoice(query, "view", CURVE_VIEWS, "three"),
+    distances: parseChoiceList(query, "compare", DISTANCES, DEFAULT_DISTANCES),
+    period: parseChoice(query, "period", PERIODS, "1A"),
+    slope: parseChoice(query, "slope", SLOPE_NAMES, "2-5"),
+    curve: CURVE_NAMES.find((name) => name === curve) ?? "nominal",
+    requestedKey,
+  };
+}
+
+/** A curve and one of its bonds or contracts share a field of the address, because a click on the chart chooses both. */
+export function curveAddress(curve: CurveName, key: string): string {
+  return key ? `${curve},${key}` : curve;
+}
+
+/** The point whose history is shown: the one asked for or, when the curve does not have it, the longest without half-yearly interest. */
+export function chosenPoint(points: CurvePoint[], requestedKey: string): CurvePoint | undefined {
+  return points.find(({ key }) => key === requestedKey) ?? points.findLast(({ hasCoupons }) => !hasCoupons);
+}
+
+/** The canonical address of the page. */
+export function curvePageQuery(selection: DaySelection, pinned: string[], choices: CurveChoices, chosenKey: string): RatePageQuery {
+  const { source, view, distances, period, slope, curve } = choices;
+  return ratePageQuery(selection, pinned, { source, view, compare: distances, period, slope, curve: curveAddress(curve, chosenKey) });
+}

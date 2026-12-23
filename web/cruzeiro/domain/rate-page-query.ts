@@ -1,4 +1,4 @@
-import { dateLabel } from "./numbers";
+import { dateLabel, shiftDays } from "./numbers";
 import { field, type Query } from "./query";
 
 /** A chart with more lines than this can no longer be read, so the controls stop offering new days. */
@@ -198,9 +198,7 @@ export function parsePinnedDays(query: Query, publishedDays: string[]): string[]
 
 /** The published day a number of calendar days before another, or undefined when the data starts later. */
 export function publishedDayBefore(day: string, calendarDays: number, publishedDays: string[]): string | undefined {
-  const target = new Date(`${day}T12:00:00Z`);
-  target.setUTCDate(target.getUTCDate() - calendarDays);
-  return publishedDayUpTo(target.toISOString().slice(0, 10), publishedDays);
+  return publishedDayUpTo(shiftDays(day, -calendarDays), publishedDays);
 }
 
 /** The days a comparison draws: the main day, the chosen distances and the pinned days, each once and up to the limit. */
