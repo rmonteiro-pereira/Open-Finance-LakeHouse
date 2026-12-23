@@ -31,14 +31,19 @@ function dayBonds(day) {
   const bondDays = keys.map((key) => ({ trade_date: day, bond_key: key, business_days: 1261, first_quote_date: key === "LTN:2033-01-01" ? "2026-12-17" : "2020-01-02" }));
   return treasuryDay(quotes, hasNewMarts ? bondDays : []);
 }
+/** Which reads fail, as the readers say it: with null. */
+const nothingLost = { days: [], histories: [], unquoted: false };
+let lost = nothingLost;
 mock.module("../../server/treasury-prices", () => ({
   getTreasuryReleasePath: async () => "manifest.json",
   getTreasuryReleaseAt: async () => ({ bonds: [...bonds, reserve], quoteDays: DAYS }),
-  getTreasuryDayAt: async (_path, day) => dayBonds(day),
-  getUnquotedBondsAt: async () => [unquotedBond(reserve)],
-  getTreasuryHistoryAt: async () => "",
+  getTreasuryDayAt: async (_path, day) => (lost.days.includes(day) ? null : dayBonds(day)),
+  getUnquotedBondsAt: async () => (lost.unquoted ? null : [unquotedBond(reserve)]),
   // The oldest quote is from before the first day of the page, so no number of the page may count it.
-  treasuryHistory: () => ({ quotes: ["2026-10-01", ...DAYS].map((date) => ({ date, yield: date < DAYS[0] ? 20 : 13.5, buy_rate: 13.4, sell_price: date < DAYS[0] ? 999 : 800 })), flows: [] }),
+  getBondHistoryOrNull: async (_path, key) =>
+    lost.histories.includes(key)
+      ? null
+      : { quotes: ["2026-10-01", ...DAYS].map((date) => ({ date, yield: date < DAYS[0] ? 20 : 13.5, buy_rate: 13.4, sell_price: date < DAYS[0] ? 999 : 800 })), flows: [] },
 }));
 const decision = { meeting_date: "2026-12-16", effective_date: "2026-12-17", selic_target: 13.75, previous_target: 14, in_force_since: "2026-12-17" };
 let copom = { decisions: [decision], meetingDates: ["2026-12-16", "2027-01-27"] };
@@ -131,6 +136,28 @@ const early = await open({ day: "2020-01-04" });
 expect(early.text).toContain("Sem dado em 04/01/2020. Os dados começam em 18/11/2026.");
 expect(early.text).toContain("Ir para o primeiro dia");
 expect(early.html).not.toContain('id="title-results"');
+
+// A day that cannot be read keeps the controls, so that the reader can choose another one. So does a comparison or a bond without quotes that cannot be read.
+for (const failure of [{ days: ["2026-12-18"] }, { days: ["2026-11-18"] }, { unquoted: true }]) {
+  lost = { ...nothingLost, ...failure };
+  const broken = await open({ type: "selic", distance: "30" });
+  expect(broken.text).toContain("Tesouro Direto: não foi possível ler as taxas agora.");
+  expect(broken.text).toContain("Tente de novo em alguns minutos, ou escolha outro dia ou outra comparação.");
+  expect(broken.html).toContain('id="day"');
+  expect(broken.html).toContain('value="18/12/2026"');
+  expect(broken.html).toMatch(/aria-pressed="true"[^>]*>Selic</);
+  expect(broken.text).toContain("Selic meta: 13,75% desde 17/12/2026");
+  expect(broken.html).not.toContain('id="title-results"');
+  expect(charts).toHaveLength(0);
+}
+// A history that cannot be read takes only its own charts.
+lost = { ...nothingLost, histories: ["LTN:2028-01-01"] };
+const withoutHistory = await open({ bond: "LTN:2032-01-01", others: "LTN:2028-01-01" });
+expect(withoutHistory.text).toContain("Não foi possível ler agora a história da taxa e do preço. Tente de novo em alguns minutos.");
+expect(withoutHistory.text).toContain("Todos os títulos do dia · 8");
+expect(withoutHistory.html).toContain('id="day"');
+expect(charts).toHaveLength(1);
+lost = nothingLost;
 
 const loading = await open({ state: "loading" });
 expect(loading.text).toContain("Carregando os títulos");

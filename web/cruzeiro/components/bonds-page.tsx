@@ -4,7 +4,7 @@ import { getTreasuryDayAt, getTreasuryReleaseAt, getUnquotedBondsAt } from "../.
 import { selicOnDay, selicTargetSentence, type CopomDecisions } from "../domain/copom-decisions";
 import { dateLabel } from "../domain/numbers";
 import type { Query } from "../domain/query";
-import { closedDayNotice, COMPARISON_DISTANCES, publishedDayBefore, selectDay, type DaySelection } from "../domain/rate-page-query";
+import { closedDayNotice, COMPARISON_DISTANCES, publishedDayBefore, selectDay, shownDay, type DaySelection } from "../domain/rate-page-query";
 import { BOND_TYPES, BOND_TYPE_NAMES, type BondType } from "../domain/treasury-bonds";
 import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices, type BondsChoices } from "../domain/treasury-bonds-query";
 import { bondChanges, missingValueReasons, openingSentence } from "../domain/treasury-changes";
@@ -36,7 +36,7 @@ const CALCULATION_NOTES = [
   "Prazo em anos de 252 dias úteis, até a data de vencimento do arquivo. Dias úteis seguem os feriados nacionais do calendário da curva. No Educa+ e Renda+, o vencimento é a última parcela; não calculamos o início dos pagamentos.",
 ];
 
-type DayData = { bonds: DayBond[]; earlierBonds: DayBond[]; copom: CopomDecisions };
+type DayData = { read: { bonds: DayBond[]; earlierBonds: DayBond[] } | null; copom: CopomDecisions };
 
 function typeNote(type: BondType, copom: CopomDecisions, day: string): string {
   const target = type === "selic" ? ` ${selicTargetSentence(selicOnDay(copom, day))}` : "";
@@ -76,17 +76,41 @@ function NoQuotes() {
   );
 }
 
-/** A day before the first quote: the controls stay, and the results give place to the reason. */
-function BondsBeforeFirstDay({ selection, controls }: { selection: DaySelection; controls: ReactNode }) {
-  const requested = dateLabel(selection.requested);
+type BondsWithoutResultsProps = {
+  selection: DaySelection;
+  choices: BondsChoices;
+  earlierDay?: string;
+  copom: CopomDecisions;
+  closing: string;
+  reading: string;
+  /** Takes the place of the results. */
+  empty?: ReactNode;
+};
+
+/** A day that has nothing to show. The controls stay where they are on every other day, so the reader can choose another one and keeps the keyboard focus. */
+function BondsWithoutResults({ selection, choices, earlierDay, copom, closing, reading, empty }: BondsWithoutResultsProps) {
   return (
-    <RateScreen current="titulos" closing={`Tesouro Direto: sem dado em ${requested}.`} reading="Escolha um dia com taxas publicadas.">
-      {controls}
-      <EmptyDay reason={`Sem dado em ${requested}. Os dados começam em ${dateLabel(selection.first)}.`} />
-    </RateScreen>
+    <UrlState query={bondsPageQuery(selection, choices, null, [])}>
+      <DayState selection={selection} notice="">
+        <RateScreen current="titulos" closing={closing} reading={reading}>
+          <BondsControls choices={choices} earlierDay={earlierDay} note={typeNote(choices.type, copom, shownDay(selection))} />
+          {empty}
+        </RateScreen>
+      </DayState>
+    </UrlState>
   );
 }
 
+/** A day before the first quote. */
+function BondsBeforeFirstDay({ selection, choices, copom }: { selection: DaySelection; choices: BondsChoices; copom: CopomDecisions }) {
+  const requested = dateLabel(selection.requested);
+  const empty = <EmptyDay reason={`Sem dado em ${requested}. Os dados começam em ${dateLabel(selection.first)}.`} />;
+  return (
+    <BondsWithoutResults selection={selection} choices={choices} copom={copom} closing={`Tesouro Direto: sem dado em ${requested}.`} reading="Escolha um dia com taxas publicadas." empty={empty} />
+  );
+}
+
+/** Both days with their bonds. The bonds are null when a day or a history that they need could not be read. */
 async function readDay(releasePath: string, day: string, earlierDay: string | undefined): Promise<DayData> {
   const release = await getTreasuryReleaseAt(releasePath);
   const [quoted, unquoted, earlierBonds, copom] = await Promise.all([
@@ -95,7 +119,8 @@ async function readDay(releasePath: string, day: string, earlierDay: string | un
     earlierDay ? getTreasuryDayAt(releasePath, earlierDay) : [],
     getCopomDecisionsAt(releasePath),
   ]);
-  return { bonds: [...quoted, ...unquoted], earlierBonds, copom };
+  const read = quoted && unquoted && earlierBonds && { bonds: [...quoted, ...unquoted], earlierBonds };
+  return { read, copom };
 }
 
 /** Every Tesouro Direto bond on one day. The server reads two days and the histories on screen, and sends only what the page shows. */
@@ -104,20 +129,17 @@ export async function BondsPage({ releasePath, query }: { releasePath: string; q
   const selection = selectDay(query, release.quoteDays);
   if (!selection) return <NoQuotes />;
   const choices = readBondsChoices(query);
-  if (!selection.hasData) {
-    const note = typeNote(choices.type, await getCopomDecisionsAt(releasePath), selection.requested);
-    return (
-      <UrlState query={bondsPageQuery(selection, choices, null, [])}>
-        <DayState selection={selection} notice="">
-          <BondsBeforeFirstDay selection={selection} controls={<BondsControls choices={choices} note={note} />} />
-        </DayState>
-      </UrlState>
-    );
-  }
+  if (!selection.hasData) return <BondsBeforeFirstDay selection={selection} choices={choices} copom={await getCopomDecisionsAt(releasePath)} />;
 
   const { day, first, last } = selection;
   const earlierDay = publishedDayBefore(day, Number(choices.distance), release.quoteDays);
-  const { bonds, earlierBonds, copom } = await readDay(releasePath, day, earlierDay);
+  const { read, copom } = await readDay(releasePath, day, earlierDay);
+  if (!read) {
+    const closing = "Tesouro Direto: não foi possível ler as taxas agora.";
+    const reading = "Tente de novo em alguns minutos, ou escolha outro dia ou outra comparação.";
+    return <BondsWithoutResults selection={selection} choices={choices} earlierDay={earlierDay} copom={copom} closing={closing} reading={reading} />;
+  }
+  const { bonds, earlierBonds } = read;
   const shown = bondChanges(bondsOfType(bonds, choices.type), earlierBonds);
   const chosen = chosenBond(query, shown);
   const others = chosen ? comparedBonds(query, chosen, release.bonds) : [];

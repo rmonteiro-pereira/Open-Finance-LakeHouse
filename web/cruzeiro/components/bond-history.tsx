@@ -1,4 +1,4 @@
-import { getTreasuryHistoryAt, treasuryHistory } from "../../server/treasury-prices";
+import { getBondHistoryOrNull } from "../../server/treasury-prices";
 import { decisionCoverageNote, decisionMarks, type CopomDecision } from "../domain/copom-decisions";
 import { bondDisplayName, type TreasuryBond } from "../domain/treasury-bonds";
 import { BOND_PERIODS, comparedBondSummary, historyStartNote, historySummary, historyWindow, periodFirstDay, priceNote, quotesBetween } from "../domain/treasury-bond-history";
@@ -14,6 +14,7 @@ import { RateText } from "./rate-text";
 const PERIOD_OPTIONS = (Object.keys(BOND_PERIODS) as HistoryPeriod[]).map((period) => [period, period, PERIOD_NAMES[period]] as const);
 
 const NO_QUOTES = "sem dado: título sem cotação no período.";
+const UNREADABLE_HISTORY = "Não foi possível ler agora a história da taxa e do preço. Tente de novo em alguns minutos.";
 
 type BondHistoryProps = {
   releasePath: string;
@@ -27,16 +28,14 @@ type BondHistoryProps = {
   decisions: CopomDecision[] | null;
 };
 
-async function readQuotes(releasePath: string, key: string) {
-  return treasuryHistory(await getTreasuryHistoryAt(releasePath, key), key).quotes;
-}
-
 /** How the rate and the price of the chosen bond moved, alone or beside up to three others of its type. */
 export async function BondHistory({ releasePath, day, quoteDays, period, chosen, others, sameTypeBonds, decisions }: BondHistoryProps) {
   const firstDay = periodFirstDay(day, period);
   const names = [chosen.name, ...others.map((bond) => bondDisplayName(bond.name, bond.maturity))];
   const keys = [chosen.key, ...others.map((bond) => bond.key)];
-  const everyQuote = await Promise.all(keys.map((key) => readQuotes(releasePath, key)));
+  const read = await Promise.all(keys.map((key) => getBondHistoryOrNull(releasePath, key)));
+  const everyQuote = read.flatMap((rows) => (rows ? [rows.quotes] : []));
+  if (everyQuote.length < keys.length) return <p className="meta">{UNREADABLE_HISTORY}</p>;
   const history = historyWindow(everyQuote, quoteDays, firstDay, day);
   // The source is older than the page. The numbers count only the quotes that the charts draw.
   const firstDrawnDay = history.days[0];
