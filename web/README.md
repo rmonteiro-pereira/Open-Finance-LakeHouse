@@ -93,11 +93,13 @@ Parts for the three interest rate pages (Curva de juros at `/renda-fixa`, Copom 
 
 - `components/rate-screen.tsx` holds the page frame and the tabs, which are links between routes. The styles in `app/reference-rate-pages.css` and `app/rate-pages.css` apply only inside this frame.
 - `components/rate-numbers.tsx`, `calculation-notes.tsx` and `rate-text.tsx` draw the five numbers, the "Como calculamos" block and text whose dates never split across lines.
-- `components/day-control.tsx` holds the day control, its message and the state before the first day. `selectDay` in `domain/rate-page-query.ts` resolves the `day` field against the published days on the server; the browser receives only the neighbouring days and never works out a market holiday.
-- `UrlOptions` in `components/url-controls.tsx` is a row of visible buttons. `components/toggle-chips.tsx` turns chart lines on and off, `pinned-days.tsx` keeps up to five days on a chart, and `line-swatch.tsx` draws a line's sample.
+- `components/day-control.tsx` holds the day control, its message and the state before the first day. `selectDay` in `domain/rate-page-query.ts` resolves the `day` field against the published days on the server; the browser receives only up to ten published days on each side and never works out a market holiday. `changeDayField` in the same file decides what the date field shows after each event.
+- `components/rate-options.tsx` is a row of visible buttons, one per choice. `components/toggle-chips.tsx` turns chart lines on and off, `pinned-days.tsx` keeps up to five days on a chart, and `line-swatch.tsx` draws a line's sample.
 - `components/rate-loading.tsx` draws the loading blocks. It replaces every digit of its sample texts, so no number appears before the data.
 
-Address fields: `day` (`YYYY-MM-DD`; absent or invalid means the last published day; a closed day shows the published one before it, with a message), `pinned` (published days separated by commas) and lists of choices separated by commas, where `none` means that all are off. Unknown values fall back to the page's default.
+Address fields: `day` (`YYYY-MM-DD`; absent or invalid means the last published day; a closed day shows the published one before it, with a message), `pinned` (published days separated by commas) and lists of choices separated by commas, where `none` means that all are off. Unknown values fall back to the page's default. A page passes `UrlState` the canonical address that `ratePageQuery` builds from the checked values.
+
+`UrlState` remembers the last query asked for (`domain/requested-query.ts`), and every URL control on the site builds on it, so a second change made before the server answers keeps the first. When all navigations have ended, the query on screen counts again.
 
 Treasury histories label month starts at their true calendar positions, skipping labels closer than 88 pixels. Price and flow ticks carry R$ (and the flow scale); rate ticks carry %. End labels include the last displayed quote date. Periods count back from the
 last observation, including on matured titles, which state that anchor visibly. The maturity curve labels every calendar year, including years with no maturity; dense labels stagger rather than

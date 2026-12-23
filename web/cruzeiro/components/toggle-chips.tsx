@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { choiceListValue, toggledChoices } from "../domain/rate-page-query";
+import { toggledChoice } from "../domain/rate-page-query";
 import { dateLabel } from "../domain/numbers";
 import { useUrlField } from "./url-controls";
 
@@ -41,7 +41,15 @@ export function ToggleChips({ label, chips, id, children, onToggle }: ChipGroupP
   return (
     <div className="curve-tags" id={id} role="group" aria-label={label}>
       {chips.map((chip) => (
-        <button type="button" key={chip.value} aria-pressed={chip.pressed} aria-label={chip.spokenName} disabled={chip.disabled} onClick={chip.fixed ? undefined : () => onToggle(chip.value)}>
+        <button
+          type="button"
+          key={chip.value}
+          aria-pressed={chip.pressed}
+          aria-label={chip.spokenName}
+          disabled={chip.disabled}
+          aria-disabled={chip.fixed}
+          onClick={chip.fixed ? undefined : () => onToggle(chip.value)}
+        >
           {chip.sample}
           {chip.label}
           {chip.day && <time dateTime={chip.day}>{shortDayLabel(chip.day)}</time>}
@@ -52,8 +60,8 @@ export function ToggleChips({ label, chips, id, children, onToggle }: ChipGroupP
   );
 }
 
-/** Chips whose lines need other data, so the ones that are on live in the address. */
-export function UrlToggleChips({ field, selected, ...group }: ChipGroupProps & { field: string; selected: string[] }) {
+/** Chips whose lines need other data. The ones that are on live in the address, in a list field that `ratePageQuery` wrote. */
+export function UrlToggleChips({ field, ...group }: ChipGroupProps & { field: string }) {
   const update = useUrlField();
-  return <ToggleChips {...group} onToggle={(value) => update(field, choiceListValue(toggledChoices(selected, value)))} />;
+  return <ToggleChips {...group} onToggle={(value) => update(field, (requested) => toggledChoice(requested, field, value))} />;
 }

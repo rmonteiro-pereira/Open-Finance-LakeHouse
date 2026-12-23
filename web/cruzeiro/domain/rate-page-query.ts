@@ -7,21 +7,45 @@ export const MAX_COMPARED_DAYS = 5;
 /** Written in the address when a person turns every choice off, because an absent field means the page's default choices. */
 const NO_CHOICES = "none";
 
-/** The day a rate page shows, with the published days its control can move to. */
-export type DaySelection = {
-  /** The published day on screen. Before the first published day it is the requested day, which has no data. */
-  day: string;
-  /** The day the reader asked for. It differs from `day` when nothing was published on it. */
-  requested: string;
-  hasData: boolean;
-  first: string;
-  last: string;
-  previous: string;
-  next: string;
+const NUMBERS_IN_WORDS = ["nenhuma", "uma", "duas", "três", "quatro", "cinco", "seis"];
+const MAX_COMPARED_DAYS_IN_WORDS = NUMBERS_IN_WORDS[MAX_COMPARED_DAYS];
+
+/** Why no other day fits on a chart, for a page that calls them lines and for one that calls them dates. */
+export const COMPARISON_LIMIT_REASONS = {
+  lines: `Máximo de ${MAX_COMPARED_DAYS_IN_WORDS} linhas. Tire uma data para acrescentar outra.`,
+  days: `Máximo de ${MAX_COMPARED_DAYS_IN_WORDS} datas. Tire uma para acrescentar outra.`,
 };
 
-/** What a date typed by the reader means for the page. */
-export type TypedDay = { kind: "invalid" } | { kind: "unchanged" } | { kind: "move"; day: string };
+/** Published days sent to the browser on each side of the day on screen, enough for quick clicks on the arrows while the server answers. */
+const NEARBY_DAYS = 10;
+
+type PublishedRange = {
+  /** The day the reader asked for. It differs from the day on screen when nothing was published on it. */
+  requested: string;
+  first: string;
+  last: string;
+  /** Published days around the one on screen, in date order. */
+  nearby: string[];
+};
+
+/** The day a rate page shows. Before the first published day there is no day to show, only the requested one. */
+export type DaySelection = (PublishedRange & { hasData: true; day: string }) | (PublishedRange & { hasData: false });
+
+declare const CHECKED: unique symbol;
+/** The address of a rate page. Only `ratePageQuery` makes one, so an unread address cannot reach the controls. */
+export type RatePageQuery = Record<string, string> & { readonly [CHECKED]: true };
+
+/** The date field: what it says, whether the page has not read it yet and whether it was refused. */
+export type DayField = { text: string; isUnread: boolean; isInvalid: boolean };
+
+type DayFieldEvent =
+  | { type: "typed"; text: string }
+  /** The reader pressed Enter or left the field. */
+  | { type: "left"; selection: DaySelection }
+  /** Another control asked for this day. */
+  | { type: "asked"; day: string }
+  /** Every navigation ended, on the same day or on another one. */
+  | { type: "arrived"; selection: DaySelection; isAnotherDay: boolean };
 
 function isCalendarDay(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -35,37 +59,93 @@ function publishedDayUpTo(day: string, publishedDays: string[]): string | undefi
   return publishedDays.findLast((published) => published <= day);
 }
 
-/** Resolve the `day` field against the published days. An invalid or absent day shows the last one. Without published days there is nothing to select. */
+/** The day an address asks for. An invalid or absent day means the last published one. */
+function requestedDay(query: Query, last: string): string {
+  const address = field(query, "day");
+  return isCalendarDay(address) ? address : last;
+}
+
+/** Resolve the `day` field against the published days. Without published days there is nothing to select. */
 export function selectDay(query: Query, publishedDays: string[]): DaySelection | null {
   if (!publishedDays.length) return null;
   const first = publishedDays[0];
   const last = publishedDays[publishedDays.length - 1];
-  const address = field(query, "day");
-  const requested = isCalendarDay(address) ? address : last;
+  const requested = requestedDay(query, last);
   const index = publishedDays.findLastIndex((published) => published <= requested);
-  return {
-    day: publishedDays[index] ?? requested,
-    requested,
-    hasData: index >= 0,
-    first,
-    last,
-    previous: publishedDays[Math.max(0, index - 1)],
-    next: publishedDays[Math.min(publishedDays.length - 1, index + 1)],
-  };
+  const nearby = publishedDays.slice(Math.max(0, index - NEARBY_DAYS), index + NEARBY_DAYS + 1);
+  const range = { requested, first, last, nearby };
+  return index < 0 ? { ...range, hasData: false } : { ...range, hasData: true, day: publishedDays[index] };
 }
 
-/** Read a date typed as day/month/year or year-month-day. */
-export function readTypedDay(text: string, selection: DaySelection): TypedDay {
+/** The date the control shows: the day on screen or, without data, the one the reader asked for. */
+export function shownDay(selection: DaySelection): string {
+  return selection.hasData ? selection.day : selection.requested;
+}
+
+/**
+ * The published day one step from the last requested one, or null when it is too far from the day on screen to know.
+ * Before the first published day both arrows lead to the first.
+ */
+export function neighbouringDay({ nearby, first, last }: DaySelection, query: Query, step: -1 | 1): string | null {
+  const requested = requestedDay(query, last);
+  const start = nearby[0];
+  const end = nearby[nearby.length - 1];
+  const isKnown = (requested >= start || start === first) && (requested <= end || end === last);
+  if (!isKnown) return null;
+  const target = nearby.findLastIndex((published) => published <= requested) + step;
+  if (target < 0) return start === first ? first : null;
+  if (target >= nearby.length) return end === last ? last : null;
+  return nearby[target];
+}
+
+/** The `day` value that leads to a day, or null when it is already the requested one. The last day needs no value, so a shared link follows new publications. */
+export function dayAddress(day: string, query: Query, last: string): string | null {
+  if (day === requestedDay(query, last)) return null;
+  return day === last ? "" : day;
+}
+
+/** Read a date typed as day/month/year or year-month-day, or null when it does not exist. */
+export function readTypedDay(text: string): string | null {
   const parts = text.trim().split(/[/-]/);
   const day = parts[0].length === 4 ? parts.join("-") : parts.reverse().join("-");
-  if (!isCalendarDay(day)) return { kind: "invalid" };
-  return day === selection.requested ? { kind: "unchanged" } : { kind: "move", day };
+  return isCalendarDay(day) ? day : null;
+}
+
+/** The date field with a day the page knows. */
+export function dayFieldFor(day: string): DayField {
+  return { text: dateLabel(day), isUnread: false, isInvalid: false };
+}
+
+/** The date field after an event, and the day the page must ask for, if any. */
+export function changeDayField(current: DayField, event: DayFieldEvent): { field: DayField; askedDay: string | null } {
+  if (event.type === "typed") return { field: { ...current, text: event.text, isUnread: true }, askedDay: null };
+  if (event.type === "asked") return { field: dayFieldFor(event.day), askedDay: event.day };
+  if (event.type === "arrived") {
+    // A date being typed wins over the answer to an earlier click. A refusal stays until the day changes.
+    const isKept = current.isUnread || (current.isInvalid && !event.isAnotherDay);
+    return { field: isKept ? current : dayFieldFor(shownDay(event.selection)), askedDay: null };
+  }
+  // Leaving the field after Enter must not ask for the same day twice.
+  if (!current.isUnread) return { field: current, askedDay: null };
+  const typed = readTypedDay(current.text);
+  if (typed === null) return { field: { ...current, isUnread: false, isInvalid: true }, askedDay: null };
+  // A closed day typed again is already answered by the day on screen.
+  const isAnswered = typed === event.selection.requested;
+  return { field: dayFieldFor(isAnswered ? shownDay(event.selection) : typed), askedDay: typed };
 }
 
 /** The sentence for a day without quotes, or an empty text when the requested day is on screen. */
-export function closedDayNotice({ day, requested, hasData }: DaySelection): string {
-  if (!hasData || day === requested) return "";
-  return `Sem cotação em ${dateLabel(requested)}. Mostramos o dia anterior com dado: ${dateLabel(day)}.`;
+export function closedDayNotice(selection: DaySelection): string {
+  if (!selection.hasData || selection.day === selection.requested) return "";
+  return `Sem cotação em ${dateLabel(selection.requested)}. Mostramos o dia anterior com dado: ${dateLabel(selection.day)}.`;
+}
+
+/** Build the canonical address of a page from its checked day, pinned days and choices. A list of choices is written even when empty. */
+export function ratePageQuery(selection: DaySelection, pinned: readonly string[], choices: Record<string, string | readonly string[]>): RatePageQuery {
+  const fields = Object.entries(choices).map(([name, choice]) => [name, typeof choice === "string" ? choice : choiceListValue(choice)]);
+  if (selection.requested !== selection.last) fields.push(["day", selection.requested]);
+  if (pinned.length) fields.push(["pinned", pinned.join(",")]);
+  return Object.fromEntries(fields) as RatePageQuery;
 }
 
 /** Read one choice, falling back to the page's default when the address holds an unknown one. */
@@ -82,13 +162,31 @@ export function parseChoiceList<Choice extends string>(query: Query, name: strin
 }
 
 /** The address value for a list of choices. */
-export function choiceListValue(choices: readonly string[]): string {
+function choiceListValue(choices: readonly string[]): string {
   return choices.join(",") || NO_CHOICES;
 }
 
-/** Turn one choice on or off, keeping the order of the others. */
-export function toggledChoices(choices: readonly string[], choice: string): string[] {
-  return choices.includes(choice) ? choices.filter((value) => value !== choice) : [...choices, choice];
+function requestedList(query: Query, name: string): string[] {
+  const address = field(query, name);
+  return address && address !== NO_CHOICES ? address.split(",") : [];
+}
+
+/** The value of a list field after turning one choice on or off. A new choice goes to the end, so the other lines keep their colours. */
+export function toggledChoice(query: Query, name: string, choice: string): string {
+  const choices = requestedList(query, name);
+  return choiceListValue(choices.includes(choice) ? choices.filter((value) => value !== choice) : [...choices, choice]);
+}
+
+/** The `pinned` value with one more day, or null when it is already there or no other day fits. */
+export function pinnedWith(query: Query, day: string): string | null {
+  const pinned = requestedList(query, "pinned");
+  return pinned.includes(day) || pinned.length >= MAX_COMPARED_DAYS ? null : [...pinned, day].join(",");
+}
+
+/** The `pinned` value without one day, or null when it is already out. */
+export function pinnedWithout(query: Query, day: string): string | null {
+  const pinned = requestedList(query, "pinned");
+  return pinned.includes(day) ? pinned.filter((value) => value !== day).join(",") : null;
 }
 
 /** Read the days kept on the chart. A day without published data is dropped. */

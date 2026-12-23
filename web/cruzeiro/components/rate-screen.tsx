@@ -18,7 +18,7 @@ const PAGE_CLASSES: Record<RatePage, string> = {
 };
 
 /** Links between the three interest rate pages, with the open one marked. */
-export function RateTabs({ current }: { current: RatePage }) {
+function RateTabs({ current }: { current: RatePage }) {
   return (
     <nav className="tabs" aria-label="Seções de renda fixa">
       {RATE_PAGES.map(({ page, label, href }) => (

@@ -1,12 +1,16 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, type ReactNode } from "react";
-import { queryHref, type Query } from "../domain/query";
+import { createContext, useContext, useLayoutEffect, useMemo, useState, useTransition, type ReactNode } from "react";
+import { queryHref, type ParsedQuery, type Query } from "../domain/query";
+import type { RatePageQuery } from "../domain/rate-page-query";
+import { trackRequestedQuery, type RequestedQuery } from "../domain/requested-query";
 import { Tabs } from "@base-ui/react/tabs";
 import { Choice } from "./choice";
 
-const UrlContext = createContext<Query>({});
+/** The query the controls build on, and how they start a navigation so that its end can be noticed. */
+export const UrlContext = createContext<{ requested: RequestedQuery; startNavigation: (navigate: () => void) => void } | null>(null);
+const NavigationPending = createContext(false);
 const periodNames: Record<string, string> = {
   "6M": "Últimos 6 meses",
   "1A": "Último ano",
@@ -14,42 +18,48 @@ const periodNames: Record<string, string> = {
   Tudo: "Todo o histórico",
 };
 /** Share canonical server-parsed URL values with every interactive control. */
-export function UrlState({ query, children }: { query: Query; children: ReactNode }) {
-  return <UrlContext.Provider value={query}>{children}</UrlContext.Provider>;
+export function UrlState({ query, children }: { query: ParsedQuery | RatePageQuery; children: ReactNode }) {
+  const [requested] = useState(() => trackRequestedQuery(query));
+  const [isPending, startNavigation] = useTransition();
+  const value = useMemo(() => ({ requested, startNavigation }), [requested, startNavigation]);
+  // The query on screen counts only once every navigation has ended, because an earlier answer can arrive while a later one is pending.
+  // The end is noticed by itself too: a navigation may finish on the query it started from. The back button changes the query with nothing pending.
+  useLayoutEffect(() => {
+    if (!isPending) requested.settle(query);
+  }, [isPending, query, requested]);
+  return (
+    <UrlContext.Provider value={value}>
+      <NavigationPending.Provider value={isPending}>{children}</NavigationPending.Provider>
+    </UrlContext.Provider>
+  );
 }
-/** Update one validated public URL field while preserving supported selections. */
+/** Whether a change made by the controls of this page is still waiting for the server. */
+export function useNavigationPending(): boolean {
+  return useContext(NavigationPending);
+}
+/** A new field value, or how to work it out from the last requested query. Null asks for nothing. */
+type FieldChange = string | ((requested: Query) => string | null);
+/** Update one validated public URL field while preserving supported selections, including those still waiting for the server. */
 export function useUrlField() {
   const router = useRouter();
   const pathname = usePathname();
-  const query = useContext(UrlContext);
-  return (field: string, value: string) => {
+  const state = useContext(UrlContext);
+  return (field: string, change: FieldChange) => {
+    const requested = state?.requested ?? trackRequestedQuery({});
+    const value = typeof change === "string" ? change : change(requested.current());
+    if (value === null) return;
     const updates: Record<string, string> = { [field]: value };
     if (!["page", "tab", "period", "comparison", "second", "selected", "marked", "columns", "highlight"].includes(field)) updates.page = "";
-    router.push(queryHref(pathname, query, updates), { scroll: false });
+    const href = queryHref(pathname, requested.request(updates), {});
+    const navigate = () => router.push(href, { scroll: false });
+    if (state) state.startNavigation(navigate);
+    else navigate();
   };
 }
 /** Select a filter directly in the URL. */
 export function UrlChoice(props: { field: string; label: string; value: string; options: [string, string][] }) {
   const update = useUrlField();
   return <Choice {...props} onChange={(value) => update(props.field, value)} />;
-}
-/** One option of a row of buttons: address value, visible text and, for a short text, the name a screen reader says. */
-export type UrlOption = readonly [value: string, text: string, spokenName?: string];
-/** Select one option in the URL from a row of buttons that are all visible. */
-export function UrlOptions({ field, label, value, options, id }: { field: string; label: string; value: string; options: readonly UrlOption[]; id?: string }) {
-  const update = useUrlField();
-  function choose(next: string) {
-    if (next !== value) update(field, next);
-  }
-  return (
-    <div className="options" id={id} role="group" aria-label={label}>
-      {options.map(([key, text, spokenName]) => (
-        <button type="button" key={key} aria-pressed={key === value} aria-label={spokenName} onClick={() => choose(key)}>
-          {text}
-        </button>
-      ))}
-    </div>
-  );
 }
 /** Calendar periods remain shareable and survive tab changes. */
 export function PeriodControl({ value }: { value: string }) {

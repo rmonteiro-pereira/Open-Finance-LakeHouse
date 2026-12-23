@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement as h } from "react";
 import { closedDayNotice, selectDay } from "../domain/rate-page-query";
-import { addressesAfterClick, renderAtAddress } from "../test-support/browser-address.mjs";
+import { addressesAfterClicks, renderAtAddress } from "../test-support/browser-address.mjs";
 import { DayControl, DayNotice, DayState, EmptyDay } from "./day-control";
 
 const publishedDays = ["2025-12-19", "2025-12-22", "2025-12-23", "2025-12-26"];
@@ -37,10 +37,10 @@ test("a day before the first keeps the asked date, says why and offers the first
   expect(html.replace(/<[^>]+>/g, "")).toContain(`${reason}Ir para o primeiro dia`);
 });
 
-function addressesFromDay(day, Control, props, name) {
+function addressesFromDay(day, Control, props, ...names) {
   const selection = selectDay({ day }, publishedDays);
   const wrap = (control) => h(DayState, { selection, notice: "" }, control);
-  return addressesAfterClick(Control, props, name, { query: { source: "di", ...(day && { day }) }, wrap });
+  return addressesAfterClicks(Control, props, names, { query: { source: "di", ...(day && { day }) }, wrap });
 }
 
 test("the arrows follow the published days, not the calendar", () => {
@@ -48,6 +48,22 @@ test("the arrows follow the published days, not the calendar", () => {
   expect(addressesFromDay("2025-12-22", DayControl, control, "Dia anterior")).toEqual(["/renda-fixa?source=di&day=2025-12-19"]);
   expect(addressesFromDay("2025-12-22", DayControl, control, "Dia seguinte")).toEqual(["/renda-fixa?source=di&day=2025-12-23"]);
   expect(addressesFromDay("2025-12-19", DayControl, control, "Dia anterior")).toEqual([]);
+});
+
+test("two quick clicks on an arrow move two days", () => {
+  const addresses = addressesFromDay("2025-12-23", DayControl, { fieldName: "Dia da curva" }, "Dia anterior", "Dia anterior");
+  expect(addresses.at(-1)).toBe("/renda-fixa?source=di&day=2025-12-19");
+});
+
+test("an arrow at the end of the published days is announced as unavailable", () => {
+  const unavailableArrows = (day) => {
+    const html = renderDay(day, h(DayControl, { key: "day", fieldName: "Dia da curva" }));
+    return [...html.matchAll(/aria-label="([^"]+)" aria-disabled="true"/g)].map((match) => match[1]);
+  };
+  expect(unavailableArrows("2025-12-19")).toEqual(["Dia anterior"]);
+  expect(unavailableArrows("2025-12-26")).toEqual(["Dia seguinte"]);
+  expect(unavailableArrows("2025-12-22")).toEqual([]);
+  expect(unavailableArrows("2025-03-10")).toEqual([]);
 });
 
 test("the last day leaves the address without a day, so the link follows new publications", () => {

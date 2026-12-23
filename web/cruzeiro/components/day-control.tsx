@@ -1,22 +1,21 @@
 "use client";
 
 import { createContext, useContext, useState, type KeyboardEvent, type ReactNode } from "react";
-import { dateLabel } from "../domain/numbers";
-import { readTypedDay, type DaySelection } from "../domain/rate-page-query";
+import { changeDayField, dayAddress, dayFieldFor, neighbouringDay, shownDay, type DayField, type DaySelection } from "../domain/rate-page-query";
 import { RateText } from "./rate-text";
-import { useUrlField } from "./url-controls";
+import { useNavigationPending, useUrlField } from "./url-controls";
 
 const INVALID_DATE = "Informe uma data válida no formato dia/mês/ano.";
 
 type DayStateValue = {
   selection: DaySelection;
-  text: string;
+  dayField: DayField;
   message: string;
-  isInvalid: boolean;
   type: (text: string) => void;
-  commit: () => void;
-  /** Go to a published day. The last one leaves the address without a day, so a shared link keeps following new publications. */
+  readTyped: () => void;
   goTo: (day: string) => void;
+  /** Move one published day from the last requested one, so that quick clicks add up. */
+  move: (step: -1 | 1) => void;
 };
 
 const DayContext = createContext<DayStateValue | null>(null);
@@ -25,6 +24,10 @@ function useDayState(): DayStateValue {
   const state = useContext(DayContext);
   if (!state) throw new Error("The day controls must be inside DayState.");
   return state;
+}
+
+function isSameDay(one: DaySelection, other: DaySelection): boolean {
+  return one.requested === other.requested && shownDay(one) === shownDay(other);
 }
 
 /** Shares the typed date between the day control and its message, which the pages place in different spots. */
@@ -39,41 +42,54 @@ export function DayState({
   children: ReactNode;
 }) {
   const update = useUrlField();
-  const [shown, setShown] = useState(selection);
-  const [text, setText] = useState(dateLabel(selection.day));
-  const [hasUnreadText, setHasUnreadText] = useState(false);
-  const [isInvalid, setIsInvalid] = useState(false);
+  const isPending = useNavigationPending();
+  const [dayField, setDayField] = useState(() => dayFieldFor(shownDay(selection)));
+  const [seen, setSeen] = useState({ selection, isPending });
 
-  function showDay(day: string) {
-    setText(dateLabel(day));
-    setHasUnreadText(false);
-    setIsInvalid(false);
+  // The field follows the page only when every navigation has ended. That includes one that ends on the day it started from, as the back button may do.
+  const hasNewDay = !isPending && !isSameDay(seen.selection, selection);
+  if (seen.isPending !== isPending || hasNewDay) {
+    setSeen({ selection: isPending ? seen.selection : selection, isPending });
+    if (!isPending) setDayField(changeDayField(dayField, { type: "arrived", selection, isAnotherDay: hasNewDay }).field);
   }
-  // A new day arrives with the address, also through the browser's back button.
-  if (shown.day !== selection.day || shown.requested !== selection.requested) {
-    setShown(selection);
-    showDay(selection.day);
+
+  function ask(day: string) {
+    update("day", (requested) => dayAddress(day, requested, selection.last));
   }
   function goTo(day: string) {
-    showDay(day);
-    if (day !== selection.requested) update("day", day === selection.last ? "" : day);
+    setDayField(changeDayField(dayField, { type: "asked", day }).field);
+    ask(day);
   }
-  function type(next: string) {
-    setText(next);
-    setHasUnreadText(true);
+  function move(step: -1 | 1) {
+    update("day", (requested) => {
+      const day = neighbouringDay(selection, requested, step);
+      if (day === null) return null;
+      setDayField(changeDayField(dayField, { type: "asked", day }).field);
+      return dayAddress(day, requested, selection.last);
+    });
   }
-  function commit() {
-    // Leaving the field after Enter must not ask for the same day twice.
-    if (!hasUnreadText) return;
-    setHasUnreadText(false);
-    const typed = readTypedDay(text, selection);
-    setIsInvalid(typed.kind === "invalid");
-    if (typed.kind === "unchanged") showDay(selection.day);
-    if (typed.kind === "move") goTo(typed.day);
+  function type(text: string) {
+    setDayField(changeDayField(dayField, { type: "typed", text }).field);
+  }
+  function readTyped() {
+    const { field, askedDay } = changeDayField(dayField, { type: "left", selection });
+    setDayField(field);
+    if (askedDay !== null) ask(askedDay);
   }
 
-  const message = isInvalid ? INVALID_DATE : notice;
-  return <DayContext.Provider value={{ selection, text, message, isInvalid, type, commit, goTo }}>{children}</DayContext.Provider>;
+  const message = dayField.isInvalid ? INVALID_DATE : notice;
+  return <DayContext.Provider value={{ selection, dayField, message, type, readTyped, goTo, move }}>{children}</DayContext.Provider>;
+}
+
+/** One arrow. At either end of the published days it stays in place and is announced as unavailable. */
+function DayArrow({ step, name, children }: { step: -1 | 1; name: string; children: string }) {
+  const { selection, move } = useDayState();
+  const isAtEnd = neighbouringDay(selection, { day: selection.requested }, step) === selection.requested;
+  return (
+    <button type="button" aria-label={name} aria-disabled={isAtEnd || undefined} onClick={() => move(step)}>
+      {children}
+    </button>
+  );
 }
 
 /** Arrows, date field and "Último dia". Every published day comes from the selection the server resolved. */
@@ -85,16 +101,16 @@ export function DayControl({
   fieldName: string;
   placeholder?: string;
 }) {
-  const { selection, text, isInvalid, type, commit, goTo } = useDayState();
-  function commitOnEnter(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter") commit();
+  const { selection, dayField, type, readTyped, goTo } = useDayState();
+  function readOnEnter(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter") readTyped();
   }
   return (
     <div className="control">
       <span>Dia</span>
-      <button type="button" aria-label="Dia anterior" onClick={() => goTo(selection.previous)}>
+      <DayArrow step={-1} name="Dia anterior">
         ←
-      </button>
+      </DayArrow>
       <input
         id="day"
         type="text"
@@ -103,15 +119,15 @@ export function DayControl({
         placeholder={placeholder}
         aria-label={fieldName}
         aria-describedby="notice"
-        aria-invalid={isInvalid}
-        value={text}
+        aria-invalid={dayField.isInvalid}
+        value={dayField.text}
         onChange={(event) => type(event.target.value)}
-        onKeyDown={commitOnEnter}
-        onBlur={commit}
+        onKeyDown={readOnEnter}
+        onBlur={readTyped}
       />
-      <button type="button" aria-label="Dia seguinte" onClick={() => goTo(selection.next)}>
+      <DayArrow step={1} name="Dia seguinte">
         →
-      </button>
+      </DayArrow>
       <button type="button" id="last" onClick={() => goTo(selection.last)}>
         Último dia
       </button>
