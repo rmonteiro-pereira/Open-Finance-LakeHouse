@@ -138,6 +138,9 @@
 .ofl:has(.curve-page[aria-busy="true"]) .curve-credits :is(.treasury-source, .futures-source) {
   visibility: hidden;
 }
+.ofl:has(.copom-screen[aria-busy="true"]) .copom-credits {
+  visibility: hidden;
+}
 .site-footer[data-treasury] {
   display: flex;
   align-items: baseline;
