@@ -21,6 +21,7 @@ MEETINGS, PRICES, EVES = COPOM_EXPECTATION_MARTS
 MEETINGS_CHECK = "assert_copom_meeting_daily_is_complete"
 PRICES_CHECK = "assert_copom_option_prices_are_chances"
 EVES_CHECK = "assert_copom_decision_eves_are_complete"
+TARGET_CHECK = "assert_selic_target_follows_listed_decisions"
 
 BEFORE_THE_FIRST_DAY = date(2025, 12, 18)
 TWO_DAYS_BEFORE = date(2026, 6, 15)
@@ -205,6 +206,17 @@ def test_each_check_finds_each_mistake(gold, check, mart, tampered, reason):
     assert reason in {row[-1] for row in gold.execute(_check_sql(check)).fetchall()}
 
 
+def test_a_target_already_moved_on_a_holiday_is_not_an_unlisted_decision(gold):
+    # As if 18 June were a holiday: the series moves on it, and the decision is in force from the 19th.
+    late = "SELECT * REPLACE (CASE WHEN meeting = 'R4/2026' THEN DATE '2026-06-19' ELSE effective_date END AS effective_date) FROM dim_copom_meeting"
+    gold.register("dim_copom_meeting", gold.execute(late).to_arrow_table())
+    assert gold.execute(_check_sql(TARGET_CHECK)).fetchall() == []
+
+
+# The target moves between two trade dates and no meeting is listed there.
+EXTRAORDINARY_DECISION = _observations().with_columns(
+    pl.when((pl.col("series_id") == "selic_meta") & (pl.col("date") >= date(2026, 6, 22))).then(12.5).otherwise("value").alias("value")
+)
 OPTION_ABOVE_100 = [*FUTURES_ROWS, (EVE, "CPMM26C099750", None, 100.5, 1)]
 
 
@@ -213,10 +225,11 @@ OPTION_ABOVE_100 = [*FUTURES_ROWS, (EVE, "CPMM26C099750", None, 100.5, 1)]
     [
         (_silver(OPTION_ABOVE_100), {MEETINGS, PRICES, EVES}),
         (_silver(OPTION_ROWS), {MEETINGS, PRICES, EVES}),
+        (_silver(observations=EXTRAORDINARY_DECISION), {MEETINGS, EVES}),
         # The decision in force since 18 June is not in the target series.
         (_silver(observations=_observations(MEETING_DAY)), {MEETINGS, PRICES, EVES}),
     ],
-    ids=["price above 100", "no DI1", "missing target"],
+    ids=["price above 100", "no DI1", "extraordinary decision", "missing target"],
 )
 def test_a_failure_keeps_the_stored_version_and_raises_the_alert(monkeypatch, tmp_path, pushed, silver, withheld):
     monkeypatch.setattr(runner, "gold_uri", lambda name: str(tmp_path / name))
