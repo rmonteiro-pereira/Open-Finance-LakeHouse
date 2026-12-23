@@ -88,7 +88,12 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
     "mart_open_interest": ("b3_oi",),
     "mart_di_curve_points": ("b3_deriv_quotes", "b3_oi", "b3_instruments"),
     "mart_di_curve_slope": ("b3_deriv_quotes", "b3_oi", "b3_instruments"),
+    "mart_copom_decisions": ("selic_meta",),
 }
+
+# Marts whose licence allows publication but that no page of the site shows yet.
+# The snapshot does not mention them at all, because the site also lists the marts a snapshot skipped.
+UNRELEASED_MARTS = frozenset({"mart_copom_decisions"})
 
 
 class SiteSlice(NamedTuple):
@@ -401,6 +406,8 @@ def publish(
     with tempfile.TemporaryDirectory(prefix="ofl-publish-") as tmp:
         work = Path(tmp)
         for name in MODELS:
+            if name in UNRELEASED_MARTS:
+                continue
             tier = mart_tier(name, registry)
             # Site slices: see `_publish_site_slice`.
             if tier == "private" and name in SITE_SLICES:

@@ -9,7 +9,7 @@ from pyarrow import parquet
 
 from ofl.attribution import attribution
 from ofl.cruzeiro.snapshot_contract import Manifest
-from ofl.publish import MART_INPUTS, LocalTarget, PublishError, mart_tier, publish
+from ofl.publish import MART_INPUTS, UNRELEASED_MARTS, LocalTarget, PublishError, mart_tier, publish
 from ofl.registry import load_registry
 from ofl.transform.gold.runner import MODELS
 
@@ -63,6 +63,19 @@ def test_every_mart_declares_inputs_known_to_the_registry(registry):
     assert set(MART_INPUTS) == set(MODELS)
     for mart, inputs in MART_INPUTS.items():
         assert set(inputs) <= set(registry.series), mart
+
+
+def test_a_snapshot_never_names_an_unreleased_mart_although_its_licence_is_open(
+    con, tmp_path, registry
+):
+    assert UNRELEASED_MARTS <= set(MODELS)
+    assert mart_tier("mart_copom_decisions", registry) == "open"
+    con.execute("CREATE TABLE mart_copom_decisions AS SELECT DATE '2026-12-09' AS meeting_date")
+    _publish(con, tmp_path, registry, run_id="r1")
+    written = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert [path for path in written if "mart_copom_decisions" in path.name] == []
+    texts = [path.read_text() for path in written if path.suffix == ".json"]
+    assert texts and not any("mart_copom_decisions" in text for text in texts)
 
 
 def test_tiers_come_from_the_source_and_the_most_restrictive_wins(registry):

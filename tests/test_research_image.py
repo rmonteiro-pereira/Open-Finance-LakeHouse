@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path, PurePosixPath
 
-from ofl.documents.sources import sources_dir
+from ofl.registry import sources_dir
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RESEARCH_DOCKERFILE = REPO_ROOT / "docker" / "Dockerfile.research"

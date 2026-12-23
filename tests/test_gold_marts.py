@@ -9,6 +9,7 @@ import pytest
 
 from ofl.ingestion.bacen_demab import parse_negotiations
 from ofl.ingestion.tesouro_flows import BUYBACK, SALE, parse_flow
+from ofl.platform import metrics
 from ofl.transform.gold import runner
 from ofl.transform.gold.runner import (
     GoldCheckError,
@@ -16,6 +17,7 @@ from ofl.transform.gold.runner import (
     _model_sql,
     execute_models,
     register_bond_families,
+    register_copom_meetings,
     register_di_expiries,
 )
 
@@ -32,6 +34,9 @@ def con():
     for y, m in MONTHS:
         rows.append(("selic_meta", date(y, m, 1), 13.0))
         rows.append(("divida_pib", date(y, m, 1), 75.0))
+    # The Selic target is a daily series, and the Copom mart reads it on the days around each meeting.
+    every_day = pl.date_range(date(2024, 1, 1), date(2025, 1, 1), eager=True)
+    rows += [("selic_meta", day, 13.0) for day in every_day if day.day != 1]
     for d, v in [(2, 5.00), (3, 5.05), (4, 4.95), (5, 5.00)]:
         rows.append(("usd_brl", date(2024, 1, d), v))
     fact = pl.DataFrame(rows, schema=["series_id", "date", "value"], orient="row")
@@ -111,6 +116,7 @@ def con():
     c.register("fact_treasury_flow", treasury_flow.to_arrow())
     c.register("fact_bond_trade", bond_trade.to_arrow())
     register_bond_families(c)
+    register_copom_meetings(c)
     c.register("fact_security_price", sec.to_arrow())
     c.register("fact_open_interest", oi.to_arrow())
     c.register("fact_derivatives_quote", dq.to_arrow())
@@ -135,6 +141,7 @@ def test_all_marts_execute(con):
         "mart_open_interest",
         "mart_di_curve_points",
         "mart_di_curve_slope",
+        "mart_copom_decisions",
     }
     assert all(v > 0 for v in counts.values())
 
@@ -609,3 +616,55 @@ def test_a_new_mart_column_replaces_the_stored_schema(con, tmp_path, monkeypatch
 
     stored = DeltaTable(str(tmp_path / "mart_equity_daily")).schema()
     assert "source" in [field.name for field in stored.fields]
+
+
+def _drop_the_target_of_one_decision(connection):
+    """Leave a hole in the Selic target on the day the May 2024 decision came into force."""
+    fact = connection.execute(
+        "SELECT * FROM fact_observation WHERE NOT (series_id = 'selic_meta' AND date = DATE '2024-05-09')"
+    ).to_arrow_table()
+    connection.register("fact_observation", fact)
+
+
+def test_a_failed_copom_check_withholds_only_its_own_mart(con, tmp_path, monkeypatch):
+    from deltalake import DeltaTable
+
+    monkeypatch.setattr(runner, "gold_uri", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(runner, "delta_storage_options", dict)
+    pushed = {}
+    monkeypatch.setattr(metrics, "_push", lambda group, body: pushed.update({group: body}))
+    models = ["mart_copom_decisions", "mart_fx"]
+    assert set(execute_models(con, models=models, skip_on_error=True)) == set(models)
+    good_rows = DeltaTable(str(tmp_path / "mart_copom_decisions")).to_pyarrow_table()
+    healthy = 'ofl_dq_failed{cadence="on_build",domain="gold",source="gold"} 0'
+    assert healthy in pushed["mart_copom_decisions"]
+
+    complete_series = con.execute("SELECT * FROM fact_observation").to_arrow_table()
+    _drop_the_target_of_one_decision(con)
+    assert set(execute_models(con, models=models, skip_on_error=True)) == {"mart_fx"}
+
+    stored = DeltaTable(str(tmp_path / "mart_copom_decisions"))
+    assert stored.version() == 0
+    assert stored.to_pyarrow_table().equals(good_rows)
+    # The unrelated mart comes after the withheld one and was written a second time.
+    assert DeltaTable(str(tmp_path / "mart_fx")).version() == 1
+    assert list(pushed) == ["mart_copom_decisions"]
+    assert 'ofl_dq_failed{cadence="on_build",check="assert_copom_decisions_are_complete"' in pushed["mart_copom_decisions"]
+
+    # The alert clears itself once the mart is good again.
+    con.register("fact_observation", complete_series)
+    execute_models(con, models=models, skip_on_error=True)
+    assert healthy in pushed["mart_copom_decisions"]
+
+
+def test_a_mart_that_reads_a_withheld_one_is_skipped_too(con, monkeypatch):
+    real_sql = runner._model_sql
+    reader = "SELECT * FROM mart_copom_decisions"
+    monkeypatch.setattr(runner, "_model_sql", lambda name: reader if name == "mart_reader" else real_sql(name))
+    models = ["mart_copom_decisions", "mart_reader"]
+    assert set(execute_models(con, write=False, models=models)) == set(models)
+
+    _drop_the_target_of_one_decision(con)
+    assert execute_models(con, write=False, models=models, skip_on_error=True) == {}
+    with pytest.raises(duckdb.CatalogException, match="mart_copom_decisions"):
+        execute_models(con, write=False, models=models)

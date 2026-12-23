@@ -2,26 +2,13 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field
 
-
-def sources_dir() -> Path:
-    """Folder holding the source lists.
-
-    In a checkout, and in the research image (which installs the project editable from
-    ``/app``), it is ``sources/`` next to the package. The batch images install the
-    package into site-packages while the lists stay in ``/app/sources``, which is where
-    ``OFL_REGISTRY`` points; so that variable's folder wins when it is set.
-    """
-    registry = os.getenv("OFL_REGISTRY")
-    if registry:
-        return Path(registry).resolve().parent
-    return Path(__file__).resolve().parents[2] / "sources"
+from ofl.registry import sources_dir
 
 
 class Collector(BaseModel):
