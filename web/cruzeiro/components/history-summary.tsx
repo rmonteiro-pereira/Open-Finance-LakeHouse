@@ -13,12 +13,13 @@ export function HistorySummary({ id, items, emptyText }: HistorySummaryProps) {
   return (
     <div id={id} className="history-now">
       {items.length
-        ? items.map(({ label, value, date }) => (
+        ? items.map(({ label, value, unit, date }) => (
             <span key={label}>
               <RateText>{label}</RateText>{" "}
               <b>
                 <RateText>{value}</RateText>
               </b>
+              {unit && <RateText>{` ${unit}`}</RateText>}
               {date && <RateText>{` · ${date}`}</RateText>}
             </span>
           ))
