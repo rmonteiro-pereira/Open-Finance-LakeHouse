@@ -1,10 +1,11 @@
 import type { Point } from "../domain/numbers";
 import { axisTickDigits, formatValue, number, dateLabel } from "../domain/numbers";
-import { lineColor, type ChartAnnotations, type CycleMark, type LineLook, type SeriesChartSettings } from "./chart-settings";
+import { lineColor, type ChartAnnotations, type ChooseDot, type CycleMark, type LineLook, type SeriesChartSettings } from "./chart-settings";
 import { nearestDotIndex, nearestPointIndex, type ThinnedFrom } from "../domain/chart-line";
 import { labelShape, shape, type LabelSettings, type Shape } from "./chart-shapes";
 import { niceScale, dateAxisTicks, drawDateAxis, clipRowsToDomain, valueAtDate, drawEndLabels, drawCycleMarks, type DateAxis } from "./chart-axes";
 import { chartDates, dotReadout, drawBelowZero, drawDayMark, drawDots, drawStems, hasContent, hasValue, lineEnd, linePath, ownStroke, placeDots, showsEndDot, type PlacedDot } from "./chart-marks";
+import { focusedDot, makeDotsChoosable } from "./chart-dot-choice";
 import { drawPlacedEndLabels, endLabelRoom, endLabelTexts } from "./chart-end-labels";
 
 /** One line in the approved SVG renderer. */
@@ -52,8 +53,8 @@ export type Inspector = {
   name: string;
   describe: (index: number) => TooltipText[];
 };
-/** A described line chart, the left and right ends of its axes, and what its tooltip needs. */
-export type LineDrawing = { svg: Shape; left: number; right: number; inspector: Inspector };
+/** A described line chart, the left and right ends of its axes, its dots, and what its tooltip needs. */
+export type LineDrawing = { svg: Shape; left: number; right: number; dots: PlacedDot[]; inspector: Inspector };
 /** Below this plot width the chart drops the names at the end of its lines. */
 export const PHONE_PLOT_WIDTH = 500;
 /** Below this window width the tall charts are lower. */
@@ -90,7 +91,7 @@ function tooltipSwatch(color: string, dash?: string): Element {
   swatch.style.background = color;
   return swatch;
 }
-/** Inspect the published values with pointer or keyboard. */
+/** Inspect the published values with pointer or keyboard. The result lets other controls of the chart show the values too. */
 export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: Inspector) {
   const cross = node("line", { y1: config.top, y2: config.bottom, stroke: "var(--d-strong)", "stroke-width": 1, visibility: "hidden" });
   svg.append(cross);
@@ -145,6 +146,7 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     event.preventDefault();
     showAt(selected + moves[event.key]);
   };
+  return { showAt: (x: number) => showAt(nearestPointIndex(positions, x)), hide };
 }
 /** Room above the plot for the texts that stand there. */
 function topSpace({ marks, annotations }: DrawOptions): number {
@@ -265,7 +267,7 @@ export function lineDrawing(width: number, lines: RenderLine[], options: DrawOpt
   const markedLine = lines.find((line) => line.rows.length);
   if (markedLine) drawCycleMarks(svg, options.marks || [], markedLine, geometry);
   const frame = { width, top, bottom, name: lines.map((line) => line.name).join(", ") };
-  if (dots.length) return { svg, left, right, inspector: { ...frame, ...dotReadout(dots) } };
+  if (dots.length) return { svg, left, right, dots, inspector: { ...frame, ...dotReadout(dots) } };
   const inspector: Inspector = {
     ...frame,
     x,
@@ -282,19 +284,23 @@ export function lineDrawing(width: number, lines: RenderLine[], options: DrawOpt
       ];
     },
   };
-  return { svg, left, right, inspector };
+  return { svg, left, right, dots, inspector };
 }
 
-/** Draw a line chart at the plot's own width and let people inspect its values. */
-export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOptions = {}) {
+/** Draw a line chart at the plot's own width and let people inspect its values. With `onChooseDot`, they can also choose a dot. */
+export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOptions = {}, onChooseDot?: ChooseDot) {
   const drawing = lineDrawing(plot.clientWidth, lines, options);
   if (!drawing) {
     plot.textContent = "Não há valores neste período. Escolha outro período.";
     return;
   }
+  const focusedKey = onChooseDot ? focusedDot(plot) : null;
   const svg = svgElement(drawing.svg) as SVGSVGElement;
   plot.replaceChildren(svg);
-  chartInspector(plot, svg, drawing.inspector);
+  const readout = chartInspector(plot, svg, drawing.inspector);
+  if (!onChooseDot) return;
+  const { name, width } = drawing.inspector;
+  makeDotsChoosable(plot, svg, { chartName: name, width, dots: drawing.dots, chosenDot: options.annotations?.chosenDot, onChooseDot, ...readout }, focusedKey);
 }
 
 /** Set up the approved lines, axes and labels of a series chart. */
@@ -355,7 +361,7 @@ export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boo
 }
 
 /** Draw a series chart once the plot has a visible width. */
-export function drawSeriesChart(host: HTMLElement, settings: SeriesChartSettings) {
+export function drawSeriesChart(host: HTMLElement, settings: SeriesChartSettings, onChooseDot?: ChooseDot) {
   const { lines, options } = seriesChartInput(settings, window.innerWidth < PHONE_WINDOW_WIDTH);
-  drawLine(host, lines, options);
+  drawLine(host, lines, options, onChooseDot);
 }

@@ -20,6 +20,9 @@ export type ChartDot = {
   details?: string[];
 };
 
+/** Receives the key of the dot that a person chose. */
+export type ChooseDot = (key: string) => void;
+
 /** How a line looks. What is left out keeps the look every chart has. */
 export type LineLook = {
   color?: SiteColor;

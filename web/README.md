@@ -173,4 +173,6 @@ CSS selects the Cruzeiro catalog and stock layouts at first paint. Catalog trend
 - A line can bring its own `color` (a `--d-` token), `dash`, `width` and `dots`. A value that is not a number leaves a gap, except in a `band` chart.
 - A dot can be `hollow`, and an `earlier` value adds a stem to it. A chart with dots shows its values only at the dots.
 - `annotations` holds the marks of the whole chart: `endLabels`, `dayMark`, `shadeBelowZero`, `dotSpacing`, `chosenDot` and `topSpace`.
+- `onChooseDot` is a property of `Chart`, for browser components. It turns the dots into a group of options: a click within 22 px chooses the nearest dot, the arrows, Home and End move between dots, and Enter or the space bar chooses. Each dot announces what its tooltip shows.
+- `ChanceBar` draws one chance as a bar, with a tick at an `earlier` chance. The table around it writes the numbers.
 - Placed names are measured by character count, because the chart font is monospaced. They wrap between words, never touch and never leave the drawing, and the chart grows when they need more height.

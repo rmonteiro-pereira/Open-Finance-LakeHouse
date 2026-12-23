@@ -2,7 +2,7 @@
 
 import { useCallback, useId, useState } from "react";
 import { ChartPlot, useVisiblePlot } from "./chart-plot";
-import { chartSettings, isHistoryChart, lineColor, type ChartLine, type SeriesChartProps } from "./chart-settings";
+import { chartSettings, isHistoryChart, lineColor, type ChartLine, type ChooseDot, type SeriesChartProps } from "./chart-settings";
 import { shiftMonths, type Point } from "../domain/numbers";
 
 /** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
@@ -19,8 +19,8 @@ function LegendSample({ line, index }: { line: ChartLine; index: number }) {
   );
 }
 
-/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. */
-export function Chart({ firstDrawing, ...props }: SeriesChartProps & { firstDrawing?: string }) {
+/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. `onChooseDot` lets people choose a dot, and `annotations.chosenDot` shows the choice. */
+export function Chart({ firstDrawing, onChooseDot, ...props }: SeriesChartProps & { firstDrawing?: string; onChooseDot?: ChooseDot }) {
   const { lines, title, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, annotations } = props;
   const hasPoints = lines.some((line) => line.points.length || line.dots?.length);
   const history = isHistoryChart(title);
@@ -31,8 +31,8 @@ export function Chart({ firstDrawing, ...props }: SeriesChartProps & { firstDraw
     }
     const { drawSeriesChart } = await import("./chart-rendering");
     const settings = chartSettings({ title, lines, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, annotations });
-    return (host: HTMLDivElement) => drawSeriesChart(host, settings);
-  }, [title, lines, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, annotations]);
+    return (host: HTMLDivElement) => drawSeriesChart(host, settings, onChooseDot);
+  }, [title, lines, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, annotations, onChooseDot]);
   return (
     <>
       {bars && (
@@ -69,6 +69,21 @@ export function Chart({ firstDrawing, ...props }: SeriesChartProps & { firstDraw
         />
       )}
     </>
+  );
+}
+
+/**
+ * The chance of one decision as a bar from 0 to 100, with a tick at an earlier chance.
+ * It is hidden from assistive technology: write both numbers beside it.
+ */
+export function ChanceBar({ chance, earlier = null }: { chance: number | null; earlier?: number | null }) {
+  const share = (value: number) => `${Math.max(0, Math.min(100, value))}%`;
+  return (
+    <svg width="100%" height={10} aria-hidden="true" style={{ display: "block", marginTop: 3, overflow: "visible" }}>
+      <rect width="100%" height={10} fill="var(--d-elev)" />
+      {chance !== null && <rect width={share(chance)} height={10} fill="var(--d-c3)" />}
+      {earlier !== null && <rect x={share(earlier)} y={-3} width={2} height={16} fill="var(--d-text)" />}
+    </svg>
   );
 }
 

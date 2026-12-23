@@ -170,6 +170,15 @@ export function dotReadout(dots: PlacedDot[]): Pick<Inspector, "x" | "count" | "
   };
 }
 
+/** Everything the tooltip says about one dot, for people who hear the chart. The name, date and value come first when the page left them out of its own texts. */
+export function dotDescription(placed: PlacedDot): string {
+  const { dot, line } = placed;
+  const texts = describeDot(placed).map(({ text }) => text);
+  const facts = [dot.name, dateLabel(dot.date), (line.precise ?? line.format)(dot.value)];
+  const unsaid = facts.filter((fact) => !texts.some((text) => text.includes(fact)));
+  return [...unsaid, ...texts].join(", ");
+}
+
 /** The first text of a dot carries the sample of its line. */
 function describeDot({ dot, line }: PlacedDot): TooltipText[] {
   const format = line.precise ?? line.format;
