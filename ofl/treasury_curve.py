@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import date
 from itertools import groupby
 from operator import attrgetter, itemgetter
-from typing import Any, Literal, NamedTuple
+from typing import Any, NamedTuple
 
 import polars as pl
 
@@ -25,6 +25,7 @@ from ofl.bond_identity import bond_key, family_of_tesouro_product
 from ofl.business_calendar import business_days_between
 from ofl.interest_rate_curve import (
     TERM_DAY_SCHEMA,
+    CurveName,
     TermDay,
     Vertex,
     fixed_terms,
@@ -50,8 +51,6 @@ class CurveBonds:
     with_coupons: str
 
 
-CurveName = Literal["nominal", "real"]
-
 CURVE_BONDS: dict[CurveName, CurveBonds] = {
     "nominal": CurveBonds(zero_coupon="LTN", with_coupons="NTN-F"),
     "real": CurveBonds(zero_coupon="NTN-B Principal", with_coupons="NTN-B"),
@@ -73,7 +72,7 @@ class BondQuote(NamedTuple):
 class BondDay(NamedTuple):
     """One bond on one trade date.
 
-    ``curve`` names the curve the bond is drawn on. ``implied_inflation`` is at the maturity of the bond, and
+    ``drawn_on_curve`` names the curve the bond is drawn on. ``implied_inflation`` is at the maturity of the bond, and
     ``forward_rate`` runs to it from the previous maturity of a fixed-rate bond without coupons, or from the
     trade date. Each is None when the bond has no such value.
     """
@@ -83,7 +82,7 @@ class BondDay(NamedTuple):
     maturity: date
     business_days: int
     rate: float
-    curve: CurveName | None
+    drawn_on_curve: CurveName | None
     implied_inflation: float | None
     forward_rate: float | None
     first_quote_date: date
@@ -100,7 +99,7 @@ _BOND_DAY_SCHEMA = {
     "maturity": pl.Date,
     "business_days": pl.Int32,
     "rate": pl.Float64,
-    "curve": pl.String,
+    "drawn_on_curve": pl.String,
     "implied_inflation": pl.Float64,
     "forward_rate": pl.Float64,
     "first_quote_date": pl.Date,
@@ -223,7 +222,7 @@ def _bond_days(bonds: Sequence[BondQuote], curves: DayCurves) -> Iterator[BondDa
             maturity=bond.maturity,
             business_days=bond.business_days,
             rate=bond.rate,
-            curve=drawn_on.get(key),
+            drawn_on_curve=drawn_on.get(key),
             implied_inflation=implied.get(key),
             forward_rate=forwards.get(key),
             first_quote_date=bond.first_quote_date,

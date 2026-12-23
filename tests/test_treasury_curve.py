@@ -144,7 +144,7 @@ def test_a_day_with_one_vertex_has_no_rate_at_any_term(gold):
 
 
 def test_of_two_bonds_with_the_same_maturity_the_curve_takes_the_one_without_coupons(gold):
-    curves = _bonds(gold, "curve")
+    curves = _bonds(gold, "drawn_on_curve")
     assert curves == {
         "LTN:2027-01-01": "nominal",
         "LTN:2031-01-01": "nominal",

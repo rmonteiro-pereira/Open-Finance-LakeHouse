@@ -1,3 +1,5 @@
+-- Change this check together with assert_treasury_curve_terms_are_bracketed.sql: only the source of the vertices differs.
+--
 -- Every rate at a fixed term must be an interpolation between two contracts, and every term two contracts enclose must have one.
 -- Every trade date must have a row for each of the seven terms, even when no rate exists there.
 --

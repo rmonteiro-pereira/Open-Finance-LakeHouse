@@ -16,7 +16,7 @@ from collections.abc import Iterator, Sequence
 from datetime import date
 from itertools import groupby
 from operator import itemgetter
-from typing import Literal, NamedTuple
+from typing import NamedTuple
 
 import polars as pl
 
@@ -24,6 +24,7 @@ from ofl.business_calendar import business_days_between
 from ofl.futures_contract import RateFuture, rate_future_expiry
 from ofl.interest_rate_curve import (
     TERM_DAY_SCHEMA,
+    CurveName,
     FuturesQuote,
     TermDay,
     Vertex,
@@ -36,15 +37,13 @@ from ofl.interest_rate_curve import (
     liquid_quotes,
 )
 
-CurveName = Literal["nominal", "real"]
-
 CURVE_PRODUCTS: dict[CurveName, RateFuture] = {"nominal": "DI1", "real": "DAP"}
 
 
 class ContractDay(NamedTuple):
     """One contract on one trade date.
 
-    ``curve`` names the curve the contract is drawn on. ``implied_inflation`` is at the expiry of a DAP that the
+    ``drawn_on_curve`` names the curve the contract is drawn on. ``implied_inflation`` is at the expiry of a DAP that the
     nominal curve reaches. ``forward_rate`` runs to a liquid January DI1 from the previous one, or from the trade
     date. Each is None when the contract has no such value.
     """
@@ -55,7 +54,7 @@ class ContractDay(NamedTuple):
     business_days: int
     rate: float
     contracts_traded: int
-    curve: CurveName | None
+    drawn_on_curve: CurveName | None
     implied_inflation: float | None
     forward_rate: float | None
 
@@ -72,7 +71,7 @@ _CONTRACT_DAY_SCHEMA = {
     "business_days": pl.Int32,
     "rate": pl.Float64,
     "contracts_traded": pl.Int64,
-    "curve": pl.String,
+    "drawn_on_curve": pl.String,
     "implied_inflation": pl.Float64,
     "forward_rate": pl.Float64,
 }
@@ -136,7 +135,7 @@ def _contract_days(
             business_days=business_days_between(trade_date, quote.expiry, known_on=trade_date),
             rate=quote.rate,
             contracts_traded=quote.contracts_traded,
-            curve=drawn_on.get(quote.symbol),
+            drawn_on_curve=drawn_on.get(quote.symbol),
             implied_inflation=implied.get(quote.symbol),
             forward_rate=forwards.get(quote.symbol),
         )

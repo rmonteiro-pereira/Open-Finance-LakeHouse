@@ -158,10 +158,10 @@ def test_every_contract_keeps_a_row_and_only_the_liquid_ones_are_drawn(gold):
     assert _contracts(gold, "rate") == {symbol: rate for _, symbol, rate, _ in CONTRACTS_OF_THE_DAY}
     assert _contracts(gold, "expiry")["DI1H26"] == DAY
     assert _contracts(gold, "business_days")["DI1H26"] == 0
-    drawn = _contracts(gold, "curve")
+    drawn = _contracts(gold, "drawn_on_curve")
     assert {symbol for symbol, curve in drawn.items() if curve == "nominal"} == {"DI1J26", "DI1F27", "DI1F31", "DI1F37"}
     assert {symbol for symbol, curve in drawn.items() if curve == "real"} == {"DAPK27", "DAPQ40"}
-    assert _contracts(gold, "curve", DAY_WITHOUT_DAP) == {"DI1F37": "nominal"}
+    assert _contracts(gold, "drawn_on_curve", DAY_WITHOUT_DAP) == {"DI1F37": "nominal"}
 
 
 def test_a_contract_without_a_traded_quantity_did_not_trade(gold):

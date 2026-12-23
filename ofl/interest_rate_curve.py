@@ -16,7 +16,7 @@ from collections.abc import Iterator, Sequence, Set
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 import polars as pl
 
@@ -72,6 +72,9 @@ class FuturesQuote:
     expiry: date
     rate: float
     contracts_traded: int
+
+
+CurveName = Literal["nominal", "real"]
 
 
 class TermDay(NamedTuple):
