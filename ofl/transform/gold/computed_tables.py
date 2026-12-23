@@ -147,20 +147,21 @@ def _register_calculation(
     """Read quotes, compute tables from them and expose each table under its name.
 
     Only the interest rate pages use these tables, so a failure here leaves out ``marts`` and not the whole build.
-    Quotes that cannot be read count as a missing upstream and log ``<name>_skipped``. Any error in the calculation
-    logs ``<name>_failed`` and raises the alert of a failed check, ``<name>_can_be_computed``.
+    Without the silver view there is no upstream yet, which logs ``<name>_skipped``. Any other error, in the read or in
+    the calculation, logs ``<name>_failed`` and raises the alert of a failed check, ``<name>_can_be_computed``.
+
+    Calculations run before every check. A failed check withholds its own mart but leaves the computed table in place,
+    so each mart built on ``rate_futures_day`` must list the check of the settlements in its own ``CHECKS`` entry.
     """
     import duckdb
 
     from ofl.platform.metrics import record_gold_check_failure
 
     try:
-        quotes = con.execute(quotes_sql).pl()
-    except duckdb.Error as exc:
+        tables = compute(con.execute(quotes_sql).pl())
+    except duckdb.CatalogException as exc:
         log.warning(f"{name}_skipped", error=str(exc))
         return
-    try:
-        tables = compute(quotes)
     except Exception as exc:  # noqa: BLE001 - whatever the mistake, the other marts must still be built
         # The JSON log keeps only the fields it is given, so the traceback goes in as text.
         log.error(f"{name}_failed", error=str(exc), traceback=traceback.format_exc())

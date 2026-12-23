@@ -266,6 +266,30 @@ def test_a_failed_check_keeps_the_stored_version_and_raises_the_alert(
     assert {DeltaTable(str(tmp_path / mart)).version() for mart in withheld} == {0}
 
 
+def _build_from(monkeypatch, silver: pl.DataFrame | None) -> tuple[set[str], list[str]]:
+    """The marts built and the events logged when ``fact_derivatives_quote`` is ``silver``, or is absent."""
+    events = []
+    monkeypatch.setattr(computed_tables.log, "warning", lambda event, **fields: events.append(event))
+    monkeypatch.setattr(computed_tables.log, "error", lambda event, **fields: events.append(event))
+    connection = _connect()
+    if silver is not None:
+        connection.register("fact_derivatives_quote", silver.to_arrow())
+    computed_tables.register_rate_futures_curves(connection)
+    built = runner.execute_models(connection, write=False, models=[TERMS, CONTRACTS], skip_on_error=True)
+    return set(built), events
+
+
+def test_a_source_not_collected_yet_is_skipped_without_an_alert(monkeypatch, pushed):
+    assert _build_from(monkeypatch, None) == (set(), ["rate_futures_curves_skipped"])
+    assert _alerts(pushed) == set()
+
+
+def test_a_source_that_lost_a_column_raises_the_alert(monkeypatch, pushed):
+    without_rates = pl.DataFrame({"date": [DAY], "symbol": ["DI1F27"], "contracts": [1.0]})
+    assert _build_from(monkeypatch, without_rates) == (set(), ["rate_futures_curves_failed"])
+    assert _alerts(pushed) == {TERMS, CONTRACTS}
+
+
 def test_a_failed_calculation_leaves_out_only_the_two_marts(monkeypatch, pushed):
     errors = {}
     monkeypatch.setattr(computed_tables.log, "error", lambda event, **fields: errors.update({event: fields}))
