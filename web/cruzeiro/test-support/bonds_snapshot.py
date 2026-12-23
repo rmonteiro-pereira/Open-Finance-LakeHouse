@@ -139,6 +139,9 @@ def write_mart(root: Path, name: str, rows: pl.DataFrame, inputs: list[str], tie
     columns = [{"name": column, "type": str(dtype)} for column, dtype in rows.schema.items()]
     size = (root / path).stat().st_size
     entry = {"name": name, "path": path, "rows": rows.height, "bytes": size, "sha256": ""}
+    # The first day of the bond days decides where the page starts.
+    if "trade_date" in rows.columns:
+        entry["min_date"] = str(rows["trade_date"].min())
     return entry | tier | {"columns": columns, "inputs": inputs}
 
 
@@ -180,6 +183,13 @@ def build_release(page: Path, root: Path) -> None:
     bond_day_table = table(bond_days).sort("trade_date", "bond_key")
     marts = [
         write_mart(root, "mart_yield_curve", quote_table, tesouro, site_slice),
+        write_mart(
+            root,
+            "mart_yield_curve_by_day",
+            quote_table.sort("date", "bond_key"),
+            tesouro,
+            site_slice,
+        ),
         write_mart(root, "mart_treasury_flow_daily", table(sale_rows(data)), flow_inputs, OPEN),
         write_mart(root, "mart_treasury_bond_daily", bond_day_table, tesouro, OPEN),
         write_mart(root, "mart_copom_decisions", table(decisions), ["selic_meta"], OPEN),

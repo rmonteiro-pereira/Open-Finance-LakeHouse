@@ -1,0 +1,44 @@
+/*
+ * Usage: bun release-server.mjs RELEASE_DIRECTORY PORT
+ *
+ * Serves a local release on loopback with range requests, as the deployed store does, and counts what is asked.
+ * `python -m http.server` answers every range with the whole file, which hides what a page really costs.
+ */
+import path from "node:path";
+
+/** Start the server. `changeManifest` receives each manifest and returns the one to send. */
+export function serveRelease(directory, { port = 0, changeManifest = (manifest) => manifest } = {}) {
+  const root = path.resolve(directory);
+  const requests = [];
+
+  async function answer(request) {
+    const file = path.join(root, decodeURIComponent(new URL(request.url).pathname));
+    const contents = Bun.file(file);
+    if (!file.startsWith(root + path.sep) || !(await contents.exists())) return new Response("Not found", { status: 404 });
+    if (file.endsWith("manifest.json")) return Response.json(changeManifest(await contents.json()));
+    const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get("range") ?? "");
+    if (!range) return new Response(contents);
+    const start = Number(range[1]);
+    const end = Math.min(Number(range[2]), contents.size - 1);
+    const headers = { "Content-Range": `bytes ${start}-${end}/${contents.size}` };
+    return new Response(await contents.slice(start, end + 1).arrayBuffer(), { status: 206, headers });
+  }
+
+  const server = Bun.serve({
+    port,
+    hostname: "127.0.0.1",
+    async fetch(request) {
+      const response = await answer(request);
+      const body = await response.arrayBuffer();
+      requests.push({ path: new URL(request.url).pathname, bytes: body.byteLength });
+      return new Response(body, response);
+    },
+  });
+  return { url: server.url.toString(), requests, stop: () => server.stop(true) };
+}
+
+if (import.meta.main) {
+  const [directory, port] = process.argv.slice(2);
+  if (!directory || !port) throw new Error("Usage: bun release-server.mjs RELEASE_DIRECTORY PORT");
+  console.log(`Serving ${directory} at ${serveRelease(directory, { port: Number(port) }).url}`);
+}
