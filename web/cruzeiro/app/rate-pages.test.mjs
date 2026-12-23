@@ -60,6 +60,15 @@ test("a page changes only its own credits in the footer, even while Next keeps i
   for (const selector of rules) expect(selector).toMatch(ownCredits);
 });
 
+test("every element that the approved styles name by its id is on the pages, so no rule is lost", () => {
+  const components = sourceFiles("components").map((name) => readFileSync(path.join(siteDirectory, name), "utf8"));
+  const approvedStyles = [rateStyleFiles, bondStyleFiles, curveStyleFiles, copomStyleFiles].map(([name]) => readStyles(name));
+  const ids = new Set(approvedStyles.flatMap(selectorsOf).flatMap((selector) => [...selector.matchAll(/#([a-z][\w-]*)/g)].map((match) => match[1])));
+  expect(ids.size).toBeGreaterThan(10);
+  const lost = [...ids].filter((id) => !components.some((source) => source.includes(`"${id}"`)));
+  expect(lost).toEqual([]);
+});
+
 test("only the rate page frame uses the class that turns these rules on", () => {
   const users = [...sourceFiles("app"), ...sourceFiles("components")].filter((name) => readFileSync(path.join(siteDirectory, name), "utf8").includes("curve-screen"));
   expect(users).toEqual([path.join("components", "rate-screen.tsx")]);

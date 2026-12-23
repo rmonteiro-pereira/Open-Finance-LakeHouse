@@ -54,7 +54,7 @@ export function RateScreen({
     <div className={PAGE_CLASSES[current]} data-source={source} aria-busy={loadingMessage !== undefined}>
       <div>
         <h1>Renda fixa</h1>
-        <p className="meta">
+        <p className="meta" id="closing">
           <RateText>{closing}</RateText>
         </p>
       </div>
