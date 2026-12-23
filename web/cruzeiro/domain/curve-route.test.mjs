@@ -15,6 +15,8 @@ test("the curve page covers every state of the approved design", () => runCase("
 
 test("the curve readers ask only for the tables that the site may show", () => runCase("curve-reader-case.mjs"));
 
+test("a new release is read before its first visitors, once and one read at a time", () => runCase("curve-preparation-case.mjs"));
+
 test("the script that compares with the approved page refuses to write the rows of B3 inside any git repository", () => {
   const script = fileURLToPath(new URL("../test-support/curve-fixture.mjs", import.meta.url));
   const folder = mkdtempSync(path.join(tmpdir(), "curve-fixture-"));

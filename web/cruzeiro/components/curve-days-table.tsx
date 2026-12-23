@@ -2,11 +2,8 @@
 
 import type { ReactNode } from "react";
 import { basisPointChange, number, rateText, shortDateLabel, shortMonthLabel, signedPoints } from "../domain/numbers";
-import type { CurvePoint } from "../domain/rate-curve";
+import type { CurvePoint, DayPoints } from "../domain/rate-curve";
 import { RateText } from "./rate-text";
-
-/** The same bonds or contracts on one of the days compared. */
-export type DayPoints = { day: string; points: CurvePoint[] };
 
 /*
  * On a narrow screen each row is laid out as a grid, and a browser may then stop treating the elements as a table.

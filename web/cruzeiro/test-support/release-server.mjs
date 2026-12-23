@@ -6,8 +6,8 @@
  */
 import path from "node:path";
 
-/** Start the server. `changeManifest` receives each manifest, or null if the directory has none, and returns the one to send. */
-export function serveRelease(directory, { port = 0, changeManifest = (manifest) => manifest } = {}) {
+/** Start the server. `changeManifest` receives each manifest, or null if the directory has none, and returns the one to send. `changeLatest` does the same to the file that names the latest one. */
+export function serveRelease(directory, { port = 0, changeManifest = (manifest) => manifest, changeLatest = (latest) => latest } = {}) {
   const root = path.resolve(directory);
   const requests = [];
 
@@ -21,6 +21,7 @@ export function serveRelease(directory, { port = 0, changeManifest = (manifest) 
       if (manifest) return Response.json(manifest);
     }
     if (!exists) return new Response("Not found", { status: 404 });
+    if (file.endsWith("latest.json")) return Response.json(changeLatest(await contents.json()));
     const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get("range") ?? "");
     if (!range) return new Response(contents);
     const start = Number(range[1]);

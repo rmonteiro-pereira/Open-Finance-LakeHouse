@@ -87,6 +87,14 @@ export function curvePoints(chosen: CurveDay, other: CurveDay = chosen): CurvePo
   return { nominal: drawnPoints("nominal"), real: drawnPoints("real"), implied: drawnPoints("implied") };
 }
 
+/** A curve on one day. */
+export type DayPoints = { day: string; points: CurvePoint[] };
+
+/** One curve on each of the days, for the bonds or contracts of the first one. */
+export function curveOnDays([day, ...earlier]: CurveDay[], curve: CurveName): DayPoints[] {
+  return [day, ...earlier].map((other) => ({ day: other.day, points: curvePoints(day, other)[curve] }));
+}
+
 /** One rate at a fixed term, or null when the day does not have it. */
 export function termRate(day: CurveDay | undefined, years: number, curve: CurveName): number | null {
   return day?.terms.find((term) => term.years === years)?.[curve] ?? null;

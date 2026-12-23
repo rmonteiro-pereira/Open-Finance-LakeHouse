@@ -100,6 +100,36 @@ try {
   expect([requestsSoFar, footersSoFar]).toEqual([1, 2]);
   expect(paths.filter((path) => path === `/${release}`)).toHaveLength(1);
   expect(footerReads).toBe(footersSoFar);
+  // Nor for the two tables: each came whole in one request, which every day and history shares.
+  expect(paths.filter((path) => path !== `/${release}`)).toEqual(["/terms.parquet", "/bonds.parquet"]);
+
+  // A large file is read in ranges, never whole. The stub of the Parquet reader asks for no range, so no request shows here.
+  const large = publish([terms, { ...bonds, path: "large-bonds.parquet", bytes: 3_000_000 }]);
+  expect((await getCurveDayAt(large, "tesouro", "2026-12-18")).instruments.map(({ key, rate }) => [key, rate])).toEqual([
+    ["LTN:2028-01-01", 13.5],
+    ["LFT:2031-03-01", 0.1],
+  ]);
+  expect(paths).not.toContain("/large-bonds.parquet");
+
+  // The last sixteen small files are kept. One more pushes out the first, which is then asked for again.
+  const smallFiles = Array.from({ length: 17 }, (_, index) => `small-${index + 1}.parquet`);
+  const manyFiles = publish(smallFiles.map((path) => ({ ...terms, path })));
+  const readFile = (path) => readPublishedTable(manyFiles, { ...CURVE_TABLES.tesouro.terms, isPublished: (mart) => mart.path === path });
+  for (const path of smallFiles.slice(0, 16)) await readFile(path);
+  paths = [];
+  await readFile("small-1.parquet");
+  expect(paths).toEqual([]);
+  await readFile("small-17.parquet");
+  await readFile("small-2.parquet");
+  await readFile("small-1.parquet");
+  expect(paths).toEqual(["/small-17.parquet", "/small-1.parquet"]);
+
+  // A route with its own copy of the module finds the same files.
+  paths = [];
+  const otherCopy = await import("../../server/snapshot?copy");
+  expect(otherCopy.readPublishedTable).not.toBe(readPublishedTable);
+  expect(await otherCopy.readPublishedTable(manyFiles, { ...CURVE_TABLES.tesouro.terms, isPublished: (mart) => mart.path === "small-17.parquet" })).toHaveLength(2);
+  expect(paths).toEqual([]);
 
   // A manifest that could not be read is asked for again.
   const flaky = publish([terms, bonds]);
@@ -141,14 +171,15 @@ try {
   expect(logged.every(({ error }) => error.includes("rate"))).toBe(true);
   expect(lives.filter((life) => life !== "max")).toHaveLength(2);
 
-  // Without any readable curve the path is refused, so the cache keeps the previous release. The missing slices of B3 do not make up for it.
+  // Without any readable curve, and with no previous release in the cache, the page still gets the latest one and says that it could not be read.
   const brokenTerms = { ...terms, path: "broken-treasury-terms.parquet" };
   for (const marts of [
     [brokenTerms, bonds],
     [brokenTerms, bonds, { ...futureTerms, path: "broken-terms.parquet" }, contracts],
   ]) {
-    publish(marts);
-    await expect(getCurveReleasePath()).rejects.toThrow("could be read");
+    const unreadable = publish(marts);
+    expect(await getCurveReleasePath()).toBe(unreadable);
+    expect((await getCurveReleaseAt(unreadable, "tesouro")).hasFailed).toBe(true);
   }
   // A release from before the curves has nothing to read, which is not a failure.
   const withoutCurves = publish([]);

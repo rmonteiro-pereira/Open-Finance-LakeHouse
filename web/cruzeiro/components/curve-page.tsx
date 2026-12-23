@@ -5,18 +5,17 @@ import { decisionCoverageNote, decisionMarks, selicTargetSentence, type CopomDec
 import { curveFigures, type CurveFigure } from "../domain/curve-figures";
 import { curveSummary, maturityHistory, PERIODS_BY_SOURCE, slopeHistory, type InstrumentDay } from "../domain/curve-history";
 import { calculationNotes } from "../domain/curve-notes";
-import { chosenPoint, curvePageQuery, pointsOfEveryDay, readCurveChoices, type CurveChoices } from "../domain/curve-query";
+import { chosenPoint, curvePageQuery, firstDistance, openingSource, pageDays, pointsOfEveryDay, readCurveChoices, type CurveChoices } from "../domain/curve-query";
 import { curveOpeningSentence } from "../domain/curve-reading";
 import { MISSING_REAL_REASON, SOURCE_TEXTS } from "../domain/curve-source-texts";
 import { earlierForwardSteps, forwardSteps } from "../domain/forward-steps";
 import { contractColumns } from "../domain/futures-contracts";
 import { dateLabel, shortDateLabel, shortMonthLabel } from "../domain/numbers";
 import type { Query } from "../domain/query";
-import { curvePoints, lacksRealContracts, type CurveDay, type CurveName, type CurvePoint, type CurveSource } from "../domain/rate-curve";
-import { closedDayNotice, comparedDays, COMPARISON_DISTANCES, parsePinnedDays, publishedDayBefore, selectDay, type ComparisonDistance, type DaySelection } from "../domain/rate-page-query";
+import { curveOnDays, curvePoints, lacksRealContracts, type CurveDay, type CurveName, type CurvePoint, type CurveSource } from "../domain/rate-curve";
+import { closedDayNotice, COMPARISON_DISTANCES, parsePinnedDays, publishedDayBefore, selectDay, type DaySelection } from "../domain/rate-page-query";
 import { CalculationNotes } from "./calculation-notes";
 import { CurveControls } from "./curve-controls";
-import type { DayPoints } from "./curve-days-table";
 import { CurveMarket, type MarketView } from "./curve-market";
 import { CurveNumbers } from "./curve-numbers";
 import { CurveTermsTable } from "./curve-terms-table";
@@ -30,9 +29,6 @@ import { RateText } from "./rate-text";
 import { SlopeRow } from "./slope-row";
 import { SlopesCard } from "./slopes-card";
 import { UrlState } from "./url-controls";
-
-/** The comparison that the opening sentence and the forward rates use when the reader turned every one off. */
-const FALLBACK_DISTANCE: ComparisonDistance = "30";
 
 const NO_HISTORY = "Sem dado neste intervalo.";
 
@@ -152,7 +148,7 @@ function Slopes({ release, choices, day, dayBefore, decisions }: CurveResults & 
 function Histories({ release, choices, day, dayBefore, points, chosen, quotes, missingRealReason, decisions }: CurveResults & { decisions: CopomDecision[] }) {
   const { source, curve, period } = choices;
   const history = maturityHistory(quotes, curve, release.days, day.day, period);
-  const earlier = dayBefore(Number(choices.distances[0] ?? FALLBACK_DISTANCE));
+  const earlier = dayBefore(Number(firstDistance(choices)));
   const selicTarget = decisions.findLast(({ effective_date }) => effective_date <= day.day)?.selic_target ?? null;
   const historyHeader = (
     <>
@@ -170,11 +166,6 @@ function Histories({ release, choices, day, dayBefore, points, chosen, quotes, m
       selicNote={<RateText>{selicTargetSentence(decisions, day.day)}</RateText>}
     />
   );
-}
-
-/** The chosen curve on each of the days, for the bonds or contracts of the first one. */
-function curveOnDays([day, ...earlier]: CurveDay[], curve: CurveName): DayPoints[] {
-  return [day, ...earlier].map((other) => ({ day: other.day, points: curvePoints(day, other)[curve] }));
 }
 
 /** The days compared whose files came without the contracts of the real curve, which the other two curves need. */
@@ -216,7 +207,7 @@ function curveOnDaysView({ choices, release, day, chosen, missingRealReason }: C
 
 /** Read each day once, all of them at the same time. Null when one of them could not be read. */
 async function readDays(releasePath: string, choices: CurveChoices, days: string[]): Promise<Map<string, CurveDay> | null> {
-  const read = await Promise.all([...new Set(days)].map((day) => getCurveDayAt(releasePath, choices.source, day)));
+  const read = await Promise.all(days.map((day) => getCurveDayAt(releasePath, choices.source, day)));
   const readable = read.filter((day) => day !== null);
   return readable.length < read.length ? null : new Map(readable.map((day) => [day.day, day]));
 }
@@ -233,14 +224,13 @@ type CurveDayPageProps = {
 async function CurveDayPage({ releasePath, releases, choices, pinned, selection }: CurveDayPageProps) {
   const release = releases[choices.source];
   const publishedBefore = (calendarDays: number) => publishedDayBefore(selection.day, calendarDays, release.days);
-  const firstDistance = choices.distances[0] ?? FALLBACK_DISTANCE;
-  const comparedNames = choices.view === "many" ? comparedDays(selection.day, choices.distances.map(Number), pinned, release.days) : [selection.day];
-  const earlierDays = [1, 30, 365, Number(firstDistance)].flatMap((distance) => publishedBefore(distance) ?? []);
-  const [days, decisions] = await Promise.all([readDays(releasePath, choices, [...comparedNames, ...earlierDays]), getCopomDecisionsAt(releasePath)]);
+  const distance = firstDistance(choices);
+  const names = pageDays(choices, selection.day, pinned, release.days);
+  const [days, decisions] = await Promise.all([readDays(releasePath, choices, names.all), getCopomDecisionsAt(releasePath)]);
   if (!days) return <MissingSource choices={choices} hasFailed selection={selection} />;
   const day = days.get(selection.day)!;
   const dayBefore = (calendarDays: number) => days.get(publishedBefore(calendarDays) ?? "");
-  const compared = comparedNames.flatMap((name) => days.get(name) ?? []);
+  const compared = names.compared.flatMap((name) => days.get(name) ?? []);
   // A bond or contract of any line can be chosen, even when the chosen day has no curve of its own.
   const points = pointsOfEveryDay(curveOnDays(compared, choices.curve).map((line) => line.points));
   const chosen = chosenPoint(points, choices.requestedKey);
@@ -256,7 +246,7 @@ async function CurveDayPage({ releasePath, releases, choices, pinned, selection 
       chosenKey={chosen?.key ?? ""}
       notice={closedDayNotice(selection)}
       closing={SOURCE_TEXTS[choices.source].closing(day.day)}
-      reading={curveOpeningSentence(day, dayBefore(Number(firstDistance)), firstDistance)}
+      reading={curveOpeningSentence(day, dayBefore(Number(distance)), distance)}
       figures={curveFigures({ shown: day, dayBefore: dayBefore(1), monthBefore: dayBefore(30) }, missingRealReason)}
       shown={choices.view === "three" ? threeCurvesView(results) : curveOnDaysView(results, compared, pinned)}
     >
@@ -272,7 +262,7 @@ async function CurveDayPage({ releasePath, releases, choices, pinned, selection 
 export async function CurvePage({ releasePath, query }: { releasePath: string; query: Query }) {
   const releases = await getCurveReleasesAt(releasePath);
   // B3's futures come first when the release carries them. Until then the page opens on the curves of the Tesouro.
-  const choices = readCurveChoices(query, releases.di.days.length ? "di" : "tesouro");
+  const choices = readCurveChoices(query, openingSource(releases));
   const release = releases[choices.source];
   const selection = selectDay(query, release.days);
   if (!selection) return <MissingSource choices={choices} hasFailed={release.hasFailed} />;

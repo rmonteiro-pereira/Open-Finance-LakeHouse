@@ -3,13 +3,12 @@
 import { useCallback, useMemo } from "react";
 import { curveAddress } from "../domain/curve-query";
 import { basisPointDifference, dateLabel, shortDateLabel, type Point } from "../domain/numbers";
-import { CURVE_LABELS, CURVE_NAMES, type CurveName } from "../domain/rate-curve";
+import { CURVE_LABELS, CURVE_NAMES, type CurveName, type DayPoints } from "../domain/rate-curve";
 import { MAX_COMPARED_DAYS } from "../domain/rate-page-query";
 import { ChangeBars } from "./chart";
 import { CurveCardChart, CurveCardExplanation } from "./curve-card";
 import { CurveChart, mainChartMeasures, type DrawnCurve } from "./curve-chart";
 import { CurveDateControls, dayLineStyle, type ComparedDistance } from "./curve-date-controls";
-import type { DayPoints } from "./curve-days-table";
 import { EmptyPlot } from "./empty-plot";
 import { LineLimitNote, PinDayButton } from "./pinned-days";
 import { RateOptions } from "./rate-options";

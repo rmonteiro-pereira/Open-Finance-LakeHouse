@@ -2,9 +2,11 @@
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 import type { InstrumentDay } from "../cruzeiro/domain/curve-history";
+import { chosenPoint, openingPages, openingSource, pointsOfEveryDay, type PageDays } from "../cruzeiro/domain/curve-query";
 import { SLOPE_NAMES, slopeOn, type SlopeName } from "../cruzeiro/domain/curve-slope";
-import { CURVE_SOURCES, type CurveDay, type CurveName, type CurveSource } from "../cruzeiro/domain/rate-curve";
+import { CURVE_NAMES, CURVE_SOURCES, curveOnDays, type CurveDay, type CurveName, type CurveSource } from "../cruzeiro/domain/rate-curve";
 import { CURVE_TABLES, type DatedTerm } from "../cruzeiro/domain/rate-curve-rows";
+import { getCopomDecisionsAt } from "./copom-decisions";
 import { getLatestManifestPath, readPublishedTable } from "./snapshot";
 import { getTreasuryHistoryAt, treasuryHistory } from "./treasury-prices";
 
@@ -20,7 +22,7 @@ const NO_DAYS: CurveRelease = { days: [], slopes: { "1-2": [], "2-5": [], "5-10"
  */
 const FAILED_READ_LIFE = { stale: 30, revalidate: 600, expire: 600 };
 
-type FailedRead = { manifestPath: string; source: CurveSource; part: "release" | "day" | "history"; key?: string };
+type FailedRead = { manifestPath: string; source?: CurveSource; part: "release" | "day" | "history" | "decisions"; key?: string };
 
 function logFailedRead({ source, ...read }: FailedRead, error: unknown): void {
   const message = error instanceof Error ? error.message : String(error);
@@ -44,26 +46,87 @@ async function currentCurvePath(): Promise<string> {
   "use cache";
   cacheLife("snapshot");
   const path = await getLatestManifestPath();
-  const releases = Object.values(await getCurveReleasesAt(path));
-  // An error keeps the previous release in its place. A source that the release does not carry is no reason to accept it when the other one failed.
-  const hasCurve = releases.some(({ days }) => days.length > 0);
-  if (!hasCurve && releases.some(({ hasFailed }) => hasFailed)) throw new Error(`No curve of ${path} could be read.`);
+  // An error keeps the previous release in its place while the cache still has it.
+  if (!(await prepareRelease(path))) throw new Error(`The curve page of ${path} could not be read.`);
   return path;
 }
 
 /**
- * The current release. When a new one arrives, its days and slopes are read in the background before it takes the place of the previous one.
- * The start-up warm-up does not visit this page, so after a start the first visitor waits for that read.
+ * Read what the page of a source opens with, in both views and on each curve, and say whether it can open.
+ * The answers stay in their own cache entries. A read that failed is logged and does not stop the others.
+ */
+async function prepareSource(manifestPath: string, source: CurveSource, days: string[]): Promise<boolean> {
+  const pages = openingPages(days);
+  const names = [...new Set(pages.flatMap(({ all }) => all))];
+  const known = new Map<string, CurveDay>();
+  for (const name of names) {
+    const day = await getCurveDayAt(manifestPath, source, name);
+    if (day) known.set(name, day);
+  }
+  // Without its last day the page has nothing to open on, whatever its histories say.
+  if (!known.has(days[days.length - 1])) return false;
+  const unreadable = new Set<CurveName>();
+  for (const curve of CURVE_NAMES) {
+    for (const key of openingKeys(pages, known, curve)) {
+      if ((await getCurveHistoryAt(manifestPath, source, curve, key)) === null) unreadable.add(curve);
+    }
+  }
+  return known.size === names.length && !unreadable.has("nominal");
+}
+
+/** The bonds or contracts whose history the opening pages show on a curve. Most often it is the same one in all of them. */
+function openingKeys(pages: PageDays[], known: Map<string, CurveDay>, curve: CurveName): Set<string> {
+  const chosen = pages.flatMap(({ compared }) => {
+    const days = compared.flatMap((name) => known.get(name) ?? []);
+    return chosenPoint(pointsOfEveryDay(curveOnDays(days, curve).map(({ points }) => points)), "") ?? [];
+  });
+  return new Set(chosen.map(({ key }) => key));
+}
+
+/** Read the Copom decisions, which the page draws in both sources, and say whether they could be read. */
+async function prepareDecisions(manifestPath: string): Promise<boolean> {
+  const decisions = await readOrNull(() => getCopomDecisionsAt(manifestPath), { manifestPath, part: "decisions" });
+  return decisions !== null;
+}
+
+/**
+ * Read a release for its first visitors, and say whether it can take the place of the previous one: the page has to open on its first source.
+ * There is one read at a time, because visitors share the turns of the requests to the store and must not find several of these before theirs.
+ * A source that the release does not carry costs nothing, and a release without any curve is still a good one.
+ */
+async function prepareRelease(manifestPath: string): Promise<boolean> {
+  const releases = await getCurveReleasesAt(manifestPath);
+  const hasDecisions = await prepareDecisions(manifestPath);
+  const ready = new Set<CurveSource>();
+  for (const source of CURVE_SOURCES) {
+    const { days } = releases[source];
+    if (days.length && (await prepareSource(manifestPath, source, days))) ready.add(source);
+  }
+  const opening = openingSource(releases);
+  // A source that comes first and could not be read has no days. Without this, the page would quietly open on the next one.
+  const isFirstUnread = CURVE_SOURCES.slice(0, CURVE_SOURCES.indexOf(opening)).some((source) => releases[source].hasFailed);
+  const isWithoutCurves = Object.values(releases).every(({ days, hasFailed }) => !days.length && !hasFailed);
+  return isWithoutCurves || (hasDecisions && ready.has(opening) && !isFirstUnread);
+}
+
+/**
+ * The current release. When a new one arrives, what the page opens with is read in the background before it takes the place of the previous one.
+ * The warm-up visits the page when the server starts, and then at intervals, so that a new release is noticed and read without a visitor.
  */
 export async function getCurveReleasePath(): Promise<string> {
   await connection();
-  return currentCurvePath();
+  try {
+    return await currentCurvePath();
+  } catch {
+    // The error arrives only when the cache has no previous release to give, as after a restart. What failed is already in the log.
+    // The page then opens on the latest release, and shows what it can of it.
+    return getLatestManifestPath();
+  }
 }
 
 /** The days and slopes of every source. One that cannot be read counts as empty, so that a bad row in one never takes the other off the page. */
 export async function getCurveReleasesAt(manifestPath: string): Promise<Record<CurveSource, CurveSourceRelease>> {
-  const releases = await Promise.all(CURVE_SOURCES.map(async (source) => [source, await getCurveReleaseAt(manifestPath, source)] as const));
-  return Object.fromEntries(releases) as Record<CurveSource, CurveSourceRelease>;
+  return { di: await getCurveReleaseAt(manifestPath, "di"), tesouro: await getCurveReleaseAt(manifestPath, "tesouro") };
 }
 
 function termsByDay(terms: DatedTerm[]): CurveDay[] {

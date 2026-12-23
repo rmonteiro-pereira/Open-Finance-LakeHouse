@@ -102,12 +102,21 @@ function keepLast<Value>(limit: number) {
   };
 }
 // A published release never changes. The requests to the store wait for their turn, so a page of several days must not ask again for what its days share.
-const releaseManifests = keepLast<Manifest>(4);
-const fileFooters = keepLast<FileMetaData>(16);
-/** The compressed bytes of the small published tables, for the tables of two releases. */
-const smallFiles = keepLast<ArrayBuffer>(8);
 /** A larger file is read in ranges, so that the kept ones never take much memory. */
 const LARGEST_KEPT_BYTES = 2_000_000;
+/**
+ * The rate pages read up to eight small files of a release, about 0.8 MB of compressed bytes, and two releases are in use around a publication.
+ * With the size limit above, the kept files never pass 32 MB.
+ */
+const KEPT_SMALL_FILES = 16;
+const createReleaseFiles = () => ({
+  releaseManifests: keepLast<Manifest>(4),
+  fileFooters: keepLast<FileMetaData>(16),
+  smallFiles: keepLast<ArrayBuffer>(KEPT_SMALL_FILES),
+});
+// Routes can be bundled apart, each with its own copy of this module, so what is kept lives on globalThis, as the request limiter does.
+const processFiles = globalThis as typeof globalThis & { __oflReleaseFiles?: ReturnType<typeof createReleaseFiles> };
+const { releaseManifests, fileFooters, smallFiles } = (processFiles.__oflReleaseFiles ??= createReleaseFiles());
 
 /** The manifest of one release, which every reader shares. `latest.json` changes between releases, so it is never kept here. */
 async function readManifest(path: string): Promise<Manifest> {
@@ -439,9 +448,9 @@ export async function readPublishedTable<Row>(manifestPath: string, table: Publi
   return table.parse(await (filter ? getMatchingRows(mart, columns, filter, file) : parquetReadObjects({ file, columns, compressors })));
 }
 
+const COPOM_DECISION_TABLE: PublishedTable<CopomDecision> = { isPublished: isCopomDecisionMart, columns: COPOM_DECISION_COLUMNS, parse: parseCopomDecisions };
+
 /** Read the Copom decisions, a table of a few dozen rows. A release from before it has none. */
 export async function readCopomDecisions(manifestPath: string): Promise<CopomDecision[]> {
-  const manifest = await readManifest(manifestPath);
-  const decisions = manifest.marts.find(isCopomDecisionMart);
-  return decisions ? parseCopomDecisions(await getRows(decisions.path, COPOM_DECISION_COLUMNS)) : [];
+  return readPublishedTable(manifestPath, COPOM_DECISION_TABLE);
 }
