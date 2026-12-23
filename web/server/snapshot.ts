@@ -90,13 +90,39 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return JSON.parse(new TextDecoder().decode(bytes)) as T;
 }
 
+/** Keep the last few answers, and share one that is still being read. A failed read is forgotten, so the next one tries again. */
+function keepLast<Value>(limit: number) {
+  const kept = new Map<string, Promise<Value>>();
+  return (key: string, read: () => Promise<Value>): Promise<Value> => {
+    const known = kept.get(key);
+    if (known) return known;
+    const answer = read();
+    kept.set(key, answer);
+    answer.catch(() => kept.delete(key));
+    if (kept.size > limit) kept.delete(kept.keys().next().value!);
+    return answer;
+  };
+}
+// A published release never changes. The requests to the store wait for their turn, so a page of several days must not ask again for what its days share.
+const releaseManifests = keepLast<Manifest>(4);
+const fileFooters = keepLast<FileMetaData>(16);
+
+async function readFooter(file: AsyncBuffer): Promise<FileMetaData> {
+  return parquetMetadataAsync(file, { initialFetchSize: 8 });
+}
+
 async function getRows(path: string, columns: string[], filter?: TreasuryRowFilter, mart?: Mart): Promise<Record<string, unknown>[]> {
   if (!filter || !mart) {
     const { bytes } = await requestSnapshot(`${baseUrl()}/${path}`);
     return parquetReadObjects({ file: bytes, columns, compressors });
   }
+  return getMatchingRows(mart, { columns, filter });
+}
+
+/** Read only the row groups that can hold a value. A caller that reads the same file several times gives its footer. */
+async function getMatchingRows(mart: Mart, { columns, filter, footer }: { columns: string[]; filter: TreasuryRowFilter; footer?: Promise<FileMetaData> }): Promise<Record<string, unknown>[]> {
   const file = await treasuryFile(mart);
-  const metadata = await parquetMetadataAsync(file, { initialFetchSize: 8 });
+  const metadata = await (footer ?? readFooter(file));
   const scan = await parquetScan({ file: coalescedTreasuryFile(file, metadata, columns), metadata, columns, compressors, pruningFilter: { [filter.column]: { $eq: filter.value } } });
   const rows: Record<string, unknown>[] = [];
   for (const range of scan.ranges) {
@@ -391,9 +417,13 @@ export async function readTreasuryDay(manifestPath: string, day: string) {
 
 /** Read a published table, whole or only the rows with one value, or nothing from a release that does not carry it with its licence. */
 export async function readPublishedTable<Row>(manifestPath: string, table: PublishedTable<Row>, filter?: TreasuryRowFilter): Promise<Row[]> {
-  const manifest = await getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000));
+  const manifest = await releaseManifests(manifestPath, () => getJson<Manifest>(manifestPath, AbortSignal.timeout(30_000)));
   const mart = manifest.marts.find(table.isPublished);
-  return mart ? table.parse(await getRows(mart.path, table.columns, filter, mart)) : [];
+  if (!mart) return [];
+  const { columns } = table;
+  if (!filter) return table.parse(await getRows(mart.path, columns));
+  const footer = fileFooters(mart.path, async () => readFooter(await treasuryFile(mart)));
+  return table.parse(await getMatchingRows(mart, { columns, filter, footer }));
 }
 
 /** Read the Copom decisions, a table of a few dozen rows. A release from before it has none. */

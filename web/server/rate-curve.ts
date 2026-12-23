@@ -3,9 +3,10 @@ import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 import type { InstrumentDay } from "../cruzeiro/domain/curve-history";
 import { SLOPE_NAMES, slopeOn, type SlopeName } from "../cruzeiro/domain/curve-slope";
-import type { CurveDay } from "../cruzeiro/domain/rate-curve";
+import type { CurveDay, CurveName } from "../cruzeiro/domain/rate-curve";
 import { CURVE_SOURCES, CURVE_TABLES, type CurveSource, type DatedTerm } from "../cruzeiro/domain/rate-curve-rows";
 import { getLatestManifestPath, readPublishedTable } from "./snapshot";
+import { getTreasuryHistoryAt, treasuryHistory } from "./treasury-prices";
 
 /** The published days of a source and the slopes of its curve on each of them. */
 export type CurveRelease = { days: string[]; slopes: Record<SlopeName, (number | null)[]> };
@@ -53,8 +54,18 @@ export async function getCurveDayAt(manifestPath: string, source: CurveSource, d
   return { day, terms: terms.sort((first, second) => first.years - second.years), instruments };
 }
 
-/** Cache the whole history of one bond or contract, in the order of the days. */
-export async function getCurveHistoryAt(manifestPath: string, source: CurveSource, key: string): Promise<InstrumentDay[]> {
+/**
+ * The history of one bond or contract on a curve, in the order of the days.
+ * The rates of a bond come from its own history, which the pages of the bonds share and the server prepares beforehand.
+ */
+export async function getCurveHistoryAt(manifestPath: string, source: CurveSource, curve: CurveName, key: string): Promise<InstrumentDay[]> {
+  if (source !== "tesouro" || curve === "implied") return getInstrumentHistoryAt(manifestPath, source, key);
+  const { quotes } = treasuryHistory(await getTreasuryHistoryAt(manifestPath, key), key);
+  return quotes.flatMap(({ date, yield: rate }): InstrumentDay[] => (rate === null ? [] : [[date, rate, null]]));
+}
+
+/** Cache the rows of one bond or contract in the table by day. */
+async function getInstrumentHistoryAt(manifestPath: string, source: CurveSource, key: string): Promise<InstrumentDay[]> {
   "use cache";
   cacheLife("max");
   const { instruments, keyColumn } = CURVE_TABLES[source];
