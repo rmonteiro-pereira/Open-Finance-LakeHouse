@@ -1,0 +1,188 @@
+import { expect, test } from "bun:test";
+import { lineDrawing, seriesChartInput } from "./chart-rendering";
+import { chartSettings } from "./chart-settings";
+import { firstSeriesDrawing } from "./first-drawing";
+
+const line = {
+  key: "taxa",
+  name: "Taxa inventada",
+  unit: "percent",
+  points: [
+    ["2025-01-01", 2],
+    ["2025-01-11", -2],
+    ["2025-01-21", NaN],
+    ["2025-01-31", 1],
+    ["2025-02-10", 3],
+  ],
+};
+
+function drawingOf(lines, annotations, width = 841) {
+  const { lines: rendered, options } = seriesChartInput(chartSettings({ title: "Histórico inventado", lines, annotations }), width < 500);
+  return lineDrawing(width, rendered, options);
+}
+
+function shapes(drawing, tag, matches = {}) {
+  return drawing.svg.children.filter((item) => item.tag === tag && Object.entries(matches).every(([name, value]) => item.attributes[name] === value));
+}
+
+test("a line takes its own colour, dash and width, and leaves a gap where a value is missing", () => {
+  const [path] = shapes(drawingOf([{ ...line, color: "var(--d-c3)", dash: "2 4", width: 2.8 }]), "path");
+  expect(path.attributes).toMatchObject({ stroke: "var(--d-c3)", "stroke-dasharray": "2 4", "stroke-width": 2.8, "stroke-linecap": "butt" });
+  expect(path.attributes.d.match(/[ML]/g).join("")).toBe("MLML");
+  expect(path.attributes.d).not.toContain("NaN");
+});
+
+test("a missing value reads as missing in the tooltip", () => {
+  const { inspector } = drawingOf([line]);
+  expect(inspector.describe(2)[1].text).toBe("Taxa inventada: sem dado");
+  expect(inspector.describe(1)[1].text).toBe("Taxa inventada: -2,00%");
+});
+
+test("the area below zero starts where the line crosses zero", () => {
+  const drawing = drawingOf([line], { shadeBelowZero: true });
+  const [zero] = shapes(drawing, "line", { stroke: "var(--d-strong)" });
+  const [area] = shapes(drawing, "path", { "fill-opacity": 0.24 });
+  const [path] = shapes(drawing, "path", { fill: "none" });
+  const [, firstX, , secondX, secondY] = path.attributes.d.match(/^M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)/).map(Number);
+  const zeroY = zero.attributes.y1;
+  expect(area.attributes.d).toBe(`M${(firstX + secondX) / 2} ${zeroY}L${(firstX + secondX) / 2} ${zeroY}L${secondX} ${secondY}L${secondX} ${zeroY}Z`);
+});
+
+test("the area below zero is absent while the line stays above it", () => {
+  const above = { ...line, points: line.points.slice(3) };
+  const drawing = drawingOf([above], { shadeBelowZero: true });
+  expect(shapes(drawing, "path", { "fill-opacity": 0.24 })).toEqual([]);
+  expect(shapes(drawing, "line", { stroke: "var(--d-strong)" }).length).toBe(1);
+});
+
+const bonds = {
+  ...line,
+  hideStroke: true,
+  points: [
+    ["2027-01-01", 11],
+    ["2035-01-01", 13],
+  ],
+  dots: [
+    { key: "a", date: "2027-01-01", value: 11, name: "Título A 2027", earlier: 10 },
+    { key: "b", date: "2031-01-01", value: 12, name: "Título B 2031", hollow: true },
+    { key: "c", date: "2031-01-01", value: 12.5, name: "Título C 2031", earlier: 14 },
+    { key: "d", date: "2035-01-01", value: 13, name: "Título D 2035" },
+  ],
+};
+
+test("a line whose last value is missing ends at its last value, with its name there", () => {
+  const drawing = drawingOf([{ ...line, points: [...line.points, ["2025-02-20", NaN]] }]);
+  expect(JSON.stringify(drawing.svg)).not.toMatch(/NaN|null/);
+  expect(shapes(drawing, "text").map((text) => text.text)).toContain("3,00%");
+  const [end] = shapes(drawing, "circle", { stroke: "var(--d-surface)" });
+  expect(drawing.right - end.attributes.cx).toBeGreaterThan(50);
+});
+
+test("the automatic end dot gives way to a dot of the chart at the same date", () => {
+  const dots = [{ key: "end", date: "2025-02-10", value: 3, name: "Fim", hollow: true }];
+  for (const width of [332, 841]) {
+    expect(shapes(drawingOf([{ ...line, dots }], undefined, width), "circle").map((dot) => dot.attributes["data-dot"])).toEqual(["end"]);
+    const elsewhere = [{ ...dots[0], date: "2025-01-31", value: 1 }];
+    expect(shapes(drawingOf([{ ...line, dots: elsewhere }], undefined, width), "circle").length).toBeGreaterThan(1);
+  }
+});
+
+test("a line with dots and no observations is drawn over the dates of its dots", () => {
+  const drawing = drawingOf([{ ...bonds, points: [] }]);
+  const positions = shapes(drawing, "circle").map((dot) => dot.attributes.cx);
+  expect(positions).toEqual([drawing.left, positions[1], positions[1], drawing.right]);
+  expect(shapes(drawing, "path")).toEqual([]);
+  expect(shapes(drawing, "text").map((text) => text.text)).toEqual(expect.arrayContaining(["jan/27", "jan/35", "13,00%"]));
+  expect(JSON.stringify(drawing.svg)).not.toMatch(/NaN|null/);
+});
+
+test("dots reach past the observations, and those outside the chosen dates are left out", () => {
+  const dots = [{ key: "late", date: "2025-03-10", value: 4, name: "Depois" }];
+  const drawing = drawingOf([{ ...line, dots }]);
+  expect(shapes(drawing, "circle", { "data-dot": "late" })[0].attributes.cx).toBe(drawing.right);
+  const { lines, options } = seriesChartInput(chartSettings({ title: "Taxas", lines: [{ ...line, points: [], dots }], dateDomain: ["2025-01-01", "2025-02-10"] }), false);
+  expect(lineDrawing(841, lines, options)).toBeNull();
+});
+
+test("small dots have a thin outline, and the chosen one keeps it", () => {
+  const dots = shapes(drawingOf([{ ...bonds, dotRadius: 3 }], { chosenDot: "b" }), "circle");
+  expect(dots.map((dot) => [dot.attributes.r, dot.attributes["stroke-width"]])).toEqual([
+    [3, 1],
+    [6, 1],
+    [3, 1],
+    [3, 1],
+  ]);
+});
+
+test("dots are filled or hollow, and the chosen one is larger", () => {
+  const dots = shapes(drawingOf([bonds], { chosenDot: "c", endLabels: { placement: "none" } }), "circle");
+  expect(dots.map((dot) => [dot.attributes["data-dot"], dot.attributes.fill, dot.attributes.r])).toEqual([
+    ["a", "var(--d-c1)", 4.5],
+    ["b", "var(--d-surface)", 4.5],
+    ["c", "var(--d-c1)", 6],
+    ["d", "var(--d-c1)", 4.5],
+  ]);
+});
+
+test("dots at one date move apart, and the last one stays at its date", () => {
+  const positions = (annotations) => shapes(drawingOf([bonds], annotations), "circle").map((dot) => dot.attributes.cx);
+  const endLabels = { placement: "none" };
+  const together = positions({ endLabels });
+  const apart = positions({ endLabels, dotSpacing: 14 });
+  expect(together[1]).toBe(together[2]);
+  expect(apart[2] - apart[1]).toBe(14);
+  expect(apart[3]).toBe(together[3]);
+});
+
+test("a stem reaches the earlier value, which the scale includes", () => {
+  const drawing = drawingOf([bonds], {});
+  const stems = shapes(drawing, "line", { stroke: "var(--d-muted)" });
+  const ticks = shapes(drawing, "line", { stroke: "var(--d-strong)" });
+  expect(stems.length).toBe(2);
+  expect(ticks.map((tick) => tick.attributes.y1)).toEqual(stems.map((stem) => stem.attributes.y2));
+  stems.forEach((stem) => expect(stem.attributes.y2).toBeGreaterThanOrEqual(14));
+});
+
+test("only the chosen dot is named, nearer to it than to any other dot", () => {
+  const drawing = drawingOf([bonds], { chosenDot: "b", dotSpacing: 14, topSpace: 38, endLabels: { placement: "chosenDot" } });
+  const labels = shapes(drawing, "text").filter((item) => item.attributes["paint-order"]);
+  expect(labels.map((label) => label.text).join(" ")).toBe("Título B 2031 12,00%");
+});
+
+test("the tooltip stops at each dot and says what the page wrote about it", () => {
+  const { inspector } = drawingOf([{ ...bonds, dots: [{ ...bonds.dots[0], details: ["Venda: 11%", "Preço: R$ 900,00"] }, bonds.dots[3]] }], {});
+  expect(inspector.count).toBe(2);
+  expect(inspector.describe(0).map((part) => part.text)).toEqual(["Título A 2027", "Venda: 11%", "Preço: R$ 900,00", "Antes: 10,00%"]);
+  expect(inspector.describe(1).map((part) => part.text)).toEqual(["Título D 2035", "01/01/2035: 13,00%"]);
+});
+
+test("dots of several lines at one date share a stop", () => {
+  const curve = (name, value) => ({ ...line, key: name, name, points: [["2027-01-01", value]], dots: [{ key: name, date: "2027-01-01", value, name }] });
+  const { inspector } = drawingOf([curve("Prefixada", 13), curve("Juro real", 7)], {});
+  expect(inspector.count).toBe(1);
+  expect(inspector.describe(0).map((part) => part.text)).toEqual(["01/01/2027", "Prefixada: 13,00%", "Juro real: 7,00%"]);
+});
+
+test("the text of the chosen day stays inside the drawing at both ends", () => {
+  for (const date of ["2025-01-01", "2025-02-10"]) {
+    const drawing = drawingOf([line], { dayMark: { date, text: "01/01/2025" } }, 332);
+    const [text] = shapes(drawing, "text", { "font-size": 10 });
+    const [mark] = shapes(drawing, "line", { "stroke-dasharray": "3 4" });
+    expect(text.attributes.x).toBeGreaterThanOrEqual(30);
+    expect(text.attributes.x).toBeLessThanOrEqual(332 - 30);
+    expect(text.attributes.y).toBeGreaterThan(10);
+    expect(mark.attributes.x1).toBe(date === "2025-01-01" ? drawing.left : drawing.right);
+  }
+  expect(shapes(drawingOf([line], { dayMark: { date: "2026-01-01", text: "01/01/2026" } }), "line", { "stroke-dasharray": "3 4" })).toEqual([]);
+});
+
+test("the server's first drawing has every mark", () => {
+  const annotations = { shadeBelowZero: true, dayMark: { date: "2025-01-11", text: "11/01/2025" }, chosenDot: "x", endLabels: { placement: "column" } };
+  const dots = [{ key: "x", date: "2025-01-11", value: -2, name: "Ponto", hollow: true, earlier: 1 }];
+  const html = firstSeriesDrawing({ title: "Histórico inventado", lines: [{ ...line, dash: "8 4", dots }], annotations }, 841);
+  for (const size of ["phone", "wide"]) {
+    const version = html.split(`data-size="${size}"`)[1].split("data-size=")[0];
+    for (const mark of ['stroke-dasharray="8 4"', 'fill-opacity="0.24"', 'data-dot="x"', ">11/01/2025<", 'paint-order="stroke"', 'stroke="var(--d-muted)"']) expect(version).toContain(mark);
+    expect(version).not.toContain("NaN");
+  }
+});
