@@ -28,7 +28,8 @@ offered for download. Raw observations are exported for ``open`` series only.
 site to show (``SITE_SLICES``), in more than one file when the site reads them in more than one order. The slice is uploaded so the site can read it, but the manifest
 lists it as ``derived`` with ``download: false``, so the API does not offer it as a download. The
 file itself can still be read by anyone who knows its path in the public bucket.
-Today this covers the daily B3 COTAHIST prices, which the owner publishes as non-commercial use.
+Today this covers the Tesouro Direto quotes, and from B3 the daily COTAHIST prices and the curves of the DI1 and DAP
+futures, which the owner publishes as non-commercial use. The address that anyone can read must refuse the files with B3's data.
 
 The target is a bucket (``OFL_PUBLISH_BUCKET``, optional ``OFL_PUBLISH_PREFIX``). By default
 it lives on the lakehouse's own object store, served read-only by the deployment; set
@@ -81,6 +82,8 @@ ROW_LAYOUTS: dict[str, RowLayout] = {
     "mart_treasury_bond_daily": RowLayout("trade_date, bond_key", TREASURY_ROW_GROUP_SIZE),
     "mart_treasury_curve_terms": RowLayout("trade_date, term_years", TREASURY_ROW_GROUP_SIZE),
     "mart_copom_decisions": RowLayout("meeting_date", TREASURY_ROW_GROUP_SIZE),
+    "mart_rate_futures_curve_terms": RowLayout("trade_date, term_years", TREASURY_ROW_GROUP_SIZE),
+    "mart_rate_futures_daily": RowLayout("trade_date, symbol", TREASURY_ROW_GROUP_SIZE),
 }
 
 # The series each mart is computed from. It decides the mart's licence tier, so a mart
@@ -118,13 +121,7 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
 
 # Marts that no page of the site shows yet, whether their licence allows publication or not.
 # The snapshot does not mention them at all, because the site also lists the marts a snapshot skipped.
-# Taking the `mart_rate_futures_*` pair out of this set publishes no row: their B3 input keeps them private.
-UNRELEASED_MARTS = frozenset(
-    {
-        "mart_rate_futures_curve_terms",
-        "mart_rate_futures_daily",
-    }
-)
+UNRELEASED_MARTS: frozenset[str] = frozenset()
 
 
 class SiteSlice(NamedTuple):
@@ -133,6 +130,8 @@ class SiteSlice(NamedTuple):
     mart: str
     source: str
     columns: tuple[str, ...]
+    # False for a mart built from this source alone, which then has no column to tell its rows apart.
+    has_source_column: bool = True
 
 
 # Owner's decision of 16 Dec 2026: the Cruzeiro site shows B3's official daily prices as
@@ -162,6 +161,36 @@ SITE_SLICES: dict[str, SiteSlice] = {
         mart="mart_equity_daily",
         source="b3_cotahist",
         columns=("symbol", "date", "open", "high", "low", "close", "volume"),
+    ),
+    # Owner's decision of 22 Dec 2026: the same non-commercial use covers B3's interest rate futures and what is
+    # computed from them, for the screen alone.
+    "mart_rate_futures_curve_terms": SiteSlice(
+        mart="mart_rate_futures_curve_terms",
+        source="b3_deriv_quotes",
+        columns=(
+            "trade_date",
+            "term_years",
+            "term_date",
+            "nominal_rate",
+            "real_rate",
+            "implied_inflation",
+        ),
+        has_source_column=False,
+    ),
+    "mart_rate_futures_daily": SiteSlice(
+        mart="mart_rate_futures_daily",
+        source="b3_deriv_quotes",
+        columns=(
+            "trade_date",
+            "symbol",
+            "expiry",
+            "rate",
+            "contracts_traded",
+            "drawn_on_curve",
+            "implied_inflation",
+            "forward_rate",
+        ),
+        has_source_column=False,
     ),
 }
 
@@ -355,14 +384,20 @@ def _publish_site_slice(
     """Write the site slice of a private mart; listed as not downloadable, uploaded for the site.
 
     Returns the manifest entry, or ``None`` and the reason it was skipped. A slice never aborts the
-    publish: a missing source, a mart without the ``source`` column or no rows only skip it.
+    publish: a missing source, rows that cannot be told apart by source or no rows only skip it.
     """
     site_slice = SITE_SLICES[name]
     if site_slice.source not in registry.series:
         log.warning("publish_site_slice_unknown_source", mart=name, source=site_slice.source)
         return None, "missing"
+    if not site_slice.has_source_column and MART_INPUTS[site_slice.mart] != (site_slice.source,):
+        # Without the column, the rows of a second source would leave with those of this one.
+        log.error("publish_site_slice_mixed_sources", mart=name, inputs=MART_INPUTS[site_slice.mart])
+        return None, "private"
     columns = ", ".join(site_slice.columns)
-    select = f"SELECT {columns} FROM {relation('gold', site_slice.mart)} WHERE source = '{site_slice.source}'"
+    select = f"SELECT {columns} FROM {relation('gold', site_slice.mart)}"
+    if site_slice.has_source_column:
+        select += f" WHERE source = '{site_slice.source}'"
     credits = _credits(registry, (site_slice.source,))
     try:
         info = _write_parquet(con, select, work / f"{name}.parquet", credits)

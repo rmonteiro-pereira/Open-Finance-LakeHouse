@@ -229,7 +229,9 @@ Two private marts carry the same curves from B3's futures, computed in [`ofl/rat
 nominal from DI1 and real from DAP. `mart_rate_futures_curve_terms` has the same columns as the Tesouro terms, and a day without
 DAP keeps its nominal rates with empty real ones. `mart_rate_futures_daily` has every contract with its expiry (read from its
 code), business days, settlement rate and contracts traded, the curve it is drawn on that day (`drawn_on_curve`), the implied inflation and the
-forward rate. B3's terms keep both out of every download, the API and MCP, and the snapshot does not name them. New screens read
+forward rate. B3's terms keep both out of every download, the API and MCP. The snapshot carries them as site slices, for the
+screen alone and non-commercial use: the public address must refuse `snapshots/<run>/marts/mart_rate_futures_curve_terms.parquet` and
+`snapshots/<run>/marts/mart_rate_futures_daily.parquet`, as it does the stock prices. New screens read
 these two and not `mart_di_curve_points`, which interpolates in a straight line over calendar days.
 
 Column-level detail and query recipes live in
