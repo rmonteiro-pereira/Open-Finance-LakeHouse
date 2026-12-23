@@ -27,6 +27,12 @@ test("the frame carries the page's class and keeps dates in one piece", () => {
   expect(html).not.toContain("loading-status");
 });
 
+test("a count of basis points keeps its punctuation on the same line", () => {
+  const html = render(RateScreen, { current: "titulos", closing: "", reading: "A maior queda foi de 136 pontos-base. A menor, de 1 ponto-base; sem dado." });
+  expect(html).toContain('136 <span class="atomic">pontos-base.</span> A menor');
+  expect(html).toContain('1 <span class="atomic">ponto-base;</span> sem dado');
+});
+
 test("each number shows its name, value, change and note, and a missing one shows its reason", () => {
   const html = render(RateNumbers, {
     figures: [

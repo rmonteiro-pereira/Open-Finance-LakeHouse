@@ -1,8 +1,8 @@
 import { Fragment, type ReactNode } from "react";
 
-const UNBREAKABLE_WORDS = /(pontos-base|\d{2}\/\d{2}\/(?:\d{4}|\d{2}))/;
+const UNBREAKABLE_WORDS = /(pontos?-base[.,;:]?|\d{2}\/\d{2}\/(?:\d{4}|\d{2}))/;
 
-/** Text of a rate page in which a date or "pontos-base" never splits across two lines. Content that is not text passes unchanged. */
+/** Text of a rate page in which a date or "pontos-base", with the punctuation after it, never splits across two lines. Content that is not text passes unchanged. */
 export function RateText({ children }: { children: ReactNode }) {
   if (typeof children !== "string") return children;
   return children.split(UNBREAKABLE_WORDS).map((part, index) => {

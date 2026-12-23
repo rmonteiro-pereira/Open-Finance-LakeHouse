@@ -31,9 +31,9 @@ export function LoadingNumbers({ figures }: { figures: { name: string; value: st
 }
 
 /** Row of controls that keeps its place while the page loads and cannot be reached by keyboard or screen reader. */
-export function LoadingControls({ children }: { children: ReactNode }) {
+export function LoadingControls({ id, children }: { id?: string; children: ReactNode }) {
   return (
-    <div className="controls loading-content" aria-hidden="true" inert>
+    <div className="controls loading-content" id={id} aria-hidden="true" inert>
       {children}
     </div>
   );

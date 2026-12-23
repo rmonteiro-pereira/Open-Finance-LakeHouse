@@ -11,6 +11,7 @@ export function Choice({
   options,
   onChange,
   triggerText,
+  disabled = false,
 }: {
   label: string;
   value: string;
@@ -18,6 +19,7 @@ export function Choice({
   onChange: (value: string) => void;
   /** Shows only this text on the trigger instead of the label followed by the current option. */
   triggerText?: string;
+  disabled?: boolean;
 }) {
   const host = useContext(OverlayHost);
   const open = useContext(OpenChoice);
@@ -34,7 +36,7 @@ export function Choice({
   }
   const current = options.find(([key]) => key === value)?.[1] ?? "Todas";
   return (
-    <Select.Root open={open.identity === identity} onOpenChange={changeOpen} value={value} onValueChange={(next) => onChange(String(next ?? ""))} modal={false}>
+    <Select.Root disabled={disabled} open={open.identity === identity} onOpenChange={changeOpen} value={value} onValueChange={(next) => onChange(String(next ?? ""))} modal={false}>
       <Select.Trigger ref={trigger} className="select" data-filter={label} aria-label={triggerText ? `${label}: ${triggerText}` : undefined}>
         <span className="select-text">
           {triggerText ?? (
