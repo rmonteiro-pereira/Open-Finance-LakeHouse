@@ -12,6 +12,8 @@ free (no auth, no recaptcha):
 Download is a two-step handshake: ``requestname`` returns a one-shot token, then
 ``/api/download/?token=`` streams the file. A missing date (holiday / not yet
 published) returns HTTP 400 with no token — those dates are skipped, not fatal.
+B3 stopped publishing ``InstrumentsConsolidated``: dates from 13 November 2026 on
+return the same HTTP 400.
 
 Date window (per series ``extra`` or the ``OFL_B3_WINDOW`` env override):
 - ``OFL_B3_WINDOW="YYYY-MM-DD..YYYY-MM-DD"`` (env) or ``start:``/``end:`` (registry)
@@ -34,6 +36,7 @@ import requests
 
 from ofl.ingestion.landing import land_bronze
 from ofl.platform.logging import get_logger
+from ofl.platform.metrics import record_ingest_failure
 from ofl.registry import Series
 
 log = get_logger(__name__)
@@ -259,6 +262,10 @@ def ingest_b3_arquivos(series: Series) -> dict:
 
     if not frames:  # every date was a holiday / not yet published — nothing to land
         log.warning("b3_arquivos_no_files", series=series.key, file=file_name, dates=len(dates))
+        # A holiday explains a missing fact day, but the snapshot looks back over several days.
+        # Without this signal the old instrument table goes stale while the task stays green.
+        if instruments:
+            record_ingest_failure(series, reason="no_files")
         return {"series": series.key, "skipped": True, "reason": "no_files"}
 
     df = pl.concat(frames, how="vertical_relaxed")

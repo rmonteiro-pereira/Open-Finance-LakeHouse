@@ -21,6 +21,7 @@ from ofl.ingestion.b3_arquivos import (
     parse_open_position,
     parse_trade_information,
 )
+from ofl.platform import metrics
 from ofl.registry import load_registry
 
 _OI = (
@@ -215,3 +216,22 @@ def test_instruments_keep_latest_day_whole_table_overwrite(monkeypatch, local_br
     assert len(requested_dates) == 1
     assert after["symbol"].to_list() == ["DI1F27"]
     assert after["date"].to_list() == requested_dates
+
+
+def test_instruments_without_any_file_flag_failure_and_keep_snapshot(monkeypatch, local_bronze):
+    """A discontinued snapshot file must raise the failure gauge, not pass silently."""
+    series = load_registry().series["b3_instruments"]
+    landing.land_bronze(series, parse_instruments(_INST))
+    uri = str(local_bronze / series.key)
+    before = pl.from_arrow(DeltaTable(uri).to_pyarrow_table())
+    pushed = []
+    monkeypatch.setattr(metrics, "_push", lambda series_key, body: pushed.append((series_key, body)))
+    monkeypatch.setattr(b3_arquivos, "_download", lambda file_name, day: None)
+
+    result = b3_arquivos.ingest_b3_arquivos(series)
+
+    assert result["reason"] == "no_files"
+    assert [series_key for series_key, _ in pushed] == ["b3_instruments"]
+    assert "ofl_ingest_failed{" in pushed[0][1]
+    assert 'reason="no_files"' in pushed[0][1]
+    assert pl.from_arrow(DeltaTable(uri).to_pyarrow_table()).equals(before)

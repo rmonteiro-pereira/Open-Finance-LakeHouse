@@ -857,7 +857,10 @@ The parts that make this behave like a system rather than a set of scripts:
   OpenLineage job name. Alerts fire per series, only after retries are exhausted.
 - **Resilient extractors.** The BACEN SGS lane walks the API's forced 10-year windows and dedups the
   overlap; the B3 portal lane retries its two-step token handshake and skips holidays and
-  empty/malformed files instead of failing a multi-year backfill.
+  empty/malformed files instead of failing a multi-year backfill. When the instrument snapshot finds
+  no file at all, the run keeps the previous table and raises the series' ingest-failure gauge. B3
+  stopped publishing that file (`InstrumentsConsolidated`) from 13 November 2026 on, so contracts
+  listed since then have no expiry or multiplier and are missing from the DI curve points.
 - **Delta housekeeping.** A `maintain()` routine compacts and `ZORDER`s the conformed fact by
   `(series_id, date)` and `VACUUM`s old files — implemented and callable, not yet on a schedule,
   because at this scale it isn't earning its run time.
