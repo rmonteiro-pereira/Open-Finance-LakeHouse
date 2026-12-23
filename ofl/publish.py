@@ -64,6 +64,23 @@ SCHEMA_VERSION = 1
 # The largest published bond history has fewer than 8192 rows, so a bond spans at most two groups.
 TREASURY_ROW_GROUP_SIZE = 8192
 
+
+class RowLayout(NamedTuple):
+    """The order of a mart's rows and the size of its row groups, chosen for how the site reads it."""
+
+    order: str
+    row_group_size: int
+
+
+# A bond page reads the whole history of one bond. The page of a day reads every bond of one trade date.
+# Marts without a layout keep the order and the groups that the writer gives them.
+ROW_LAYOUTS: dict[str, RowLayout] = {
+    "mart_yield_curve": RowLayout("bond_key, date", TREASURY_ROW_GROUP_SIZE),
+    "mart_treasury_flow_daily": RowLayout("bond_key, date", TREASURY_ROW_GROUP_SIZE),
+    "mart_treasury_bond_daily": RowLayout("trade_date, bond_key", TREASURY_ROW_GROUP_SIZE),
+    "mart_copom_decisions": RowLayout("meeting_date", TREASURY_ROW_GROUP_SIZE),
+}
+
 # The series each mart is computed from. It decides the mart's licence tier, so a mart
 # missing here is not published at all (and a test fails until it is declared).
 MART_INPUTS: dict[str, tuple[str, ...]] = {
@@ -102,9 +119,7 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
 # Taking the `mart_rate_futures_*` pair out of this set publishes no row: their B3 input keeps them private.
 UNRELEASED_MARTS = frozenset(
     {
-        "mart_copom_decisions",
         "mart_treasury_curve_terms",
-        "mart_treasury_bond_daily",
         "mart_rate_futures_curve_terms",
         "mart_rate_futures_daily",
     }
@@ -143,7 +158,7 @@ SITE_SLICES: dict[str, SiteSlice] = {
 }
 
 # The column that says how recent a mart is, in order of preference.
-_DATE_COLUMNS = ("date", "trade_date", "month")
+_DATE_COLUMNS = ("date", "trade_date", "month", "meeting_date")
 
 _IMMUTABLE = "public, max-age=31536000, immutable"
 _POINTER = "public, max-age=60"
@@ -289,11 +304,11 @@ def _credits(registry: Registry, inputs) -> dict:
 
 def _write_parquet(con: duckdb.DuckDBPyConnection, select: str, path: Path, credits: dict) -> dict:
     """Run ``select`` into a Parquet file and describe what landed."""
-    treasury_layout = path.stem in {"mart_yield_curve", "mart_treasury_flow_daily"}
+    layout = ROW_LAYOUTS.get(path.stem)
     row_groups = ""
-    if treasury_layout:
-        select = f"SELECT * FROM ({select}) ORDER BY bond_key, date"
-        row_groups = f", ROW_GROUP_SIZE {TREASURY_ROW_GROUP_SIZE}"
+    if layout:
+        select = f"SELECT * FROM ({select}) ORDER BY {layout.order}"
+        row_groups = f", ROW_GROUP_SIZE {layout.row_group_size}"
     credit_json = json.dumps(credits, ensure_ascii=False).replace("'", "''")
     con.execute(
         f"COPY ({select}) TO '{path.as_posix()}' "

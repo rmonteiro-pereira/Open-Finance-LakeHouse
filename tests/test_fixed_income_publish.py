@@ -6,11 +6,20 @@ import duckdb
 import pytest
 
 from ofl.attribution import ODBL
-from ofl.publish import MART_INPUTS, SITE_SLICES, LocalTarget, mart_tier, publish
+from ofl.publish import (
+    MART_INPUTS,
+    ROW_LAYOUTS,
+    SITE_SLICES,
+    LocalTarget,
+    mart_tier,
+    publish,
+)
 from ofl.registry import load_registry
 
 FLOW_MART = "mart_treasury_flow_daily"
 TRADE_MART = "mart_bond_secondary_daily"
+BOND_DAY_MART = "mart_treasury_bond_daily"
+DECISION_MART = "mart_copom_decisions"
 
 
 @pytest.fixture
@@ -186,7 +195,7 @@ def test_non_treasury_parquet_is_byte_identical_to_the_previous_writer(
     monkeypatch.setattr(publisher, "_write_parquet", previous_layout)
     previous = _publish(con, tmp_path / "previous", registry)
     unchanged = [
-        entry for entry in current["marts"] if entry["name"] not in {"mart_yield_curve", FLOW_MART}
+        entry for entry in current["marts"] if entry["name"] not in ROW_LAYOUTS
     ]
     assert any(entry["name"] == "mart_fx" for entry in unchanged)
     for entry in unchanged:
@@ -195,3 +204,99 @@ def test_non_treasury_parquet_is_byte_identical_to_the_previous_writer(
         assert (tmp_path / "current" / entry["path"]).read_bytes() == (
             tmp_path / "previous" / before["path"]
         ).read_bytes()
+
+
+def _entry(manifest, name):
+    return next(mart for mart in manifest["marts"] if mart["name"] == name)
+
+
+def _create_bond_days(con, days=2, bonds=2):
+    """Bond days in the opposite of the published order, so that a test sees the sort."""
+    con.execute(f"""
+        CREATE OR REPLACE TABLE {BOND_DAY_MART} AS SELECT
+            DATE '2021-09-13' + day::INTEGER AS trade_date,
+            'LTN:' || (2028 + bond)::VARCHAR || '-01-01' AS bond_key,
+            (1000 + bond)::INTEGER AS business_days,
+            DATE '2004-12-31' AS first_quote_date
+        FROM range({days}) days(day), range({bonds}) bonds(bond)
+        ORDER BY day DESC, bond DESC
+    """)
+
+
+def _create_decisions(con):
+    con.execute(f"""
+        CREATE OR REPLACE TABLE {DECISION_MART} AS SELECT * FROM (VALUES
+            (DATE '2026-12-09', DATE '2026-12-10', 13.75, 13.75, DATE '2026-09-17'),
+            (DATE '2026-09-16', DATE '2026-09-17', 13.75, 14.0, DATE '2026-09-17')
+        ) t(meeting_date, effective_date, selic_target, previous_target, in_force_since)
+    """)
+
+
+def test_the_bond_days_and_the_decisions_are_open_files_with_their_credit(con, tmp_path, registry):
+    _create_bond_days(con)
+    _create_decisions(con)
+    manifest = _publish(con, tmp_path, registry)
+
+    for name, source in ((BOND_DAY_MART, "tesouro_direto"), (DECISION_MART, "selic_meta")):
+        entry = _entry(manifest, name)
+        assert entry["redistribution"] == "open"
+        assert entry["download"] is True
+        assert entry["inputs"] == [source]
+        assert list(entry["attribution"]) == [source]
+        assert (tmp_path / entry["path"]).exists()
+    assert _entry(manifest, BOND_DAY_MART)["attribution"]["tesouro_direto"]["license"] == ODBL
+    assert _entry(manifest, BOND_DAY_MART)["max_date"] == "2021-09-14"
+    assert _entry(manifest, DECISION_MART)["max_date"] == "2026-12-09"
+
+
+def test_no_anbima_or_b3_series_feeds_the_released_marts(registry):
+    for name in (BOND_DAY_MART, DECISION_MART):
+        handlers = {registry.series[key].handler for key in MART_INPUTS[name]}
+        assert not any("anbima" in handler or "b3" in handler for handler in handlers)
+        assert name not in SITE_SLICES
+
+
+def test_the_bonds_of_one_day_sit_together_and_in_few_groups(con, tmp_path, registry):
+    _create_bond_days(con, days=300, bonds=60)
+    _create_decisions(con)
+    manifest = _publish(con, tmp_path, registry)
+
+    path = str(tmp_path / _entry(manifest, BOND_DAY_MART)["path"])
+    rows = con.execute("SELECT trade_date, bond_key FROM read_parquet(?)", [path]).fetchall()
+    assert rows == sorted(rows)
+    groups = con.execute(
+        "SELECT stats_min, stats_max FROM parquet_metadata(?) "
+        "WHERE path_in_schema = 'trade_date' ORDER BY row_group_id",
+        [path],
+    ).fetchall()
+    assert len(groups) == 3
+    for day in {str(row[0]) for row in rows}:
+        assert sum(low <= day <= high for low, high in groups) <= 2
+    decisions = str(tmp_path / _entry(manifest, DECISION_MART)["path"])
+    meetings = con.execute("SELECT meeting_date FROM read_parquet(?)", [decisions]).fetchall()
+    assert meetings == sorted(meetings)
+
+
+def test_a_lakehouse_without_the_new_marts_still_publishes_the_others(con, tmp_path, registry):
+    manifest = _publish(con, tmp_path, registry)
+
+    reasons = {item["name"]: item["reason"] for item in manifest["skipped"]}
+    assert reasons[BOND_DAY_MART] == "missing"
+    assert reasons[DECISION_MART] == "missing"
+    assert _entry(manifest, FLOW_MART)["download"] is True
+
+
+def test_releasing_the_new_marts_changes_no_other_file(con, tmp_path, registry):
+    before = _publish(con, tmp_path / "before", registry)
+    _create_bond_days(con)
+    _create_decisions(con)
+    after = _publish(con, tmp_path / "after", registry)
+
+    assert {mart["name"] for mart in after["marts"]} - {mart["name"] for mart in before["marts"]} == {
+        BOND_DAY_MART,
+        DECISION_MART,
+    }
+    for entry in before["marts"]:
+        assert _entry(after, entry["name"]) == entry
+        old_file = tmp_path / "before" / entry["path"]
+        assert (tmp_path / "after" / entry["path"]).read_bytes() == old_file.read_bytes()

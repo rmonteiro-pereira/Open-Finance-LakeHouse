@@ -215,7 +215,7 @@ are not mapped, so those trades do not join any Tesouro Direto row. Rebuild the 
 Selic target, read from SGS 432 (`selic_meta`). `in_force_since` is the start of the current level, across meetings that kept it.
 The meeting dates are kept by hand in [`sources/copom_meetings.yml`](sources/copom_meetings.yml), with the day the central bank
 announced the 2027 calendar; add the next year when it is announced, or `tests/test_copom_calendar.py` fails once the list ends less
-than five months ahead. The mart is not in the public snapshot yet (`UNRELEASED_MARTS` in [`ofl/publish.py`](ofl/publish.py)).
+than five months ahead. The mart is an open file of the public snapshot.
 
 Two marts carry the Tesouro Direto curves of each trade date, on 252 business days and computed in
 [`ofl/treasury_curve.py`](ofl/treasury_curve.py). `mart_treasury_curve_terms` has the fixed-rate and real rates and the implied
@@ -223,7 +223,7 @@ inflation at 1, 2, 3, 4, 5, 7 and 10 years, with the date of each term; a term n
 `mart_treasury_bond_daily` has every bond with its business days to maturity, the curve it is drawn on (`drawn_on_curve`), the implied inflation and
 forward rate at its maturity, and the day it was first quoted. Both hold Tesouro Direto rows only, never ANBIMA, and start on
 2021-09-13: from that day the published prices count business days from the trade date, and before it one day less.
-Neither is in the public snapshot yet.
+`mart_treasury_bond_daily` is an open file of the public snapshot, sorted by day. `mart_treasury_curve_terms` is not in it yet (`UNRELEASED_MARTS` in [`ofl/publish.py`](ofl/publish.py)).
 
 Two private marts carry the same curves from B3's futures, computed in [`ofl/rate_futures_curve.py`](ofl/rate_futures_curve.py):
 nominal from DI1 and real from DAP. `mart_rate_futures_curve_terms` has the same columns as the Tesouro terms, and a day without
