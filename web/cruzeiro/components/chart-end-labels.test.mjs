@@ -76,12 +76,28 @@ const families = {
     annotations: { endLabels: { placement: "atEnds", gutter: 96 }, dayMark: { date: day(20), text: "21/01/2025" } },
   },
   "several dates in a column": { names: ["21/12/26", "20/12/26", "21/11/26", "21/12/25", "01/02/26"], range: { low: 9, high: 15 }, annotations: { endLabels: { placement: "column" } } },
+  "several dates above and below their ends": {
+    names: ["21/12/26", "20/12/26", "21/11/26", "21/12/25", "01/02/26"],
+    range: { low: 9, high: 15 },
+    annotations: { endLabels: { placement: "columnAboveBelow", gutter: 88 } },
+    measures: { margins: { top: 50, bottom: 75 } },
+  },
+  "long names above and below their ends": {
+    names: ["Tesouro Prefixado com Juros Semestrais 2037", "Tesouro IPCA+ 2045", "Tesouro Prefixado 2029", "Tesouro Renda+ Aposentadoria Extra 2065"],
+    range: { low: 6, high: 14 },
+    annotations: { endLabels: { placement: "columnAboveBelow", gutter: 124 } },
+  },
   "bonds with long names": {
     names: ["Tesouro Prefixado com Juros Semestrais 2037", "Tesouro IPCA+ 2045", "Tesouro Prefixado 2029", "Tesouro Renda+ Aposentadoria Extra 2065"],
     range: { low: 6, high: 14 },
     annotations: { endLabels: { placement: "column", gutter: 124 } },
   },
-  "three curves": { names: ["Prefixada", "Juro real", "Inflação implícita"], range: { low: 3, high: 15, missing: 0 }, annotations: { endLabels: { placement: "aboveBelow" } }, measures: { margins: { top: 50 } } },
+  "three curves": {
+    names: ["Prefixada", "Juro real", "Inflação implícita"],
+    range: { low: 3, high: 15, missing: 0 },
+    annotations: { endLabels: { placement: "aboveBelow" } },
+    measures: { margins: { top: 50 } },
+  },
 };
 
 for (const [name, { names, range, annotations, measures }] of Object.entries(families)) {
@@ -126,13 +142,50 @@ test("a label at the end of a short line stays beside that end", () => {
   expect(labels.find((label) => label.text === "DI").attributes.x).toBeLessThan(700);
 });
 
+/** The heights of the names, and those of the line ends, read from the connectors. */
+function namesAndEnds(values, measures = { margins: { top: 50, bottom: 75 } }) {
+  const names = values.map((_, index) => `0${index + 1}/12/26`);
+  const lines = names.map((name, index) => flatLine(name, values[index], index));
+  const drawing = drawingOf(841, lines, { endLabels: { placement: "columnAboveBelow", gutter: 88 } }, { measures });
+  const connectors = drawing.svg.children.filter((item) => item.tag === "path" && item.attributes.stroke === "var(--d-neutral)" && item.attributes["stroke-width"] === 1);
+  const ends = connectors.map((item) => Number(item.attributes.d.match(/M[\d.]+ ([\d.]+)/)[1]));
+  return { drawing, names: names.map((name) => labelTop(drawing, name)), ends };
+}
+
+test("in a column above and below, each name is above its line end and the lowest one under it", () => {
+  const { drawing, names, ends } = namesAndEnds([14, 12, 10]);
+  expect(names[0]).toBeCloseTo(ends[0] - 28, 9);
+  expect(names[1]).toBeCloseTo(ends[1] - 28, 9);
+  expect(names[2]).toBeCloseTo(ends[2] + 18, 9);
+  expect(texts(drawing).labels.map((label) => label.attributes.x)).toEqual(Array(6).fill(841 - 76));
+});
+
+test("a single name in a column above and below stands under its line end", () => {
+  const { names, ends } = namesAndEnds([12]);
+  expect(names[0]).toBeCloseTo(ends[0] + 18, 9);
+});
+
+test("names of lines that end together are 36 px apart, from the first one down", () => {
+  const { names, ends } = namesAndEnds([12.03, 12.02, 12.01, 12, 9]);
+  expect(names[0]).toBeCloseTo(ends[0] - 28, 9);
+  names.slice(1, 4).forEach((name, index) => expect(name - names[index]).toBeCloseTo(36, 9));
+});
+
+test("names that would leave the drawing move up together and keep their distance", () => {
+  const { drawing, names } = namesAndEnds([15, 9.03, 9.02, 9.01, 9], { height: 300, margins: { top: 50, bottom: 30 } });
+  expect(Math.max(...names) + 15 + 3.3).toBeLessThanOrEqual(drawing.svg.attributes.height + 1e-9);
+  names.slice(1).forEach((name, index) => expect(name - names[index]).toBeGreaterThanOrEqual(36 - 1e-9));
+  expectReadable(drawing, 841, "names near the bottom");
+});
+
 test("a chart grows until a column of labels fits", () => {
   const names = ["Primeira", "Segunda", "Terceira", "Quarta", "Quinta"].map((order) => `${order} linha com um nome bem comprido`);
   const lines = names.map((name, index) => flatLine(name, 10 + index / 100, index));
-  const annotations = { endLabels: { placement: "column" } };
-  const drawing = drawingOf(332, lines, annotations, { title: "Pequeno", compact: true });
-  expect(drawing.svg.attributes.height).toBeGreaterThan(150);
-  expectReadable(drawing, 332, "tall column");
+  for (const placement of ["column", "columnAboveBelow"]) {
+    const drawing = drawingOf(332, lines, { endLabels: { placement } }, { title: "Pequeno", compact: true });
+    expect(drawing.svg.attributes.height).toBeGreaterThan(150);
+    expectReadable(drawing, 332, `tall ${placement}`);
+  }
 });
 
 test("a word wider than the space for names widens that space", () => {

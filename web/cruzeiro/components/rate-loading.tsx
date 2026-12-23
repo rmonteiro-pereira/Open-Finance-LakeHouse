@@ -11,6 +11,15 @@ export function LoadingText({ children }: { children: string }) {
   );
 }
 
+/** A small line of text while it loads. */
+export function LoadingNote({ children }: { children: string }) {
+  return (
+    <p className="meta">
+      <LoadingText>{children}</LoadingText>
+    </p>
+  );
+}
+
 /** A grey block with the height of a chart, which may differ on the phone. */
 export function LoadingPlot({ height, phoneHeight = height }: { height: number; phoneHeight?: number }) {
   const style = { "--loading-plot-height": `${height}px`, "--loading-plot-phone-height": `${phoneHeight}px` } as CSSProperties;
@@ -40,15 +49,15 @@ export function LoadingControls({ id, children }: { id?: string; children: React
   );
 }
 
-/** The day control inside `LoadingControls`. */
-export function LoadingDay() {
+/** The day control inside `LoadingControls`. A page that shows it in two places gives the second another id, as `DayControl` does. */
+export function LoadingDay({ id = "day" }: { id?: string }) {
   return (
     <div className="control">
       <span>
         <LoadingText>Dia</LoadingText>
       </span>
       <LoadingButton>←</LoadingButton>
-      <input id="day" type="text" disabled />
+      <input id={id} type="text" disabled />
       <LoadingButton>→</LoadingButton>
       <LoadingButton>Último dia</LoadingButton>
     </div>

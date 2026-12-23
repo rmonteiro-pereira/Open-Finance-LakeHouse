@@ -39,16 +39,16 @@ export function useNavigationPending(): boolean {
 }
 /** A new field value, or how to work it out from the last requested query. Null asks for nothing. */
 type FieldChange = string | ((requested: Query) => string | null);
-/** Update one validated public URL field while preserving supported selections, including those still waiting for the server. */
+/** Update one validated public URL field while preserving supported selections, including those still waiting for the server. `cleared` names the fields that make no sense after the change. */
 export function useUrlField() {
   const router = useRouter();
   const pathname = usePathname();
   const state = useContext(UrlContext);
-  return (field: string, change: FieldChange) => {
+  return (field: string, change: FieldChange, cleared: readonly string[] = []) => {
     const requested = state?.requested ?? trackRequestedQuery({});
     const value = typeof change === "string" ? change : change(requested.current());
     if (value === null) return;
-    const updates: Record<string, string> = { [field]: value };
+    const updates: Record<string, string> = { ...Object.fromEntries(cleared.map((name) => [name, ""])), [field]: value };
     if (!["page", "tab", "period", "comparison", "second", "selected", "marked", "columns", "highlight"].includes(field)) updates.page = "";
     const href = queryHref(pathname, requested.request(updates), {});
     const navigate = () => router.push(href, { scroll: false });

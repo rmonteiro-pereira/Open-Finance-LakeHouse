@@ -313,6 +313,7 @@ export function seriesChartInput(settings: SeriesChartSettings, kind: WindowKind
     ...lineSample(line),
     name: line.name,
     rows: line.points,
+    noteAt: line.noteAt,
     format: (value: number) => signed(formatValue(line.unit, value, line.valueDigits)),
   }));
   let left = compact && lines[0]?.unit === "brl" ? 60 : 44;

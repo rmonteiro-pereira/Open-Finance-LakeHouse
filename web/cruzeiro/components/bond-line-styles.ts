@@ -1,14 +1,5 @@
-import type { ChartLine } from "./chart-settings";
-import type { SwatchLine } from "./line-swatch";
+import { MAX_COMPARED_BONDS } from "../domain/treasury-bonds-query";
+import { MAIN_LINE_WIDTH, rateLineStyle } from "./rate-line-styles";
 
-type LineStyle = { swatch: SwatchLine; line: Pick<ChartLine, "color" | "dash" | "width"> };
-
-const WIDTH = 2.8;
-
-/** The colour and the dash of each compared bond, in order, so that two lines never differ by colour alone. */
-export const BOND_LINE_STYLES: LineStyle[] = [
-  { swatch: { color: "--d-c1", dash: "", width: WIDTH }, line: { color: "var(--d-c1)", dash: "", width: WIDTH } },
-  { swatch: { color: "--d-c2", dash: "8 4", width: WIDTH }, line: { color: "var(--d-c2)", dash: "8 4", width: WIDTH } },
-  { swatch: { color: "--d-c3", dash: "2 4", width: WIDTH }, line: { color: "var(--d-c3)", dash: "2 4", width: WIDTH } },
-  { swatch: { color: "--d-c4", dash: "10 3 2 3", width: WIDTH }, line: { color: "var(--d-c4)", dash: "10 3 2 3", width: WIDTH } },
-];
+/** The style of each compared bond, in order. Every one is as wide as the chosen bond's. */
+export const BOND_LINE_STYLES = Array.from({ length: MAX_COMPARED_BONDS }, (_, place) => rateLineStyle(place, MAIN_LINE_WIDTH));

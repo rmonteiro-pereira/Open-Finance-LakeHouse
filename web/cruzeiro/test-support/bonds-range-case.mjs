@@ -22,11 +22,11 @@ const release = serveRelease(directory, { changeManifest: () => manifest });
 process.env.SNAPSHOT_URL = release.url;
 const { readTreasuryDay } = await import("../../server/snapshot");
 
-/** Read a day and count the requests and bytes of each file. */
+/** Read a day and count the requests and bytes of each file. The address names the tables, because the reader keeps the manifest of each address. */
 async function costOf(day, names) {
   manifest = manifestWith(names);
   release.requests.length = 0;
-  const rows = await readTreasuryDay("manifest.json", day);
+  const rows = await readTreasuryDay(`manifest.json?tables=${names.length}`, day);
   const quotes = release.requests.filter(({ path: file }) => file.includes("yield_curve"));
   return { rows, requests: quotes.length, bytes: quotes.reduce((total, { bytes }) => total + bytes, 0), file: quotes[0].path };
 }
@@ -38,10 +38,11 @@ try {
   const withoutDaySlice = everyTable.filter((name) => name !== "mart_yield_curve_by_day");
   // The first group ends inside this day, so its rows are in two groups.
   const splitDay = Math.floor(ROWS_IN_A_GROUP / BONDS_A_DAY);
-  for (const [index, groups] of [
-    [0, 1],
-    [splitDay, 2],
-    [DAY_COUNT - 1, 1],
+  // Two requests find the footer, which the first day read leaves for the others. Each row group with the day is one more.
+  for (const [index, groups, footerRequests] of [
+    [0, 1, 2],
+    [splitDay, 2, 0],
+    [DAY_COUNT - 1, 1, 0],
   ]) {
     const day = dayAt(index);
     const byDay = await costOf(day, everyTable);
@@ -49,8 +50,7 @@ try {
     expect(byDay.rows.quotes).toHaveLength(BONDS_A_DAY);
     expect(byDay.rows.bondDays).toHaveLength(BONDS_A_DAY);
     expect(byDay.rows.quotes.every((quote) => quote.date === day && quote.sell_price === 500 + index)).toBe(true);
-    // Two requests find the footer, and each row group with the day is one more.
-    expect(byDay.requests).toBe(2 + groups);
+    expect(byDay.requests).toBe(footerRequests + groups);
 
     const byBond = await costOf(day, withoutDaySlice);
     expect(byBond.file).toBe("/mart_yield_curve.parquet");

@@ -20,6 +20,12 @@ test("the day control has its named arrows, the date in Brazilian order and the 
   expect(html).toContain('<button type="button" aria-label="Dia seguinte">→</button><button type="button" id="last">Último dia</button>');
 });
 
+test("the control of a second place has ids of its own", () => {
+  const html = renderDay("2025-12-22", h(DayControl, { key: "day", fieldName: "Dia da curva", id: "day-under-chart" }));
+  expect(html).toContain('<input id="day-under-chart"');
+  expect(html).toContain('id="day-under-chart-last">Último dia</button>');
+});
+
 test("a closed day shows the published day before it and the reason", () => {
   const html = renderDay("2025-12-25", h(DayControl, { key: "day", fieldName: "Dia dos títulos" }), h(DayNotice, { key: "notice" }));
   expect(html).toContain('value="23/12/2025"');

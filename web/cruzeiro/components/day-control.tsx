@@ -26,21 +26,26 @@ function useDayState(): DayStateValue {
   return state;
 }
 
+/** The days of a source that has none. Its page draws no day control, and only this state keeps its place, so that the control in use is not made again. */
+const NO_DAYS: DaySelection = { hasData: false, requested: "", first: "", last: "", nearby: [] };
+
 function isSameDay(one: DaySelection, other: DaySelection): boolean {
   return one.requested === other.requested && shownDay(one) === shownDay(other);
 }
 
 /** Shares the typed date between the day control and its message, which the pages place in different spots. */
 export function DayState({
-  selection,
+  selection: knownDays,
   notice,
   children,
 }: {
-  selection: DaySelection;
+  /** Null when nothing was published. The page then leaves the day control out. */
+  selection: DaySelection | null;
   /** Why another day is on screen, or an empty text. */
   notice: string;
   children: ReactNode;
 }) {
+  const selection = knownDays ?? NO_DAYS;
   const update = useUrlField();
   const isPending = useNavigationPending();
   const [dayField, setDayField] = useState(() => dayFieldFor(shownDay(selection)));
@@ -96,10 +101,13 @@ function DayArrow({ step, name, children }: { step: -1 | 1; name: string; childr
 export function DayControl({
   fieldName,
   placeholder,
+  id = "day",
 }: {
   /** Names the date field for a screen reader, for example "Dia da curva". */
   fieldName: string;
   placeholder?: string;
+  /** The id of the date field. A page that has the control in two places, of which one is hidden, gives the second another one. */
+  id?: string;
 }) {
   const { selection, dayField, type, readTyped, goTo } = useDayState();
   function readOnEnter(event: KeyboardEvent<HTMLInputElement>) {
@@ -112,7 +120,7 @@ export function DayControl({
         ←
       </DayArrow>
       <input
-        id="day"
+        id={id}
         type="text"
         inputMode="numeric"
         autoComplete="off"
@@ -128,7 +136,7 @@ export function DayControl({
       <DayArrow step={1} name="Dia seguinte">
         →
       </DayArrow>
-      <button type="button" id="last" onClick={() => goTo(selection.last)}>
+      <button type="button" id={id === "day" ? "last" : `${id}-last`} onClick={() => goTo(selection.last)}>
         Último dia
       </button>
     </div>

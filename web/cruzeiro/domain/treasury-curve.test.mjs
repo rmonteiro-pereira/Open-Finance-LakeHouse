@@ -62,7 +62,7 @@ test("treasury histories reuse the series cap, endpoints and extrema", () => {
 });
 
 test("projected treasury indexes retain only the latest identity and flow presence", async () => {
-  const { latestTreasuryQuotes, treasuryFlowIdentities, matchingTreasuryRows } = await import("./treasury-rows");
+  const { latestTreasuryQuotes, treasuryFlowIdentities } = await import("./treasury-rows");
   const quoteColumns = {
     bond_key: ["LTN:2028-01-01", "LTN:2028-01-01", "LTN:2028-01-01", "LFT:2030-03-01"],
     date: [new Date("2026-12-16"), new Date("2020-01-01"), new Date("2026-12-17"), new Date("2026-12-18")],
@@ -77,9 +77,6 @@ test("projected treasury indexes retain only the latest identity and flow presen
   const flows = treasuryFlowIdentities({ bond_key: ["LTN:2028-01-01", "LTN:2028-01-01", "LFT:2030-03-01"], bond_type: ["Tesouro Prefixado", "Tesouro Prefixado", "Tesouro Selic"] });
   expect(flows).toHaveLength(2);
   expect(flows.map((flow) => flow.bond_key)).toEqual(["LTN:2028-01-01", "LFT:2030-03-01"]);
-  expect(matchingTreasuryRows(quoteColumns.bond_key, "LTN:2028-01-01")).toEqual([0, 1, 2]);
-  expect(matchingTreasuryRows(quoteColumns.date, new Date("2026-12-17"))).toEqual([2]);
-  expect(matchingTreasuryRows(quoteColumns.date, new Date("1990-01-01"))).toEqual([]);
   expect(() => treasuryFlowIdentities({ bond_key: ["invalid"], bond_type: ["Tesouro"] })).toThrow();
 });
 

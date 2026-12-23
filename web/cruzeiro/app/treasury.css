@@ -120,6 +120,24 @@
 .treasury-phone-key {
   display: none;
 }
+/*
+ * The footer of the curve page credits the source on screen, which only the page knows.
+ * Next keeps a page that was just left in the document, hidden, and :has() still finds it. So each rule names the credits of the curve page.
+ */
+.curve-credits {
+  display: contents;
+}
+.futures-source,
+.ofl:has(.curve-page[data-source="di"]) .curve-credits .treasury-source {
+  display: none;
+}
+.ofl:has(.curve-page[data-source="di"]) .curve-credits .futures-source {
+  display: block;
+}
+/* While the page loads, its source is not known yet. The line keeps its height and credits nobody. */
+.ofl:has(.curve-page[aria-busy="true"]) .curve-credits :is(.treasury-source, .futures-source) {
+  visibility: hidden;
+}
 .site-footer[data-treasury] {
   display: flex;
   align-items: baseline;

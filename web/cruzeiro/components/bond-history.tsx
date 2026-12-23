@@ -1,56 +1,30 @@
 import { getTreasuryHistoryAt, treasuryHistory } from "../../server/treasury-prices";
 import { decisionCoverageNote, decisionMarks, type CopomDecision } from "../domain/copom-decisions";
 import { bondDisplayName, type TreasuryBond } from "../domain/treasury-bonds";
-import {
-  BOND_PERIODS,
-  comparedBondSummary,
-  historyStartNote,
-  historySummary,
-  historyWindow,
-  periodFirstDay,
-  priceNote,
-  quotesBetween,
-  type BondPeriod,
-  type SummaryItem,
-} from "../domain/treasury-bond-history";
+import { BOND_PERIODS, comparedBondSummary, historyStartNote, historySummary, historyWindow, periodFirstDay, priceNote, quotesBetween } from "../domain/treasury-bond-history";
 import type { DayBond } from "../domain/treasury-day";
+import { PERIOD_NAMES, type HistoryPeriod } from "../domain/rate-history";
 import { ComparedBonds, type ComparedBond } from "./bond-comparison";
 import { BondHistoryCharts } from "./bond-history-charts";
 import { BondPicker } from "./bond-picker";
+import { HistorySummary } from "./history-summary";
 import { RateOptions } from "./rate-options";
 import { RateText } from "./rate-text";
 
-const PERIOD_NAMES: Record<BondPeriod, string> = { "1M": "1 mês", "3M": "3 meses", "6M": "6 meses", "1A": "1 ano", "2A": "2 anos", "5A": "5 anos" };
-const PERIOD_OPTIONS = (Object.keys(BOND_PERIODS) as BondPeriod[]).map((period) => [period, period, PERIOD_NAMES[period]] as const);
+const PERIOD_OPTIONS = (Object.keys(BOND_PERIODS) as HistoryPeriod[]).map((period) => [period, period, PERIOD_NAMES[period]] as const);
+
+const NO_QUOTES = "sem dado: título sem cotação no período.";
 
 type BondHistoryProps = {
   releasePath: string;
   day: string;
   quoteDays: string[];
-  period: BondPeriod;
+  period: HistoryPeriod;
   chosen: DayBond;
   others: TreasuryBond[];
   sameTypeBonds: DayBond[];
   decisions: CopomDecision[];
 };
-
-/** The numbers above a chart, or why there are none. */
-function HistorySummary({ id, items }: { id: string; items: SummaryItem[] }) {
-  return (
-    <div id={id} className="history-now">
-      {items.length
-        ? items.map(({ label, value }) => (
-            <span key={label}>
-              <RateText>{label}</RateText>{" "}
-              <b>
-                <RateText>{value}</RateText>
-              </b>
-            </span>
-          ))
-        : "sem dado: título sem cotação no período."}
-    </div>
-  );
-}
 
 async function readQuotes(releasePath: string, key: string) {
   return treasuryHistory(await getTreasuryHistoryAt(releasePath, key), key).quotes;
@@ -72,7 +46,7 @@ export async function BondHistory({ releasePath, day, quoteDays, period, chosen,
     <>
       <h2>História da taxa</h2>
       <ComparedBonds bonds={compared} />
-      <HistorySummary id="rate-summary" items={historySummary(histories[0], "rate", firstDay)} />
+      <HistorySummary id="rate-summary" items={historySummary(histories[0], "rate", firstDay)} emptyText={NO_QUOTES} />
       <p id="history-reason" className="meta">
         <RateText>{historyStartNote(chosen, firstDay, quoteDays[0])}</RateText>
       </p>
@@ -81,7 +55,7 @@ export async function BondHistory({ releasePath, day, quoteDays, period, chosen,
   const priceHeader = (
     <>
       <h2>História do preço</h2>
-      <HistorySummary id="price-summary" items={historySummary(histories[0], "price", firstDay)} />
+      <HistorySummary id="price-summary" items={historySummary(histories[0], "price", firstDay)} emptyText={NO_QUOTES} />
       <p className="meta" id="price-reason">
         Preço de venda de uma unidade do título principal, em reais.
       </p>

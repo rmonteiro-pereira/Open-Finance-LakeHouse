@@ -223,14 +223,27 @@ inflation at 1, 2, 3, 4, 5, 7 and 10 years, with the date of each term; a term n
 `mart_treasury_bond_daily` has every bond with its business days to maturity, the curve it is drawn on (`drawn_on_curve`), the implied inflation and
 forward rate at its maturity, and the day it was first quoted. Both hold Tesouro Direto rows only, never ANBIMA, and start on
 2021-09-13: from that day the published prices count business days from the trade date, and before it one day less.
-`mart_treasury_bond_daily` is an open file of the public snapshot, sorted by day. `mart_treasury_curve_terms` is not in it yet (`UNRELEASED_MARTS` in [`ofl/publish.py`](ofl/publish.py)).
+Both are open files of the public snapshot, sorted by day.
 
 Two private marts carry the same curves from B3's futures, computed in [`ofl/rate_futures_curve.py`](ofl/rate_futures_curve.py):
 nominal from DI1 and real from DAP. `mart_rate_futures_curve_terms` has the same columns as the Tesouro terms, and a day without
 DAP keeps its nominal rates with empty real ones. `mart_rate_futures_daily` has every contract with its expiry (read from its
 code), business days, settlement rate and contracts traded, the curve it is drawn on that day (`drawn_on_curve`), the implied inflation and the
-forward rate. B3's terms keep both out of every download, the API and MCP, and the snapshot does not name them. New screens read
-these two and not `mart_di_curve_points`, which interpolates in a straight line over calendar days.
+forward rate. B3's terms keep both out of every download, the API and MCP. They are meant for the screen alone, for non-commercial use, as site
+slices that are ready in [`ofl/publish.py`](ofl/publish.py) and **not published yet**: `UNRELEASED_MARTS` holds both back. New screens
+read these two and not `mart_di_curve_points`, which interpolates in a straight line over calendar days.
+
+Releasing them takes three steps, in this order, because from the last one on the files are in the bucket:
+
+1. The public address refuses `snapshots/<run>/marts/mart_rate_futures_curve_terms.parquet` and
+   `snapshots/<run>/marts/mart_rate_futures_daily.parquet`, as it does `mart_equity_daily.parquet`.
+2. `uv run python tools/check_private_slices.py ADDRESS RUN_ID` ends with `OK`. It asks a snapshot that the address already serves for
+   the first bytes of each private file. Each must be refused in another way than a name that does not exist, and an open file must be
+   served. The private files do not have to exist yet. A proxy that lets only listed files through gives the same refusal to a name that
+   does not exist, so this check cannot prove it and fails: the proxy has to refuse the private names with an answer of its own.
+3. A separate change takes both marts out of `UNRELEASED_MARTS`. The next publication carries them, and the curve page opens on B3's
+   futures instead of the Tesouro. The same change adds B3's DI and DAP futures to `/creditos`
+   (`web/cruzeiro/components/credits.tsx`), with the condition of non-commercial use.
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
@@ -836,7 +849,7 @@ sources/registry.yml          # single source of truth — drives ingestion, DAG
 orchestration/airflow/dags/   # Asset DAGs generated from the registry + failure-alert callback
 docker/                       # :slim and :spark offline images (see docker/README.md)
 docs/                         # architecture/redesign.md · STREAMING.md · DASHBOARD_HANDOFF.md · GOLD_EXPORT.md
-tools/                        # gold export + the streaming idempotence harness
+tools/                        # gold export, the check of the private slices + the streaming idempotence harness
 tests/                        # pytest suite
 notebooks/                    # exploratory analysis
 ```

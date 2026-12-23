@@ -1,12 +1,12 @@
-import { basisPointChange, basisPointText, dateLabel, priceText, rateText } from "./numbers";
+import { basisPointChange, basisPointText, dateLabel, priceText, rateText, shiftDays } from "./numbers";
+import { historySummaryItems, RATE_SUMMARY_TEXTS, type HistoryPeriod, type SummaryItem, type SummaryTexts } from "./rate-history";
 import type { DayBond } from "./treasury-day";
 import type { TreasuryQuote } from "./treasury-rows";
 
 const DAY_IN_MILLISECONDS = 86_400_000;
 
 /** The periods of the two history charts, in calendar days. The longest has about 1,300 trade dates, which is under the point cap of a history chart. */
-export const BOND_PERIODS = { "1M": 30, "3M": 90, "6M": 180, "1A": 365, "2A": 730, "5A": 1825 } as const;
-export type BondPeriod = keyof typeof BOND_PERIODS;
+export const BOND_PERIODS = { "1M": 30, "3M": 90, "6M": 180, "1A": 365, "2A": 730, "5A": 1825 } as const satisfies Record<HistoryPeriod, number>;
 
 /** The site has no holiday calendar. A gap of up to seven days can be only a weekend and holidays, so a longer one is taken as missing data. */
 const LONGEST_CLOSED_GAP_IN_DAYS = 7;
@@ -17,8 +17,8 @@ type Quote = Pick<TreasuryQuote, "date" | "yield" | "sell_price">;
 export type HistoryWindow = { days: string[]; rates: (number | null)[][]; prices: (number | null)[] };
 
 /** The first calendar day of a period that ends on a day. It may have no quote. */
-export function periodFirstDay(day: string, period: BondPeriod): string {
-  return new Date(Date.parse(day) - BOND_PERIODS[period] * DAY_IN_MILLISECONDS).toISOString().slice(0, 10);
+export function periodFirstDay(day: string, period: HistoryPeriod): string {
+  return shiftDays(day, -BOND_PERIODS[period]);
 }
 
 /** The quotes of one bond between two days, both included. */
@@ -37,26 +37,13 @@ export function historyWindow(quotesByBond: Quote[][], quoteDays: string[], firs
   };
 }
 
-/** One number of the line above a history chart. */
-export type SummaryItem = { label: string; value: string };
+const PRICE_SUMMARY_TEXTS: SummaryTexts = { written: priceText, change: (last, first) => priceText(last - first) };
 
 /** The last, lowest and highest value of the period and the change across it. A bond younger than the period says since when. */
 export function historySummary(quotes: Quote[], measure: "rate" | "price", firstDay: string): SummaryItem[] {
-  const valued = quotes.flatMap((quote) => {
-    const value = measure === "rate" ? quote.yield : quote.sell_price;
-    return value === null ? [] : [{ date: quote.date, value }];
-  });
-  if (!valued.length) return [];
-  const values = valued.map(({ value }) => value);
-  const last = values[values.length - 1];
-  const format = measure === "rate" ? rateText : priceText;
-  const change = measure === "rate" ? basisPointText(basisPointChange(last, values[0])) : priceText(last - values[0]);
-  return [
-    { label: "Última", value: format(last) },
-    { label: "Menor", value: format(Math.min(...values)) },
-    { label: "Maior", value: format(Math.max(...values)) },
-    { label: valued[0].date > firstDay ? `Variação desde ${dateLabel(valued[0].date)}` : "Variação", value: change },
-  ];
+  const days = quotes.map(({ date }) => date);
+  const values = quotes.map((quote) => (measure === "rate" ? quote.yield : quote.sell_price));
+  return historySummaryItems({ days, values }, measure === "rate" ? RATE_SUMMARY_TEXTS : PRICE_SUMMARY_TEXTS, { periodFirstDay: firstDay });
 }
 
 /** The last rate of a compared bond and how it moved in the period. */

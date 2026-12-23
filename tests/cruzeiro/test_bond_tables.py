@@ -1,4 +1,4 @@
-"""The bond days and the Copom decisions are public in the API and in MCP, with the credit of their source."""
+"""The bond days, the curve terms and the Copom decisions are public in the API and in MCP, with the credit of their source."""
 
 import asyncio
 import hashlib
@@ -11,6 +11,7 @@ from ofl.attribution import ODBL, ODBL_URL
 
 SOURCES = {
     "mart_treasury_bond_daily": ("tesouro_direto", "Tesouro Transparente"),
+    "mart_treasury_curve_terms": ("tesouro_direto", "Tesouro Transparente"),
     "mart_copom_decisions": ("selic_meta", "Banco Central do Brasil"),
 }
 
@@ -21,6 +22,9 @@ def extra_tables():
         "CREATE TABLE mart_treasury_bond_daily AS SELECT DATE '2026-12-18' AS trade_date, "
         "'LTN:2032-01-01' AS bond_key, 1261::INTEGER AS business_days, "
         "DATE '2025-02-03' AS first_quote_date",
+        "CREATE TABLE mart_treasury_curve_terms AS SELECT DATE '2026-12-18' AS trade_date, "
+        "5::INTEGER AS term_years, DATE '2032-01-02' AS term_date, 13.5::DOUBLE AS nominal_rate, "
+        "7.5::DOUBLE AS real_rate, 5.6::DOUBLE AS implied_inflation",
         "CREATE TABLE mart_copom_decisions AS SELECT DATE '2026-12-09' AS meeting_date, "
         "DATE '2026-12-10' AS effective_date, 13.75::DOUBLE AS selic_target, "
         "13.75::DOUBLE AS previous_target, DATE '2026-09-17' AS in_force_since",
@@ -56,7 +60,7 @@ def test_the_api_lists_and_serves_the_table_with_its_credit(service, published, 
     assert 'rel="describedby"' in link
 
 
-def test_mcp_lists_both_tables_with_their_credit(live_mcp):  # noqa: F811
+def test_mcp_lists_every_table_with_their_credit(live_mcp):  # noqa: F811
     url, _, headers = live_mcp
 
     async def exercise():

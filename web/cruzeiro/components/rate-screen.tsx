@@ -10,9 +10,9 @@ const RATE_PAGES: { page: RatePage; label: string; href: string }[] = [
   { page: "titulos", label: "Títulos", href: "/renda-fixa/titulos" },
 ];
 
-/** The class that carries the styles of one page only. The curve page has none in the approved styles. */
+/** The class that carries the styles of one page only. */
 const PAGE_CLASSES: Record<RatePage, string> = {
-  curva: "curve-screen",
+  curva: "curve-screen curve-page",
   copom: "curve-screen copom-screen",
   titulos: "curve-screen titles-screen",
 };
@@ -36,6 +36,7 @@ export function RateScreen({
   closing,
   reading,
   loadingMessage,
+  source,
   children,
 }: {
   current: RatePage;
@@ -45,10 +46,12 @@ export function RateScreen({
   reading: ReactNode;
   /** Announced while the page waits for its data. Absent on a loaded page. */
   loadingMessage?: string;
+  /** Where the rates come from, on a page with more than one source. The footer credits it. */
+  source?: string;
   children: ReactNode;
 }) {
   return (
-    <div className={PAGE_CLASSES[current]} aria-busy={loadingMessage !== undefined}>
+    <div className={PAGE_CLASSES[current]} data-source={source} aria-busy={loadingMessage !== undefined}>
       <div>
         <h1>Renda fixa</h1>
         <p className="meta">

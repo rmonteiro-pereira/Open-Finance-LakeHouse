@@ -1,4 +1,4 @@
-import { dateLabel } from "./numbers";
+import { dateLabel, shiftDays } from "./numbers";
 import { field, type Query } from "./query";
 
 /** A chart with more lines than this can no longer be read, so the controls stop offering new days. */
@@ -18,6 +18,15 @@ export const COMPARISON_LIMIT_REASONS = {
 
 /** Published days sent to the browser on each side of the day on screen, enough for quick clicks on the arrows while the server answers. */
 const NEARBY_DAYS = 10;
+
+/** How far back a page can compare: calendar days and the words for them. */
+export const COMPARISON_DISTANCES = [
+  ["1", "1 dia"],
+  ["7", "1 semana"],
+  ["30", "1 mês"],
+  ["365", "1 ano"],
+] as const;
+export type ComparisonDistance = (typeof COMPARISON_DISTANCES)[number][0];
 
 type PublishedRange = {
   /** The day the reader asked for. It differs from the day on screen when nothing was published on it. */
@@ -140,10 +149,10 @@ export function closedDayNotice(selection: DaySelection): string {
   return `Sem cotação em ${dateLabel(selection.requested)}. Mostramos o dia anterior com dado: ${dateLabel(selection.day)}.`;
 }
 
-/** Build the canonical address of a page from its checked day, pinned days and choices. A list of choices is written even when empty. */
-export function ratePageQuery(selection: DaySelection, pinned: readonly string[], choices: Record<string, string | readonly string[]>): RatePageQuery {
+/** Build the canonical address of a page from its checked day, pinned days and choices. A list of choices is written even when empty. Without published days there is no day to write. */
+export function ratePageQuery(selection: DaySelection | null, pinned: readonly string[], choices: Record<string, string | readonly string[]>): RatePageQuery {
   const fields = Object.entries(choices).map(([name, choice]) => [name, typeof choice === "string" ? choice : choiceListValue(choice)]);
-  if (selection.requested !== selection.last) fields.push(["day", selection.requested]);
+  if (selection && selection.requested !== selection.last) fields.push(["day", selection.requested]);
   if (pinned.length) fields.push(["pinned", pinned.join(",")]);
   return Object.fromEntries(fields) as RatePageQuery;
 }
@@ -198,9 +207,7 @@ export function parsePinnedDays(query: Query, publishedDays: string[]): string[]
 
 /** The published day a number of calendar days before another, or undefined when the data starts later. */
 export function publishedDayBefore(day: string, calendarDays: number, publishedDays: string[]): string | undefined {
-  const target = new Date(`${day}T12:00:00Z`);
-  target.setUTCDate(target.getUTCDate() - calendarDays);
-  return publishedDayUpTo(target.toISOString().slice(0, 10), publishedDays);
+  return publishedDayUpTo(shiftDays(day, -calendarDays), publishedDays);
 }
 
 /** The days a comparison draws: the main day, the chosen distances and the pinned days, each once and up to the limit. */

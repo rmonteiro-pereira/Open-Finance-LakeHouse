@@ -11,6 +11,7 @@ from ofl.attribution import attribution
 from ofl.cruzeiro.snapshot_contract import Manifest
 from ofl.publish import (
     MART_INPUTS,
+    SCREEN_ONLY_SLICES,
     SITE_SLICES,
     UNRELEASED_MARTS,
     LocalTarget,
@@ -74,9 +75,10 @@ def test_every_mart_declares_inputs_known_to_the_registry(registry):
 
 
 def test_a_snapshot_never_names_an_unreleased_mart_although_its_licence_is_open(
-    con, tmp_path, registry
+    con, tmp_path, registry, monkeypatch
 ):
     assert UNRELEASED_MARTS <= set(MODELS)
+    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset({"mart_treasury_curve_terms"}))
     assert mart_tier("mart_treasury_curve_terms", registry) == "open"
     con.execute("CREATE TABLE mart_treasury_curve_terms AS SELECT DATE '2026-12-09' AS trade_date")
     _publish(con, tmp_path, registry, run_id="r1")
@@ -86,24 +88,72 @@ def test_a_snapshot_never_names_an_unreleased_mart_although_its_licence_is_open(
     assert texts and not any("mart_treasury_curve_terms" in text for text in texts)
 
 
-def test_the_curves_of_b3_futures_never_reach_a_snapshot(con, tmp_path, registry, monkeypatch):
-    futures_marts = ("mart_rate_futures_curve_terms", "mart_rate_futures_daily")
-    assert set(futures_marts) <= UNRELEASED_MARTS
-    for mart in futures_marts:
-        assert mart_tier(mart, registry) == "private"
-        assert mart not in SITE_SLICES
-        con.execute(f"CREATE TABLE {mart} AS SELECT DATE '2026-03-02' AS trade_date, 77.125 AS rate")
-    _publish(con, tmp_path / "unnamed", registry, run_id="r1")
-    # Naming them one day must still publish no row, because their source is private.
-    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
-    manifest = _publish(con, tmp_path / "named", registry, run_id="r1")
+FUTURES_TABLES = {
+    "mart_rate_futures_curve_terms": (
+        "SELECT DATE '2026-03-03' - day::INTEGER AS trade_date, years::INTEGER AS term_years, "
+        "DATE '2030-01-02' AS term_date, 77.125 AS nominal_rate, 7.5 AS real_rate, "
+        "5.5 AS implied_inflation, 'x' AS internal_column FROM range(2) days(day), range(5, 2, -1) terms(years)"
+    ),
+    "mart_rate_futures_daily": (
+        "SELECT DATE '2026-03-03' - day::INTEGER AS trade_date, 'DI1F' || year::VARCHAR AS symbol, "
+        "DATE '2030-01-02' AS expiry, 900::INTEGER AS business_days, 77.125 AS rate, 12000::BIGINT AS contracts_traded, "
+        "'nominal' AS drawn_on_curve, NULL::DOUBLE AS implied_inflation, 77.5 AS forward_rate "
+        "FROM range(2) days(day), range(32, 28, -1) years(year)"
+    ),
+}
 
-    for mart in futures_marts:
-        assert {"name": mart, "reason": "private"} in manifest["skipped"]
-        assert mart not in {entry["name"] for entry in manifest["marts"]}
-        assert list(tmp_path.rglob(f"{mart}*")) == []
-    texts = [path.read_text() for path in (tmp_path / "unnamed").rglob("*.json")]
-    assert texts and not any("rate_futures" in text for text in texts)
+
+def _create_futures(con):
+    for mart, select in FUTURES_TABLES.items():
+        con.execute(f"CREATE TABLE {mart} AS {select}")
+
+
+def test_a_publication_writes_nothing_of_the_curves_of_b3_futures(con, tmp_path, registry):
+    assert set(FUTURES_TABLES) <= UNRELEASED_MARTS
+    _create_futures(con)
+    _publish(con, tmp_path, registry, run_id="r1")
+
+    written = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert written
+    assert [path for path in written if "rate_futures" in path.name] == []
+    for path in written:
+        assert b"rate_futures" not in path.read_bytes(), path
+
+
+def test_the_files_that_the_public_address_must_refuse_are_those_with_b3_data():
+    assert set(SCREEN_ONLY_SLICES) == {"mart_equity_daily", *FUTURES_TABLES}
+
+
+def test_once_released_the_curves_of_b3_futures_leave_only_as_slices_for_the_screen(
+    con, tmp_path, registry, monkeypatch
+):
+    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
+    _create_futures(con)
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+
+    for mart in FUTURES_TABLES:
+        assert mart_tier(mart, registry) == "private"
+        assert MART_INPUTS[mart] == (SITE_SLICES[mart].source,)
+        entry = next(item for item in manifest["marts"] if item["name"] == mart)
+        assert (entry["redistribution"], entry["download"]) == ("derived", False)
+        assert entry["inputs"] == ["b3_deriv_quotes"]
+        table = parquet.read_table(tmp_path / entry["path"])
+        assert tuple(table.column_names) == SITE_SLICES[mart].columns
+        order = [tuple(row.values())[:2] for row in table.to_pylist()]
+        assert order == sorted(order)
+    assert "internal_column" not in SITE_SLICES["mart_rate_futures_curve_terms"].columns
+    assert "business_days" not in SITE_SLICES["mart_rate_futures_daily"].columns
+
+
+def test_a_slice_without_a_source_column_refuses_a_mart_of_several_sources(
+    con, tmp_path, registry, monkeypatch
+):
+    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
+    _create_futures(con)
+    monkeypatch.setitem(MART_INPUTS, "mart_rate_futures_daily", ("b3_deriv_quotes", "b3_oi"))
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+    assert {"name": "mart_rate_futures_daily", "reason": "private"} in manifest["skipped"]
+    assert list(tmp_path.rglob("mart_rate_futures_daily*")) == []
 
 
 def test_tiers_come_from_the_source_and_the_most_restrictive_wins(registry):
@@ -284,7 +334,9 @@ def test_equity_slice_releases_only_b3_daily_prices(con, tmp_path, registry):
 
 def test_equity_mart_without_source_is_skipped_and_never_written(con, tmp_path, registry):
     con.execute("DROP TABLE mart_equity_daily")
-    con.execute("CREATE TABLE mart_equity_daily AS SELECT 'PETR4' AS symbol, DATE '2024-02-01' AS date, 38.1 AS close")
+    con.execute(
+        "CREATE TABLE mart_equity_daily AS SELECT 'PETR4' AS symbol, DATE '2024-02-01' AS date, 38.1 AS close"
+    )
 
     manifest = _publish(con, tmp_path, registry, run_id="r1")
 

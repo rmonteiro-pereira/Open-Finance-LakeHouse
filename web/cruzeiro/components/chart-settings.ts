@@ -17,6 +17,8 @@ export type ChartDot = {
   hollow?: boolean;
   /** An earlier value, joined to the dot by a stem that ends in a tick. */
   earlier?: number;
+  /** Drawn as large as the chosen dot: the same choice on another line of the chart. */
+  echoesChoice?: boolean;
   /** What the tooltip says about the dot, one text per line, in place of its name and value. The stem shows the earlier value; add it here when the tooltip should say it too. */
   details?: string[];
 };
@@ -67,12 +69,13 @@ export type CycleMark = { date: string; value: number; title: string; detail: st
 /**
  * Where the names of the lines go.
  * "column" lists them right of the plot, in the order of the values. "atEnds" keeps each beside the end of its line.
+ * "columnAboveBelow" is a column too, but each name stands above the height of its line end, and the lowest one under it.
  * "aboveBelow" puts them inside the plot, over the line ends and under the lowest one. "chosenDot" names only the chosen dot. "none" leaves them out.
  *
  * Without a placement, charts of up to four lines keep the names at the right margin, and narrow plots drop them.
  * Only those default names use `endLabelGap` and `endLabelAtPoint`. Every placement here ignores both.
  */
-export type EndLabelPlacement = "column" | "atEnds" | "aboveBelow" | "chosenDot" | "none";
+export type EndLabelPlacement = "column" | "columnAboveBelow" | "atEnds" | "aboveBelow" | "chosenDot" | "none";
 
 /** `gutter` is the space right of the plot, unless `measures.margins.right` sets it. `keys` draws a sample of the line beside its name instead of a connector. */
 export type EndLabelSettings = { placement: EndLabelPlacement; gutter?: number; keys?: boolean };
@@ -112,7 +115,13 @@ export type ValueRange = { points: RangePoint[]; stepped?: boolean };
  * What the tooltip of a chart of dates reads at each date, in place of the lines of the chart, so that two charts can say the same.
  * A date without a point reads as unavailable. An entry without a colour has no sample of a line.
  */
-export type TooltipLine = Pick<LineLook, "color" | "dash" | "width" | "valueDigits"> & { name: string; unit: string; points: Point[] };
+export type TooltipLine = Pick<LineLook, "color" | "dash" | "width" | "valueDigits"> & {
+  name: string;
+  unit: string;
+  points: Point[];
+  /** Said right after the value of a date, such as the contracts traded on it. A date without a value has no note. */
+  noteAt?: (date: string) => string;
+};
 
 /** Optional marks. A chart without them is drawn exactly as before they existed. */
 export type ChartAnnotations = {

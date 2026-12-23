@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import type { Point } from "../domain/numbers";
+import { dailyPoints, hasValues } from "../domain/rate-history";
 import type { HistoryWindow } from "../domain/treasury-bond-history";
 import { usePricePlotHeight } from "./bond-card-heights";
 import { BOND_LINE_STYLES } from "./bond-line-styles";
@@ -27,21 +27,20 @@ type BondHistoryChartsProps = {
   priceNote: string;
 };
 
-/** A day without a quote is a gap in the line, which the chart draws where a value is not a number. */
-function pointsOf(days: string[], values: (number | null)[]): Point[] {
-  return days.map((day, index) => [day, values[index] ?? NaN]);
-}
-
-function hasValues(values: (number | null)[]): boolean {
-  return values.some((value) => value !== null);
-}
-
 function rateLines(names: string[], { days, rates }: HistoryWindow): ChartLine[] {
-  return names.map((name, index) => ({ key: `bond_${index}`, name, unit: "percent", points: pointsOf(days, rates[index]), ...BOND_LINE_STYLES[index].line, sharp: true, hideEndDot: true }));
+  return names.map((name, index) => ({
+    key: `bond_${index}`,
+    name,
+    unit: "percent",
+    points: dailyPoints({ days, values: rates[index] }),
+    ...BOND_LINE_STYLES[index].line,
+    sharp: true,
+    hideEndDot: true,
+  }));
 }
 
 function priceLines({ days, prices }: HistoryWindow): ChartLine[] {
-  return [{ key: "bond_price", name: "Preço de venda", unit: "brl", points: pointsOf(days, prices), ...BOND_LINE_STYLES[0].line, sharp: true, hideEndDot: true }];
+  return [{ key: "bond_price", name: "Preço de venda", unit: "brl", points: dailyPoints({ days, values: prices }), ...BOND_LINE_STYLES[0].line, sharp: true, hideEndDot: true }];
 }
 
 /** Both charts read the rate of every bond and the price of the chosen one, which comes right after its rate. */
