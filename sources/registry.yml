@@ -735,9 +735,8 @@ series:
     fact: open_interest
     file: DerivativesOpenPosition
     lookback_days: 3
-    # Whole days only, from the first weekday after the check began. Nobody has counted the earlier days, nor
-    # which contracts B3's own file lacks. B3 is closed on the 24th, so the first day expected is the 28th.
-    history_from: "2026-12-24"
+    # Whole days only: nobody has counted which contracts B3's own file lacks on each day.
+    history_from: "2025-12-19"
   # Instrument registry (listed) — the dimension that resolves expiry, multiplier,
   # strike and ISIN for every contract. Snapshot: the handler always pulls the
   # latest available day and overwrites (kept full-universe so any listed contract
