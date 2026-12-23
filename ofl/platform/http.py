@@ -36,6 +36,10 @@ class RequestLimitExceeded(RuntimeError):
         super().__init__(f"{host}: request refused, {count} already sent in this {scope} and the limit is {limit}")
 
 
+#: The HTTP answers by which a source refuses us, rather than failing or having nothing.
+REFUSAL_STATUSES = frozenset({401, 403, 429})
+
+
 class SourceRefusedError(RuntimeError):
     """A source refused to serve us. Nothing may ask it again by itself, neither another series nor a retry."""
 

@@ -23,9 +23,9 @@ Granularity (committee decision, see ofl-pipeline-observability memory):
     on_failure_callback, so a failing series never blocks/masks its siblings and
     raises one individually-attributable alert. (Static tasks, not dynamic
     mapping: a KubernetesPodOperator can't emit per-map-index Asset events.)
-    The B3 portal is the exception: its tasks run in registry order and stop at
-    the first failure, so that it is not asked again after refusing us. B3's yearly
-    files (b3_cotahist) come from another site and are not affected.
+    B3's two sites are the exception, the portal (b3_arquivos) and the yearly files
+    (b3_cotahist): the tasks of each run in registry order, without retries, and
+    stop at the first failure, so that a site is not asked again after refusing us.
   * silver/gold stay shared singletons, scheduled by Asset events with
     max_active_runs=1 + idempotent MERGE, so partial/bursty bronze is safe.
   * silver runs ONCE per ingest wave: it waits for every source DAG to finish
@@ -181,7 +181,7 @@ _DEFAULTS = {
 
 # Sources that must not be asked again on the day they refuse us. Their tasks run one after the other, so a failure
 # holds back the rest, and Airflow does not retry them: their collectors already try passing errors again.
-_STOP_AT_THE_FIRST_FAILURE = {"b3_arquivos"}
+_STOP_AT_THE_FIRST_FAILURE = {"b3_arquivos", "b3_cotahist"}
 
 
 def asset_bronze(series_key: str) -> Asset:

@@ -1,10 +1,17 @@
+import io
+import zipfile
 from datetime import date
 
+import polars as pl
 import pytest
+import requests
+from deltalake import DeltaTable
 from structlog.testing import capture_logs
 
-from ofl.ingestion import b3_cotahist
+from ofl import cli
+from ofl.ingestion import b3_cotahist, landing, run_ingestion
 from ofl.ingestion.b3_cotahist import parse_cotahist
+from ofl.platform.http import SourceRefusedError
 from ofl.registry import load_registry
 
 # One COTAHIST detail record (TIPREG=01), built field-by-field to the official
@@ -123,3 +130,125 @@ def test_ingest_dedup_preserves_known_fields_and_sibling_corrections(monkeypatch
     assert landed[0].select("symbol", "open", "close", "volume").rows() == [
         ("PETR4", 38.0, 40.0, 5_000_000)
     ]
+
+
+# The run asks for these three files, oldest first.
+FILES = [f"COTAHIST_A{year}.ZIP" for year in range(date.today().year - 2, date.today().year + 1)]
+SERIES = "b3_cotahist"
+
+
+def _zip_of(text):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("COTAHIST.TXT", text)
+    return buffer.getvalue()
+
+
+class _Site:
+    """B3's site of yearly files. ``answers`` holds what each file gets in turn; without one, a good ZIP."""
+
+    def __init__(self):
+        self.answers = {}
+        self.asked = []
+
+    def send(self, request, **_options):
+        name = request.url.rsplit("/", 1)[-1]
+        self.asked.append(name)
+        waiting = self.answers.get(name)
+        answer = waiting.pop(0) if waiting else (200, _zip_of(_record()))
+        if isinstance(answer, Exception):
+            raise answer
+        response = requests.Response()
+        response.status_code, body = answer
+        response.raw = io.BytesIO(body)
+        response.url = request.url
+        response.request = request
+        return response
+
+
+@pytest.fixture
+def site(monkeypatch):
+    fake = _Site()
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", fake.send)
+    monkeypatch.setattr(b3_cotahist.time, "sleep", lambda _seconds: None)
+    return fake
+
+
+@pytest.fixture
+def stored_rows(monkeypatch, tmp_path):
+    """Start with one stored price that the invented files do not bring; gives a reader of the table."""
+    monkeypatch.delenv("OFL_PUSHGATEWAY_URL", raising=False)
+    monkeypatch.setattr(landing, "bronze_uri", lambda _fact, key: str(tmp_path / key))
+    monkeypatch.setattr(landing, "delta_storage_options", dict)
+    already_stored = b3_cotahist._select(parse_cotahist(_record().encode()), {}).with_columns(
+        pl.lit("OLD3").alias("symbol")
+    )
+    landing.land_bronze(load_registry().series[SERIES], already_stored)
+
+    def read():
+        return pl.from_arrow(DeltaTable(str(tmp_path / SERIES)).to_pyarrow_table())
+
+    return read
+
+
+def _collect():
+    return run_ingestion(load_registry().series[SERIES])
+
+
+PAGE = b"\n<!DOCTYPE html><html><body>Acesso negado</body></html>"
+
+
+@pytest.mark.parametrize("refused", [FILES[0], FILES[1]], ids=["first file", "second file"])
+@pytest.mark.parametrize(
+    "answer", [(401, b""), (403, PAGE), (429, b""), (200, PAGE)], ids=["401", "403", "429", "page"]
+)
+def test_a_refusal_stops_the_run_and_leaves_the_stored_rows(site, stored_rows, refused, answer):
+    before = stored_rows()
+    site.answers = {refused: [answer]}
+    with pytest.raises(SourceRefusedError, match=refused):
+        _collect()
+    # The refused file is asked for once, and the files after it never.
+    assert site.asked == FILES[: FILES.index(refused) + 1]
+    assert stored_rows().equals(before)
+
+
+@pytest.mark.parametrize(
+    "passing_error",
+    [(503, PAGE), (200, _zip_of(_record())[:-30]), requests.ConnectionError("reset")],
+    ids=["server error", "damaged ZIP", "connection lost"],
+)
+def test_a_passing_error_is_tried_three_times(site, stored_rows, passing_error):
+    site.answers = {FILES[1]: [passing_error, passing_error]}
+    _collect()
+    assert site.asked == [FILES[0], FILES[1], FILES[1], FILES[1], FILES[2]]
+    assert stored_rows()["symbol"].to_list() == ["PETR4"]
+
+
+def test_an_error_that_lasts_fails_the_run_and_leaves_the_stored_rows(site, stored_rows):
+    before = stored_rows()
+    site.answers = {FILES[1]: [(503, b"")] * 3}
+    with pytest.raises(requests.HTTPError, match="503"):
+        _collect()
+    assert site.asked == [FILES[0], FILES[1], FILES[1], FILES[1]]
+    assert stored_rows().equals(before)
+
+
+def test_a_file_that_does_not_exist_is_asked_for_once(site, stored_rows):
+    site.answers = {FILES[2]: [(404, PAGE)]}
+    with pytest.raises(requests.HTTPError, match="404"):
+        _collect()
+    assert site.asked == FILES
+
+
+def test_a_bad_day_for_every_file_stays_under_the_request_limit(site, stored_rows):
+    site.answers = {name: [(503, b""), (503, b"")] for name in FILES}
+    _collect()
+    assert len(site.asked) == len(FILES) * b3_cotahist._TRIES
+
+
+def test_the_command_ends_with_the_refusal(site, stored_rows, monkeypatch):
+    monkeypatch.setattr(cli, "configure_logging", lambda: None)
+    site.answers = {FILES[0]: [(403, b"")]}
+    with pytest.raises(SourceRefusedError, match="HTTP 403"):
+        cli.main(["ingest", "--series", SERIES])
+    assert site.asked == FILES[:1]

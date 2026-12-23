@@ -51,8 +51,8 @@ request_limits:
     www4.bcb.gov.br: { per_run: 6, per_backfill_run: 400, normal_requests: 2, handlers: [bacen_demab] }
     # 3 days, 2 requests each, up to 3 tries, is 18; the portal keeps about 262 weekdays, which is 524 requests.
     arquivos.b3.com.br: { per_run: 20, per_backfill_run: 800, normal_requests: 6, handlers: [b3_arquivos] }
-    # 3 yearly files a day; every year since 1986 is 41 files.
-    bvmf.bmfbovespa.com.br: { per_run: 6, per_backfill_run: 60, normal_requests: 3, handlers: [b3_cotahist] }
+    # 3 yearly files a day, each tried up to 3 times, is 9; every year since 1986 is 41 files.
+    bvmf.bmfbovespa.com.br: { per_run: 10, per_backfill_run: 60, normal_requests: 3, handlers: [b3_cotahist] }
 
 defaults:
   table_format: delta

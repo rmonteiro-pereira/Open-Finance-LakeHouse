@@ -90,8 +90,14 @@ def test_the_b3_portal_does_not_hold_silver_back(ofl_dags):
     assert done.trigger_rule == "all_done"
 
 
+def test_b3s_yearly_files_are_not_asked_for_again_after_a_failure(ofl_dags):
+    (task,) = _series_tasks(ofl_dags, "b3_cotahist")
+    assert (task.retries, task.waits_for) == (0, set())
+
+
 def test_the_series_of_the_other_sources_stay_apart_and_keep_their_retries(ofl_dags):
-    others = {series.handler for series in load_registry().active()} - {"b3_arquivos"}
+    b3_sites = {"b3_arquivos", "b3_cotahist"}
+    others = {series.handler for series in load_registry().active()} - b3_sites
     for handler in others:
         for task in _series_tasks(ofl_dags, handler):
             assert (task.retries, task.waits_for) == (DEFAULT_RETRIES, set()), task.task_id

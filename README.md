@@ -103,10 +103,10 @@ Design decisions worth calling out:
 
 - **Per-series isolation.** Every series is its own static task with its own bronze Asset and its
   own `on_failure_callback`. A failing API or a rejected data contract withholds exactly one asset
-  and raises exactly one individually-attributable alert — siblings keep running. The B3 portal is the
-  exception: its tasks run one after the other, without Airflow retries, and stop at the first failure, so
-  that the portal is not asked again on the day it refuses us. This holds for `arquivos.b3.com.br` only:
-  `b3_cotahist` reads another B3 site and keeps its two retries.
+  and raises exactly one individually-attributable alert — siblings keep running. B3's two sites are
+  the exception, the portal (`b3_arquivos`) and the yearly price files (`b3_cotahist`): the tasks of each run
+  one after the other, without Airflow retries, and stop at the first failure, so that a site is not asked
+  again on the day it refuses us. A refusal by one site does not stop the other.
 - **DAG per *handler*, not per domain.** The blast radius of an API outage, an expired token or a
   rate-limit is the *source*, so that is the DAG boundary.
 - **Silver/gold stay singletons** with `max_active_runs=1` and idempotent `MERGE`, so a bursty
@@ -909,7 +909,9 @@ The parts that make this behave like a system rather than a set of scripts:
 - **Resilient extractors.** The BACEN SGS lane walks the API's forced 10-year windows and dedups the
   overlap; the B3 portal lane retries its two-step token handshake, logs why a day brought no data
   (`no_file`, `empty_answer`, `unreadable_file`, `no_answer`) and goes on with the others. A refusal by B3
-  (HTTP 401, 403 or 429) stops the run, which fails after storing the days that arrived.
+  (HTTP 401, 403 or 429) stops the run, which fails after storing the days that arrived. The yearly price
+  files treat a web page sent instead of a ZIP as a refusal too, and store nothing unless every file arrived;
+  timeouts, server errors and damaged ZIPs are tried 3 times.
 - **Missing trading days.** After each run, the days `b3_deriv_quotes` stored since its `history_from` are
   compared with B3's trading days (`ofl/b3_trading_days.py`), and each must have DI1, DAP and CPM. The gauge
   `ofl_missing_trading_days` counts what lacks, with the first and last dates beside it as

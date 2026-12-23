@@ -40,7 +40,7 @@ from ofl.b3_trading_days import is_trading_day, last_day_with_a_file_due
 from ofl.ingestion.b3_missing_days import report_missing_days
 from ofl.ingestion.landing import land_bronze
 from ofl.platform import http
-from ofl.platform.http import RequestLimitExceeded, SourceRefusedError
+from ofl.platform.http import REFUSAL_STATUSES, RequestLimitExceeded, SourceRefusedError
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -112,7 +112,7 @@ def _request_token(file_name: str, day: date) -> str:
         headers=_HEADERS,
         timeout=120,
     )
-    if answer.status_code in {_UNAUTHORIZED, _FORBIDDEN, _TOO_MANY_REQUESTS}:
+    if answer.status_code in REFUSAL_STATUSES:
         raise B3RefusedError(day, answer.status_code)
     if answer.status_code in {_BAD_REQUEST, _NOT_FOUND}:
         raise DayWithoutData(NoDataReason.NO_FILE, f"HTTP {answer.status_code}")
