@@ -18,7 +18,7 @@ export function TreasurySource() {
 
 /**
  * The credits of a rate page that can show B3's futures. The footer is outside the page and does not know the source on screen,
- * so it has both and the style sheet shows the one of the page. The class around them keeps that choice away from the footer of every other page. B3's data is shown for non-commercial use.
+ * so it has both and the style sheet leaves the one that the page names. Without a name both stay, so that no data appears without its credit. The class around them keeps that choice away from the footer of every other page. B3's data is shown for non-commercial use.
  */
 export function CurveSourceCredits() {
   return (

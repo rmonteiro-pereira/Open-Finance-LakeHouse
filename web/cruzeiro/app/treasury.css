@@ -121,22 +121,25 @@
   display: none;
 }
 /*
- * The footer of the curve page credits the source on screen, which only the page knows.
- * Next keeps a page that was just left in the document, hidden, and :has() still finds it. So each rule names the credits of the curve page.
+ * The footer of the curve page credits the source on screen, which only the page knows. Until the page says it, both lines stay.
+ * Next keeps a page that was just left in the document, hidden, and :has() still finds it. So each rule names the credits of the curve page,
+ * and the last two rules win over what an older copy says: the credit of a loaded source is never left out, even if the other one stays beside it.
  */
 .curve-credits {
   display: contents;
 }
-.futures-source,
-.ofl:has(.curve-page[data-source="di"]) .curve-credits .treasury-source {
+.ofl:has(.curve-page[data-source="di"]) .curve-credits .treasury-source,
+.ofl:has(.curve-page[data-source="tesouro"]) .curve-credits .futures-source {
   display: none;
-}
-.ofl:has(.curve-page[data-source="di"]) .curve-credits .futures-source {
-  display: block;
 }
 /* While the page loads, its source is not known yet. The line keeps its height and credits nobody. */
 .ofl:has(.curve-page[aria-busy="true"]) .curve-credits :is(.treasury-source, .futures-source) {
   visibility: hidden;
+}
+.ofl:has(.curve-page[data-source="di"][aria-busy="false"]) .curve-credits .futures-source,
+.ofl:has(.curve-page[data-source="tesouro"][aria-busy="false"]) .curve-credits .treasury-source {
+  display: block;
+  visibility: visible;
 }
 /*
  * The Copom page says whether it shows data of B3. The credit of B3 is the line that stays when nothing is said.

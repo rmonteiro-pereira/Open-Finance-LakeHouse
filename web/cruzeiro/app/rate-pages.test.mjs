@@ -4,7 +4,7 @@ import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { COPOM_VIEW_OPTIONS } from "../components/copom-controls";
-import { CopomSourceCredits } from "../components/treasury-source";
+import { CopomSourceCredits, CurveSourceCredits } from "../components/treasury-source";
 
 const siteDirectory = path.resolve(import.meta.dir, "..");
 const rateStyleFiles = ["reference-rate-pages.css", "rate-pages.css"];
@@ -60,7 +60,7 @@ test("every rule of the Copom page is limited to that page", () => {
 test("a page changes only its own credits in the footer, even while Next keeps it hidden in the document", () => {
   const rules = selectorsOf(readStyles("treasury.css")).filter((selector) => selector.includes(":has("));
   expect(rules.length).toBeGreaterThan(3);
-  const ownCredits = /^\.ofl:has\((\.curve-page\[[^\]]+\]\) \.curve-credits|\.copom-screen\[[^\]]+\]\) \.copom-credits)(?![\w-])/;
+  const ownCredits = /^\.ofl:has\((\.curve-page(\[[^\]]+\])+\) \.curve-credits|\.copom-screen(\[[^\]]+\])+\) \.copom-credits)(?![\w-])/;
   for (const selector of rules) expect(selector).toMatch(ownCredits);
 });
 
@@ -87,34 +87,65 @@ test("the two views of the Copom page share a row on a phone 390 px wide", () =>
   for (const file of ["copom-controls.tsx", "copom-loading.tsx"]) expect(readFileSync(path.join(siteDirectory, "components", file), "utf8")).toContain('id="copom-views"');
 });
 
-/** The credits that the footer of the Copom page shows while the document holds these pages. Every rule with a condition has the same weight, so the last one wins. */
-function creditsShown(pages) {
-  const shown = { "b3-credit": {}, "open-credit": {} };
-  const rules = [...readStyles("treasury.css").matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, header]) => header.includes(".copom-credits"));
+/**
+ * The lines of a footer that are shown while the document holds these pages, each given by its attributes.
+ * The rules stand in the order of their weight, so the last one that applies wins.
+ */
+function creditsShown(footer, names, pages) {
+  const shown = Object.fromEntries(names.map((name) => [name, {}]));
+  const rules = [...readStyles("treasury.css").matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, header]) => header.includes(`.${footer}`));
   for (const [, header, body] of rules) {
     const declarations = Object.fromEntries([...body.matchAll(/([a-z]+): ([a-z]+);/g)].map(([, property, value]) => [property, value]));
     for (const selector of header.split(/,(?![^(]*\))/)) {
-      const condition = /:has\((\.copom-screen\[[^\]]+\])\)/.exec(selector)?.[1];
-      if (condition && !pages.includes(condition)) continue;
-      for (const name of Object.keys(shown)) if (selector.includes(`.${name}`)) Object.assign(shown[name], declarations);
+      const conditions = selector.match(/\[[^\]]+\]/g) ?? [];
+      if (conditions.length && !pages.some((page) => conditions.every((condition) => page.includes(condition)))) continue;
+      for (const name of names) if (selector.includes(`.${name}`)) Object.assign(shown[name], declarations);
     }
   }
-  return Object.keys(shown).filter((name) => shown[name].display !== "none" && shown[name].visibility !== "hidden");
+  return names.filter((name) => shown[name].display !== "none" && shown[name].visibility !== "hidden");
 }
 
+test("the footer credits B3 whenever the curve page shows its futures", () => {
+  const shownWith = (...pages) => creditsShown("curve-credits", ["futures-source", "treasury-source"], pages);
+  const [futures, treasury] = ['[data-source="di"][aria-busy="false"]', '[data-source="tesouro"][aria-busy="false"]'];
+  const loading = '[data-source="di"][aria-busy="true"]';
+  expect(shownWith(futures)).toEqual(["futures-source"]);
+  expect(shownWith(treasury)).toEqual(["treasury-source"]);
+  expect(shownWith(loading)).toEqual([]);
+  expect(shownWith()).toEqual(["futures-source", "treasury-source"]);
+  // With an older copy of the page in the document, neither source loses its credit.
+  expect(shownWith(loading, futures)).toEqual(["futures-source"]);
+  expect(shownWith(loading, treasury)).toEqual(["treasury-source"]);
+  expect(shownWith(futures, treasury)).toEqual(["futures-source", "treasury-source"]);
+  expect(renderToStaticMarkup(createElement(CurveSourceCredits))).toContain('<p class="meta futures-source">Fonte: B3, uso não comercial · Selic: Banco Central</p>');
+});
+
 test("the footer credits B3 whenever the Copom page shows its data", () => {
-  const [withB3, focusOnly, loading] = ['.copom-screen[data-source="b3"]', '.copom-screen[data-source="focus"]', '.copom-screen[aria-busy="true"]'];
-  expect(creditsShown([withB3])).toEqual(["b3-credit"]);
-  expect(creditsShown([focusOnly])).toEqual(["open-credit"]);
-  expect(creditsShown([loading])).toEqual([]);
-  // A page that says nothing gets the whole credit, and so does a visit from another tab before the page arrives.
-  expect(creditsShown([])).toEqual(["b3-credit"]);
+  const shownWith = (...pages) => creditsShown("copom-credits", ["b3-credit", "open-credit"], pages);
+  const [withB3, focusOnly, loading] = ['[data-source="b3"][aria-busy="false"]', '[data-source="focus"][aria-busy="false"]', '[aria-busy="true"]'];
+  expect(shownWith(withB3)).toEqual(["b3-credit"]);
+  expect(shownWith(focusOnly)).toEqual(["open-credit"]);
+  expect(shownWith(loading)).toEqual([]);
+  // A page that says nothing gets the whole credit.
+  expect(shownWith()).toEqual(["b3-credit"]);
   // Next keeps a page that was left in the document, so an older copy may say something else.
-  for (const older of [focusOnly, loading]) expect(creditsShown([older, withB3])).toEqual(["b3-credit"]);
+  for (const older of [focusOnly, loading]) expect(shownWith(older, withB3)).toEqual(["b3-credit"]);
 
   const credits = renderToStaticMarkup(createElement(CopomSourceCredits));
   expect(credits).toContain('<p class="meta b3-credit">Fontes: Banco Central (Selic e Focus) · B3 (DI e opções), uso não comercial</p>');
   expect(credits).toContain('<p class="meta open-credit">Fonte: Banco Central (Selic e Focus)</p>');
+});
+
+test("the footer has the credits of the curve and Copom pages at the address where each one opens", () => {
+  const shell = readFileSync(path.join(siteDirectory, "components", "shell.tsx"), "utf8");
+  for (const [page, credits] of [
+    ["CurvePage", "CurveSourceCredits"],
+    ["CopomPage", "CopomSourceCredits"],
+  ]) {
+    const routes = sourceFiles("app").filter((name) => name.endsWith("page.tsx") && readFileSync(path.join(siteDirectory, name), "utf8").includes(`<${page} `));
+    expect(routes.length).toBeGreaterThan(0);
+    for (const route of routes) expect(shell).toContain(`"/${path.relative("app", path.dirname(route))}": ${credits}`);
+  }
 });
 
 test("only the rate page frame uses the class that turns these rules on", () => {
