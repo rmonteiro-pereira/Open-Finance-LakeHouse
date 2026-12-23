@@ -137,7 +137,7 @@ function Slopes({ release, choices, day, dayBefore, copom }: CurveResults & { co
       summary={<HistorySummary items={curveSummary(history, "slope")} emptyText={NO_HISTORY} />}
       history={history}
       isLongHistory={choices.source === "tesouro"}
-      decisions={decisionMarks(copom.decisions ?? [], history.days[0], day.day)}
+      decisions={decisionMarks(copom.decisions, history.days[0], day.day)}
       decisionNote={decisionCoverageNote(copom.decisions, history.days[0])}
       emptyReason={null}
     />

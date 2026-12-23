@@ -249,7 +249,7 @@ try {
 
   // Decisions that cannot be read leave the days, and an effective Selic that cannot be read leaves out the gap.
   lostFiles.add("decisions");
-  expect(await getCopomReleaseAt(publish(everyMart))).toMatchObject({ days: ["2030-12-10", "2030-12-20"], decisions: [], eves: [], hasFailed: true, canOpen: false });
+  expect(await getCopomReleaseAt(publish(everyMart))).toMatchObject({ days: ["2030-12-10", "2030-12-20"], decisions: null, undecidedMeeting: null, eves: [], hasFailed: true, canOpen: false });
   lostFiles.clear();
   startAgain();
   isPreparedReleaseLost = true;
@@ -265,7 +265,7 @@ try {
   expect(lives).toEqual(["max", "max"]);
   for (const [lost, about] of [
     ["decisions", { decisions: null, meetingDates: ["2030-12-11", "2031-01-29"] }],
-    ["survey", { decisions: [{ meeting: "R8/2030" }], meetingDates: [] }],
+    ["survey", { decisions: [{ meeting: "R8/2030" }], meetingDates: null }],
   ]) {
     lostFiles.add(lost);
     startAgain();
@@ -278,7 +278,7 @@ try {
   // A release of which nothing can be read says so.
   const unreachable = publish([survey]);
   globalThis.fetch = async (url) => (new URL(url).pathname === "/latest.json" ? Response.json({ manifest: unreachable }) : new Response(null, { status: 404 }));
-  expect(await getCopomReleaseAt(unreachable)).toMatchObject({ days: [], hasFailed: true });
+  expect(await getCopomReleaseAt(unreachable)).toMatchObject({ days: [], decisions: null, hasFailed: true });
 } finally {
   globalThis.fetch = originalFetch;
   console.error = originalError;

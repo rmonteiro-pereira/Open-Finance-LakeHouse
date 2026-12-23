@@ -74,7 +74,7 @@ export async function BondHistory({ releasePath, day, quoteDays, period, chosen,
       <BondHistoryCharts
         names={names}
         history={history}
-        decisions={decisionMarks(decisions ?? [], firstDrawnDay, day)}
+        decisions={decisionMarks(decisions, firstDrawnDay, day)}
         decisionNote={decisionCoverageNote(decisions, firstDrawnDay)}
         rateHeader={rateHeader}
         priceHeader={priceHeader}

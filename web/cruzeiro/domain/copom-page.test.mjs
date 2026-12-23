@@ -11,7 +11,7 @@ import { decisionEves, evesBefore, evesNote, evesSummary, missedDecision } from 
 import { decisionText, takenDecisionText } from "./decision-text";
 import { chanceHistory, meetingHistory, meetingHistoryNote, meetingSummary } from "./meeting-history";
 import { comparedMeetingRows, dayMeetingRows, hasSplitMedian, missingDiNotes } from "./meetings-table";
-import { chanceReason, dayWithoutChances, dayWithoutDi, diReason } from "./missing-expectations";
+import { chanceReason, dayWithoutChances, dayWithoutDi, diReason, FOCUS_UNAVAILABLE } from "./missing-expectations";
 import { selectDay } from "./rate-page-query";
 import { comparedMeetings, dayPath, manyPaths } from "./selic-path";
 
@@ -300,9 +300,13 @@ test("the eve has the last survey published before the day of the meeting", () =
   expect(eves.map(missedDecision)).toEqual([false, true]);
   expect(evesBefore(eves, "2031-01-29").map(({ meeting }) => meeting)).toEqual(["R8/2030"]);
   expect(evesBefore(eves, "2031-01-30").map(({ meeting }) => meeting)).toEqual(["R1/2031", "R8/2030"]);
-  expect(evesSummary(eves)).toBe("A mediana do Focus coincidiu com a Selic decidida em 1 das 2 reuniões disponíveis até o dia escolhido.");
-  expect(evesSummary(eves.slice(1))).toBe("A mediana do Focus não coincidiu com a Selic decidida na única reunião disponível até o dia escolhido.");
-  expect(evesSummary([])).toStartWith("Sem dado:");
+  expect(evesSummary(eves, null)).toBe("A mediana do Focus coincidiu com a Selic decidida em 1 das 2 reuniões disponíveis até o dia escolhido.");
+  expect(evesSummary(eves.slice(1), null)).toBe("A mediana do Focus não coincidiu com a Selic decidida na única reunião disponível até o dia escolhido.");
+  expect(evesSummary([], null)).toStartWith("Sem dado:");
+  // A source that could not be read is not one that said nothing.
+  const unread = eves.map((eve) => ({ ...eve, median: null }));
+  expect(evesSummary(unread, null)).toBe("Sem dado do Focus antes destas decisões.");
+  expect(evesSummary(unread, FOCUS_UNAVAILABLE)).toBe("O Focus não está disponível agora.");
   // A decision that no survey spoke of is neither right nor wrong.
   expect(missedDecision({ target: 10, median: null })).toBe(false);
   const priceless = { ...eves[1], chanceMissing: "no_price_for_decision" };

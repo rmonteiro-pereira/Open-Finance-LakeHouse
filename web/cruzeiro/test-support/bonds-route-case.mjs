@@ -94,6 +94,9 @@ expect(unreadable.text).toContain("Todos os títulos do dia · 8");
 expect((await open()).text).toContain("As decisões do Copom não estão disponíveis agora.");
 expect(charts[1].annotations.decisions.marks).toEqual([]);
 expect((await open({ type: "selic", day: "2020-01-04" })).text).toContain("As decisões do Copom não estão disponíveis agora.");
+// Without the meeting dates the known rate stays, with a warning that it may be outdated.
+copom = { decisions: [decision], meetingDates: null };
+expect((await open({ type: "selic" })).text).toContain("Selic meta: 13,75% desde 17/12/2026, objetivo do Copom para a taxa básica. Não foi possível verificar agora se há uma decisão mais recente.");
 copom = { decisions: [decision], meetingDates: [] };
 
 const four = await open({ bond: "LTN:2032-01-01", others: "LTN:2028-01-01,LTN:2029-01-01,LTN:2031-01-01" });

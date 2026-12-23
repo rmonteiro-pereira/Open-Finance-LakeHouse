@@ -310,6 +310,8 @@ currentRelease = { ...release, surveys: [], hasFailed: true };
 const withoutSurvey = await open();
 expect(withoutSurvey.text).toContain("O Focus não está disponível agora. DI futuro e opções da B3 de 20/12/2030.");
 expect(withoutSurvey.text).toContain("as opções dão 70,0% de chance");
+expect(withoutSurvey.text).toContain("Véspera de cada decisãoO Focus não está disponível agora.");
+expect(withoutSurvey.text).not.toContain("Sem dado do Focus");
 
 // Chances of the eves that could not be read leave the rest of the page, and the table does not say that the options had none.
 currentRelease = { ...release, eves: EVES.map((eve) => ({ ...eve, chance: null, chanceMissing: "not_available" })), hasFailed: true };
@@ -321,6 +323,20 @@ currentRelease = { ...openRelease, decisions: [] };
 const withoutDecisions = await open();
 expect(withoutDecisions.text).toContain("As decisões do Copom não têm dado para este dia.");
 expect(withoutDecisions.text).toContain("Decisões do Copom: sem dado.");
+
+// Decisions that could not be read are not decisions that do not exist: the number, the history and the table of past decisions say so.
+currentRelease = { ...release, decisions: null, eves: [], hasFailed: true };
+const readsOfGap = effectiveReads;
+const failedDecisions = await open();
+expect(failedDecisions.text).toContain("Selic hojesem dadoAs decisões do Copom não estão disponíveis agora.");
+expect(failedDecisions.text).toContain("Véspera de cada decisãoAs decisões do Copom não estão disponíveis agora.");
+// The number, the note under the history of a meeting and the table.
+expect(failedDecisions.text.match(/As decisões do Copom não estão disponíveis agora\./g)).toHaveLength(3);
+expect(failedDecisions.text).not.toMatch(/não têm dado para este dia|Decisões do Copom: sem dado|Sem dado: as decisões/);
+expect(failedDecisions.text).toContain("as opções dão 70,0% de chance de manter a Selic.");
+expect(chartNamed("Previsão por dia").annotations.decisions.marks).toEqual([]);
+expect(chartNamed("Selic em degraus").lines.find(({ key }) => key === "decided").points).toEqual([]);
+expect(effectiveReads).toBe(readsOfGap);
 
 currentRelease = { days: [], tradeDays: [], surveys: [], decisions: [], undecidedMeeting: null, eves: [], hasFailed: false };
 expect((await open()).text).toContain("Focus, DI futuro e opções: sem dado nesta publicação.");

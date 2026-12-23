@@ -208,6 +208,13 @@ expect(failedDecisions.text).not.toContain("Decisões do Copom: sem dado.");
 expect(chartNamed("Taxas por vencimento").lines).toHaveLength(3);
 expect(chartNamed("Inclinação por dia").annotations.decisions.marks).toEqual([]);
 
+// Without the meeting dates the known rate stays, on the chart too, with a warning that it may be outdated.
+copom = { decisions, meetingDates: null };
+const unchecked = await open();
+expect(unchecked.text).toContain("Selic meta: 13,75% desde 10/12/2026, objetivo do Copom para a taxa básica. Não foi possível verificar agora se há uma decisão mais recente.");
+expect(chartNamed("Juros a termo").lines.map(({ key }) => key)).toContain("target");
+expect((await open({ day: "2026-11-18" })).text).not.toContain("Não foi possível verificar agora se há uma decisão mais recente.");
+
 copom = { decisions: [], meetingDates: [] };
 const withoutDecisions = await open();
 expect(withoutDecisions.text).toContain("Decisões do Copom: sem dado.");

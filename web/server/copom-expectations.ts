@@ -20,8 +20,8 @@ export type CopomRelease = {
   tradeDays: string[];
   /** The surveys already public on the last day, in order. */
   surveys: Survey[];
-  /** Every decision of the Copom, in the order they came into force. */
-  decisions: CopomDecision[];
+  /** Every decision of the Copom, in the order they came into force, or null when they could not be read. */
+  decisions: CopomDecision[] | null;
   /** The day of a meeting already held whose rate is not published yet, or null. After it the Selic in force is not known. */
   undecidedMeeting: string | null;
   eves: DecisionEve[];
@@ -59,7 +59,7 @@ function shortenLifeAfterFailure(read: unknown[]): boolean {
   return hasFailed;
 }
 
-/** Cache the days of a release and what was known on the eve of each decision. A table that cannot be read counts as empty. */
+/** Cache the days of a release and what was known on the eve of each decision. A table that cannot be read counts as empty, except the decisions: without them the page must not say that there was none. */
 export async function getCopomReleaseAt(manifestPath: string): Promise<CopomRelease> {
   "use cache";
   cacheLife("max");
@@ -80,7 +80,7 @@ export async function getCopomReleaseAt(manifestPath: string): Promise<CopomRele
     days,
     tradeDays,
     surveys: daysInOrder([...publicationDays.keys()]).map((day) => ({ day, publishedDay: publicationDays.get(day)! })),
-    decisions: decisions ?? [],
+    decisions,
     undecidedMeeting: meetingWithoutRate(
       decisions ?? [],
       [...publicSurveys, ...(outlooks ?? [])].map(({ date }) => date),

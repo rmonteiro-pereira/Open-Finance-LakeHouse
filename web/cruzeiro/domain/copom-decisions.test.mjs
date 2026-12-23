@@ -53,6 +53,15 @@ test("the pages without expectations find the late rate in the meeting dates, an
   expect(targetOn("2027-01-28", { decisions: null, meetingDates: [] })).toBe("Selic meta: sem dado. As decisões do Copom não estão disponíveis agora.");
 });
 
+test("a rate that may be outdated is shown with a warning, and only when no later decision proves it", () => {
+  const unchecked = { decisions, meetingDates: null };
+  expect(targetOn("2026-12-18", unchecked)).toBe("Selic meta: 13,75% desde 17/09/2026, objetivo do Copom para a taxa básica. Não foi possível verificar agora se há uma decisão mais recente.");
+  // The next known decision says until when this one was in force.
+  expect(targetOn("2026-11-18", unchecked)).toBe("Selic meta: 13,75% desde 17/09/2026, objetivo do Copom para a taxa básica.");
+  expect(targetOn("2020-02-05", unchecked)).toBe("Selic meta: sem dado de decisão anterior neste arquivo.");
+  expect(targetOn("2026-12-18", { decisions: null, meetingDates: null })).toBe("Selic meta: sem dado. As decisões do Copom não estão disponíveis agora.");
+});
+
 test("a chart marks the decisions between its dates on their first day in force", () => {
   expect(decisionMarks(decisions, "2026-09-17", "2026-12-10")).toEqual([
     { date: "2026-09-17", change: -25, detail: "Copom: Selic meta 13,75%, −25 pontos-base." },
@@ -60,6 +69,7 @@ test("a chart marks the decisions between its dates on their first day in force"
   ]);
   expect(decisionMarks(decisions, "2026-09-18", "2026-12-09")).toEqual([]);
   expect(decisionMarks(decisions, "2020-01-01", "2020-12-31")).toEqual([]);
+  expect(decisionMarks(null, "2026-09-17", "2026-12-10")).toEqual([]);
 });
 
 test("a chart that starts before the first known decision says so, and is silent when none is missing", () => {

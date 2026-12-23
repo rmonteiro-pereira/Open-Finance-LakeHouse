@@ -17,6 +17,6 @@ export async function getCopomDecisionsAt(manifestPath: string): Promise<CopomDe
   const decisions = await readOrNull(() => readCopomDecisions(manifestPath), about("decisions"));
   const surveys = await readOrNull(() => readPublishedTable(manifestPath, SURVEY_TABLE), about("survey"));
   if (!decisions || !surveys) cacheLife(FAILED_READ_LIFE);
-  const meetingDates = new Set((surveys ?? []).flatMap(({ date }) => date ?? []));
-  return { decisions, meetingDates: [...meetingDates] };
+  const meetingDates = surveys && [...new Set(surveys.flatMap(({ date }) => date ?? []))];
+  return { decisions, meetingDates };
 }
