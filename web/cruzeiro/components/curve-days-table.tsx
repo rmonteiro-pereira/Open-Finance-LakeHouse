@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { basisPointChange, rateText, shortDateLabel, shortMonthLabel, signedPoints } from "../domain/numbers";
+import { basisPointChange, number, rateText, shortDateLabel, shortMonthLabel, signedPoints } from "../domain/numbers";
 import type { CurvePoint } from "../domain/rate-curve";
 import { RateText } from "./rate-text";
 
@@ -12,6 +12,9 @@ export type DayPoints = { day: string; points: CurvePoint[] };
  * On a narrow screen each row is laid out as a grid, and a browser may then stop treating the elements as a table.
  * The roles say it again for people who hear the page.
  */
+
+/** With more days than this, the table has no room for the contracts traded. */
+const MAX_DAYS_BESIDE_CONTRACTS = 3;
 
 type DayCellProps = { point: CurvePoint; line: DayPoints; isMain: boolean; isAgainst: boolean };
 
@@ -41,6 +44,7 @@ type CurveDaysTableProps = {
 /** The rate of each maturity on every day compared. */
 export function CurveDaysTable({ lines, against, onChooseAgainst, onChooseMaturity, note }: CurveDaysTableProps) {
   const [main, ...earlier] = lines;
+  const showsContracts = lines.length <= MAX_DAYS_BESIDE_CONTRACTS && main.points.some(({ contracts }) => contracts !== null);
   const againstButton = (day: string): ReactNode => (
     <button type="button" aria-pressed={day === against} onClick={() => onChooseAgainst(day)}>
       {shortDateLabel(day)}
@@ -66,6 +70,11 @@ export function CurveDaysTable({ lines, against, onChooseAgainst, onChooseMaturi
                 {againstButton(day)}
               </th>
             ))}
+            {showsContracts && (
+              <th scope="col" role="columnheader" className="traded">
+                Negociados
+              </th>
+            )}
           </tr>
         </thead>
         <tbody role="rowgroup">
@@ -79,6 +88,11 @@ export function CurveDaysTable({ lines, against, onChooseAgainst, onChooseMaturi
               {lines.map((line) => (
                 <DayCell key={line.day} point={point} line={line} isMain={line === main} isAgainst={line.day === against} />
               ))}
+              {showsContracts && (
+                <td role="cell" className="traded">
+                  {number((point.contracts ?? 0) / 1000, 1)} mil
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

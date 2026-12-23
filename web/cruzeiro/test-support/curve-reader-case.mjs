@@ -11,11 +11,25 @@ const rowsByFile = {
     { trade_date: day, bond_key: "LFT:2031-03-01", maturity: new Date("2031-03-01"), rate: 0.1, drawn_on_curve: null, implied_inflation: null, forward_rate: null },
   ],
 };
+const contractRow = {
+  trade_date: day,
+  symbol: "DI1F29",
+  expiry: new Date("2029-01-02"),
+  rate: 21.5,
+  contracts_traded: 34567n,
+  drawn_on_curve: "nominal",
+  implied_inflation: null,
+  forward_rate: 21.5,
+};
+rowsByFile["/contracts.parquet"] = [contractRow];
 const asked = [];
 let paths = [];
 let releaseCount = 0;
 /** The columns of a read tell which file it is. */
-const fileOf = (columns) => (columns.includes("term_years") ? "/terms.parquet" : "/bonds.parquet");
+function fileOf(columns) {
+  if (columns.includes("term_years")) return "/terms.parquet";
+  return columns.includes("symbol") ? "/contracts.parquet" : "/bonds.parquet";
+}
 mock.module("hyparquet", () => ({
   parquetMetadataAsync: async () => ({ row_groups: [] }),
   parquetRead() {},
@@ -30,6 +44,9 @@ const { getCurveDayAt, getCurveHistoryAt, getCurveReleaseAt } = await import("..
 const open = { bytes: 1, redistribution: "open", download: true, inputs: ["tesouro_direto"] };
 const terms = { ...open, name: "mart_treasury_curve_terms", path: "terms.parquet" };
 const bonds = { ...open, name: "mart_treasury_bond_daily", path: "bonds.parquet" };
+const slice = { bytes: 1, redistribution: "derived", download: false, inputs: ["b3_deriv_quotes"] };
+const futureTerms = { ...slice, name: "mart_rate_futures_curve_terms", path: "future-terms.parquet" };
+const contracts = { ...slice, name: "mart_rate_futures_daily", path: "contracts.parquet" };
 const originalFetch = globalThis.fetch;
 process.env.SNAPSHOT_URL = "http://localhost:8766";
 
@@ -47,7 +64,7 @@ function publish(marts) {
 
 try {
   const release = publish([terms, bonds]);
-  expect(await getCurveReleaseAt(release, "tesouro")).toEqual({ days: ["2026-12-18"], slopes: { "1-2": [null], "2-5": [30], "5-10": [null] } });
+  expect(await getCurveReleaseAt(release, "tesouro")).toEqual({ days: ["2026-12-18"], slopes: { "1-2": [null], "2-5": [30], "5-10": [null] }, daysWithoutReal: 0 });
   const read = await getCurveDayAt(release, "tesouro", "2026-12-18");
   expect(read.terms.map(({ years, nominal }) => [years, nominal])).toEqual([
     [2, 13.2],
@@ -57,8 +74,18 @@ try {
     ["LTN:2028-01-01", "nominal"],
     ["LFT:2031-03-01", null],
   ]);
-  expect(await getCurveHistoryAt(release, "tesouro", "implied", "LTN:2028-01-01")).toEqual([["2026-12-18", 13.5, 5.4]]);
+  expect(await getCurveHistoryAt(release, "tesouro", "implied", "LTN:2028-01-01")).toEqual([["2026-12-18", 13.5, 5.4, null]]);
   expect(asked.map(({ pruningFilter }) => pruningFilter)).toEqual([{ trade_date: { $eq: day } }, { trade_date: { $eq: day } }, { bond_key: { $eq: "LTN:2028-01-01" } }]);
+
+  // The futures are read only as the slices released for the screen.
+  const futures = publish([futureTerms, contracts]);
+  expect((await getCurveReleaseAt(futures, "di")).days).toEqual(["2026-12-18"]);
+  expect((await getCurveDayAt(futures, "di", "2026-12-18")).instruments.map(({ key, contracts: traded }) => [key, traded])).toEqual([["DI1F29", 34567]]);
+  expect(await getCurveHistoryAt(futures, "di", "nominal", "DI1F29")).toEqual([["2026-12-18", 21.5, null, 34567]]);
+  const downloadable = publish([futureTerms, contracts].map((mart) => ({ ...mart, redistribution: "open", download: true })));
+  expect((await getCurveReleaseAt(downloadable, "di")).days).toEqual([]);
+  expect((await getCurveDayAt(downloadable, "di", "2026-12-18")).instruments).toEqual([]);
+  expect(paths).toEqual([`/${downloadable}`]);
 
   // A release from before the curves, and one where their tables have another licence, ask for no other file.
   for (const marts of [[], [{ ...terms, redistribution: "private" }, { ...bonds, inputs: ["tesouro_direto", "excluded_source"] }]]) {

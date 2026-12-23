@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { curveFigures } from "./curve-figures";
 import { curveSummary, maturityHistory, slopeHistory } from "./curve-history";
+import { calculationNotes } from "./curve-notes";
 import { chosenPoint, curveAddress, curvePageQuery, readCurveChoices } from "./curve-query";
 import { curveOpeningSentence } from "./curve-reading";
 import { earlierForwardSteps, forwardSteps, stepPoints } from "./forward-steps";
+import { contractColumns, contractsNote } from "./futures-contracts";
 import { selectDay } from "./rate-page-query";
 
 const LONG_TERM = "2028-12-19";
@@ -17,6 +19,7 @@ function curveDay(day, { rates = {}, twoYears = 13.25, fiveYears = 13.125, real 
     impliedInflation: null,
     forwardRate: forwards[key] ?? null,
     hasCoupons: key.startsWith("NTN-F"),
+    contracts: null,
   }));
   return { day, instruments, terms: [term(2, twoYears), term(5, fiveYears)] };
 }
@@ -83,13 +86,26 @@ const days = ["2026-11-17", "2026-11-18", "2026-12-16", "2026-12-17", "2026-12-1
 
 test("the history has every published day of the period, with a gap where the bond has no quote", () => {
   const quotes = [
-    ["2026-11-17", 15, 6],
-    ["2026-11-18", 14.5, null],
-    ["2026-12-16", 13.7, 5.5],
-    ["2026-12-18", 13.6, 5.4],
+    ["2026-11-17", 15, 6, null],
+    ["2026-11-18", 14.5, null, null],
+    ["2026-12-16", 13.7, 5.5, null],
+    ["2026-12-18", 13.6, 5.4, null],
   ];
   expect(maturityHistory(quotes, "nominal", days, "2026-12-18", "1M")).toEqual({ days: days.slice(1), values: [14.5, 13.7, null, 13.6] });
   expect(maturityHistory(quotes, "implied", days, "2026-12-17", "1A")).toEqual({ days: days.slice(0, 4), values: [6, null, 5.5, null] });
+});
+
+test("the history of a contract has its count on each day, and the implied inflation has none", () => {
+  const quotes = [
+    ["2026-12-16", 11.7, 4.5, 30],
+    ["2026-12-18", 11.6, 4.4, 12000],
+  ];
+  expect(maturityHistory(quotes, "real", days, "2026-12-18", "1M").contracts).toEqual([null, 30, null, 12000]);
+  expect(maturityHistory(quotes, "implied", days, "2026-12-18", "1M").contracts).toBeUndefined();
+  expect(contractsNote("nominal", 12000)).toBe(" · 12.000 contratos");
+  expect(contractsNote("nominal", 0)).toBe(" · 0 contratos");
+  expect(contractsNote("implied", 12000)).toBe("");
+  expect(contractsNote("real", null)).toBe("");
 });
 
 test("the slope history ends on the chosen day and starts at most five years before", () => {
@@ -144,14 +160,69 @@ test("the earlier steps keep the bonds of the chosen day, start on it, and leave
 
 test("unknown choices in the address fall back to the opening view", () => {
   const opening = { source: "tesouro", view: "three", distances: ["30", "365"], period: "1A", slope: "2-5", curve: "nominal", requestedKey: "" };
-  expect(readCurveChoices({})).toEqual(opening);
-  expect(readCurveChoices({ source: "anbima", view: "x", compare: "2", period: "9A", slope: "3-4", curve: "x" })).toEqual(opening);
+  expect(readCurveChoices({}, "tesouro")).toEqual(opening);
+  expect(readCurveChoices({ source: "anbima", view: "x", compare: "2", period: "9A", slope: "3-4", curve: "x" }, "tesouro")).toEqual(opening);
   const asked = { view: "many", compare: "none", period: "5A", slope: "1-2", curve: "real,NTN-B Principal:2029-05-15" };
-  expect(readCurveChoices(asked)).toMatchObject({ view: "many", distances: [], period: "5A", slope: "1-2", curve: "real", requestedKey: "NTN-B Principal:2029-05-15" });
+  expect(readCurveChoices(asked, "tesouro")).toMatchObject({ view: "many", distances: [], period: "5A", slope: "1-2", curve: "real", requestedKey: "NTN-B Principal:2029-05-15" });
+});
+
+test("the page opens on the first source of the release, and B3's futures have no period over a year", () => {
+  expect(readCurveChoices({}, "di")).toMatchObject({ source: "di", period: "1A" });
+  expect(readCurveChoices({ source: "tesouro", period: "5A" }, "di")).toMatchObject({ source: "tesouro", period: "5A" });
+  expect(readCurveChoices({ source: "di", period: "5A" }, "di").period).toBe("1A");
+  expect(readCurveChoices({ source: "di", period: "3M" }, "di").period).toBe("3M");
+});
+
+test("the history of the futures opens on the contract of January 2029 while the curve has it", () => {
+  const contracts = [
+    { key: "DI1F28", maturity: "2028-01-03", contracts: 1 },
+    { key: "DI1F29", maturity: "2029-01-02", contracts: 1 },
+    { key: "DI1F33", maturity: "2033-01-03", contracts: 1 },
+  ];
+  expect(chosenPoint(contracts, "").key).toBe("DI1F29");
+  expect(chosenPoint([contracts[0], contracts[2]], "").key).toBe("DI1F33");
+  expect(chosenPoint(contracts, "DI1F28").key).toBe("DI1F28");
+});
+
+test("every DI contract is listed by maturity in three columns, with its change in a day", () => {
+  const contract = (key, maturity, rate) => ({ key, maturity, rate, contracts: 7 });
+  const listed = { day: "2026-05-04", instruments: [contract("DI1F30", "2030-01-02", 11), contract("DAPK29", "2029-05-15", 6), contract("DI1F28", "2028-01-03", 11.5), contract("DI1F29", "2029-01-02", 11.2), contract("DI1F31", "2031-01-02", 11.1)] };
+  const columns = contractColumns(listed, { instruments: [contract("DI1F28", "2028-01-03", 11.625), contract("DI1F29", "2029-01-02", 11.2)] });
+  expect(columns.map((column) => column.map(({ symbol, change }) => [symbol, change]))).toEqual([
+    [
+      ["DI1F28", -13],
+      ["DI1F29", 0],
+    ],
+    [
+      ["DI1F30", null],
+      ["DI1F31", null],
+    ],
+    [],
+  ]);
+  expect(columns[0][0]).toEqual({ symbol: "DI1F28", maturity: "2028-01-03", rate: 11.5, change: -13, contracts: 7 });
+});
+
+test("the notes count the days of the release, and leave out a source that it does not carry", () => {
+  const futures = { days: ["2025-12-19", "2026-01-02", "2026-05-04"], daysWithoutReal: 2 };
+  const notes = calculationNotes(futures, ["2026-12-17", "2026-12-18"]);
+  expect(notes).toHaveLength(6);
+  expect(notes[4]).toBe(
+    "Há 3 dias de B3 entre 19/12/2025 e 04/05/2026; não há arquivo em 24 e 31/12/2025. Em dois dias, o arquivo veio sem DAP: juro real e inflação implícita ficam sem dado, inclusive nas comparações.",
+  );
+  expect(notes[5]).toStartWith("Tesouro Direto: cotações de venda dos últimos cinco anos, até 18/12/2026.");
+  const complete = calculationNotes({ days: ["2026-02-02", "2026-02-03"], daysWithoutReal: 0 }, []);
+  expect(complete.at(-1)).toBe("Há 2 dias de B3 entre 02/02/2026 e 03/02/2026.");
+  expect(calculationNotes({ days: ["2025-12-19", "2025-12-24", "2026-01-02"], daysWithoutReal: 1 }, [])[4]).toContain("entre 19/12/2025 e 02/01/2026. Em um dia,");
+  expect(calculationNotes({ days: [], daysWithoutReal: 0 }, ["2026-12-18"]).join(" ")).not.toContain("B3");
 });
 
 test("the history opens on the longest point without coupons and keeps the one asked for while the curve has it", () => {
-  const points = [{ key: "LTN:2028-01-01" }, { key: "LTN:2032-01-01" }, { key: "NTN-F:2037-01-01", hasCoupons: true }];
+  const points = [
+    { key: "LTN:2028-01-01", contracts: null },
+    { key: "LTN:2029-01-01", maturity: "2029-01-01", contracts: null },
+    { key: "LTN:2032-01-01", contracts: null },
+    { key: "NTN-F:2037-01-01", hasCoupons: true, contracts: null },
+  ];
   expect(chosenPoint(points, "").key).toBe("LTN:2032-01-01");
   expect(chosenPoint(points, "NTN-F:2037-01-01").key).toBe("NTN-F:2037-01-01");
   expect(chosenPoint(points, "LTN:2031-01-01").key).toBe("LTN:2032-01-01");
@@ -160,7 +231,7 @@ test("the history opens on the longest point without coupons and keeps the one a
 
 test("the canonical address holds every choice, the pinned days and a day that is not the last", () => {
   const selection = selectDay({ day: "2026-12-16" }, days);
-  const choices = readCurveChoices({ compare: "none" });
+  const choices = readCurveChoices({ compare: "none" }, "tesouro");
   expect(curvePageQuery(selection, ["2026-11-17"], choices, "LTN:2032-01-01")).toEqual({
     source: "tesouro",
     view: "three",

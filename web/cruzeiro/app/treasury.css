@@ -120,6 +120,14 @@
 .treasury-phone-key {
   display: none;
 }
+/* The footer of the curve page credits the source on screen, which only the page knows. */
+.futures-source,
+.ofl:has(.curve-page[data-source="di"]) .treasury-source {
+  display: none;
+}
+.ofl:has(.curve-page[data-source="di"]) .futures-source {
+  display: block;
+}
 .site-footer[data-treasury] {
   display: flex;
   align-items: baseline;

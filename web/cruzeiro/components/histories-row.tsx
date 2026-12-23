@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useRef, type ReactNode } from "react";
-import type { DailyValues } from "../domain/curve-history";
+import type { DailyRates } from "../domain/curve-history";
 import { stepPoints, type ForwardStep } from "../domain/forward-steps";
+import { contractsNote } from "../domain/futures-contracts";
 import { rateText, shortDateLabel } from "../domain/numbers";
 import { CURVE_NAMES, type CurveName } from "../domain/rate-curve";
 import { Chart } from "./chart";
@@ -26,7 +27,7 @@ const FORWARD_ANNOTATIONS: ChartAnnotations = { endLabels: { placement: "none" }
 const PHONE_FORWARD_MEASURES = { height: 340 };
 
 /** The history of one bond or contract. */
-export type MaturityHistory = DailyValues & { name: string; curve: CurveName };
+export type MaturityHistory = DailyRates & { name: string; curve: CurveName };
 /** The forward rates of the day and of an earlier one, and the Selic target in force. */
 export type ForwardRates = { day: string; steps: ForwardStep[]; earlierDay?: string; earlierSteps: ForwardStep[]; selicTarget: number | null };
 
@@ -36,7 +37,12 @@ function MaturityChart({ history, height, emptyReason }: { history: MaturityHist
     const { color } = rateLineStyle(CURVE_NAMES.indexOf(history.curve), MAIN_LINE_WIDTH).line;
     return [{ key: "maturity", name: history.name, unit: "percent", points: dailyPoints(history), color, width: MAIN_LINE_WIDTH, sharp: true, hideEndDot: true }];
   }, [history]);
-  const annotations = useMemo((): ChartAnnotations => ({ endLabels: { placement: "none" } }), []);
+  const annotations = useMemo((): ChartAnnotations => {
+    const { curve, days, contracts } = history;
+    const contractsByDay = new Map(days.map((day, index) => [day, contracts?.[index]]));
+    const tooltipLines = lines.map((line) => ({ ...line, noteAt: (day: string) => contractsNote(curve, contractsByDay.get(day)) }));
+    return { endLabels: { placement: "none" }, tooltipLines };
+  }, [history, lines]);
   const measures = useMemo(() => curveChartMeasures(height, { top: 15, right: 12, bottom: 30, left: 52 }), [height]);
   if (!history.values.some((value) => value !== null)) return <EmptyPlot reason={emptyReason} />;
   return <Chart title="Taxa do vencimento por dia" lines={lines} annotations={annotations} measures={measures} dateAxis={DATE_AXIS} legend={false} minusSign />;

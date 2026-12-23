@@ -1,5 +1,5 @@
 import { dateLabel } from "./numbers";
-import type { CurveSource } from "./rate-curve-rows";
+import type { CurveSource } from "./rate-curve";
 
 type SourceTexts = {
   name: string;
@@ -13,8 +13,18 @@ type SourceTexts = {
   missingQuote: string;
 };
 
+/** Why a day has no real rate and no implied inflation at all. */
+export const MISSING_REAL_REASON = "O arquivo da B3 deste dia veio sem os contratos de DAP.";
+
 /** What the page says differently about each source. */
 export const SOURCE_TEXTS: Record<CurveSource, SourceTexts> = {
+  di: {
+    name: "DI futuro",
+    closing: (day) => `DI futuro: contratos da B3 que fixam o juro até uma data. Taxas de ajuste de ${dateLabel(day)}.`,
+    forwardNote: "",
+    missingTerm: "Sem dado: a tela usa contratos de juro real (DAP) com mais de 1 ano, e nenhum cerca esse prazo.",
+    missingQuote: "Sem dado: o contrato não tinha taxa de ajuste nesse dia.",
+  },
   tesouro: {
     name: "Tesouro Direto",
     closing: (day) => `Tesouro Direto: taxas de venda dos títulos públicos em ${dateLabel(day)}.`,

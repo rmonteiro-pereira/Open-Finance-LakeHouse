@@ -3,13 +3,13 @@ import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 import type { InstrumentDay } from "../cruzeiro/domain/curve-history";
 import { SLOPE_NAMES, slopeOn, type SlopeName } from "../cruzeiro/domain/curve-slope";
-import type { CurveDay, CurveName } from "../cruzeiro/domain/rate-curve";
-import { CURVE_SOURCES, CURVE_TABLES, type CurveSource, type DatedTerm } from "../cruzeiro/domain/rate-curve-rows";
+import { CURVE_SOURCES, type CurveDay, type CurveName, type CurveSource } from "../cruzeiro/domain/rate-curve";
+import { CURVE_TABLES, type DatedTerm } from "../cruzeiro/domain/rate-curve-rows";
 import { getLatestManifestPath, readPublishedTable } from "./snapshot";
 import { getTreasuryHistoryAt, treasuryHistory } from "./treasury-prices";
 
-/** The published days of a source and the slopes of its curve on each of them. */
-export type CurveRelease = { days: string[]; slopes: Record<SlopeName, (number | null)[]> };
+/** The published days of a source, the slopes of its curve on each of them, and on how many the real curve is missing. */
+export type CurveRelease = { days: string[]; slopes: Record<SlopeName, (number | null)[]>; daysWithoutReal: number };
 
 async function currentCurvePath(): Promise<string> {
   "use cache";
@@ -41,7 +41,8 @@ export async function getCurveReleaseAt(manifestPath: string, source: CurveSourc
   cacheLife("max");
   const days = termsByDay(await readPublishedTable(manifestPath, CURVE_TABLES[source].terms));
   const slopes = Object.fromEntries(SLOPE_NAMES.map((name) => [name, days.map((day) => slopeOn(day, name))])) as CurveRelease["slopes"];
-  return { days: days.map(({ day }) => day), slopes };
+  const daysWithoutReal = days.filter(({ terms }) => terms.every(({ real }) => real === null)).length;
+  return { days: days.map(({ day }) => day), slopes, daysWithoutReal };
 }
 
 /** Cache one day of one source. The caller asks only for days that the release lists. */
@@ -61,7 +62,7 @@ export async function getCurveDayAt(manifestPath: string, source: CurveSource, d
 export async function getCurveHistoryAt(manifestPath: string, source: CurveSource, curve: CurveName, key: string): Promise<InstrumentDay[]> {
   if (source !== "tesouro" || curve === "implied") return getInstrumentHistoryAt(manifestPath, source, key);
   const { quotes } = treasuryHistory(await getTreasuryHistoryAt(manifestPath, key), key);
-  return quotes.flatMap(({ date, yield: rate }): InstrumentDay[] => (rate === null ? [] : [[date, rate, null]]));
+  return quotes.flatMap(({ date, yield: rate }): InstrumentDay[] => (rate === null ? [] : [[date, rate, null, null]]));
 }
 
 /** Cache the rows of one bond or contract in the table by day. */
@@ -70,5 +71,5 @@ async function getInstrumentHistoryAt(manifestPath: string, source: CurveSource,
   cacheLife("max");
   const { instruments, keyColumn } = CURVE_TABLES[source];
   const rows = await readPublishedTable(manifestPath, instruments, { column: keyColumn, value: key });
-  return rows.map(({ day, rate, impliedInflation }): InstrumentDay => [day, rate, impliedInflation]).sort(([first], [second]) => first.localeCompare(second));
+  return rows.map(({ day, rate, impliedInflation, contracts }): InstrumentDay => [day, rate, impliedInflation, contracts]).sort(([first], [second]) => first.localeCompare(second));
 }

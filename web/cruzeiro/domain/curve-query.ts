@@ -1,8 +1,7 @@
-import { CURVE_PERIODS, type CurvePeriod } from "./curve-history";
+import { PERIODS_BY_SOURCE, type CurvePeriod } from "./curve-history";
 import { SLOPE_NAMES, type SlopeName } from "./curve-slope";
 import type { Query } from "./query";
-import { CURVE_NAMES, type CurveName, type CurvePoint } from "./rate-curve";
-import { CURVE_SOURCES, type CurveSource } from "./rate-curve-rows";
+import { CURVE_NAMES, CURVE_SOURCES, type CurveName, type CurvePoint, type CurveSource } from "./rate-curve";
 import { parseChoice, parseChoiceList, ratePageQuery, requestedList, type DaySelection, type RatePageQuery } from "./rate-page-query";
 import { COMPARISON_DISTANCES, type ComparisonDistance } from "./treasury-changes";
 
@@ -12,7 +11,8 @@ export type CurveView = (typeof CURVE_VIEWS)[number];
 
 const DISTANCES = COMPARISON_DISTANCES.map(([days]) => days);
 const DEFAULT_DISTANCES: ComparisonDistance[] = ["30", "365"];
-const PERIODS = Object.keys(CURVE_PERIODS) as CurvePeriod[];
+/** The history opens on the contract of this month while the curve has it. */
+const OPENING_CONTRACT_MONTH = "2029-01";
 
 /** The choices of the page that do not depend on the quotes of the day. */
 export type CurveChoices = {
@@ -28,14 +28,15 @@ export type CurveChoices = {
   requestedKey: string;
 };
 
-/** Read the choices in the address, each with the value the page opens with when it is absent or unknown. */
-export function readCurveChoices(query: Query): CurveChoices {
+/** Read the choices in the address, each with the value the page opens with when it is absent or unknown. `openingSource` is the first source that the release carries. */
+export function readCurveChoices(query: Query, openingSource: CurveSource): CurveChoices {
+  const source = parseChoice(query, "source", CURVE_SOURCES, openingSource);
   const [curve = "", requestedKey = ""] = requestedList(query, "curve");
   return {
-    source: parseChoice(query, "source", CURVE_SOURCES, "tesouro"),
+    source,
     view: parseChoice(query, "view", CURVE_VIEWS, "three"),
     distances: parseChoiceList(query, "compare", DISTANCES, DEFAULT_DISTANCES),
-    period: parseChoice(query, "period", PERIODS, "1A"),
+    period: parseChoice(query, "period", PERIODS_BY_SOURCE[source], "1A"),
     slope: parseChoice(query, "slope", SLOPE_NAMES, "2-5"),
     curve: CURVE_NAMES.find((name) => name === curve) ?? "nominal",
     requestedKey,
@@ -47,9 +48,10 @@ export function curveAddress(curve: CurveName, key: string): string {
   return key ? `${curve},${key}` : curve;
 }
 
-/** The point whose history is shown: the one asked for or, when the curve does not have it, the longest without half-yearly interest. */
+/** The point whose history is shown: the one asked for or, when the curve does not have it, the opening contract, or the longest without half-yearly interest. */
 export function chosenPoint(points: CurvePoint[], requestedKey: string): CurvePoint | undefined {
-  return points.find(({ key }) => key === requestedKey) ?? points.findLast(({ hasCoupons }) => !hasCoupons);
+  const openingContract = points.find(({ maturity, contracts }) => contracts !== null && maturity.startsWith(OPENING_CONTRACT_MONTH));
+  return points.find(({ key }) => key === requestedKey) ?? openingContract ?? points.findLast(({ hasCoupons }) => !hasCoupons);
 }
 
 /** The canonical address of the page. */

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { TreasurySource } from "./treasury-source";
+import { CurveSourceCredits, TreasurySource } from "./treasury-source";
 import { Search } from "./global-search";
 import { ThemeToggle } from "../app/theme-toggle";
 import { APPLY_SHELL_THEME_SCRIPT } from "../app/theme-script";
@@ -22,6 +22,9 @@ export type SearchItem = {
   href?: string;
 };
 
+/** The only page that can show B3's futures. */
+const CURVE_PATH = "/renda-fixa/curva";
+
 /** Responsive rail, top bar, global search and mobile navigation. */
 export function Shell({ children, items = [], latest }: { children: ReactNode; items?: SearchItem[]; latest?: string }) {
   const pathname = usePathname();
@@ -29,6 +32,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
   const signedInBefore = useSignedInHint();
   const { session } = useSession(pathname.startsWith(APP_PATH_PREFIX) || signedInBefore);
   const links = shellLinks(session);
+  const RateCredits = pathname === CURVE_PATH ? CurveSourceCredits : TreasurySource;
   const [openChoice, setOpenChoice] = useState<string | null>(null);
   const [theme, setTheme] = useState("light");
   const [overlayHost, setOverlayHost] = useState<HTMLElement | null>(null);
@@ -119,7 +123,7 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
               {children}
             </main>
             <footer className="site-footer" data-treasury={pathname.startsWith("/renda-fixa") || undefined}>
-              {pathname.startsWith("/renda-fixa") && <TreasurySource />}
+              {pathname.startsWith("/renda-fixa") && <RateCredits />}
               <Link prefetch={false} href="/creditos">Créditos e licenças</Link>
             </footer>
             {mobileNavigation}

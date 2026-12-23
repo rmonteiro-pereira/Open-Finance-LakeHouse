@@ -60,8 +60,8 @@ export function CurveDays({ curve, chosenKey, lines, distances, pinned, missing,
   const [, firstEarlier, ...others] = lines;
   const against = [firstEarlier, ...others].find((line) => line?.day === askedAgainst) ?? firstEarlier;
   const drawn = useMemo(
-    () => lines.map(({ day, points }, place): DrawnCurve => ({ key: day, name: dateLabel(day), endName: shortDateLabel(day), style: dayLineStyle(place), points })),
-    [lines],
+    () => lines.map(({ day, points }, place): DrawnCurve => ({ curve, key: day, name: dateLabel(day), endName: shortDateLabel(day), style: dayLineStyle(place), points })),
+    [curve, lines],
   );
   const hasPoints = lines.some(({ points }) => points.length > 0);
   const curveOptions = CURVE_NAMES.map((name) => [curveAddress(name, chosenKey), CURVE_LABELS[name]] as const);

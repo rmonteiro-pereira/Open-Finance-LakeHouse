@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
+import { contractsNote } from "../domain/futures-contracts";
 import { rateText } from "../domain/numbers";
-import type { CurvePoint } from "../domain/rate-curve";
+import type { CurveName, CurvePoint } from "../domain/rate-curve";
 import { Chart } from "./chart";
 import type { ChartAnnotations, ChartLine, ChartMeasures } from "./chart-settings";
 import { curveChartMeasures, curveDateAxis } from "./curve-chart-measures";
@@ -10,6 +11,7 @@ import type { rateLineStyle } from "./rate-line-styles";
 
 /** One line of the main chart: a curve of the day, or the same curve on one of several days. */
 export type DrawnCurve = {
+  curve: CurveName;
   /** Unique in the chart, and without the separator of the dot keys. */
   key: string;
   name: string;
@@ -38,7 +40,7 @@ export function mainChartMeasures(namesInColumn: boolean): ChartMeasures {
 }
 const MEASURES = { column: mainChartMeasures(true), aboveBelow: mainChartMeasures(false) };
 
-function drawnLine({ key, name, endName, style, points }: DrawnCurve, chosenKey: string): ChartLine {
+function drawnLine({ curve, key, name, endName, style, points }: DrawnCurve, chosenKey: string): ChartLine {
   const dots = points.map((point) => ({
     key: dotKey(key, point.key),
     date: point.maturity,
@@ -46,7 +48,7 @@ function drawnLine({ key, name, endName, style, points }: DrawnCurve, chosenKey:
     name,
     hollow: point.hasCoupons,
     echoesChoice: point.key === chosenKey,
-    details: [`${name}: ${rateText(point.rate)}`],
+    details: [`${name}: ${rateText(point.rate)}${contractsNote(curve, point.contracts)}`],
   }));
   return { key, name, endLabel: endName, unit: "percent", points: points.map(({ maturity, rate }) => [maturity, rate]), ...style.line, sharp: true, hideEndDot: true, dotRadius: 3, dots };
 }

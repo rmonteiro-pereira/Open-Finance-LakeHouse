@@ -19,14 +19,18 @@ mock.module("../components/chart", () => ({
 }));
 
 const DAYS = ["2026-11-18", "2026-12-11", "2026-12-17", "2026-12-18"];
-let release = { days: DAYS };
+const SLOPES = { "1-2": [1, 1, 1, 1], "2-5": [-25, null, 3, 3], "5-10": [null, null, null, null] };
+const releases = {
+  di: { days: [], slopes: {}, daysWithoutReal: 0 },
+  tesouro: { days: DAYS, slopes: SLOPES, daysWithoutReal: 0 },
+};
 let decisions = [
   { effective_date: "2026-11-05", selic_target: 14, previous_target: 14.25, in_force_since: "2026-11-05" },
   { effective_date: "2026-12-10", selic_target: 13.75, previous_target: 14, in_force_since: "2026-12-10" },
 ];
 
 function bond(key, rate, changes = {}) {
-  return { key, maturity: key.slice(-10), rate, drawnOn: "nominal", impliedInflation: null, forwardRate: null, hasCoupons: false, ...changes };
+  return { key, maturity: key.slice(-10), rate, drawnOn: "nominal", impliedInflation: null, forwardRate: null, hasCoupons: false, contracts: null, ...changes };
 }
 /** Each day has the same bonds, one point higher the older it is. The bond of 2032 is younger than the first day. */
 function curveDay(day) {
@@ -46,11 +50,31 @@ function curveDay(day) {
   ];
   return { day, terms, instruments };
 }
+/** Made-up contracts of the same days. The file of 11/12 came without DAP. */
+const DAY_WITHOUT_DAP = "2026-12-11";
+function futuresDay(day) {
+  const { terms } = curveDay(day);
+  const age = DAYS.length - 1 - DAYS.indexOf(day);
+  const hasRealContracts = day !== DAY_WITHOUT_DAP;
+  const contracts = [
+    bond("DI1F28", 20 + age, { maturity: "2028-01-03", contracts: 12000, forwardRate: 20 + age }),
+    bond("DI1F29", 21 + age, { maturity: "2029-01-02", contracts: 34567, forwardRate: 22 + age }),
+    bond("DI1G29", 21.5 + age, { maturity: "2029-02-01", contracts: 5, drawnOn: null }),
+    ...(hasRealContracts ? [bond("DAPK29", 9 + age, { maturity: "2029-05-15", contracts: 2000, drawnOn: "real", impliedInflation: 11 })] : []),
+  ];
+  return { day, terms: hasRealContracts ? terms : terms.map((term) => ({ ...term, real: null, implied: null })), instruments: contracts };
+}
+const dayOf = { di: futuresDay, tesouro: curveDay };
 mock.module("../../server/rate-curve", () => ({
   getCurveReleasePath: async () => "manifest.json",
-  getCurveReleaseAt: async () => ({ days: release.days, slopes: { "1-2": [1, 1, 1, 1], "2-5": [-25, null, 3, 3], "5-10": [null, null, null, null] } }),
-  getCurveDayAt: async (_path, _source, day) => curveDay(day),
-  getCurveHistoryAt: async (_path, _source, _curve, key) => DAYS.flatMap((day) => curveDay(day).instruments.filter((item) => item.key === key).map((item) => [day, item.rate, item.impliedInflation])),
+  getCurveReleaseAt: async (_path, source) => releases[source],
+  getCurveDayAt: async (_path, source, day) => dayOf[source](day),
+  getCurveHistoryAt: async (_path, source, _curve, key) =>
+    DAYS.flatMap((day) =>
+      dayOf[source](day)
+        .instruments.filter((item) => item.key === key)
+        .map((item) => [day, item.rate, item.impliedInflation, item.contracts]),
+    ),
 }));
 mock.module("../../server/copom-decisions", () => ({ getCopomDecisionsAt: async () => decisions }));
 const route = (await import("../app/renda-fixa/curva/page")).default;
@@ -73,7 +97,11 @@ async function open(query = {}) {
 }
 const chartNamed = (title) => charts.find((chart) => chart.title === title);
 
-const opening = await open({ source: "tesouro" });
+// A release from before the slices of B3 opens on the Tesouro.
+const opening = await open();
+expect(opening.html).toContain('data-source="tesouro"');
+expect(opening.text).not.toContain("dias de B3");
+expect(opening.html).not.toContain('id="all-contracts"');
 expect(opening.html).toContain('class="curve-screen curve-page"');
 expect(opening.text).toContain("Tesouro Direto: taxas de venda dos títulos públicos em 18/12/2026.");
 expect(opening.text).toContain("Em 1 mês, o juro prefixado caiu em todos os vencimentos.");
@@ -152,5 +180,38 @@ expect(withoutDecisions.text).toContain("Decisões do Copom: sem dado.");
 expect(withoutDecisions.html).not.toContain("decision-key");
 expect(chartNamed("Juros a termo").lines.map(({ key }) => key)).toEqual(["chosen", "earlier"]);
 
-release = { days: [] };
-expect((await open({ source: "tesouro" })).text).toContain("Tesouro Direto: sem dado nesta publicação.");
+expect((await open({ source: "di" })).text).toContain("DI futuro: sem dado nesta publicação.");
+releases.tesouro = { ...releases.di };
+expect((await open()).text).toContain("Tesouro Direto: sem dado nesta publicação.");
+
+// With the slices of B3 the page opens on them.
+releases.di = { days: DAYS, slopes: SLOPES, daysWithoutReal: 1 };
+const futures = await open();
+expect(futures.html).toContain('data-source="di"');
+expect(futures.text).toContain("DI futuro: contratos da B3 que fixam o juro até uma data. Taxas de ajuste de 18/12/2026.");
+expect(futures.text).toContain("História de um vencimento: prefixada, jan/29");
+expect(futures.html).not.toContain(">5A</button>");
+expect(futures.text).toContain("Todos os contratos de DI do dia");
+expect(futures.text).toContain("DI1G29 · fev/29");
+expect(futures.text).toContain("34.567");
+expect(futures.text).toContain("Há 4 dias de B3 entre 18/11/2026 e 18/12/2026. Em um dia, o arquivo veio sem DAP");
+expect(futures.text).toContain("a tela usa contratos de juro real (DAP) com mais de 1 ano, e nenhum cerca esse prazo.");
+expect(chartNamed("Taxas por vencimento").lines[0].dots[1].details).toEqual(["Prefixada: 21,00% · 34.567 contratos"]);
+expect(chartNamed("Taxas por vencimento").lines[2].dots[0].details).toEqual(["Inflação implícita: 11,00%"]);
+expect(chartNamed("Taxa do vencimento por dia").annotations.tooltipLines[0].noteAt("2026-12-18")).toBe(" · 34.567 contratos");
+
+const REASON = "O arquivo da B3 deste dia veio sem os contratos de DAP.";
+const withoutDap = await open({ day: DAY_WITHOUT_DAP });
+expect(withoutDap.text).toContain(`${REASON} A tela mostra só a prefixada.`);
+expect(withoutDap.text).toContain(`Sem dado: 11/12/26. ${REASON}`);
+expect(chartNamed("Taxas por vencimento").lines.map(({ name }) => name)).toEqual(["Prefixada"]);
+expect(withoutDap.html.match(/ · sem dado<\/button>/g)).toHaveLength(2);
+
+const realDays = await open({ day: DAY_WITHOUT_DAP, view: "many", curve: "real", compare: "30" });
+expect(realDays.text).toContain(`11/12/2026: ${REASON} As outras datas com dado continuam no gráfico.`);
+expect(realDays.text).toContain("História de um vencimento: juro real, sem dado");
+const threeDays = await open({ view: "many", compare: "1,30" });
+expect(threeDays.text).toContain("Negociados");
+expect(threeDays.text).toContain("34,6 mil");
+expect((await open({ view: "many", compare: "1,7,30" })).html).not.toContain('class="traded"');
+expect((await open({ source: "di", day: "2025-03-10" })).text).toContain("Sem dado de DI futuro em 10/03/2025. Os dados desta fonte começam em 18/11/2026.");

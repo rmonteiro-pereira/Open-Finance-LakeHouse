@@ -38,7 +38,10 @@ export function ThreeCurves({ day, points, chosen, missingRealReason, narrowCont
   const chooseOnLine = useCallback((curve: string, key: string) => choose(curve as CurveName, key), [choose]);
   const onlyNominal = missingRealReason !== null && points.nominal.length > 0;
   const shown = useMemo((): CurveName[] => (onlyNominal ? ["nominal"] : wanted), [onlyNominal, wanted]);
-  const lines = useMemo(() => shown.map((curve, position): DrawnCurve => ({ key: curve, name: CURVE_LABELS[curve], style: curveStyle(curve, position), points: points[curve] })), [shown, points]);
+  const lines = useMemo(
+    () => shown.map((curve, position): DrawnCurve => ({ curve, key: curve, name: CURVE_LABELS[curve], style: curveStyle(curve, position), points: points[curve] })),
+    [shown, points],
+  );
   const chips = CURVE_NAMES.map((curve, index): ToggleChip => {
     const position = shown.indexOf(curve);
     const isMissing = missingRealReason !== null && curve !== "nominal";

@@ -1,3 +1,9 @@
+import { shiftDays } from "./numbers";
+
+/** Where the curves come from, in the order of their buttons. */
+export const CURVE_SOURCES = ["di", "tesouro"] as const;
+export type CurveSource = (typeof CURVE_SOURCES)[number];
+
 /** The three curves, in the order of their colours and columns. */
 export const CURVE_NAMES = ["nominal", "real", "implied"] as const;
 export type CurveName = (typeof CURVE_NAMES)[number];
@@ -15,6 +21,8 @@ export type CurveInstrument = {
   /** The rate from the previous maturity that has one, or from the trade date, to this one. */
   forwardRate: number | null;
   hasCoupons: boolean;
+  /** Contracts traded that day. Null for a bond. */
+  contracts: number | null;
 };
 
 /** The three rates at a fixed term, each null when no two quotes enclose it. */
@@ -24,16 +32,39 @@ export type CurveTerm = Record<CurveName, number | null> & { years: number; date
 export type CurveDay = { day: string; instruments: CurveInstrument[]; terms: CurveTerm[] };
 
 /** One point of a drawn curve. */
-export type CurvePoint = Pick<CurveInstrument, "key" | "maturity" | "hasCoupons"> & { rate: number };
+export type CurvePoint = Pick<CurveInstrument, "key" | "maturity" | "hasCoupons" | "contracts"> & { rate: number };
 export type CurvePoints = Record<CurveName, CurvePoint[]>;
+
+/** What makes a contract of real interest (DAP) part of the drawn curve, as the published tables decide it for each day. */
+const REAL_CONTRACT_RULE = { minimumContracts: 1000, minimumDays: 365 };
+
+function isRealContract({ key, contracts }: CurveInstrument): boolean {
+  return contracts !== null && key.startsWith("DAP");
+}
+
+/** Some files of B3 come without any contract of real interest. The fixed rates of that day are still good. */
+export function lacksRealContracts({ instruments }: CurveDay): boolean {
+  return instruments.some(({ contracts }) => contracts !== null) && !instruments.some(isRealContract);
+}
 
 function rateOn(curve: CurveName, instrument: CurveInstrument | undefined): number | null {
   if (!instrument) return null;
   return curve === "implied" ? instrument.impliedInflation : instrument.rate;
 }
 
+/** The implied inflation is drawn at every bond that has it, but among the contracts only at those of the real curve. */
 function isDrawn(curve: CurveName, instrument: CurveInstrument): boolean {
-  return curve === "implied" ? instrument.impliedInflation !== null : instrument.drawnOn === curve;
+  if (curve !== "implied") return instrument.drawnOn === curve;
+  return instrument.impliedInflation !== null && (instrument.contracts === null || instrument.drawnOn === "real");
+}
+
+/**
+ * The contracts of real interest to compare when the chosen day has none: those that traded enough on the other day and
+ * are still long enough counted from the chosen one.
+ */
+function realContractsFor(chosen: CurveDay, other: CurveDay): CurveInstrument[] {
+  const shortest = shiftDays(chosen.day, REAL_CONTRACT_RULE.minimumDays);
+  return other.instruments.filter((contract) => isRealContract(contract) && contract.contracts! >= REAL_CONTRACT_RULE.minimumContracts && contract.maturity >= shortest);
 }
 
 /**
@@ -42,12 +73,14 @@ function isDrawn(curve: CurveName, instrument: CurveInstrument): boolean {
  */
 export function curvePoints(chosen: CurveDay, other: CurveDay = chosen): CurvePoints {
   const otherByKey = new Map(other.instruments.map((instrument) => [instrument.key, instrument]));
+  const borrowed = lacksRealContracts(chosen) ? realContractsFor(chosen, other) : [];
   function drawnPoints(curve: CurveName): CurvePoint[] {
-    return chosen.instruments
-      .filter((instrument) => isDrawn(curve, instrument))
+    const drawn = curve === "nominal" || !borrowed.length ? chosen.instruments.filter((instrument) => isDrawn(curve, instrument)) : borrowed;
+    return drawn
       .flatMap(({ key, maturity, hasCoupons }) => {
-        const rate = rateOn(curve, otherByKey.get(key));
-        return rate === null ? [] : [{ key, maturity, hasCoupons, rate }];
+        const quote = otherByKey.get(key);
+        const rate = rateOn(curve, quote);
+        return rate === null ? [] : [{ key, maturity, hasCoupons, rate, contracts: quote!.contracts }];
       })
       .sort((first, second) => first.maturity.localeCompare(second.maturity));
   }

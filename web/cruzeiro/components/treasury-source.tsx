@@ -16,6 +16,19 @@ export function TreasurySource() {
   );
 }
 
+/**
+ * The credits of a rate page that can show B3's futures. The footer is outside the page and does not know the source on screen,
+ * so it has both and the style sheet shows the one of the page. B3's data is shown for non-commercial use.
+ */
+export function CurveSourceCredits() {
+  return (
+    <>
+      <p className="meta futures-source">Fonte: B3, uso não comercial · Selic: Banco Central</p>
+      <TreasurySource />
+    </>
+  );
+}
+
 /** Use the series quality wording for daily data more than seven days old. */
 export function TreasuryFreshness({ latestDate, generatedAt, today }: { latestDate: string; generatedAt: string; today: string }) {
   const date = latestDate || generatedAt.slice(0, 10);

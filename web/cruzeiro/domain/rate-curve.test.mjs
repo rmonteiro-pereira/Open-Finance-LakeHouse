@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { isInverted, missingSlopeReasons, slopeOn } from "./curve-slope";
-import { curvePoints, termRate } from "./rate-curve";
+import { curvePoints, lacksRealContracts, termRate } from "./rate-curve";
 import { CURVE_TABLES } from "./rate-curve-rows";
 
 function bond(key, rate, changes = {}) {
-  return { key, maturity: key.slice(-10), rate, drawnOn: "nominal", impliedInflation: null, forwardRate: null, hasCoupons: false, ...changes };
+  return { key, maturity: key.slice(-10), rate, drawnOn: "nominal", impliedInflation: null, forwardRate: null, hasCoupons: false, contracts: null, ...changes };
 }
 const terms = (rates) => Object.entries(rates).map(([years, nominal]) => ({ years: Number(years), date: "2030-01-02", nominal, real: null, implied: null }));
 
@@ -50,6 +50,55 @@ test("another day gives the rates of the bonds drawn on the chosen one, and neve
   expect(pairs(curves.implied)).toEqual([["NTN-B Principal:2029-05-15", 5.9]]);
 });
 
+// Every contract, rate and count below is made up.
+const contract = (key, maturity, rate, contracts, changes = {}) => bond(key, rate, { maturity, contracts, ...changes });
+const futuresDay = (day, instruments) => ({ day, terms: [], instruments });
+const withRealContracts = futuresDay("2026-05-04", [
+  contract("DI1F29", "2029-01-02", 11.5, 20000),
+  contract("DI1G27", "2027-02-01", 12, 50, { drawnOn: null }),
+  contract("DAPK29", "2029-05-15", 6.5, 1500, { drawnOn: "real", impliedInflation: 4.5 }),
+  contract("DAPQ30", "2030-08-15", 6.4, 200, { drawnOn: null, impliedInflation: 4.4 }),
+]);
+
+test("the implied inflation is drawn only at the contracts of the real curve", () => {
+  const curves = curvePoints(withRealContracts);
+  expect(pairs(curves.nominal)).toEqual([["DI1F29", 11.5]]);
+  expect(pairs(curves.real)).toEqual([["DAPK29", 6.5]]);
+  expect(pairs(curves.implied)).toEqual([["DAPK29", 4.5]]);
+  expect(curves.nominal[0].contracts).toBe(20000);
+});
+
+test("a contract drawn on the chosen day keeps its rate on another day on which it traded little", () => {
+  const quiet = futuresDay("2026-04-30", [contract("DI1F29", "2029-01-02", 11.7, 10, { drawnOn: null }), contract("DAPK29", "2029-05-15", 6.7, 3, { drawnOn: null, impliedInflation: 4.3 })]);
+  const curves = curvePoints(withRealContracts, quiet);
+  expect(pairs(curves.nominal)).toEqual([["DI1F29", 11.7]]);
+  expect(pairs(curves.implied)).toEqual([["DAPK29", 4.3]]);
+});
+
+test("without real contracts on the chosen day, the other day gives those that traded enough and are still a year long", () => {
+  const missing = futuresDay("2026-05-14", [contract("DI1F29", "2029-01-02", 11.4, 30000)]);
+  const other = futuresDay("2026-05-04", [
+    ...withRealContracts.instruments,
+    contract("DAPK27", "2027-05-13", 7, 9000, { drawnOn: "real", impliedInflation: 5 }),
+    contract("DAPM27", "2027-05-14", 7.1, 1000, { drawnOn: "real", impliedInflation: 5.1 }),
+    contract("DAPN28", "2028-07-17", 6.8, 999, { drawnOn: null, impliedInflation: 4.8 }),
+  ]);
+  expect(lacksRealContracts(missing)).toBe(true);
+  expect(lacksRealContracts(other)).toBe(false);
+  expect(lacksRealContracts(chosen)).toBe(false);
+  expect(curvePoints(missing).real).toEqual([]);
+  const curves = curvePoints(missing, other);
+  expect(pairs(curves.nominal)).toEqual([["DI1F29", 11.5]]);
+  expect(pairs(curves.real)).toEqual([
+    ["DAPM27", 7.1],
+    ["DAPK29", 6.5],
+  ]);
+  expect(pairs(curves.implied)).toEqual([
+    ["DAPM27", 5.1],
+    ["DAPK29", 4.5],
+  ]);
+});
+
 test("a slope is the long rate minus the short one, and is absent where the curve does not reach", () => {
   expect(slopeOn(chosen, "1-2")).toBe(-25);
   expect(slopeOn(chosen, "2-5")).toBe(-12.5);
@@ -83,6 +132,40 @@ test("the Tesouro tables are read only as open files built from Tesouro Direto a
   expect(instruments.isPublished({ name: "mart_treasury_bond_daily", ...licence, redistribution: "private", download: false })).toBe(false);
 });
 
+test("the tables of B3's futures are read only as slices for the screen", () => {
+  const { terms: termTable, instruments } = CURVE_TABLES.di;
+  const slice = { redistribution: "derived", download: false, inputs: ["b3_deriv_quotes"] };
+  for (const [table, name] of [
+    [termTable, "mart_rate_futures_curve_terms"],
+    [instruments, "mart_rate_futures_daily"],
+  ]) {
+    expect(table.isPublished({ name, ...slice })).toBe(true);
+    expect(table.isPublished({ name, ...slice, download: true })).toBe(false);
+    expect(table.isPublished({ name, ...slice, redistribution: "open", download: true })).toBe(false);
+    expect(table.isPublished({ name, ...slice, inputs: ["b3_deriv_quotes", "b3_oi"] })).toBe(false);
+  }
+  expect(termTable.isPublished({ name: "mart_treasury_curve_terms", ...slice })).toBe(false);
+});
+
+test("a contract is checked, and its count read from a 64-bit number", () => {
+  const { instruments } = CURVE_TABLES.di;
+  const row = {
+    trade_date: new Date("2026-05-04"),
+    symbol: "DAPK29",
+    expiry: new Date("2029-05-15"),
+    rate: 6.5,
+    contracts_traded: 1500n,
+    drawn_on_curve: "real",
+    implied_inflation: 4.500000000000001,
+    forward_rate: null,
+  };
+  expect(instruments.parse([row])).toEqual([
+    { day: "2026-05-04", key: "DAPK29", maturity: "2029-05-15", rate: 6.5, drawnOn: "real", impliedInflation: 4.5, forwardRate: null, hasCoupons: false, contracts: 1500 },
+  ]);
+  expect(instruments.columns).toEqual(Object.keys(row));
+  expect(() => instruments.parse([{ ...row, symbol: "DOLK29" }])).toThrow();
+});
+
 test("rows are checked, their dates read and the noise of computed rates cleared", () => {
   const { terms: termTable, instruments } = CURVE_TABLES.tesouro;
   const day = new Date("2026-12-18");
@@ -90,7 +173,7 @@ test("rows are checked, their dates read and the noise of computed rates cleared
   expect(termTable.parse([term])).toEqual([{ day: "2026-12-18", years: 2, date: "2028-12-20", nominal: 13.25, real: null, implied: null }]);
   const row = { trade_date: day, bond_key: "NTN-F:2037-01-01", maturity: new Date("2037-01-01"), rate: 13.9, drawn_on_curve: "nominal", implied_inflation: 5.600000000000001, forward_rate: null };
   expect(instruments.parse([row])).toEqual([
-    { day: "2026-12-18", key: "NTN-F:2037-01-01", maturity: "2037-01-01", rate: 13.9, drawnOn: "nominal", impliedInflation: 5.6, forwardRate: null, hasCoupons: true },
+    { day: "2026-12-18", key: "NTN-F:2037-01-01", maturity: "2037-01-01", rate: 13.9, drawnOn: "nominal", impliedInflation: 5.6, forwardRate: null, hasCoupons: true, contracts: null },
   ]);
   expect(instruments.parse([{ ...row, bond_key: "NTN-B Principal:2040-08-15" }])[0].hasCoupons).toBe(false);
   expect(() => instruments.parse([{ ...row, drawn_on_curve: "other" }])).toThrow();

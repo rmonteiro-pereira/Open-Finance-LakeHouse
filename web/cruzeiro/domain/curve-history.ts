@@ -1,21 +1,29 @@
 import { basisPointChange, basisPointText, dateLabel, rateText, shiftDays } from "./numbers";
-import type { CurveName } from "./rate-curve";
+import type { CurveName, CurveSource } from "./rate-curve";
 
 /** The periods of the history of one maturity, in calendar days. */
 export const CURVE_PERIODS = { "1M": 30, "3M": 91, "6M": 182, "1A": 365, "2A": 730, "5A": 1826 } as const;
 export type CurvePeriod = keyof typeof CURVE_PERIODS;
 
+/** The history of B3's futures is short, so its page does not offer the longest periods. */
+export const PERIODS_BY_SOURCE: Record<CurveSource, CurvePeriod[]> = {
+  di: ["1M", "3M", "6M", "1A"],
+  tesouro: ["1M", "3M", "6M", "1A", "2A", "5A"],
+};
+
 /** The history of the slope never starts earlier than this, so its weight does not grow with the source. */
 const SLOPE_HISTORY_DAYS = CURVE_PERIODS["5A"];
 
-/** One bond or contract on a day it was quoted, with the implied inflation at its maturity. */
-export type InstrumentDay = [day: string, rate: number, impliedInflation: number | null];
+/** One bond or contract on a day it was quoted, with the implied inflation at its maturity and the contracts traded. */
+export type InstrumentDay = [day: string, rate: number, impliedInflation: number | null, contracts: number | null];
 
 /** One value for each published day. Null is a day without data, which the chart leaves as a gap. */
 export type DailyValues = { days: string[]; values: (number | null)[] };
+/** The history of one maturity, with the contracts traded on each day when its rate is that of a contract. */
+export type DailyRates = DailyValues & { contracts?: (number | null)[] };
 
 /** The quotes of one instrument on every published day of a period that ends on a day. */
-export function maturityHistory(quotes: InstrumentDay[], curve: CurveName, publishedDays: string[], day: string, period: CurvePeriod): DailyValues {
+export function maturityHistory(quotes: InstrumentDay[], curve: CurveName, publishedDays: string[], day: string, period: CurvePeriod): DailyRates {
   const firstDay = shiftDays(day, -CURVE_PERIODS[period]);
   const days = publishedDays.filter((published) => published >= firstDay && published <= day);
   const quoteByDay = new Map(quotes.map((quote) => [quote[0], quote]));
@@ -23,7 +31,9 @@ export function maturityHistory(quotes: InstrumentDay[], curve: CurveName, publi
     const [, rate = null, impliedInflation = null] = quoteByDay.get(published) ?? [];
     return curve === "implied" ? impliedInflation : rate;
   });
-  return { days, values };
+  const hasContracts = curve !== "implied" && quotes.some(([, , , contracts]) => contracts !== null);
+  if (!hasContracts) return { days, values };
+  return { days, values, contracts: days.map((published) => quoteByDay.get(published)?.[3] ?? null) };
 }
 
 /** The slopes up to a day, for as long as the longest period. */

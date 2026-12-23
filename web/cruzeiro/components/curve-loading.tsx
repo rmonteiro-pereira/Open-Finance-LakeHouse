@@ -1,10 +1,14 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { CURVE_PERIODS } from "../domain/curve-history";
+import { PERIODS_BY_SOURCE } from "../domain/curve-history";
+import { SOURCE_TEXTS } from "../domain/curve-source-texts";
+import { CURVE_SOURCES } from "../domain/rate-curve";
 import { LoadingControls, LoadingDay, LoadingNote, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
 import { RateScreen } from "./rate-screen";
 
+/** The source that the page opens with. */
+const OPENING_SOURCE = "di";
 /** The sample texts set the size of each bar. None of their digits reaches the page. */
 const SAMPLE_FIGURES = [
   { name: "Juro de 2 anos", value: "13,60%", changes: "1 dia −14 · 1 mês −51", notes: ["Taxa fixa por ano para emprestar de 18/12/26 até dez/28."] },
@@ -104,6 +108,7 @@ function LoadingPageControls({ place }: { place: "wide-controls" | "narrow-contr
   return (
     <div className={place}>
       <LoadingControls>
+        <LoadingOptions label="Fonte" options={CURVE_SOURCES.map((source) => SOURCE_TEXTS[source].name)} />
         <LoadingDay />
         <LoadingOptions label="Vista" options={["Três curvas, um dia", "Uma curva, várias datas"]} />
       </LoadingControls>
@@ -115,14 +120,14 @@ function LoadingHistoriesRow() {
   return (
     <div className="curve-more">
       <LoadingCard title="História de um vencimento">
-        <LoadingOptions label="Vencimento" options={["jan/28", "jan/29", "jan/31", "jan/32"]} />
-        <LoadingOptions label="Período" options={Object.keys(CURVE_PERIODS)} />
+        <LoadingOptions label="Vencimento" options={["abr/27", "jul/27", "out/27", "jan/28", "jan/29", "jan/30", "jan/31", "jan/32", "jan/33", "jan/35"]} />
+        <LoadingOptions label="Período" options={PERIODS_BY_SOURCE[OPENING_SOURCE]} />
         <LoadingNote>Última 13,99% · 18/12/2026 Menor 12,63% Maior 15,90% Variação +13 pontos-base</LoadingNote>
         <LoadingPlot height={260} />
         <LoadingNote>Taxa cotada neste vencimento ao longo do tempo; não é rendimento passado. Dias sem dado deixam um espaço na linha.</LoadingNote>
       </LoadingCard>
       <LoadingCard title="Juros a termo">
-        <LoadingNote>O juro embutido de um vencimento ao seguinte, em % ao ano. Apenas pontos sem juros semestrais.</LoadingNote>
+        <LoadingNote>O juro embutido de um vencimento ao seguinte, em % ao ano.</LoadingNote>
         <LoadingNote>18/12/26 18/11/26 Selic meta 13,75%</LoadingNote>
         <LoadingPlot height={310} phoneHeight={340} />
         <LoadingNote>Selic meta: 13,75% desde 17/09/2026, objetivo do Copom para a taxa básica.</LoadingNote>
@@ -136,7 +141,8 @@ export function CurveLoading() {
   return (
     <RateScreen
       current="curva"
-      closing={<LoadingText>Tesouro Direto: taxas de venda dos títulos públicos em 18/12/2026.</LoadingText>}
+      source={OPENING_SOURCE}
+      closing={<LoadingText>DI futuro: contratos da B3 que fixam o juro até uma data. Taxas de ajuste de 21/12/2026.</LoadingText>}
       reading={
         <LoadingText>
           Em 1 mês, o juro prefixado caiu em todos os vencimentos. O maior movimento foi em jan/28: de 13,99% para 13,48%, queda de 51 pontos-base. O prazo de 5 anos está acima do de 2 anos em 38
@@ -165,7 +171,7 @@ export function CurveLoading() {
           <LoadingSlopes />
           <LoadingCard title="Histórico da inclinação">
             <LoadingNote>Última +38 pontos-base · 18/12/2026 Menor −125 pontos-base Maior +110 pontos-base</LoadingNote>
-            <LoadingPlot height={300} />
+            <LoadingPlot height={260} />
             <LoadingNote>curva invertida. Marcas no pé: Copom. ▲ subiu, ▼ caiu, – manteve. A mudança em pontos-base aparece ao apontar a data.</LoadingNote>
           </LoadingCard>
         </div>

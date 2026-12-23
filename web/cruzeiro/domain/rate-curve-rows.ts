@@ -1,12 +1,8 @@
 import { z } from "zod";
-import { isOpenMart, publishedDate, type PublishedTable } from "./published-table";
-import type { CurveInstrument, CurveTerm } from "./rate-curve";
+import { isOpenMart, isSiteSlice, publishedDate, type PublishedTable } from "./published-table";
+import type { CurveInstrument, CurveSource, CurveTerm } from "./rate-curve";
 import { parseBondKey } from "./treasury-bonds";
 import { isTreasuryBondDayMart, parseTreasuryCurveBonds, TREASURY_CURVE_BOND_COLUMNS, type TreasuryRowFilter } from "./treasury-rows";
-
-/** Where the curves come from, in the order of their buttons. */
-export const CURVE_SOURCES = ["tesouro"] as const;
-export type CurveSource = (typeof CURVE_SOURCES)[number];
 
 type OnDay<Item> = Item & { day: string };
 export type DatedTerm = OnDay<CurveTerm>;
@@ -52,10 +48,48 @@ function parseBonds(rows: Record<string, unknown>[]): DatedInstrument[] {
     impliedInflation: withoutNoise(bond.implied_inflation),
     forwardRate: withoutNoise(bond.forward_rate),
     hasCoupons: FAMILIES_WITH_COUPONS.includes(parseBondKey(bond.bond_key)!.family),
+    contracts: null,
   }));
 }
 
+/** DI1 fixes a nominal rate until its expiry, and DAP a rate above the inflation. */
+const contractSchema = z.object({
+  trade_date: publishedDate,
+  symbol: z.string().regex(/^(DI1|DAP)[FGHJKMNQUVXZ]\d{2}$/),
+  expiry: publishedDate,
+  rate: z.number().finite(),
+  // The reader gives whole numbers of 64 bits as BigInt.
+  contracts_traded: z.coerce.number().int().nonnegative(),
+  drawn_on_curve: z.enum(["nominal", "real"]).nullable(),
+  implied_inflation: computedRate,
+  forward_rate: computedRate,
+});
+
+function parseContracts(rows: Record<string, unknown>[]): DatedInstrument[] {
+  return rows
+    .map((row) => contractSchema.parse(row))
+    .map((contract) => ({
+      day: contract.trade_date,
+      key: contract.symbol,
+      maturity: contract.expiry,
+      rate: contract.rate,
+      drawnOn: contract.drawn_on_curve,
+      impliedInflation: contract.implied_inflation,
+      forwardRate: contract.forward_rate,
+      hasCoupons: false,
+      contracts: contract.contracts_traded,
+    }));
+}
+
+/** B3's data and what is computed from it is only for the screen, so it is read in no other shape than the slice released for that. */
+const FUTURES_SOURCE = "b3_deriv_quotes";
+
 export const CURVE_TABLES: Record<CurveSource, CurveTables> = {
+  di: {
+    terms: { isPublished: (mart) => isSiteSlice(mart, "mart_rate_futures_curve_terms", FUTURES_SOURCE), columns: TERM_COLUMNS, parse: parseTerms },
+    instruments: { isPublished: (mart) => isSiteSlice(mart, "mart_rate_futures_daily", FUTURES_SOURCE), columns: Object.keys(contractSchema.shape), parse: parseContracts },
+    keyColumn: "symbol",
+  },
   tesouro: {
     terms: { isPublished: (mart) => isOpenMart(mart, "mart_treasury_curve_terms", ["tesouro_direto"]), columns: TERM_COLUMNS, parse: parseTerms },
     instruments: { isPublished: isTreasuryBondDayMart, columns: TREASURY_CURVE_BOND_COLUMNS, parse: parseBonds },
