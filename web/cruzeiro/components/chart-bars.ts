@@ -2,9 +2,9 @@ import type { Point } from "../domain/numbers";
 import { number, signedPoints } from "../domain/numbers";
 import { label, node, svgElement } from "./chart-elements";
 import { chartInspector } from "./chart-inspector";
-import { monthText } from "./chart-rendering";
+import { monthText, PHONE_WINDOW_WIDTH } from "./chart-rendering";
 import { datePosition, niceScale, dateTickIndexes } from "./chart-axes";
-import { CHANGE_BARS_HEIGHT, type ChangeBarsSettings } from "./chart-settings";
+import { CHANGE_BARS_HEIGHT, windowMeasures, type ChangeBarsSettings } from "./chart-settings";
 import { labelShape, shape, type Shape } from "./chart-shapes";
 
 /** Approved monthly change bars, ticks and element order. */
@@ -91,25 +91,9 @@ function changeTextPositions(bars: ChangeBar[], barWidth: number): number[] {
   return placed.map(({ y }) => y);
 }
 
-/** A bar as a path with slightly rounded corners, because the server's first drawings can stretch a path and not a rectangle. */
-function barPath(center: number, width: number, top: number, height: number): string {
-  const left = center - width / 2;
-  const right = center + width / 2;
-  const bottom = top + height;
-  const radiusX = Math.min(1, width / 2);
-  const radiusY = Math.min(1, height / 2);
-  const corner = (x: number, y: number) => `A${radiusX} ${radiusY} 0 0 1 ${x} ${y}`;
-  return [
-    `M${left + radiusX} ${top}L${right - radiusX} ${top}${corner(right, top + radiusY)}`,
-    `L${right} ${bottom - radiusY}${corner(right - radiusX, bottom)}`,
-    `L${left + radiusX} ${bottom}${corner(left, bottom - radiusY)}`,
-    `L${left} ${top + radiusY}${corner(left + radiusX, top)}Z`,
-  ].join("");
-}
-
 /** The bar of one change, its text, and a thin line between them when the text had to move away. */
 function drawChange(svg: Shape, { x, y, value }: ChangeBar, { barWidth, zeroY, textY }: { barWidth: number; zeroY: number; textY: number }) {
-  svg.children.push(shape("path", { d: barPath(x, barWidth, Math.min(zeroY, y), Math.max(1, Math.abs(y - zeroY))), fill: "var(--d-c1)" }));
+  svg.children.push(shape("rect", { x: x - barWidth / 2, y: Math.min(zeroY, y), width: barWidth, height: Math.max(1, Math.abs(y - zeroY)), rx: 1, fill: "var(--d-c1)" }));
   if (Math.abs(textY - y) > 19) {
     const lineEnd = textY + (value > 0 ? 3 : -10);
     svg.children.push(shape("line", { x1: x, x2: x, y1: y, y2: lineEnd, stroke: "var(--d-neutral)", "stroke-width": 0.7 }));
@@ -118,9 +102,10 @@ function drawChange(svg: Shape, { x, y, value }: ChangeBar, { barWidth, zeroY, t
 }
 
 /** Describe the change bars at one width. The drawing grows when texts need more rows. */
-export function changeBarsDrawing(width: number, { changes, dateDomain, margins, title, subtitle }: ChangeBarsSettings): Shape {
-  const { left } = margins;
-  const right = width - margins.right;
+export function changeBarsDrawing(width: number, { changes, dateDomain, measures, phoneMeasures, title, subtitle }: ChangeBarsSettings, phoneWindow: boolean): Shape {
+  const { margins = {} } = windowMeasures({ history: false, measures, phoneMeasures }, phoneWindow);
+  const left = margins.left ?? 44;
+  const right = width - (margins.right ?? 16);
   const xDate = datePosition(dateDomain, { left, right });
   const values = changes.map((change) => change[1]);
   const highest = Math.max(0, ...values);
@@ -145,5 +130,5 @@ export function changeBarsDrawing(width: number, { changes, dateDomain, margins,
 
 /** Draw the change bars at the plot's own width. */
 export function drawChangeBars(plot: HTMLElement, settings: ChangeBarsSettings) {
-  plot.replaceChildren(svgElement(changeBarsDrawing(plot.clientWidth, settings)));
+  plot.replaceChildren(svgElement(changeBarsDrawing(plot.clientWidth, settings, window.innerWidth < PHONE_WINDOW_WIDTH)));
 }

@@ -146,11 +146,11 @@ export function Chart({ firstDrawing, onChooseDot, onChoosePosition, sharedMarke
 }
 
 /** The changes between two days as bars with their values, to stand under the chart that shows the days. */
-export function ChangeBars({ changes, dateDomain, margins, title, subtitle }: ChangeBarsSettings) {
+export function ChangeBars({ changes, dateDomain, measures, phoneMeasures, title, subtitle }: ChangeBarsSettings) {
   const load = useCallback(async () => {
     const { drawChangeBars } = await import("./chart-bars");
-    return (host: HTMLDivElement) => drawChangeBars(host, { changes, dateDomain, margins, title, subtitle });
-  }, [changes, dateDomain, margins, title, subtitle]);
+    return (host: HTMLDivElement) => drawChangeBars(host, { changes, dateDomain, measures, phoneMeasures, title, subtitle });
+  }, [changes, dateDomain, measures, phoneMeasures, title, subtitle]);
   if (!changes.length) return <div className="plot">Sem cotação coincidente para comparar.</div>;
   return <ChartPlot className="plot" load={load} data-chart="changes" data-reserve data-measured style={plotHeights(CHANGE_BARS_HEIGHT, CHANGE_BARS_HEIGHT)} />;
 }

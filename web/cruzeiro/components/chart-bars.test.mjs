@@ -1,15 +1,17 @@
 import { expect, test } from "bun:test";
 import { changeBarsDrawing } from "./chart-bars";
+import { lineDrawing, seriesChartInput } from "./chart-rendering";
+import { chartSettings } from "./chart-settings";
 
-const settings = { dateDomain: ["2027-01-01", "2031-01-01"], margins: { left: 52, right: 12 }, title: "Variação · pontos-base", subtitle: "contra 21/11/26" };
+const settings = { dateDomain: ["2027-01-01", "2031-01-01"], measures: { margins: { left: 52, right: 12 } }, title: "Variação · pontos-base", subtitle: "contra 21/11/26" };
 const changes = [
   ["2027-01-01", 40],
   ["2029-01-01", -20],
   ["2031-01-01", 0],
 ];
 
-function drawingOf(values, width = 841) {
-  return changeBarsDrawing(width, { ...settings, changes: values });
+function drawingOf(values, width = 841, others = {}) {
+  return changeBarsDrawing(width, { ...settings, ...others, changes: values }, width < 500);
 }
 
 function shapes(drawing, tag, matches = {}) {
@@ -20,12 +22,9 @@ function changeTexts(drawing) {
   return shapes(drawing, "text", { "font-size": 10 });
 }
 
-/** The top and bottom of each bar, from the corners of its path. */
+/** The top and bottom of each bar. */
 function barEnds(drawing) {
-  return shapes(drawing, "path").map((path) => {
-    const heights = [...path.attributes.d.matchAll(/[ML][\d.]+ ([\d.]+)/g)].map((match) => Number(match[1]));
-    return [Math.min(...heights), Math.max(...heights)];
-  });
+  return shapes(drawing, "rect").map(({ attributes: { y, height } }) => [y, y + height]);
 }
 
 test("each bar goes from zero to its change and has the change written beyond its end", () => {
@@ -42,6 +41,18 @@ test("each bar goes from zero to its change and has the change written beyond it
   expect(texts[0].attributes.y).toBeLessThan(rise[0]);
   expect(texts[1].attributes.y).toBeGreaterThan(cut[1]);
   expect(texts.map((text) => text.attributes.x)).toEqual([52, expect.any(Number), 829]);
+});
+
+test("each bar stands under its date in the chart above, also with the margins of a phone", () => {
+  const measures = { margins: { left: 52, right: 88 } };
+  const phoneMeasures = { margins: { right: 60 } };
+  const chart = chartSettings({ title: "Curva", lines: [{ key: "a", name: "A", unit: "percent", points: changes }], measures, phoneMeasures, annotations: { endLabels: { placement: "none" } } });
+  for (const width of [332, 841]) {
+    const { lines, options } = seriesChartInput(chart, width < 500);
+    const above = lineDrawing(width, lines, options);
+    const texts = changeTexts(drawingOf(changes, width, { measures, phoneMeasures }));
+    texts.forEach((text, index) => expect(text.attributes.x).toBeCloseTo(above.inspector.x(index), 6));
+  }
 });
 
 test("changes of near dates never touch, and the drawing grows to hold them", () => {

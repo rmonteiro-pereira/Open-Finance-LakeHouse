@@ -39,7 +39,7 @@ test("the page reserves the height that the chart will have in each window", () 
 });
 
 test("change bars reserve their least height, and say when there is nothing to compare", () => {
-  const settings = { dateDomain: ["2027-01-01", "2030-01-01"], margins: { left: 52, right: 12 }, title: "Variação", subtitle: "contra 21/11/26" };
+  const settings = { dateDomain: ["2027-01-01", "2030-01-01"], measures: { margins: { left: 52, right: 12 } }, title: "Variação", subtitle: "contra 21/11/26" };
   const written = (changes) => renderToStaticMarkup(createElement(ChangeBars, { ...settings, changes }));
   expect(written([["2027-01-01", 12]])).toContain("--plot-height:210px;--phone-plot-height:210px");
   expect(written([])).toContain("Sem cotação coincidente para comparar.");

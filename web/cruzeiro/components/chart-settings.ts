@@ -221,9 +221,14 @@ export type SeriesChartSettings = Required<Omit<SeriesChartProps, "title" | "bar
 export type ChangeBarsSettings = {
   /** Changes in basis points, in order of date. */
   changes: Point[];
-  /** The first and last date of the chart above, and its margins, so that each bar stands under its date. */
+  /** The first and last date of the chart above. */
   dateDomain: [string, string];
-  margins: { left: number; right: number };
+  /**
+   * The measures of the chart above. Its left and right margins put each bar under its date.
+   * That holds while the chart above keeps its right margin, which grows for end names that need more room, and does not use the axis of years, which reaches past its dates.
+   */
+  measures?: ChartMeasures;
+  phoneMeasures?: ChartMeasures;
   title: string;
   /** What the changes are measured against. */
   subtitle: string;
