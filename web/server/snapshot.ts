@@ -104,6 +104,10 @@ function keepLast<Value>(limit: number) {
 // A published release never changes. The requests to the store wait for their turn, so a page of several days must not ask again for what its days share.
 const releaseManifests = keepLast<Manifest>(4);
 const fileFooters = keepLast<FileMetaData>(16);
+/** The compressed bytes of the small published tables, for the tables of two releases. */
+const smallFiles = keepLast<ArrayBuffer>(8);
+/** A larger file is read in ranges, so that the kept ones never take much memory. */
+const LARGEST_KEPT_BYTES = 2_000_000;
 
 /** The manifest of one release, which every reader shares. `latest.json` changes between releases, so it is never kept here. */
 async function readManifest(path: string): Promise<Manifest> {
@@ -122,8 +126,7 @@ async function getRows(path: string, columns: string[]): Promise<Record<string, 
 }
 
 /** Read only the row groups that can hold a value. */
-async function getMatchingRows(mart: Mart, columns: string[], filter: RowFilter): Promise<Record<string, unknown>[]> {
-  const file = await martFile(mart);
+async function getMatchingRows(mart: Mart, columns: string[], filter: RowFilter, file: AsyncBuffer = martFile(mart)): Promise<Record<string, unknown>[]> {
   const metadata = await readFooter(mart, file);
   const scan = await parquetScan({ file: coalescedFile(file, metadata, columns), metadata, columns, compressors, pruningFilter: { [filter.column]: { $eq: filter.value } } });
   const rows: Record<string, unknown>[] = [];
@@ -313,7 +316,7 @@ export async function readEquityRelease(manifestPath: string): Promise<EquityCol
 async function getColumnArrays(path: string, columns: string[], mart?: Mart): Promise<Record<string, unknown[]>> {
   let file: AsyncBuffer;
   if (mart) {
-    file = await martFile(mart);
+    file = martFile(mart);
   } else {
     const { bytes } = await requestSnapshot(`${baseUrl()}/${path}`);
     file = bytes;
@@ -347,8 +350,17 @@ async function getColumns(path: string): Promise<EquityColumns> {
   };
 }
 
-async function martFile(mart: Mart): Promise<AsyncBuffer> {
+function martFile(mart: Mart): AsyncBuffer {
   return snapshotRangeBuffer(`${baseUrl()}/${mart.path}`, mart.bytes);
+}
+
+/**
+ * The file of a table from which a page reads many days and histories. One request brings it whole, and every later read of it asks for nothing.
+ * In ranges, each day would be another request, and those wait for their turn.
+ */
+async function sharedFile(mart: Mart): Promise<AsyncBuffer> {
+  if (mart.bytes > LARGEST_KEPT_BYTES) return martFile(mart);
+  return smallFiles(mart.path, async () => (await requestSnapshot(`${baseUrl()}/${mart.path}`)).bytes);
 }
 
 function coalescedFile(file: AsyncBuffer, metadata: FileMetaData, columns: string[]): AsyncBuffer {
@@ -422,7 +434,9 @@ export async function readPublishedTable<Row>(manifestPath: string, table: Publi
   const manifest = await readManifest(manifestPath);
   const mart = manifest.marts.find(table.isPublished);
   if (!mart) return [];
-  return table.parse(await (filter ? getMatchingRows(mart, table.columns, filter) : getRows(mart.path, table.columns)));
+  const file = await sharedFile(mart);
+  const { columns } = table;
+  return table.parse(await (filter ? getMatchingRows(mart, columns, filter, file) : parquetReadObjects({ file, columns, compressors })));
 }
 
 /** Read the Copom decisions, a table of a few dozen rows. A release from before it has none. */
