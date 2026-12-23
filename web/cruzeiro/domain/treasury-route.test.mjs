@@ -35,3 +35,17 @@ test("treasury reads old layouts through HTTP ranges and falls back when ranges 
   expect(result.stderr.toString()).toBe("");
   expect(result.exitCode).toBe(0);
 });
+
+test("the reader of a day asks for its two tables alone, and an older release has only the quotes", () => {
+  const script = fileURLToPath(new URL("../test-support/bonds-reader-case.mjs", import.meta.url));
+  const result = Bun.spawnSync([process.execPath, script], { stdout: "pipe", stderr: "pipe" });
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});
+
+test("the bonds page covers every state of the approved design", () => {
+  const script = fileURLToPath(new URL("../test-support/bonds-route-case.mjs", import.meta.url));
+  const result = Bun.spawnSync([process.execPath, script], { stdout: "pipe", stderr: "pipe" });
+  expect(result.stderr.toString()).toBe("");
+  expect(result.exitCode).toBe(0);
+});
