@@ -42,7 +42,7 @@ flowchart LR
     end
 
     subgraph SILVER["silver/ — conformed star schema"]
-        F["fact_observation · fact_treasury<br/>fact_treasury_flow · fact_bond_trade<br/>fact_security_price<br/>fact_open_interest · fact_derivatives_quote"]
+        F["fact_observation · fact_treasury<br/>fact_treasury_flow · fact_bond_trade<br/>fact_copom_expectation<br/>fact_security_price<br/>fact_open_interest · fact_derivatives_quote"]
         D["dim_series · dim_date · dim_instrument<br/>series_metrics"]
     end
 
@@ -139,13 +139,13 @@ Heavy deps are **extras**, so the core install stays light:
 
 ## Data coverage
 
-**54 registered series across 12 source handlers** (50 active; four ANBIMA series paused) — all driven from
+**55 registered series across 12 source handlers** (51 active; four ANBIMA series paused) — all driven from
 [`sources/registry.yml`](sources/registry.yml).
 
 | Domain | Series | What's in it |
 |---|---:|---|
 | `inflation` | 12 | IPCA, IPCA-15, INPC, IGP-M/DI/10, IPC-FIPE, 4 IPCA core measures, Focus 12m IPCA expectation |
-| `rates` | 9 | SELIC (over + Copom target), CDI (daily + annualized), TR, TLP, poupança, Focus end-of-year SELIC |
+| `rates` | 10 | SELIC (over + Copom target), CDI (daily + annualized), TR, TLP, poupança, Focus end-of-year SELIC and SELIC per Copom meeting |
 | `fiscal` | 8 | Gross (DBGG) & net (DLSP) debt/GDP, primary balance, international reserves, IBC-Br, IPEA GDP/debt series |
 | `market` | 11 | Tesouro Direto (every bond), Tesouro Direto buybacks and sales, BCB secondary-market bond trades, ANBIMA TPF + IMA-B / IMA-B 5 / IRF-M, Ibovespa, IBGE unemployment, global benchmarks (S&P 500, Nasdaq, VIX, US 10Y, DXY, Brent, EUR/USD, USD/MXN) |
 | `fx` | 4 | USD/BRL (PTAX buy & commercial), EUR/BRL, Focus end-of-year USD/BRL |
@@ -159,7 +159,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `bacen_sgs` | 30 | BACEN SGS open API (rates, inflation, FX, fiscal, credit) |
 | `anbima` | 4 | ANBIMA Feed API (OAuth) — paused because access is unavailable; excluded from collection, publication and freshness checks |
 | `yahoo` | 4 | Yahoo Finance (ETFs, commodities, currencies, global benchmarks) |
-| `bacen_focus` | 3 | BACEN Focus market-expectations survey (Olinda OData) |
+| `bacen_focus` | 4 | BACEN Focus market-expectations survey (Olinda OData) |
 | `ipea` | 3 | IPEAdata |
 | `b3_arquivos` | 3 | B3 public market-data portal (`arquivos.b3.com.br`) daily CSVs |
 | `tesouro_direto` | 1 | Tesouro Transparente CKAN dataset (indicative quotes, every bond) |
@@ -178,6 +178,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `fact_treasury` | `(bond, maturity, date)` | Tesouro Direto + ANBIMA TPF |
 | `fact_treasury_flow` | `(bond_key, date, flow)` | Tesouro Direto buybacks and sales |
 | `fact_bond_trade` | `(selic_code, maturity, date)` | BCB Demab secondary-market trades |
+| `fact_copom_expectation` | `(date, meeting)` | Focus survey: Selic expected after each Copom meeting |
 | `fact_open_interest` | `(symbol, date)` | B3 derivatives open positions |
 | `fact_derivatives_quote` | `(symbol, date)` | B3 consolidated trades + daily settlement |
 | `dim_series` · `dim_date` · `dim_instrument` | — | Registry-derived catalog, 1980–2035 calendar, B3 contract registry |
@@ -221,6 +222,13 @@ inflation at 1, 2, 3, 4, 5, 7 and 10 years, with the date of each term; a term n
 forward rate at its maturity, and the day it was first quoted. Both hold Tesouro Direto rows only, never ANBIMA, and start on
 2021-09-13: from that day the published prices count business days from the trade date, and before it one day less.
 Neither is in the public snapshot yet.
+
+`fact_copom_expectation` keeps the Focus survey's median, minimum, maximum, mean, deviation and number of answers per survey day and
+meeting (`R1/2027`), from 2025-11-17. The central bank computes them daily but publishes them on the first business day of the next
+week. `published_date` is that scheduled day, not a date read from the source: filter on it to leave out surveys that were not public
+yet on a given day. The values are the latest revision, so a revised one may differ from what was public that day. Each run reads the
+whole period again, because revised or late rows are not marked; a row the central bank withdraws stays in silver. The series
+(`focus_selic_por_reuniao`) is not in the public snapshot or its catalog yet (`UNRELEASED_SERIES` in [`ofl/publish.py`](ofl/publish.py)).
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).

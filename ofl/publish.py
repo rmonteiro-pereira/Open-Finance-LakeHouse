@@ -51,7 +51,7 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol
 from ofl.attribution import attribution
 from ofl.platform.io import gold_uri, silver_uri
 from ofl.platform.logging import get_logger
-from ofl.registry import REDISTRIBUTION_TIERS, Registry, load_registry
+from ofl.registry import REDISTRIBUTION_TIERS, Registry, Series, load_registry
 from ofl.transform.gold.runner import MODELS
 
 if TYPE_CHECKING:
@@ -99,6 +99,9 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
 UNRELEASED_MARTS = frozenset(
     {"mart_copom_decisions", "mart_treasury_curve_terms", "mart_treasury_bond_daily"}
 )
+
+# The same for series: they stay out of the public catalog and of the exported observations.
+UNRELEASED_SERIES = frozenset({"focus_selic_por_reuniao"})
 
 
 class SiteSlice(NamedTuple):
@@ -352,9 +355,13 @@ def _publish_site_slice(
     return entry, None
 
 
+def _released_series(registry: Registry) -> list[Series]:
+    return [series for series in registry.active() if series.key not in UNRELEASED_SERIES]
+
+
 def _catalog(registry: Registry, stats: dict[str, tuple[int, str, str]]) -> dict:
     series = []
-    for s in registry.active():
+    for s in _released_series(registry):
         rows, first, last = stats.get(s.key, (None, None, None))
         series.append(
             {
@@ -456,7 +463,7 @@ def publish(
                 "no gold mart could be published; the previous snapshot stays latest"
             )
 
-        open_keys = sorted(s.key for s in registry.active() if s.redistribution == "open")
+        open_keys = sorted(s.key for s in _released_series(registry) if s.redistribution == "open")
         observations = None
         stats: dict[str, tuple[int, str, str]] = {}
         if open_keys:
