@@ -180,12 +180,13 @@ def curve_page_selectors(prelude: str, allowed: set[str]) -> list[str]:
     for selector in (" ".join(part.split()) for part in prelude.split(",")):
         if selector not in allowed:
             continue
+        renamed = selector
         for approved, name in CURVE_PAGE_RENAMED.items():
-            selector = selector.replace(approved, name)
-        if selector.startswith(RATE_PAGE_SCOPE):
-            kept.append(selector.replace(RATE_PAGE_SCOPE, CURVE_PAGE_SCOPE, 1))
+            renamed = renamed.replace(approved, name)
+        if renamed.startswith(RATE_PAGE_SCOPE):
+            kept.append(renamed.replace(RATE_PAGE_SCOPE, CURVE_PAGE_SCOPE, 1))
         else:
-            kept.append(f":where({CURVE_PAGE_SCOPE}) {selector}")
+            kept.append(f":where({CURVE_PAGE_SCOPE}) {renamed}")
     return kept
 
 

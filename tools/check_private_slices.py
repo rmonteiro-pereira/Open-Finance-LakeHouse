@@ -24,7 +24,9 @@ from urllib.request import Request, urlopen
 from ofl.publish import SCREEN_ONLY_SLICES
 
 NEVER_PUBLISHED = ("mart_never_published", "mart_never_published_again")
-CHANGING_ANSWERS = "this address answers missing files differently each time, so nothing can be proved"
+CHANGING_ANSWERS = (
+    "this address answers missing files differently each time, so nothing can be proved"
+)
 PARQUET_START = b"PAR1"
 TIMEOUT_SECONDS = 30
 LARGEST_ERROR_BYTES = 4096
@@ -90,7 +92,9 @@ def open_file_problem(address: str, run_id: str) -> str | None:
             start = response.read(len(PARQUET_START))
     except (OSError, ValueError, KeyError) as failure:
         return f"an open file of the snapshot could not be read ({failure})"
-    return None if start == PARQUET_START else f"{mart['name']}: the open file is not a Parquet file"
+    return (
+        None if start == PARQUET_START else f"{mart['name']}: the open file is not a Parquet file"
+    )
 
 
 def private_file_problem(name: str, answer: Answer, missing: Answer) -> str | None:

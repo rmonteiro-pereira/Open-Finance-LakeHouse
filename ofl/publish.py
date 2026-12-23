@@ -404,7 +404,9 @@ def _publish_site_slice(
         return None, "missing"
     if not site_slice.has_source_column and MART_INPUTS[site_slice.mart] != (site_slice.source,):
         # Without the column, the rows of a second source would leave with those of this one.
-        log.error("publish_site_slice_mixed_sources", mart=name, inputs=MART_INPUTS[site_slice.mart])
+        log.error(
+            "publish_site_slice_mixed_sources", mart=name, inputs=MART_INPUTS[site_slice.mart]
+        )
         return None, "private"
     columns = ", ".join(site_slice.columns)
     select = f"SELECT {columns} FROM {relation('gold', site_slice.mart)}"
@@ -418,7 +420,13 @@ def _publish_site_slice(
         return None, "missing"
     if not info["rows"]:
         return None, "empty"
-    log.info("publish_site_slice", mart=name, rows=info["rows"], bytes=info["bytes"], source=site_slice.source)
+    log.info(
+        "publish_site_slice",
+        mart=name,
+        rows=info["rows"],
+        bytes=info["bytes"],
+        source=site_slice.source,
+    )
     entry = (
         {
             "name": name,

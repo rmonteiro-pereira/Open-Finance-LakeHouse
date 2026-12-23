@@ -334,7 +334,9 @@ def test_equity_slice_releases_only_b3_daily_prices(con, tmp_path, registry):
 
 def test_equity_mart_without_source_is_skipped_and_never_written(con, tmp_path, registry):
     con.execute("DROP TABLE mart_equity_daily")
-    con.execute("CREATE TABLE mart_equity_daily AS SELECT 'PETR4' AS symbol, DATE '2024-02-01' AS date, 38.1 AS close")
+    con.execute(
+        "CREATE TABLE mart_equity_daily AS SELECT 'PETR4' AS symbol, DATE '2024-02-01' AS date, 38.1 AS close"
+    )
 
     manifest = _publish(con, tmp_path, registry, run_id="r1")
 
