@@ -12,6 +12,7 @@ import pytest
 import requests
 
 from ofl import cli, ingestion
+from ofl.documents import letters, news, store
 from ofl.ingestion import b3_arquivos, bacen
 from ofl.platform import http, metrics
 from ofl.platform.http import RequestLimitExceeded, collection_run
@@ -247,3 +248,44 @@ def test_ingest_runs_the_other_sources_records_the_failure_and_still_fails(monke
         cli.main(["ingest", "--domain", "rates"])
     assert "cdi" in collected
     assert recorded == [("selic", "RequestLimitExceeded")]
+
+
+def _news_command(monkeypatch, limits):
+    monkeypatch.setattr(store, "default_backend", lambda: None)
+    monkeypatch.setattr(cli, "load_registry", lambda: REGISTRY.model_copy(update={"request_limits": limits}))
+    return cli.main(["news", "collect", "--interval", "0"])
+
+
+def test_a_news_run_asks_every_feed_and_a_refused_host_does_not_stop_the_others(monkeypatch, transport):
+    transport.reply = lambda request: _answer(request, HTTP_NOT_FOUND)
+    feeds = {source.url for source in news.load_sources() if source.enabled}
+    _news_command(monkeypatch, REGISTRY.request_limits)
+    assert feeds <= set(transport.sent)
+
+    transport.sent.clear()
+    monkeypatch.setattr(news, "collect_source", _collect_unless_refused)
+    assert _news_command(monkeypatch, RequestLimits(default=2)) == 1
+    assert set(transport.per_host()) == {urlsplit(url).hostname for url in feeds}
+    assert max(transport.per_host().values()) == 2  # noqa: PLR2004 - the limit above
+
+
+def _collect_unless_refused(source, *, client, **_options):
+    client.get(source.url)
+    return {"new": 1}
+
+
+def test_a_letters_run_gets_the_downloads_it_asked_for_and_fails_when_refused(monkeypatch, transport):
+    managers = ["dynamo", "squadra"]
+    asked = Counter()
+
+    def collect(manager, *, client, **_options):
+        while asked[manager.id] < 100:  # noqa: PLR2004 - far over any limit here
+            client.get(f"{manager.collectors[0].base}/{asked[manager.id]}.pdf")
+            asked[manager.id] += 1
+
+    monkeypatch.setattr(store, "default_backend", lambda: None)
+    monkeypatch.setattr(letters, "collect_manager", collect)
+    chosen = [argument for manager in managers for argument in ("--manager", manager)]
+    assert cli.main(["letters", "collect", "--interval", "0", "--limit", "5", *chosen]) == 1
+    allowed = REGISTRY.request_limits.letters_default + 5
+    assert list(transport.per_host().values()) == [allowed, allowed]
