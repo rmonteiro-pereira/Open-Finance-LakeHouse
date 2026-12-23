@@ -25,6 +25,19 @@ test("a chart with only dots has a plot, and one with neither says so", () => {
   expect(written([])).toContain("Não há valores neste período");
 });
 
+test("the page reserves the height that the chart will have in each window", () => {
+  const reserved = (props) => {
+    const html = renderToStaticMarkup(createElement(Chart, { title: "Taxas", lines: [line], ...props }));
+    return [html.includes("data-measured"), ...[...html.matchAll(/--(?:phone-)?plot-height:(\d+)px/g)].map(([, height]) => Number(height))];
+  };
+  expect(reserved({})).toEqual([false]);
+  expect(reserved({ measures: { height: 460 } })).toEqual([true, 460, 460]);
+  expect(reserved({ measures: { height: 460 }, phoneMeasures: { height: 370 } })).toEqual([true, 460, 370]);
+  expect(reserved({ phoneMeasures: { height: 370 } })).toEqual([true, 230, 370]);
+  expect(reserved({ compact: true, phoneMeasures: { height: 370 } })).toEqual([true, 150, 370]);
+  expect(reserved({ title: "Histórico", phoneMeasures: { height: 370 } })).toEqual([true, 380, 370]);
+});
+
 test("a chance bar keeps to its track, and says nothing about a missing chance", () => {
   const widths = (props) => [...renderToStaticMarkup(createElement(ChanceBar, props)).matchAll(/<rect ([^>]*)>/g)].map(([, attributes]) => attributes.match(/(?:^x|^width)="([^"]+)"/)[1]);
   expect(widths({ chance: 42.5, earlier: 30 })).toEqual(["100%", "42.5%", "30%"]);

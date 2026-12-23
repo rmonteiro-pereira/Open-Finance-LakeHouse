@@ -128,8 +128,18 @@ export function formatValue(unit: string, value: number | null | undefined, digi
   if (unit === "brl") return `R$ ${number(value, digits)}`;
   if (unit === "usd_million") return `US$ ${number(value / 1000, 1)} bi`;
   if (unit === "brl_million") return `R$ ${number(value / 1000000, 2)} tri`;
+  if (unit === "basis_points") return `${signedPoints(value)} pontos-base`;
   if (unit.startsWith("percent")) return `${number(value, digits)}%`;
   return `${number(value, digits)} índice`;
+}
+/** Negative numbers with the minus sign of mathematics, which is easier to see than a hyphen. Hyphens inside words stay. */
+export function withMinusSign(text: string): string {
+  return text.replace(/-(?=\d)/, "−");
+}
+/** A change in whole basis points with its sign: "+25", "−25" or "0". */
+export function signedPoints(change: number): string {
+  const rounded = Math.round(change) || 0;
+  return (rounded > 0 ? "+" : "") + withMinusSign(number(rounded, 0));
 }
 /** Signed change with a direction that does not rely on colour. */
 export function formatChange(value: number | null, points = true): string {

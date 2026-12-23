@@ -51,10 +51,10 @@ function nameLimit(placement: EndLabelPlacement, gutter: number, plotWidth: numb
   return plotWidth - 24;
 }
 
-/** The labels a chart shows and the space they need right of the plot. `plotWidth` is the width right of the value axis. */
-export function endLabelTexts(lines: RenderLine[], annotations: ChartAnnotations, plotWidth: number): { labels: EndLabel[]; gutter: number } {
+/** The labels a chart shows and the space they need right of the plot. `plotWidth` is the width right of the value axis, and `rightMargin` replaces the gutter. */
+export function endLabelTexts(lines: RenderLine[], annotations: ChartAnnotations, plotWidth: number, rightMargin?: number): { labels: EndLabel[]; gutter: number } {
   const { placement, gutter: wantedGutter } = annotations.endLabels!;
-  const gutter = wantedGutter ?? (besidePlot(placement) ? NAMES_GUTTER : PLAIN_GUTTER);
+  const gutter = rightMargin ?? wantedGutter ?? (besidePlot(placement) ? NAMES_GUTTER : PLAIN_GUTTER);
   if (placement === "none") return { labels: [], gutter };
   const limit = nameLimit(placement, gutter, plotWidth);
   const labels = labelledObservations(lines, annotations).map((observation) => {

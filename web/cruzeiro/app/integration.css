@@ -399,6 +399,15 @@ button.select {
     min-height: 300px;
   }
 }
+/* A chart with its own height reserves that one. */
+.plot[data-reserve][data-measured] {
+  min-height: var(--plot-height);
+}
+@media (max-width: 599px) {
+  .plot[data-reserve][data-measured] {
+    min-height: var(--phone-plot-height);
+  }
+}
 
 /*
  * The server draws a phone and a wide version of the first chart. The browser picks the height from the window and the labels from the plot,

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useState, type CSSProperties } from "react";
 import { ChartPlot, useVisiblePlot } from "./chart-plot";
-import { chartSettings, isHistoryChart, lineColor, type ChartLine, type ChooseDot, type SeriesChartProps } from "./chart-settings";
+import { chartSettings, isHistoryChart, lineColor, windowMeasures, type ChartLine, type ChooseDot, type SeriesChartProps } from "./chart-settings";
 import { shiftMonths, type Point } from "../domain/numbers";
 
 /** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
@@ -19,20 +19,85 @@ function LegendSample({ line, index }: { line: ChartLine; index: number }) {
   );
 }
 
+/** The heights the page keeps free until the browser draws, one for each kind of window. A chart without a height of its own takes them from the style sheet. */
+function reservedHeights({ title, compact, bars, measures, phoneMeasures }: SeriesChartProps): CSSProperties | undefined {
+  if (bars || (measures?.height === undefined && phoneMeasures?.height === undefined)) return undefined;
+  const settings = { history: isHistoryChart(title), compact, measures, phoneMeasures };
+  return { "--plot-height": `${windowMeasures(settings, false).height}px`, "--phone-plot-height": `${windowMeasures(settings, true).height}px` } as CSSProperties;
+}
+
 /** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. `onChooseDot` lets people choose a dot, and `annotations.chosenDot` shows the choice. */
 export function Chart({ firstDrawing, onChooseDot, ...props }: SeriesChartProps & { firstDrawing?: string; onChooseDot?: ChooseDot }) {
-  const { lines, title, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, annotations } = props;
+  const {
+    lines,
+    title,
+    bars,
+    band,
+    marks,
+    compact,
+    valueScale,
+    valueSuffix,
+    dateAxis,
+    currencyAxis,
+    trimAxisDecimals,
+    dateDomain,
+    endLabelGap,
+    unavailableLabel,
+    minusSign,
+    annotations,
+    measures,
+    phoneMeasures,
+  } = props;
   const hasPoints = lines.some((line) => line.points.length || line.dots?.length);
   const history = isHistoryChart(title);
+  const ownHeights = reservedHeights(props);
   const load = useCallback(async () => {
     if (bars) {
       const { drawBars } = await import("./chart-bars");
       return (host: HTMLDivElement) => drawBars(host, lines[0].key, lines[0].points);
     }
     const { drawSeriesChart } = await import("./chart-rendering");
-    const settings = chartSettings({ title, lines, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, annotations });
+    const settings = chartSettings({
+      title,
+      lines,
+      band,
+      marks,
+      compact,
+      valueScale,
+      valueSuffix,
+      dateAxis,
+      currencyAxis,
+      trimAxisDecimals,
+      dateDomain,
+      endLabelGap,
+      unavailableLabel,
+      minusSign,
+      annotations,
+      measures,
+      phoneMeasures,
+    });
     return (host: HTMLDivElement) => drawSeriesChart(host, settings, onChooseDot);
-  }, [title, lines, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, annotations, onChooseDot]);
+  }, [
+    title,
+    lines,
+    bars,
+    band,
+    marks,
+    compact,
+    valueScale,
+    valueSuffix,
+    dateAxis,
+    currencyAxis,
+    trimAxisDecimals,
+    dateDomain,
+    endLabelGap,
+    unavailableLabel,
+    minusSign,
+    annotations,
+    measures,
+    phoneMeasures,
+    onChooseDot,
+  ]);
   return (
     <>
       {bars && (
@@ -65,6 +130,8 @@ export function Chart({ firstDrawing, onChooseDot, ...props }: SeriesChartProps 
           data-key={lines[0]?.key}
           data-reserve
           data-history={history || undefined}
+          data-measured={ownHeights ? true : undefined}
+          style={ownHeights}
           firstDrawing={firstDrawing}
         />
       )}

@@ -9,6 +9,7 @@ export type PlacedDot = { dot: ChartDot; line: RenderLine; x: number; y: number 
 
 const DOT_RADIUS = 4.5;
 const CHOSEN_DOT_RADIUS = 6;
+let gradientCount = 0;
 
 export function hasValue(row: Point): boolean {
   return Number.isFinite(row[1]);
@@ -70,10 +71,14 @@ export function lineSegments({ rows, stepped }: RenderLine, { xDate, y }: Pick<G
   });
 }
 
-/** The stroke of a line with its own dash or width. Round ends would close the small spaces of a dotted line. */
-export function ownStroke({ dash, width }: Pick<RenderLine, "dash" | "width">): Shape["attributes"] {
+/** The stroke of a line with its own dash, width or corners. Round ends would close the small spaces of a dotted line. */
+export function ownStroke({ dash, width, sharp }: Pick<RenderLine, "dash" | "width" | "sharp">): Shape["attributes"] {
   const attributes: Shape["attributes"] = {};
   if (width !== undefined) attributes["stroke-width"] = width;
+  if (sharp) {
+    attributes["stroke-linecap"] = "butt";
+    attributes["stroke-linejoin"] = "miter";
+  }
   if (dash) {
     attributes["stroke-dasharray"] = dash;
     attributes["stroke-linecap"] = "butt";
@@ -93,6 +98,34 @@ export function drawBelowZero(svg: Shape, line: RenderLine, geometry: Geometry) 
       return `M${start} ${zeroY}L${start} ${Math.max(zeroY, y1)}L${end} ${Math.max(zeroY, y2)}L${end} ${zeroY}Z`;
     });
   if (areas.length) svg.children.push(shape("path", { d: areas.join(""), fill: "var(--d-c2)", "fill-opacity": 0.24, stroke: "none" }));
+}
+
+/** The value of a line at any date: on the way between two observations, or the last one of a stepped line. */
+function valueAtDate(rows: Point[], date: string, stepped = false) {
+  const previous = rows.findLast((row) => row[0] <= date);
+  const following = rows.find((row) => row[0] >= date);
+  if (!previous) return following?.[1] ?? 0;
+  if (!following || stepped || previous[0] === date) return previous[1];
+  const ratio = (Date.parse(date) - Date.parse(previous[0])) / (Date.parse(following[0]) - Date.parse(previous[0]));
+  return previous[1] + ratio * (following[1] - previous[1]);
+}
+
+/** Fill the space between the first two lines with a gradient. */
+export function drawBand(svg: Shape, [first, second]: RenderLine[], geometry: Geometry) {
+  const { xDate, y } = geometry;
+  const joined = first.rows.filter((row) => row[0] >= second.rows[0][0] && row[0] <= second.rows.at(-1)![0]);
+  const reverse = joined
+    .slice()
+    .reverse()
+    .map((row) => "L" + xDate(row[0]) + " " + y(valueAtDate(second.rows, row[0], second.stepped)))
+    .join("");
+  const gradientId = "band-" + ++gradientCount;
+  const defs = shape("defs");
+  const gradient = shape("linearGradient", { id: gradientId, x1: 0, y1: 0, x2: 0, y2: 1 });
+  gradient.children.push(shape("stop", { offset: "0%", style: "stop-color:var(--d-c1);stop-opacity:.4" }), shape("stop", { offset: "100%", style: "stop-color:var(--d-c1);stop-opacity:.02" }));
+  defs.children.push(gradient);
+  svg.children.push(defs);
+  svg.children.push(shape("path", { d: linePath({ ...first, rows: joined }, geometry) + reverse + "Z", fill: "url(#" + gradientId + ")" }));
 }
 
 /** Move positions apart until neighbours keep `spacing`, without passing the last one. */

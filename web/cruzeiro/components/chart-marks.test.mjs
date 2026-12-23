@@ -16,8 +16,8 @@ const line = {
   ],
 };
 
-function drawingOf(lines, annotations, width = 841) {
-  const { lines: rendered, options } = seriesChartInput(chartSettings({ title: "Histórico inventado", lines, annotations }), width < 500);
+function drawingOf(lines, annotations, width = 841, measures = undefined) {
+  const { lines: rendered, options } = seriesChartInput(chartSettings({ title: "Histórico inventado", lines, annotations, measures }), width < 500);
   return lineDrawing(width, rendered, options);
 }
 
@@ -144,7 +144,7 @@ test("a stem reaches the earlier value, which the scale includes", () => {
 });
 
 test("only the chosen dot is named, nearer to it than to any other dot", () => {
-  const drawing = drawingOf([bonds], { chosenDot: "b", dotSpacing: 14, topSpace: 38, endLabels: { placement: "chosenDot" } });
+  const drawing = drawingOf([bonds], { chosenDot: "b", dotSpacing: 14, endLabels: { placement: "chosenDot" } }, 841, { margins: { top: 38 } });
   const labels = shapes(drawing, "text").filter((item) => item.attributes["paint-order"]);
   expect(labels.map((label) => label.text).join(" ")).toBe("Título B 2031 12,00%");
 });

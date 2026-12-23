@@ -81,16 +81,16 @@ const families = {
     range: { low: 6, high: 14 },
     annotations: { endLabels: { placement: "column", gutter: 124 } },
   },
-  "three curves": { names: ["Prefixada", "Juro real", "Inflação implícita"], range: { low: 3, high: 15, missing: 0 }, annotations: { endLabels: { placement: "aboveBelow" }, topSpace: 50 } },
+  "three curves": { names: ["Prefixada", "Juro real", "Inflação implícita"], range: { low: 3, high: 15, missing: 0 }, annotations: { endLabels: { placement: "aboveBelow" } }, measures: { margins: { top: 50 } } },
 };
 
-for (const [name, { names, range, annotations }] of Object.entries(families)) {
+for (const [name, { names, range, annotations, measures }] of Object.entries(families)) {
   test(`${name}: every label is whole, inside the drawing and clear of the others`, () => {
     for (let seed = 1; seed <= 150; seed++) {
       const random = randomNumbers(seed * 7919);
       const lines = names.map((lineName, index) => wanderingLine(random, lineName, index, { days: 60, ...range }));
       for (const width of WIDTHS) {
-        const drawing = drawingOf(width, lines, annotations);
+        const drawing = drawingOf(width, lines, annotations, { measures });
         expectReadable(drawing, width, `${name} ${seed} ${width}`);
         const written = texts(drawing)
           .labels.map((label) => label.text)

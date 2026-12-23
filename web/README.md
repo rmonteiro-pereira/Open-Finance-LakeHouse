@@ -171,8 +171,28 @@ CSS selects the Cruzeiro catalog and stock layouts at first paint. Catalog trend
 ```
 
 - A line can bring its own `color` (a `--d-` token), `dash`, `width` and `dots`. A value that is not a number leaves a gap, except in a `band` chart.
+- More line options: `sharp` gives square ends and corners, `hideStroke` and `hideEndDot` leave out the stroke or the automatic end dot, `hideInTooltip` keeps the line out of the tooltip, and `valueDigits` sets the decimal places of its values.
+- The unit `basis_points` writes whole numbers with a sign, such as "+25 pontos-base", and ignores `valueDigits`.
 - A dot can be `hollow`, and an `earlier` value adds a stem to it. A chart with dots shows its values only at the dots.
-- `annotations` holds the marks of the whole chart: `endLabels`, `dayMark`, `shadeBelowZero`, `dotSpacing`, `chosenDot` and `topSpace`.
+- `annotations` holds the marks of the whole chart: `endLabels`, `dayMark`, `shadeBelowZero`, `dotSpacing` and `chosenDot`. The `dayMark` is under the lines, or over them with `overLines`.
 - `onChooseDot` is a property of `Chart`, for browser components. It turns the dots into a group of options: a click within 22 px chooses the nearest dot, the arrows, Home and End move between dots, and Enter or the space bar chooses. Each dot announces what its tooltip shows.
+- `measures` sets the sizes of one chart: `height`, `margins` (`top`, `right`, `bottom`, `left`), the value axis (`scale`, `scaleValues`, `gridColor`, `valueText`), where the pointer line starts (`pointerTop`) and `lastLineOnTop`. `phoneMeasures` replaces them in a phone window, each margin on its own. The page reserves the height given here.
+- `margins` is the space between the plot and each side of the drawing. `margins.right` wins over the `gutter` of the end labels, but names that need more room still get it.
+- `scale: "snug"` ends at the steps around the values, and `"halfPoint"` uses half-point steps. `scaleValues` lists values the scale has to reach, such as 0 and 100.
+- `dateAxis` can be `{ kind: "spaced", size, below, spacing }`, which writes as many dates as fit. `monthly` keeps the first date of each month, and `endSpace` keeps the last date inside the drawing.
+- `minusSign` writes negative numbers with "−" on the axis and in the values.
+
+```tsx
+<Chart
+  title="Inclinação da curva"
+  lines={[{ key: "slope", name: "Inclinação", unit: "basis_points", points, sharp: true, hideEndDot: true }]}
+  dateAxis={{ kind: "spaced", size: 11, below: 22, spacing: 65, endSpace: 25 }}
+  minusSign
+  annotations={{ endLabels: { placement: "none" } }}
+  measures={{ height: 260, margins: { top: 15, right: 12, bottom: 30, left: 46 }, scale: "snug", scaleValues: [0] }}
+  phoneMeasures={{ height: 300, margins: { right: 8 } }}
+/>
+```
+
 - `ChanceBar` draws one chance as a bar, with a tick at an `earlier` chance. The table around it writes the numbers.
 - Placed names are measured by character count, because the chart font is monospaced. They wrap between words, never touch and never leave the drawing, and the chart grows when they need more height.
