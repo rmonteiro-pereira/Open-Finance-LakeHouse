@@ -1,7 +1,10 @@
 import type { ComparedSeries } from "../domain/comparison";
 import { number } from "../domain/numbers";
-import { chartInspector, drawLine, label, node, PHONE_WINDOW_WIDTH, type DrawOptions, type RenderLine } from "./chart-rendering";
+import { label, node } from "./chart-elements";
+import { chartInspector } from "./chart-inspector";
+import { drawLine, PHONE_WINDOW_WIDTH, type DrawOptions, type RenderLine } from "./chart-rendering";
 import { niceScale } from "./chart-axes";
+import { boxesTouch, type Box } from "./chart-shapes";
 
 /** Approved comparison line geometry with a common normalized monthly base. */
 export function comparisonChartInput(items: ComparedSeries[], mode: string, highlight: string, phoneWindow: boolean): { lines: RenderLine[]; options: DrawOptions } {
@@ -74,15 +77,7 @@ export function drawComparisonRisk(plot: HTMLElement, candidates: ComparedSeries
   });
 }
 
-type Box = { x: number; y: number; width: number; height: number };
-
 const labelGap = 6;
-
-function boxesTouch(first: Box, second: Box): boolean {
-  const apartHorizontally = first.x > second.x + second.width + labelGap || first.x + first.width < second.x - labelGap;
-  const apartVertically = first.y > second.y + second.height + labelGap || first.y + first.height < second.y - labelGap;
-  return !apartHorizontally && !apartVertically;
-}
 
 /** A leader line is checked at small steps, which is enough for lines a few dozen pixels long. */
 function lineCrosses(box: Box, fromX: number, fromY: number, toX: number, toY: number): boolean {
@@ -131,7 +126,7 @@ function placementBlocked(bounds: Box, placement: Placement, pointX: number, poi
   // A dot sitting on this one cannot be avoided by the leader line, so only the name has to clear it.
   const underPoint = (box: Box) => pointX >= box.x && pointX <= box.x + box.width && pointY >= box.y && pointY <= box.y + box.height;
   const leaderCrosses = (box: Box) => !besideDot && !underPoint(box) && lineCrosses(box, pointX, pointY, placement.x, placement.y - 4);
-  return others.some((box) => boxesTouch(bounds, box) || leaderCrosses(box));
+  return others.some((box) => boxesTouch(bounds, box, labelGap) || leaderCrosses(box));
 }
 
 function riskMarks(

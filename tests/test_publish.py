@@ -77,13 +77,13 @@ def test_a_snapshot_never_names_an_unreleased_mart_although_its_licence_is_open(
     con, tmp_path, registry
 ):
     assert UNRELEASED_MARTS <= set(MODELS)
-    assert mart_tier("mart_copom_decisions", registry) == "open"
-    con.execute("CREATE TABLE mart_copom_decisions AS SELECT DATE '2026-12-09' AS meeting_date")
+    assert mart_tier("mart_treasury_curve_terms", registry) == "open"
+    con.execute("CREATE TABLE mart_treasury_curve_terms AS SELECT DATE '2026-12-09' AS trade_date")
     _publish(con, tmp_path, registry, run_id="r1")
     written = [path for path in tmp_path.rglob("*") if path.is_file()]
-    assert [path for path in written if "mart_copom_decisions" in path.name] == []
+    assert [path for path in written if "mart_treasury_curve_terms" in path.name] == []
     texts = [path.read_text() for path in written if path.suffix == ".json"]
-    assert texts and not any("mart_copom_decisions" in text for text in texts)
+    assert texts and not any("mart_treasury_curve_terms" in text for text in texts)
 
 
 def test_the_curves_of_b3_futures_never_reach_a_snapshot(con, tmp_path, registry, monkeypatch):

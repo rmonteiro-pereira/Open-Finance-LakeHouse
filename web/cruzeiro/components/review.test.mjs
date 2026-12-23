@@ -2,60 +2,25 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Sparkline } from "./chart";
-import { chartInspector } from "./chart-rendering";
+import { chartInspector } from "./chart-inspector";
 import { drawComparisonRisk } from "./comparison-chart";
 import { Connect } from "./connect";
 import { Icon } from "./icons";
+import { onTestPage, PageElement } from "../test-support/page-elements.mjs";
 
-class Element {
-  children = [];
-  style = {};
-  clientWidth = 400;
-  offsetWidth = 80;
-  textContent = "";
-  append(...children) {
-    this.children.push(...children);
-  }
-  replaceChildren(...children) {
-    this.children = children;
-  }
-  attributes = {};
-  listeners = {};
-  setAttribute(name, value) {
-    this.attributes[name] = value;
-  }
-  addEventListener(name, listener) {
-    this.listeners[name] = listener;
-  }
-  getBBox() {
-    return { x: 0, y: 0, width: 40, height: 12 };
-  }
-  getBoundingClientRect() {
-    return { left: 0, top: 0, width: 400, height: 200 };
-  }
-  set innerHTML(value) {
-    throw new Error(`HTML interpreted: ${value}`);
-  }
-}
 test("tooltip catalog HTML is rendered only as literal text nodes", () => {
-  const previous = globalThis.document;
-  globalThis.document = { createElement: () => new Element(), createElementNS: () => new Element() };
-  try {
-    const plot = new Element();
-    const svg = new Element();
+  onTestPage(() => {
+    const plot = new PageElement("div", 400);
+    const svg = new PageElement("svg");
     const malicious = '<img src=x onerror="alert(1)">';
     chartInspector(plot, svg, { width: 400, top: 0, bottom: 200, x: () => 20, count: 1, name: malicious, describe: () => [{ text: malicious, strong: true }] });
     plot.onfocus();
     expect(plot.children[0].children[0].textContent).toBe(malicious);
-  } finally {
-    globalThis.document = previous;
-  }
+  });
 });
 test("the comparison dots show the values of the dot under the pointer", () => {
-  const previous = globalThis.document;
-  globalThis.document = { createElement: () => new Element(), createElementNS: () => new Element() };
-  try {
-    const plot = new Element();
+  onTestPage(() => {
+    const plot = new PageElement("div", 400);
     const items = [
       { name: "Dólar", color: "blue", volatility: 12, total: 5 },
       { name: "Meta Selic", color: "green", volatility: 1, total: 30 },
@@ -64,13 +29,11 @@ test("the comparison dots show the values of the dot under the pointer", () => {
     drawComparisonRisk(plot, items);
     const svg = plot.children.find((child) => child.listeners.pointermove);
     items.forEach((item) => {
-      const dot = svg.children.find((child) => child.attributes.fill === item.color);
-      svg.listeners.pointermove({ clientX: dot.attributes.cx + 2, clientY: dot.attributes.cy - 2 });
+      const dot = svg.children.find((child) => child.tag === "circle" && child.attributes.fill === item.color);
+      svg.listeners.pointermove({ clientX: Number(dot.attributes.cx) + 2, clientY: Number(dot.attributes.cy) - 2 });
       expect(plot.attributes["aria-description"]).toContain(item.name);
     });
-  } finally {
-    globalThis.document = previous;
-  }
+  });
 });
 test("missing public origin never exposes the snapshot address", () => {
   const origin = process.env.CRUZEIRO_PUBLIC_ORIGIN;

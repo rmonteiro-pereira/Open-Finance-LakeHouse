@@ -1,0 +1,152 @@
+import type { ReactNode } from "react";
+import { getCopomDecisionsAt } from "../../server/copom-decisions";
+import { getTreasuryDayAt, getTreasuryReleaseAt, getUnquotedBondsAt } from "../../server/treasury-prices";
+import { selicTargetSentence, type CopomDecision } from "../domain/copom-decisions";
+import { dateLabel } from "../domain/numbers";
+import type { Query } from "../domain/query";
+import { closedDayNotice, publishedDayBefore, selectDay, type DaySelection } from "../domain/rate-page-query";
+import { BOND_TYPES, BOND_TYPE_NAMES, type BondType } from "../domain/treasury-bonds";
+import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices, type BondsChoices } from "../domain/treasury-bonds-query";
+import { bondChanges, COMPARISON_DISTANCES, missingValueReasons, openingSentence } from "../domain/treasury-changes";
+import { bondColumns, bondsOfType, type DayBond } from "../domain/treasury-day";
+import { AllBonds } from "./all-bonds";
+import { BondHistory } from "./bond-history";
+import { BondSheet } from "./bond-sheet";
+import { BondsMarket } from "./bonds-market";
+import { CalculationNotes } from "./calculation-notes";
+import { DayControl, DayNotice, DayState, EmptyDay } from "./day-control";
+import { RateOptions } from "./rate-options";
+import { RateScreen } from "./rate-screen";
+import { RateText } from "./rate-text";
+import { UrlState } from "./url-controls";
+
+const TYPE_NOTES: Record<BondType, string> = {
+  prefixado: "Prefixado: taxa anual fixada na compra.",
+  ipca: "IPCA+: inflação medida pelo IPCA mais a taxa anual mostrada.",
+  selic: "Selic: acompanha a taxa básica, mais o pequeno adicional anual mostrado.",
+  educa: "Educa+: inflação pelo IPCA mais a taxa anual mostrada; paga em parcelas mensais por 5 anos.",
+  renda: "Renda+: inflação pelo IPCA mais a taxa anual mostrada; paga em parcelas mensais por 20 anos.",
+  igpm: "IGP-M+: inflação pelo IGP-M mais a taxa anual mostrada; paga juros a cada seis meses.",
+};
+
+const CALCULATION_NOTES = [
+  "Fonte: arquivo do Tesouro Direto. Taxa de compra: o que recebe quem compra hoje e leva até o vencimento. Taxa de venda: usada para quem vende antes do vencimento. Preço de venda: valor de uma unidade na venda antecipada.",
+  "As taxas são anuais. Um ponto-base é 0,01 ponto percentual; 100 pontos-base são 1 ponto percentual. Variações usam a taxa de venda e são arredondadas pela regra decimal: metade para cima.",
+  "Comparamos apenas títulos do mesmo tipo: uma taxa prefixada e uma taxa acima da inflação medem coisas diferentes. Não preenchemos dias ou títulos sem cotação. Datas sem dado usam o dia anterior disponível, com aviso.",
+  "Prazo em anos de 252 dias úteis, até a data de vencimento do arquivo. Dias úteis seguem os feriados nacionais do calendário da curva. No Educa+ e Renda+, o vencimento é a última parcela; não calculamos o início dos pagamentos.",
+];
+
+type DayData = { bonds: DayBond[]; earlierBonds: DayBond[]; decisions: CopomDecision[] };
+
+function typeNote(type: BondType, decisions: CopomDecision[], day: string): string {
+  const target = type === "selic" ? ` ${selicTargetSentence(decisions, day)}` : "";
+  return `${TYPE_NOTES[type]}${target} Só comparamos taxas do mesmo tipo.`;
+}
+
+/** Type, day and comparison, with the notes that explain them. */
+function BondsControls({ choices, earlierDay, note }: { choices: BondsChoices; earlierDay?: string; note: string }) {
+  return (
+    <>
+      <div className="controls" id="title-controls">
+        <div className="control">
+          <span>Tipo</span>
+          <RateOptions id="types" field="type" label="Tipo" value={choices.type} options={BOND_TYPES.map((type) => [type, BOND_TYPE_NAMES[type]])} />
+        </div>
+        <DayControl fieldName="Dia dos títulos" placeholder="dd/mm/aaaa" />
+        <div className="control" id="compare-control">
+          <span>Comparar com</span>
+          <RateOptions id="comparisons" field="distance" label="Comparar com" value={choices.distance} options={COMPARISON_DISTANCES} />
+          <span id="comparison-date">{earlierDay ? dateLabel(earlierDay) : "sem dado: antes do primeiro dia"}</span>
+        </div>
+      </div>
+      <p className="meta" id="type-note">
+        <RateText>{note}</RateText>
+      </p>
+      <DayNotice />
+    </>
+  );
+}
+
+/** The page of a release that carries no quote at all. */
+function NoQuotes() {
+  return (
+    <RateScreen current="titulos" closing="Tesouro Direto: sem dado nesta publicação." reading="As taxas e os preços dos títulos não vieram nesta publicação.">
+      {null}
+    </RateScreen>
+  );
+}
+
+/** A day before the first quote: the controls stay, and the results give place to the reason. */
+function BondsBeforeFirstDay({ selection, controls }: { selection: DaySelection; controls: ReactNode }) {
+  const requested = dateLabel(selection.requested);
+  return (
+    <RateScreen current="titulos" closing={`Tesouro Direto: sem dado em ${requested}.`} reading="Escolha um dia com taxas publicadas.">
+      {controls}
+      <EmptyDay reason={`Sem dado em ${requested}. Os dados começam em ${dateLabel(selection.first)}.`} />
+    </RateScreen>
+  );
+}
+
+async function readDay(releasePath: string, day: string, earlierDay: string | undefined): Promise<DayData> {
+  const release = await getTreasuryReleaseAt(releasePath);
+  const [quoted, unquoted, earlierBonds, decisions] = await Promise.all([
+    getTreasuryDayAt(releasePath, day),
+    getUnquotedBondsAt(releasePath, release.bonds, day),
+    earlierDay ? getTreasuryDayAt(releasePath, earlierDay) : [],
+    getCopomDecisionsAt(releasePath),
+  ]);
+  return { bonds: [...quoted, ...unquoted], earlierBonds, decisions };
+}
+
+/** Every Tesouro Direto bond on one day. The server reads two days and the histories on screen, and sends only what the page shows. */
+export async function BondsPage({ releasePath, query }: { releasePath: string; query: Query }) {
+  const release = await getTreasuryReleaseAt(releasePath);
+  const selection = selectDay(query, release.quoteDays);
+  if (!selection) return <NoQuotes />;
+  const choices = readBondsChoices(query);
+  if (!selection.hasData) {
+    const note = typeNote(choices.type, await getCopomDecisionsAt(releasePath), selection.requested);
+    return (
+      <UrlState query={bondsPageQuery(selection, choices, null, [])}>
+        <DayState selection={selection} notice="">
+          <BondsBeforeFirstDay selection={selection} controls={<BondsControls choices={choices} note={note} />} />
+        </DayState>
+      </UrlState>
+    );
+  }
+
+  const { day, first, last } = selection;
+  const earlierDay = publishedDayBefore(day, Number(choices.distance), release.quoteDays);
+  const { bonds, earlierBonds, decisions } = await readDay(releasePath, day, earlierDay);
+  const shown = bondChanges(bondsOfType(bonds, choices.type), earlierBonds);
+  const chosen = chosenBond(query, shown);
+  const others = chosen ? comparedBonds(query, chosen, release.bonds) : [];
+  const sourceRange = `Cotações de ${dateLabel(first)} a ${dateLabel(last)}. Cada comparação mostra o último dia com dado até a data pedida. Sem interpolação ou extrapolação.`;
+  return (
+    <UrlState query={bondsPageQuery(selection, choices, chosen, others)}>
+      <DayState selection={selection} notice={closedDayNotice(selection)}>
+        <RateScreen current="titulos" closing={`Tesouro Direto: taxas e preços dos títulos públicos em ${dateLabel(day)}.`} reading={openingSentence(choices.type, shown, choices.distance)}>
+          <BondsControls choices={choices} earlierDay={earlierDay} note={typeNote(choices.type, decisions, day)} />
+          <div id="title-results">
+            <BondsMarket bonds={shown} chosenKey={chosen?.key} earlierDay={earlierDay} reasons={missingValueReasons(shown)} />
+            {chosen && <BondSheet bond={chosen} />}
+            {chosen?.isQuoted && (
+              <BondHistory
+                releasePath={releasePath}
+                day={day}
+                quoteDays={release.quoteDays}
+                period={choices.period}
+                chosen={chosen}
+                others={others}
+                sameTypeBonds={shown}
+                decisions={decisions}
+              />
+            )}
+            <AllBonds columns={bondColumns(bonds)} count={bonds.length} chosenKey={chosen?.key} />
+            <CalculationNotes notes={[...CALCULATION_NOTES, sourceRange]} />
+          </div>
+        </RateScreen>
+      </DayState>
+    </UrlState>
+  );
+}

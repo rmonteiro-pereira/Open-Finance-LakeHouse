@@ -1,0 +1,126 @@
+import { expect, mock } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+mock.module("next/cache", () => ({ cacheLife() {} }));
+mock.module("next/navigation", () => ({ usePathname: () => "/renda-fixa/titulos", useRouter: () => ({ push() {} }) }));
+const charts = [];
+mock.module("../components/chart", () => ({
+  Chart(props) {
+    charts.push(props);
+    return createElement("div", { className: "plot" });
+  },
+  DecisionKey: () => createElement("p", { className: "decision-key" }),
+}));
+const { treasuryDay, unquotedBond } = await import("../domain/treasury-day");
+
+const DAYS = ["2026-11-18", "2026-12-17", "2026-12-18"];
+const products = { LTN: "Tesouro Prefixado", LFT: "Tesouro Selic", "NTN-C": "Tesouro IGPM+ com Juros Semestrais" };
+const keys = ["LTN:2028-01-01", "LTN:2029-01-01", "LTN:2031-01-01", "LTN:2032-01-01", "LTN:2033-01-01", "LFT:2031-03-01", "NTN-C:2031-01-01"];
+const nameOf = (key) => products[key.split(":")[0]];
+const bonds = keys.map((key) => ({ key, name: nameOf(key), maturity: key.slice(-10), quoteDate: "2026-12-18" }));
+const reserve = { key: "Tesouro Reserva:2036-01-01", name: "Tesouro Reserva", maturity: "2036-01-01", quoteDate: null };
+let hasNewMarts = true;
+
+/** The newest bond has no quote on the first day. */
+function dayBonds(day) {
+  const quoted = keys.filter((key) => day !== DAYS[0] || key !== "LTN:2033-01-01");
+  const quotes = quoted.map((key) => ({ bond: nameOf(key), bond_key: key, maturity: key.slice(-10), years_to_maturity: 5, yield: day === DAYS[0] ? 14.5 : 13.5, buy_rate: 13.4, sell_price: 800 }));
+  const bondDays = keys.map((key) => ({ trade_date: day, bond_key: key, business_days: 1261, first_quote_date: key === "LTN:2033-01-01" ? "2026-12-17" : "2020-01-02" }));
+  return treasuryDay(quotes, hasNewMarts ? bondDays : []);
+}
+mock.module("../../server/treasury-prices", () => ({
+  getTreasuryReleasePath: async () => "manifest.json",
+  getTreasuryReleaseAt: async () => ({ bonds: [...bonds, reserve], quoteDays: DAYS }),
+  getTreasuryDayAt: async (_path, day) => dayBonds(day),
+  getUnquotedBondsAt: async () => [unquotedBond(reserve)],
+  getTreasuryHistoryAt: async () => "",
+  // The oldest quote is from before the first day of the page, so no number of the page may count it.
+  treasuryHistory: () => ({ quotes: ["2026-10-01", ...DAYS].map((date) => ({ date, yield: date < DAYS[0] ? 20 : 13.5, buy_rate: 13.4, sell_price: date < DAYS[0] ? 999 : 800 })), flows: [] }),
+}));
+mock.module("../../server/copom-decisions", () => ({
+  getCopomDecisionsAt: async () => (hasNewMarts ? [{ effective_date: "2026-12-17", selic_target: 13.75, previous_target: 14, in_force_since: "2026-12-17" }] : []),
+}));
+const route = (await import("../app/renda-fixa/titulos/page")).default;
+const { BondsPage } = await import("../components/bonds-page");
+const { BondHistory } = await import("../components/bond-history");
+
+/** Run the asynchronous components inside a tree, which the static renderer cannot wait for. */
+async function resolved(node) {
+  if (Array.isArray(node)) return Promise.all(node.map(resolved));
+  if (!node?.props) return node;
+  if (node.type === BondsPage || node.type === BondHistory) return resolved(await node.type(node.props));
+  const props = node.key === null ? {} : { key: node.key };
+  for (const [name, value] of Object.entries(node.props)) props[name] = value?.props || Array.isArray(value) ? await resolved(value) : value;
+  // Children written one by one need no key, so they are passed one by one again.
+  return Array.isArray(props.children) ? createElement(node.type, props, ...props.children) : createElement(node.type, props);
+}
+async function open(query = {}) {
+  charts.length = 0;
+  const html = renderToStaticMarkup(await resolved(await route({ searchParams: Promise.resolve(query) })));
+  return { html, text: html.replace(/<[^>]+>/g, "") };
+}
+
+const opening = await open();
+expect(opening.text).toContain("Tesouro Direto: taxas e preços dos títulos públicos em 18/12/2026.");
+expect(opening.text).toContain("Em 1 mês, a taxa caiu em todos os 4 títulos prefixados.");
+expect(opening.text).toContain("Prefixado 2033: sem dado na comparação; primeiro registro em 17/12/2026.");
+expect(opening.text).toContain("Todos os títulos do dia · 8");
+expect(opening.text).toContain("Tesouro Reserva 2036: o Tesouro publica as vendas, mas não a taxa nem o preço.");
+expect(opening.html).toContain('href="/renda-fixa/LTN%3A2028-01-01"');
+expect(opening.html).not.toContain('id="bond-cards"');
+expect(opening.text).not.toMatch(/20,00%|999,00/);
+expect(opening.text).toContain("Variação desde 18/11/2026");
+expect(opening.text).toContain("Os dados desta página começam em 18/11/2026; a linha começa nesse dia.");
+expect(charts).toHaveLength(3);
+expect(charts[1].annotations.decisions.marks).toHaveLength(1);
+expect(charts[2].annotations.toldDecisions).toEqual(charts[1].annotations.decisions.marks);
+expect(opening.text).toContain("Decisões do Copom: sem dado antes de 17/12/2026.");
+expect(charts[1].annotations.tooltipLines).toEqual(charts[2].annotations.tooltipLines);
+expect(opening.html).not.toMatch(/anbima|snapshot|parquet/i);
+
+const selic = await open({ type: "selic" });
+expect(selic.text).toContain("Selic meta: 13,75% desde 17/12/2026, objetivo do Copom");
+
+const four = await open({ bond: "LTN:2032-01-01", others: "LTN:2028-01-01,LTN:2029-01-01,LTN:2031-01-01" });
+expect(four.text).toContain("Máximo de quatro títulos. Tire um para acrescentar outro.");
+expect(four.html.match(/Tirar Prefixado/g)).toHaveLength(3);
+expect(four.text).toContain("0 pontos-base desde 18/11/2026");
+expect(four.text).not.toContain("01/10/2026");
+expect(charts[1].lines.map(({ name }) => name)).toEqual(["Prefixado 2032", "Prefixado 2028", "Prefixado 2029", "Prefixado 2031"]);
+expect(charts[1].legend).toBe(false);
+expect(four.html).toMatch(/<button type="button" id="add" aria-disabled="true" data-unavailable="true" aria-describedby="limit">/);
+expect(four.html).not.toMatch(/<table(?![^>]*aria-labelledby)/);
+
+const single = await open({ type: "igpm" });
+expect(single.html).toContain('class="title-market single"');
+expect(single.html).not.toContain('id="maturity-card"');
+expect(single.html).not.toContain('id="history-comparison"');
+expect(single.text).toContain("Há um título IGP-M+ no dia.");
+
+const unquoted = await open({ type: "selic", bond: reserve.key });
+expect(unquoted.text).toContain("Fonte: Tesouro Transparente, vendas");
+expect(unquoted.html).not.toContain('class="title-histories"');
+
+const missingType = await open({ type: "educa" });
+expect(missingType.text).toContain("Sem dado para comparar os títulos Educa+ neste intervalo.");
+expect(missingType.html).not.toContain('id="bond-sheet"');
+
+const closed = await open({ day: "2026-12-20" });
+expect(closed.text).toContain("Sem cotação em 20/12/2026. Mostramos o dia anterior com dado: 18/12/2026.");
+const early = await open({ day: "2020-01-04" });
+expect(early.text).toContain("Sem dado em 04/01/2020. Os dados começam em 18/11/2026.");
+expect(early.text).toContain("Ir para o primeiro dia");
+expect(early.html).not.toContain('id="title-results"');
+
+const loading = await open({ state: "loading" });
+expect(loading.text).toContain("Carregando os títulos");
+expect(loading.text).not.toMatch(/\d/);
+
+hasNewMarts = false;
+const older = await open();
+expect(older.text).toContain("Dias úteis até esta data: sem dado.");
+expect(charts[1].annotations.decisions.marks).toEqual([]);
+expect(older.text).toContain("Decisões do Copom: sem dado.");
+expect(older.html).not.toContain('class="decision-key"');
+expect((await open({ type: "selic" })).text).toContain("Selic meta: sem dado de decisão anterior neste arquivo.");

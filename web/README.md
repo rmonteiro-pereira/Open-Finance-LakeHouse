@@ -87,7 +87,35 @@ The public Tesouro Direto list combines a yield curve with quotes by maturity an
 
 `server/treasury-prices.ts` prepares a small summary once under the manifest path (`use cache`, `max`); each bond history has its own compact cache entry keyed by manifest path and bond key. The current pointer uses the `snapshot` profile and prepares a new release before returning it, matching the stock and series readers. `components/cached-treasury.tsx` caches rendered views under the manifest path, validated filters and today's date. `domain/treasury-rows.ts` validates the boundary with zod and rejects the wrong manifest licence/source shape; `treasury-bonds.ts` owns key parsing and flow aggregation, and `treasury-curve.ts` owns product grouping and current-quote summaries.
 
-The raw reader in `server/snapshot.ts` accepts `mart_yield_curve` only as the derived, non-downloadable site slice with `inputs: ["tesouro_direto"]`. It reads `date`, `bond`, `maturity`, `years_to_maturity`, `yield`, `buy_rate`, `sell_price`, `bond_type`, `bond_key`, `source`, and excludes rows whose source differs. The open, downloadable `mart_treasury_flow_daily` must have exactly the two inputs `tesouro_sales` and `tesouro_buybacks`; its columns are `date`, `bond_key`, `bond_family`, `bond_type`, `maturity`, `sale_quantity`, `sale_value`, `sale_unit_price`, `buyback_quantity`, `buyback_value`. The summary retains only bond metadata, flow presence and the latest curve. Quote and flow histories load lazily for one bond. Identity scans project only metadata columns; date and bond predicates use Hyparquet's row-group statistics and select column positions before allocating rows. Treasury files use HTTP range requests with lengths from the manifest and a small footer read. Needed column chunks in each row group share one coalesced range, reused by sibling column reads; rejected range promises are removed before the next slice can reuse them. Hyparquet scan state is local to a read and discarded on failure; servers without range support fall back to one whole-file read. Old overlapping row groups remain readable. New treasury publications sort by `(bond_key, date)` in 8192-row groups so the current longest bond histories span at most two groups. No secondary-trade mart is read. Quotes are indicative, while flows are executed retail sales/buybacks; the two are not presented as interchangeable prices.
+The raw reader in `server/snapshot.ts` accepts `mart_yield_curve` only as the derived, non-downloadable site slice with `inputs: ["tesouro_direto"]`. It reads `date`, `bond`, `maturity`, `years_to_maturity`, `yield`, `buy_rate`, `sell_price`, `bond_type`, `bond_key`, `source`, and excludes rows whose source differs. The open, downloadable `mart_treasury_flow_daily` must have exactly the two inputs `tesouro_sales` and `tesouro_buybacks`; its columns are `date`, `bond_key`, `bond_family`, `bond_type`, `maturity`, `sale_quantity`, `sale_value`, `sale_unit_price`, `buyback_quantity`, `buyback_value`. The summary retains only bond metadata, flow presence and the latest curve. Quote and flow histories load lazily for one bond. Identity scans project only metadata columns; date and bond predicates use Hyparquet's row-group statistics and select column positions before allocating rows. Treasury files use HTTP range requests with lengths from the manifest and a small footer read. Needed column chunks in each row group share one coalesced range, reused by sibling column reads; rejected range promises are removed before the next slice can reuse them. Hyparquet scan state is local to a read and discarded on failure; servers without range support fall back to one whole-file read. Old overlapping row groups remain readable. New treasury publications sort by `(bond_key, date)` in 8192-row groups so the current longest bond histories span at most two groups. For one trade date, `readTreasuryDay` asks for the row groups that hold the day. No secondary-trade mart is read. Quotes are indicative, while flows are executed retail sales/buybacks; the two are not presented as interchangeable prices.
+
+#### Títulos (`/renda-fixa/titulos`)
+
+Every Tesouro Direto bond on one day: the rate of each maturity against an earlier day, the figures of one bond, its rate and price over time and the list of all bonds. The page is ready but no menu, tab of a current page or warm-up leads to it yet. Its whole state is in the address:
+
+| Field | Values | When absent |
+| --- | --- | --- |
+| `day` | `YYYY-MM-DD`, from the first day of the bond mart on | the last published day |
+| `type` | `prefixado`, `ipca`, `selic`, `educa`, `renda`, `igpm` | `prefixado` |
+| `distance` | `1`, `7`, `30`, `365` calendar days | `30` |
+| `bond` | a bond key of the chosen type | the bond nearest to five years, without coupons when there is one |
+| `others` | up to three keys of the same type, separated by commas | none |
+| `period` | `1M`, `3M`, `6M`, `1A`, `2A`, `5A` | `1A` |
+
+`state=loading` shows the loading state. The page reads one day from `mart_yield_curve_by_day`, the site slice with the same quotes in the order of their days, or from `mart_yield_curve` in a release from before it. It also reads `mart_treasury_bond_daily` (business days and first quote) and `mart_copom_decisions` (Selic target and decisions). The last two have to be open, downloadable and built only from `tesouro_direto` and `selic_meta`; without them the page shows the quotes and says "sem dado" for the rest. A chart that starts before the first known decision says from which day there are decisions. A decision counts from the first day it is in force. `cruzeiro/test-support/measure-bonds-page.mjs` measures the page data, which should stay under 60 kB for the opening address, and `measure-bond-day.mjs` the first visit to a day, which should take under 2 seconds.
+
+The three interest rate pages (Curva de juros at `/renda-fixa`, Copom and Títulos) share these parts, which only Títulos uses so far:
+
+- `components/rate-screen.tsx` holds the page frame and the tabs, which are links between routes. The styles in `app/reference-rate-pages.css` and `app/rate-pages.css` apply only inside this frame, and those in `app/reference-bonds-page.css` and `app/bonds-page.css` only on the bonds page.
+- `components/rate-numbers.tsx`, `calculation-notes.tsx` and `rate-text.tsx` draw the five numbers, the "Como calculamos" block and text whose dates never split across lines.
+- `components/day-control.tsx` holds the day control, its message and the state before the first day. `selectDay` in `domain/rate-page-query.ts` resolves the `day` field against the published days on the server; the browser receives only up to ten published days on each side and never works out a market holiday. `changeDayField` in the same file decides what the date field shows after each event.
+- `components/rate-options.tsx` is a row of visible buttons, one per choice. `components/toggle-chips.tsx` turns chart lines on and off, `pinned-days.tsx` keeps up to five days on a chart, and `line-swatch.tsx` draws a line's sample.
+- `domain/numbers.ts` writes rates, prices and changes in basis points (`rateText`, `priceText`, `basisPointText`). `listWith` and `listWithout` in `domain/rate-page-query.ts` add a value to a list of the address and take it out, up to a limit. `components/rate-chart-measures.ts` holds the date axis and the scale of the charts, and `server/copom-decisions.ts` the decisions of a release.
+- `components/rate-loading.tsx` draws the loading blocks. It replaces every digit of its sample texts, so no number appears before the data.
+
+Address fields: `day` (`YYYY-MM-DD`; absent or invalid means the last published day; a closed day shows the published one before it, with a message), `pinned` (published days separated by commas) and lists of choices separated by commas, where `none` means that all are off. Unknown values fall back to the page's default. A page passes `UrlState` the canonical address that `ratePageQuery` builds from the checked values.
+
+`UrlState` remembers the last query asked for (`domain/requested-query.ts`), and every control that uses `useUrlField` builds on it (the catalog controls in `catalog-controls.tsx` and `catalog-detail.tsx` still navigate on their own), so a second change made before the server answers keeps the first. When all navigations have ended, the query on screen counts again.
 
 Treasury histories label month starts at their true calendar positions, skipping labels closer than 88 pixels. Price and flow ticks carry R$ (and the flow scale); rate ticks carry %. End labels include the last displayed quote date. Periods count back from the
 last observation, including on matured titles, which state that anchor visibly. The maturity curve labels every calendar year, including years with no maturity; dense labels stagger rather than
@@ -157,3 +185,71 @@ When the server starts, `instrumentation.ts` calls `server/warm-up.ts`, which wa
 - `CRUZEIRO_CACHE_REVALIDATE_SECONDS` (default 600) sets the renewal period of the `snapshot` profile. Next fixes the profile when it builds, so the container image ignores the variable at run time; it is only for measuring renewals, and must be set when building. `CRUZEIRO_CACHE_MAX_BYTES` (default 67108864) is the run-time setting: the byte budget of the cache handler. Both must be whole numbers above zero; anything else stops the server at startup. When the handler refuses an entry larger than the budget, or evicts one younger than its revalidate time, it logs one JSON line on the warning stream: the budget is then too small. Measure with `bun cruzeiro/test-support/measure-renewal.mjs [SNAPSHOT_URL] [--fail-real-interest]` (the flag makes the stub answer 503 for the real-interest table) (after `bun run cruzeiro:build`, in `web/`) starts the built site with `next start` under Bun (the image runs `node server.js`) under a systemd scope with 256 MiB, no swap and 30% of a CPU, behind a local stub of the snapshot. It visits about 70 different pages, renews every 40 s, switches `latest.json` to a second release name mid-run, and prints the time of `/`, `/series`, `/acoes` and `/conectar` (with the release it shows) every few seconds, the slowest `/healthz` and the memory peak of the scope.
 
 CSS selects the Cruzeiro catalog and stock layouts at first paint. Catalog trends reserve their SVG size in the HTML and generate paths only when their container has a width. The first line chart of a series, bond, yield-curve or comparison page is also in the HTML, so it shows before any script runs. `chart-rendering.ts` describes a chart as plain shapes (`chart-shapes.ts`); the browser turns them into elements at the plot's own width, and `first-drawing.ts` turns the same shapes into markup on the server. The server cannot measure the plot, so it writes a phone and a wide version with positions in shares of the plot, and a container query shows the one that fits. At a 390 px phone and a 1440 px laptop it matches the browser's drawing. At other widths the lines match, but the date labels may move when the browser takes over, and on narrower phones the yield curve may gain a row of dates. In a few tablet widths, where the window and the plot disagree on the size, no first drawing shows and the reserved box waits for the browser. Only the drawing of the first render is used; later choices redraw in the browser. Charts further down are drawn only by the browser, to keep the page small. The stock list likewise creates candle canvases only for the displayed layout and releases them when that layout is hidden. The root layout preloads the Latin subset of Manrope and Geist Mono as WOFF2. Manrope’s remaining glyphs load when needed, with the original font metrics. The header search opens its field before rendering suggestions. Comparison search receives only searchable metadata.
+
+### Chart marks
+
+`Chart` draws optional marks for the pages that ask for them. A chart without them keeps its drawing. The types and their comments are in `cruzeiro/components/chart-settings.ts`.
+
+```tsx
+<Chart
+  title="Taxas por vencimento"
+  lines={[{ key: "di", name: "Prefixada", unit: "percent", points, color: "var(--d-c1)", dash: "8 4", dots: [{ key: "jan-29", date: "2029-01-01", value: 12.4, earlier: 12.1, name: "Prefixada, jan/29" }] }]}
+  annotations={{ chosenDot: "jan-29", endLabels: { placement: "column", gutter: 112 } }}
+/>
+```
+
+- A line can bring its own `color` (a `--d-` token), `dash`, `width` and `dots`. A value that is not a number leaves a gap, except in a `band` chart.
+- More line options: `sharp` gives square ends and corners, `hideStroke` and `hideEndDot` leave out the stroke or the automatic end dot, `hideInTooltip` keeps the line out of the tooltip, and `valueDigits` sets the decimal places of its values.
+- The unit `basis_points` writes whole numbers with a sign, such as "+25 pontos-base", and ignores `valueDigits`.
+- A dot can be `hollow`, and an `earlier` value adds a stem to it. A chart with dots shows its values only at the dots, and only the dots of that date unless `nameMissingValues` is set.
+- `annotations` holds the marks of the whole chart: `endLabels`, `dayMark`, `shadeBelowZero`, `dotSpacing`, `chosenDot`, `decisions`, `stepValues`, `valueRange`, `tooltipLines` and `nameMissingValues`. The `dayMark` is under the lines, or over them with `overLines`.
+- `decisions` marks the Copom decisions under the plot, with the change in basis points. Where the changes would touch, each mark shows only ▲, ▼ or –. Put `<DecisionKey />` right after the chart: it explains the changes or the signs, whichever the drawing shows. The tooltip adds the `detail` of the decision on its date. A chart beside it can say the same decisions without marking them, with `toldDecisions`.
+- `stepValues` writes the values of one stepped line on its steps, over them or under them when lower than a `reference` line. Give the line a last point at the end of its last step. Values that do not fit stay in the tooltip, which then stops once per step.
+- `valueRange` paints a flat area from a lowest to a highest value, such as the answers of the Focus survey. Each point is `[date, low, high]`, so both edges always belong to the same date, and NaN leaves a gap. With `stepped`, both edges change together at each date. The `band` property is another mark: the gradient between two lines.
+- `tooltipLines` replaces what the tooltip reads at each date, so that the rate and the price of a bond can say the same in both charts. `nameMissingValues` names every line at each stop, with "sem dado" where it has no value. A line with its own `width` or `dash` has a sample of itself in the tooltip.
+- `onChooseDot` is a property of `Chart`, for browser components. It turns the dots into a group of options: a click within 22 px chooses the nearest dot, the arrows, Home and End move between dots, and Enter or the space bar chooses. Each dot announces what its tooltip shows.
+- `onPointDot` is a property of `Chart`, for browser components. It receives the key of the dot that is read by pointer or keyboard, and null when nobody reads one any more, so that the page can light the row of that dot. The dots of a line with `hideStroke` have no sample of a line in the tooltip.
+- `legend={false}` leaves out the names above a chart with several lines, for a page that has its own legend. That legend has to be real text and name every line, also those without a value. `<DecisionKey />` still comes right after the chart, so put the legend of the page before the chart or after the key.
+- `measures` sets the sizes of one chart: `height`, `margins` (`top`, `right`, `bottom`, `left`), the value axis (`scale`, `scaleValues`, `gridColor`, `valueText`), where the pointer line starts (`pointerTop`) and `lastLineOnTop`. `phoneMeasures` replaces them in a phone window, each margin on its own. The page reserves the height given here.
+- `measures.mediumHeight` replaces the height in windows from 600 to 1100 px wide. The other measures there are those of a wide window. A chart with it has no first drawing from the server in those windows: the reserved box stays empty until the browser draws.
+- `margins` is the space between the plot and each side of the drawing. `margins.right` wins over the `gutter` of the end labels, but names that need more room still get it.
+- `scale: "snug"` ends at the steps around the values, and `"halfPoint"` uses half-point steps. `scaleValues` lists values the scale has to reach, such as 0 and 100.
+- `dateAxis` can be `{ kind: "spaced", size, below, spacing }`, which writes as many dates as fit. `monthly` keeps the first date of each month, and `endSpace` keeps the last date inside the drawing.
+- `dateAxis` can also be `{ kind: "positions", positions, size, below, spacing }`, for places at equal distances such as Copom meetings. Each place has a `key`, which the points of the lines and the `dayMark` use in place of a date. Its `name` starts the tooltip and its `axisText` is written on the axis; a place without a `name` only holds values. Where a line has no point, it has a gap and the tooltip says "sem dado". `phoneSpacing` replaces `spacing` in a phone window.
+- `onChoosePosition` is a property of `Chart`, for browser components. It works like `onChooseDot` on the named places, with the choice in `annotations.chosenPosition`. A click anywhere in the drawing chooses the nearest place. The chart tells the choice to people who hear it, and the page shows it.
+
+```tsx
+<Chart
+  title="Selic por reunião"
+  lines={[{ key: "focus", name: "Focus", unit: "percent", stepped: true, points: [["today", 15], ["R1/2027", 14.75]] }]}
+  dateAxis={{
+    kind: "positions",
+    positions: [{ key: "today" }, { key: "R1/2027", name: "27/01/2027", axisText: "jan/27" }],
+    size: 9,
+    below: 21,
+    spacing: 46,
+    phoneSpacing: 48,
+  }}
+  annotations={{ chosenPosition: meeting, dayMark: { date: "today", text: "21/12/2026" } }}
+  onChoosePosition={setMeeting}
+/>
+```
+
+- `sharedMarker` links charts that show the same dates, such as the rate and the price of a bond. Create one with `const [marker] = useState(createSharedMarker)` (`chart-shared-marker.ts`) and give it to each chart: `<Chart sharedMarker={marker} … />`. Reading a date in one chart marks the same date in the others.
+- `minusSign` writes negative numbers with "−" on the axis and in the values.
+
+```tsx
+<Chart
+  title="Inclinação da curva"
+  lines={[{ key: "slope", name: "Inclinação", unit: "basis_points", points, sharp: true, hideEndDot: true }]}
+  dateAxis={{ kind: "spaced", size: 11, below: 22, spacing: 65, endSpace: 25 }}
+  minusSign
+  annotations={{ endLabels: { placement: "none" } }}
+  measures={{ height: 260, margins: { top: 15, right: 12, bottom: 30, left: 46 }, scale: "snug", scaleValues: [0] }}
+  phoneMeasures={{ height: 300, margins: { right: 8 } }}
+/>
+```
+
+- `ChangeBars` draws the `changes` between two days as bars with their values, in basis points. Give it the `dateDomain`, `measures` and `phoneMeasures` of the chart above, so that each bar stands under its date. The chart above must not widen its right side for long end names, nor use the `years` axis. It grows when the values need more rows.
+- `ChanceBar` draws one chance as a bar, with a tick at an `earlier` chance. The table around it writes the numbers.
+- Placed names are measured by character count, because the chart font is monospaced. They wrap between words, never touch and never leave the drawing, and the chart grows when they need more height.

@@ -1,11 +1,15 @@
 import type { Point } from "../domain/numbers";
-import type { CycleMark } from "./chart-settings";
+import type { ChartMeasures, CycleMark, NamedPositions, SiteColor, SpacedDates } from "./chart-settings";
 import { axisTickIndexes, DATE_LABEL_SPACING_PX, type ThinnedFrom } from "../domain/chart-line";
+import { positionDay } from "./chart-positions";
 import { labelShape, shape, type Shape } from "./chart-shapes";
 import { monthText, type RenderLine, type Geometry } from "./chart-rendering";
-import { number } from "../domain/numbers";
+import { axisTickDigits, number } from "../domain/numbers";
+import { lineEnd, showsEndDot } from "./chart-marks";
 
-export type DateAxis = "observations" | "calendar" | "years";
+type CalendarAxis = "observations" | "calendar" | "years";
+/** What the horizontal axis names. */
+export type DateAxis = CalendarAxis | SpacedDates | NamedPositions;
 type DateTick = { date: string; text: string };
 const END_LABEL_LINE_HEIGHT = 18;
 
@@ -38,6 +42,65 @@ export function niceScale(values: number[], options: ScaleOptions = {}) {
   for (let value = minimum; value <= maximum + step / 100; value += step) ticks.push(Number(value.toPrecision(12)));
   return { minimum, maximum, ticks, step, digits: Math.max(0, -Math.floor(Math.log10(step)) + (factor === 2.5 ? 1 : 0)) };
 }
+/** The steps of a value axis and the decimal places of its numbers. */
+export type AxisScale = ReturnType<typeof niceScale>;
+
+/** About five steps, from the last one at or below the lowest value to the first one at or above the highest. */
+function snugScale(values: number[]): AxisScale {
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const rough = (high - low || 1) / 5;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= rough)!;
+  // Division leaves a tiny error, which must not add a step beyond a value that is exactly on one.
+  const tolerance = 1e-9;
+  const firstStep = Math.floor(low / step + tolerance);
+  // Values that are all on one step still need a second one, or the axis would have no height.
+  const lastStep = Math.max(firstStep + 1, Math.ceil(high / step - tolerance));
+  const ticks = Array.from({ length: lastStep - firstStep + 1 }, (_, index) => Number(((firstStep + index) * step).toPrecision(12)));
+  return { minimum: ticks[0], maximum: ticks.at(-1)!, ticks, step, digits: axisTickDigits(step) };
+}
+
+/** Steps of half a point, or of one point when the values are more than four points apart. It leaves room above and below the values. */
+function halfPointScale(values: number[]): AxisScale {
+  const room = 0.2;
+  const low = Math.floor((Math.min(...values) - room) * 2) / 2;
+  const high = Math.ceil((Math.max(...values) + room) * 2) / 2;
+  const step = high - low > 4 ? 1 : 0.5;
+  const minimum = Math.floor(low / step) * step;
+  const maximum = Math.ceil(high / step) * step;
+  const ticks: number[] = [];
+  for (let tick = minimum; tick <= maximum; tick += step) ticks.push(tick);
+  return { minimum, maximum, ticks, step, digits: step === 1 ? 0 : 1 };
+}
+
+/** The scale a chart asks for. Every chart has the padded one unless its measures name another. */
+export function chartScale(values: number[], { scale, scaleValues = [] }: Pick<ChartMeasures, "scale" | "scaleValues">, options: ScaleOptions): AxisScale {
+  const reached = [...values, ...scaleValues];
+  if (!scale) return niceScale(reached, options);
+  if (options.baseline !== undefined) reached.push(options.baseline);
+  return scale === "snug" ? snugScale(reached) : halfPointScale(reached);
+}
+
+type ValueAxis = { scale: AxisScale; measures: Pick<ChartMeasures, "gridColor" | "valueText">; format: (value: number, digits: number, step: number) => string; baseline?: number; strongZero?: boolean };
+
+function gridlineLook(value: number, { scale, measures, strongZero }: ValueAxis): { stroke: SiteColor; "stroke-width"?: number } {
+  if (strongZero && value === 0) return { stroke: "var(--d-strong)", "stroke-width": 1.5 };
+  if (measures.gridColor) return { stroke: measures.gridColor };
+  return { stroke: value === scale.minimum ? "var(--d-axis)" : "var(--d-grid)" };
+}
+
+/** The gridlines with their numbers, and the dashed line at the value a chart compares with. */
+export function drawValueAxis(svg: Shape, axis: ValueAxis, { left, right, y }: Geometry) {
+  const { scale, measures, format, baseline } = axis;
+  const { size, gap } = measures.valueText ?? { size: 11, gap: 6 };
+  scale.ticks.forEach((value) => {
+    svg.children.push(shape("line", { x1: left, x2: right, y1: y(value), y2: y(value), ...gridlineLook(value, axis) }));
+    svg.children.push(labelShape(left - gap, y(value) + 4, format(value, scale.digits, scale.step), { anchor: "end", size }));
+  });
+  if (baseline !== undefined) svg.children.push(shape("line", { x1: left, x2: right, y1: y(baseline), y2: y(baseline), stroke: "var(--d-axis)", "stroke-dasharray": "3 3" }));
+}
+
 /** Approved chart geometry and axis placement. */
 export function dateTickIndexes(dates: string[], width: number, thinnedFrom?: ThinnedFrom) {
   if (!thinnedFrom || thinnedFrom.positions.length !== dates.length) return axisTickIndexes(dates.length, width);
@@ -68,7 +131,7 @@ function calendarDateTicks(dates: string[], width: number): DateTick[] {
 }
 
 /** Observation axes keep their approved labels; daily histories use calendar months. */
-export function dateAxisTicks(dates: string[], width: number, thinnedFrom?: ThinnedFrom, mode: DateAxis = "observations"): DateTick[] {
+export function dateAxisTicks(dates: string[], width: number, thinnedFrom?: ThinnedFrom, mode: CalendarAxis = "observations"): DateTick[] {
   if (!dates.length) return [];
   if (mode === "years") return annualDateTicks(dates);
   if (mode === "calendar") return calendarDateTicks(dates, width);
@@ -92,8 +155,11 @@ function annualDateTicks(dates: string[]): DateTick[] {
   });
 }
 
+/** Where a date is, and the lower edge of the plot. */
+type DateGeometry = Pick<Geometry, "xDate" | "bottom">;
+
 /** Stagger dense annual labels instead of hiding years or clipping their text. */
-export function drawDateAxis(svg: Shape, ticks: DateTick[], geometry: Geometry, rows = 1) {
+function drawDateAxis(svg: Shape, ticks: DateTick[], geometry: DateGeometry, rows: number) {
   ticks.forEach((tick, index) => {
     let anchor = "middle";
     if (index === 0) anchor = "start";
@@ -102,6 +168,88 @@ export function drawDateAxis(svg: Shape, ticks: DateTick[], geometry: Geometry, 
     svg.children.push(labelShape(geometry.xDate(tick.date), labelY, tick.text, { anchor }));
   });
 }
+
+function isNewMonth(date: string, index: number, dates: string[]): boolean {
+  return index === 0 || date.slice(0, 7) !== dates[index - 1].slice(0, 7);
+}
+
+/** Write as many of the names as fit, from the first one on, each centred under its place in the plot. */
+function drawSpacedNames(svg: Shape, ticks: DateTick[], { size, below, spacing, endSpace }: SpacedDates | NamedPositions, { xDate, right, bottom }: DateGeometry & { right: number }) {
+  let previousX = -Infinity;
+  ticks.forEach(({ date, text }) => {
+    const x = xDate(date);
+    if (x - previousX < spacing) return;
+    previousX = x;
+    const nearEnd = endSpace !== undefined && x > right - endSpace;
+    svg.children.push(labelShape(x, bottom + below, text, { anchor: nearEnd ? "end" : "middle", size }));
+  });
+}
+
+/** A named place, and the day that stands for it in the drawing. */
+export type NamedPosition = { key: string; name: string; date: string };
+
+/** Everything a chart needs to know about its horizontal axis. */
+export type HorizontalAxis = {
+  xDate: Geometry["xDate"];
+  /** Height for further rows of dates, besides the one that every axis has. */
+  extraHeight: number;
+  /** The places that an axis without dates names, in order. */
+  positions?: NamedPosition[];
+  /** Write the dates under a plot that ends at `bottom`. */
+  draw: (svg: Shape, bottom: number) => void;
+};
+type DateRange = [first: string, last: string];
+type AxisDates = {
+  /** Every date with a value. */
+  dates: string[];
+  /** The first and the last date of the plot. */
+  range: DateRange;
+  /** The dates a calendar axis chooses from, when they are not those with a value. */
+  tickDates?: string[];
+  thinnedFrom?: ThinnedFrom;
+};
+/** The left and the right side of the plot. */
+type Sides = Pick<Geometry, "left" | "right">;
+
+/** Where each date is between the two sides of the plot. */
+export function datePosition([first, last]: DateRange, { left, right }: Sides): Geometry["xDate"] {
+  const firstTime = Date.parse(first);
+  const lastTime = Date.parse(last);
+  return (date) => left + ((Date.parse(date) - firstTime) / (lastTime - firstTime || 1)) * (right - left);
+}
+
+function calendarAxis(mode: CalendarAxis, { dates, range, tickDates = dates, thinnedFrom }: AxisDates, sides: Sides): HorizontalAxis {
+  const width = sides.right - sides.left;
+  const ticks = dateAxisTicks(tickDates, width, thinnedFrom, mode);
+  // An axis of years reaches past the values to whole years, and names each of them, in several rows when they are many.
+  const yearly = mode === "years";
+  const xDate = datePosition(yearly ? [ticks[0].date, ticks.at(-1)!.date] : range, sides);
+  const rows = yearly ? Math.max(1, Math.ceil(((ticks.length - 1) * 66) / width)) : 1;
+  return { xDate, extraHeight: (rows - 1) * 16, draw: (svg, bottom) => drawDateAxis(svg, ticks, { xDate, bottom }, rows) };
+}
+
+function spacedTicks({ monthly }: SpacedDates, dates: string[]): DateTick[] {
+  const named = monthly ? dates.filter(isNewMonth) : dates;
+  return named.map((date) => ({ date, text: monthText(date) }));
+}
+
+function positionTicks({ positions }: NamedPositions): DateTick[] {
+  return positions.flatMap(({ axisText }, index) => (axisText === undefined ? [] : [{ date: positionDay(index), text: axisText }]));
+}
+
+function namedPositions({ positions }: NamedPositions): NamedPosition[] {
+  return positions.flatMap(({ key, name }, index) => (name === undefined ? [] : [{ key, name, date: positionDay(index) }]));
+}
+
+/** The horizontal axis that a chart asks for. */
+export function horizontalAxis(setting: DateAxis = "observations", axisDates: AxisDates, sides: Sides): HorizontalAxis {
+  if (typeof setting === "string") return calendarAxis(setting, axisDates, sides);
+  const xDate = datePosition(axisDates.range, sides);
+  const ticks = setting.kind === "positions" ? positionTicks(setting) : spacedTicks(setting, axisDates.dates);
+  const positions = setting.kind === "positions" ? namedPositions(setting) : undefined;
+  return { xDate, extraHeight: 0, positions, draw: (svg, bottom) => drawSpacedNames(svg, ticks, setting, { xDate, right: sides.right, bottom }) };
+}
+
 /** Approved chart geometry and axis placement. */
 export function endLabelPositions(ends: { text: string; y: number }[], top: number, bottom: number, gap = 36) {
   const placements: { nameLines: string[]; labelY: number }[] = [];
@@ -131,7 +279,7 @@ export function endLabelHorizontalPosition(endX: number, right: number, textWidt
 
 export function drawEndLabels(svg: Shape, lines: RenderLine[], geometry: Geometry, gap = 36) {
   const { xDate, y, top, bottom, right } = geometry;
-  const ends = lines.map((line) => ({ line, y: y(line.rows.at(-1)![1]) })).sort((a, b) => a.y - b.y);
+  const ends = lines.map((line) => ({ line, y: y(lineEnd(line)[1]) })).sort((a, b) => a.y - b.y);
   const placements = endLabelPositions(
     ends.map((end) => ({ text: end.line.endLabel ?? end.line.name, y: end.y })),
     top,
@@ -139,7 +287,7 @@ export function drawEndLabels(svg: Shape, lines: RenderLine[], geometry: Geometr
     gap,
   );
   ends.forEach((end, index) => {
-    const last = end.line.rows.at(-1)!;
+    const last = lineEnd(end.line);
     const endX = xDate(last[0]);
     const { labelY, nameLines } = placements[index];
     const valueText = end.line.format(last[1]);
@@ -147,6 +295,7 @@ export function drawEndLabels(svg: Shape, lines: RenderLine[], geometry: Geometr
     const { x, anchor } = endLabelHorizontalPosition(endX, right, textWidth, end.line.endLabelAtPoint);
     nameLines.forEach((text, index) => svg.children.push(labelShape(x, labelY - 9 - (nameLines.length - 1 - index) * END_LABEL_LINE_HEIGHT, text, { sans: true, size: 12, anchor })));
     svg.children.push(labelShape(x, labelY + 9, valueText, { size: 13, strong: true, anchor }));
+    if (!showsEndDot(end.line)) return;
     svg.children.push(shape("circle", { cx: endX, cy: end.y, r: 6, fill: "var(--d-surface)" }));
     svg.children.push(shape("circle", { cx: endX, cy: end.y, r: 4, fill: end.line.color }));
   });
@@ -204,13 +353,4 @@ export function clipRowsToDomain(rows: Point[], start: string, end: string, step
     clipped.unshift([start, value]);
   }
   return clipped;
-}
-/** Approved chart geometry and axis placement. */
-export function valueAtDate(rows: Point[], date: string, stepped = false) {
-  const previous = rows.findLast((row) => row[0] <= date);
-  const following = rows.find((row) => row[0] >= date);
-  if (!previous) return following?.[1] ?? 0;
-  if (!following || stepped || previous[0] === date) return previous[1];
-  const ratio = (Date.parse(date) - Date.parse(previous[0])) / (Date.parse(following[0]) - Date.parse(previous[0]));
-  return previous[1] + ratio * (following[1] - previous[1]);
 }

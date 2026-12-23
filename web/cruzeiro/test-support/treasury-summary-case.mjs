@@ -17,7 +17,10 @@ const quotes = [
 ];
 let historyReads = 0;
 mock.module("../../server/snapshot", () => ({
-  readTreasurySummary: async () => ({ generatedAt: "2026-12-17", latestDate: "2026-12-16", quotes, flows: [], currentQuotes: quotes }),
+  readTreasurySummary: async () => ({ generatedAt: "2026-12-17", latestDate: "2026-12-16", quoteDays: ["2026-12-15", "2026-12-16"], quotes, flows: [], currentQuotes: quotes }),
+  readTreasuryDay: async () => {
+    throw new Error("list loaded a day");
+  },
   readTreasuryRelease: async () => {
     historyReads++;
     throw new Error("list loaded history");
@@ -27,7 +30,7 @@ mock.module("../../server/snapshot", () => ({
 const { getTreasuryReleaseAt } = await import("../../server/treasury-prices");
 const summary = await getTreasuryReleaseAt("manifest.json");
 expect(historyReads).toBe(0);
-expect(Object.keys(summary).sort()).toEqual(["bonds", "curve", "flowBondKeys", "generatedAt", "latestDate"]);
+expect(Object.keys(summary).sort()).toEqual(["bonds", "curve", "flowBondKeys", "generatedAt", "latestDate", "quoteDays"]);
 expect(summary.bonds[0].price).toBe(900);
 expect(JSON.stringify(summary)).not.toContain("histories");
 const component = readFileSync(new URL("../components/cached-treasury.tsx", import.meta.url), "utf8");

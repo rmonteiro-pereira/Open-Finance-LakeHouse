@@ -1,27 +1,120 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useState, type CSSProperties, type ReactNode } from "react";
 import { ChartPlot, useVisiblePlot } from "./chart-plot";
-import { chartSettings, isHistoryChart, type SeriesChartProps } from "./chart-settings";
+import { CHANGE_BARS_HEIGHT, chartSettings, isHistoryChart, lineColor, windowMeasures, type ChangeBarsSettings, type ChartInteractions, type ChartLine, type SeriesChartProps } from "./chart-settings";
 import { shiftMonths, type Point } from "../domain/numbers";
 
 /** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
 const legendNames: Record<string, string> = { selic_meta: "Meta Selic" };
 
-/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. */
-export function Chart({ firstDrawing, ...props }: SeriesChartProps & { firstDrawing?: string }) {
-  const { lines, title, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel } = props;
-  const hasPoints = lines.some((line) => line.points.length);
+/** A dashed line shows its pattern, so that the legend does not depend on colour. */
+function LegendSample({ line, index }: { line: ChartLine; index: number }) {
+  const color = lineColor(line, index);
+  if (!line.dash) return <i style={{ background: color }} />;
+  return (
+    <svg width={22} height={10} aria-hidden="true">
+      <line x1={0} x2={22} y1={5} y2={5} stroke={color} strokeWidth={line.width ?? 2.5} strokeDasharray={line.dash} />
+    </svg>
+  );
+}
+
+function plotHeights(wide: number, phone: number): CSSProperties {
+  return { "--plot-height": `${wide}px`, "--phone-plot-height": `${phone}px` } as CSSProperties;
+}
+
+/** The heights the page keeps free until the browser draws, one for each kind of window. A chart without a height of its own takes them from the style sheet. */
+function reservedHeights({ title, compact, bars, measures, phoneMeasures }: SeriesChartProps): CSSProperties | undefined {
+  const ownHeights = [measures?.height, measures?.mediumHeight, phoneMeasures?.height];
+  if (bars || ownHeights.every((height) => height === undefined)) return undefined;
+  const settings = { history: isHistoryChart(title), compact, measures, phoneMeasures };
+  const heights = plotHeights(windowMeasures(settings, "wide").height, windowMeasures(settings, "phone").height);
+  if (measures?.mediumHeight === undefined) return heights;
+  return { ...heights, "--medium-plot-height": `${measures.mediumHeight}px` } as CSSProperties;
+}
+
+type ChartProps = SeriesChartProps &
+  ChartInteractions & {
+    firstDrawing?: string;
+    /** The names of several lines above the plot. A page that turns it off has to name every line in its own legend, in text. */
+    legend?: boolean;
+  };
+
+/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. `onChooseDot` lets people choose a dot, `onPointDot` tells which one they read, and `annotations.chosenDot` shows the choice. `onChoosePosition` lets them choose a named place of the axis, and `sharedMarker` links the chart to others. */
+export function Chart({ firstDrawing, onChooseDot, onPointDot, onChoosePosition, sharedMarker, legend = true, ...props }: ChartProps) {
+  const {
+    lines,
+    title,
+    bars,
+    band,
+    marks,
+    compact,
+    valueScale,
+    valueSuffix,
+    dateAxis,
+    currencyAxis,
+    trimAxisDecimals,
+    dateDomain,
+    endLabelGap,
+    unavailableLabel,
+    minusSign,
+    annotations,
+    measures,
+    phoneMeasures,
+  } = props;
+  const hasPoints = lines.some((line) => line.points.length || line.dots?.length);
   const history = isHistoryChart(title);
+  const ownHeights = reservedHeights(props);
   const load = useCallback(async () => {
     if (bars) {
       const { drawBars } = await import("./chart-bars");
       return (host: HTMLDivElement) => drawBars(host, lines[0].key, lines[0].points);
     }
     const { drawSeriesChart } = await import("./chart-rendering");
-    const settings = chartSettings({ title, lines, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel });
-    return (host: HTMLDivElement) => drawSeriesChart(host, settings);
-  }, [title, lines, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel]);
+    const settings = chartSettings({
+      title,
+      lines,
+      band,
+      marks,
+      compact,
+      valueScale,
+      valueSuffix,
+      dateAxis,
+      currencyAxis,
+      trimAxisDecimals,
+      dateDomain,
+      endLabelGap,
+      unavailableLabel,
+      minusSign,
+      annotations,
+      measures,
+      phoneMeasures,
+    });
+    return (host: HTMLDivElement) => drawSeriesChart(host, settings, { onChooseDot, onPointDot, onChoosePosition, sharedMarker });
+  }, [
+    title,
+    lines,
+    bars,
+    band,
+    marks,
+    compact,
+    valueScale,
+    valueSuffix,
+    dateAxis,
+    currencyAxis,
+    trimAxisDecimals,
+    dateDomain,
+    endLabelGap,
+    unavailableLabel,
+    minusSign,
+    annotations,
+    measures,
+    phoneMeasures,
+    onChooseDot,
+    onPointDot,
+    onChoosePosition,
+    sharedMarker,
+  ]);
   return (
     <>
       {bars && (
@@ -34,11 +127,11 @@ export function Chart({ firstDrawing, ...props }: SeriesChartProps & { firstDraw
           </span>
         </div>
       )}
-      {lines.length > 1 && (
+      {legend && lines.length > 1 && (
         <div className="legend">
           {lines.map((item, index) => (
             <span key={item.key}>
-              <i style={{ background: index === 0 ? "var(--d-c1)" : "var(--d-neutral)" }} />
+              <LegendSample line={item} index={index} />
               {(band && legendNames[item.key]) || item.name}
             </span>
           ))}
@@ -47,9 +140,58 @@ export function Chart({ firstDrawing, ...props }: SeriesChartProps & { firstDraw
       {!hasPoints && !bars ? (
         <div className="plot">Não há valores neste período. Escolha outro período.</div>
       ) : (
-        <ChartPlot className="plot" load={load} data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"} data-key={lines[0]?.key} data-reserve data-history={history || undefined} firstDrawing={firstDrawing} />
+        <ChartPlot
+          className="plot"
+          load={load}
+          data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"}
+          data-key={lines[0]?.key}
+          data-reserve
+          data-history={history || undefined}
+          data-measured={ownHeights ? true : undefined}
+          data-medium-height={ownHeights && measures?.mediumHeight !== undefined ? true : undefined}
+          style={ownHeights}
+          firstDrawing={firstDrawing}
+        />
       )}
     </>
+  );
+}
+
+/**
+ * Explains the decisions marked under a chart. It has one text for changes and one for signs, and the style sheet shows the one that the drawing uses.
+ * It has to come right after the chart. Its children come first, for what else the chart marks.
+ */
+export function DecisionKey({ children }: { children?: ReactNode }) {
+  return (
+    <p className="meta decision-key">
+      {children}Marcas no pé: Copom. <span data-key="signs">▲ subiu, ▼ caiu, – manteve. A mudança em pontos-base aparece ao apontar a data.</span>
+      <span data-key="numbers">Mudança da Selic em pontos-base.</span>
+    </p>
+  );
+}
+
+/** The changes between two days as bars with their values, to stand under the chart that shows the days. */
+export function ChangeBars({ changes, dateDomain, measures, phoneMeasures, title, subtitle }: ChangeBarsSettings) {
+  const load = useCallback(async () => {
+    const { drawChangeBars } = await import("./chart-bars");
+    return (host: HTMLDivElement) => drawChangeBars(host, { changes, dateDomain, measures, phoneMeasures, title, subtitle });
+  }, [changes, dateDomain, measures, phoneMeasures, title, subtitle]);
+  if (!changes.length) return <div className="plot">Sem cotação coincidente para comparar.</div>;
+  return <ChartPlot className="plot" load={load} data-chart="changes" data-reserve data-measured style={plotHeights(CHANGE_BARS_HEIGHT, CHANGE_BARS_HEIGHT)} />;
+}
+
+/**
+ * The chance of one decision as a bar from 0 to 100, with a tick at an earlier chance.
+ * It is hidden from assistive technology: write both numbers beside it.
+ */
+export function ChanceBar({ chance, earlier = null }: { chance: number | null; earlier?: number | null }) {
+  const share = (value: number) => `${Math.max(0, Math.min(100, value))}%`;
+  return (
+    <svg width="100%" height={10} aria-hidden="true" style={{ display: "block", marginTop: 3, overflow: "visible" }}>
+      <rect width="100%" height={10} fill="var(--d-elev)" />
+      {chance !== null && <rect width={share(chance)} height={10} fill="var(--d-c3)" />}
+      {earlier !== null && <rect x={share(earlier)} y={-3} width={2} height={16} fill="var(--d-text)" />}
+    </svg>
   );
 }
 

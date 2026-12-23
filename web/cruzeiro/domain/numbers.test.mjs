@@ -14,6 +14,11 @@ import {
   roundAxis,
   shiftMonths,
   yearTotal,
+  basisPointChange,
+  basisPointText,
+  basisPointUnit,
+  priceText,
+  rateText,
 } from "./numbers";
 
 const irregular = [
@@ -231,4 +236,52 @@ test("scaled flow ticks keep the currency unit and only the decimals needed by t
   const digits = Math.min(axisTickDigits(2.5), axisTickDigits(5));
   expect(`${formatValue("brl", 5, digits)} mi`).toBe("R$ 5 mi");
   expect(formatValue("brl", 30, axisTickDigits(30))).toBe("R$ 30");
+});
+
+test("changes in basis points are whole, with a sign that is not a hyphen", async () => {
+  const { formatValue, signedPoints, withMinusSign } = await import("./numbers");
+  expect([25, -25, 0, -0.4, 0.4, -41.6, 1250].map(signedPoints)).toEqual(["+25", "−25", "0", "0", "0", "−42", "+1.250"]);
+  expect(formatValue("basis_points", 12)).toBe("+12 pontos-base");
+  expect(formatValue("basis_points", -12.2, 1)).toBe("−12 pontos-base");
+  expect(formatValue("basis_points", 0)).toBe("0 pontos-base");
+  expect(formatValue("basis_points", NaN)).toBe("sem dado");
+  expect(["-1,50%", "1,50%", "R$ -5,00", "+12 pontos-base", "−42 pontos-base"].map(withMinusSign)).toEqual(["−1,50%", "1,50%", "R$ −5,00", "+12 pontos-base", "−42 pontos-base"]);
+});
+
+test("a change in basis points is rounded from the published decimals, with halves away from zero", () => {
+  expect(basisPointChange(13.6, 14.96)).toBe(-136);
+  expect(basisPointChange(1.005, 1)).toBe(1);
+  expect(basisPointChange(1, 1.005)).toBe(-1);
+  expect(basisPointChange(1.0049, 1)).toBe(0);
+  expect(basisPointChange(0.05, -0.05)).toBe(10);
+  expect(Object.is(basisPointChange(1, 1.0049), 0)).toBe(true);
+  expect(basisPointChange(null, 1)).toBeNull();
+  expect(basisPointChange(1, undefined)).toBeNull();
+});
+
+test("a rate that is not a number gives no change", () => {
+  for (const missing of [NaN, Infinity, -Infinity]) {
+    expect(basisPointChange(missing, 1)).toBeNull();
+    expect(basisPointChange(1, missing)).toBeNull();
+  }
+});
+
+test("rates written with an exponent are compared by their value", () => {
+  expect(String(1e-7)).toContain("e");
+  expect(basisPointChange(1e-7, 0)).toBe(0);
+  expect(basisPointChange(0.01, 1e-7)).toBe(1);
+  expect(basisPointChange(-1e-7, 0.005)).toBe(-1);
+  expect(basisPointChange(1.5e21, 1.5e21)).toBe(0);
+  expect(basisPointChange(2e21, 1e21)).toBe(1e23);
+});
+
+test("only one basis point is singular", () => {
+  expect([1, -1, 0, 2].map(basisPointUnit)).toEqual(["ponto-base", "ponto-base", "pontos-base", "pontos-base"]);
+});
+
+test("rates, prices and changes are written the same way on every rate page", () => {
+  expect([13.6, -0.02, null].map(rateText)).toEqual(["13,60%", "−0,02%", "sem dado"]);
+  expect([1043.98, -12.3, undefined].map(priceText)).toEqual(["R$\u00a01.043,98", "R$\u00a0−12,30", "sem dado"]);
+  expect([25, -1, 0, null, NaN].map(basisPointText)).toEqual(["+25 pontos-base", "−1 ponto-base", "0 pontos-base", "sem dado", "sem dado"]);
+  expect(formatValue("basis_points", 1)).toBe("+1 ponto-base");
 });

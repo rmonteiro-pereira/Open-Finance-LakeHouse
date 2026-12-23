@@ -1,18 +1,30 @@
 """Extract the approved shell, catalog and series styles without changing declarations.
 
 Usage: python port_styles.py MOCK_DIRECTORY [--public-only]
+       python port_styles.py APPROVED_RATE_CURVE_HTML --rate-pages
+       python port_styles.py APPROVED_BONDS_HTML --rate-pages bonds
 Requires tinycss2. Run only when deliberately updating the frozen presentation.
 """
 
 import json
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import tinycss2
 
 SELECTORS = Path(__file__).parent / "approved-style-selectors.json"
 ALLOWED = set(json.loads(SELECTORS.read_text()))
+RATE_PAGE_SELECTORS = Path(__file__).parent / "rate-page-style-selectors.json"
+RATE_PAGE_SCOPE = ".curve-screen"
+BONDS_PAGE_SELECTORS = Path(__file__).parent / "bonds-page-style-selectors.json"
+BONDS_PAGE_SCOPE = ".titles-screen"
+# The page has the site's own select, which is a button, where the approved file has the browser's.
+BONDS_PAGE_RENAMED = {
+    ".titles-screen select": ".titles-screen button.select",
+    ".titles-screen #add-bond": ".titles-screen #history-comparison button.select",
+}
 
 
 def select_rules(content: str) -> str:
@@ -123,8 +135,95 @@ def matching_rules(content: str, pattern: str) -> str:
     return "\n".join(selected) + "\n"
 
 
+def scoped_selectors(prelude: str, allowed: set[str]) -> list[str]:
+    """Keep the shared selectors of one rule and limit each to the rate pages.
+
+    `:where()` adds no specificity, so the approved cascade keeps its result.
+    """
+    selectors = [" ".join(selector.split()) for selector in prelude.split(",")]
+    kept = [selector for selector in selectors if selector in allowed]
+    return [
+        selector
+        if selector.startswith(RATE_PAGE_SCOPE)
+        else f":where({RATE_PAGE_SCOPE}) {selector}"
+        for selector in kept
+    ]
+
+
+def bonds_page_selectors(prelude: str, common: set[str]) -> list[str]:
+    """Keep the bonds page's own selectors, and limit the common ones it needs to that page.
+
+    One class takes the place of another, so the approved cascade keeps its result.
+    """
+    kept = []
+    for selector in (" ".join(part.split()) for part in prelude.split(",")):
+        if BONDS_PAGE_SCOPE in selector:
+            kept.append(BONDS_PAGE_RENAMED.get(selector, selector))
+        elif selector in common and selector.startswith(RATE_PAGE_SCOPE):
+            kept.append(selector.replace(RATE_PAGE_SCOPE, BONDS_PAGE_SCOPE, 1))
+        elif selector in common:
+            kept.append(f":where({BONDS_PAGE_SCOPE}) {selector}")
+    return kept
+
+
+def rate_rules(
+    content: str, choose_selectors: Callable[[str], list[str]], *, keep_animations: bool
+) -> str:
+    """Select the rules with a chosen selector, in their approved order."""
+    selected = []
+    for rule in tinycss2.parse_stylesheet(content, skip_comments=True, skip_whitespace=True):
+        if rule.type == "qualified-rule":
+            selectors = choose_selectors(tinycss2.serialize(rule.prelude))
+            if selectors:
+                body = tinycss2.serialize(rule.content)
+                selected.append(",\n".join(selectors) + " {" + body + "}")
+        elif rule.type == "at-rule" and rule.lower_at_keyword == "keyframes" and keep_animations:
+            selected.append(tinycss2.serialize([rule]))
+        elif rule.type == "at-rule" and rule.lower_at_keyword == "media":
+            nested = rate_rules(
+                tinycss2.serialize(rule.content), choose_selectors, keep_animations=keep_animations
+            )
+            if nested.strip():
+                selected.append("@media" + tinycss2.serialize(rule.prelude) + "{\n" + nested + "}")
+    return "\n".join(selected) + "\n"
+
+
+def approved_rate_rules(approved_page: Path) -> str:
+    """The rules of an approved rate page, without the cascade of the whole site that comes before them."""
+    css = re.search(r"<style>(.*?)</style>", approved_page.read_text(), re.DOTALL)[1]
+    return css[css.index(f"{RATE_PAGE_SCOPE} {{") :]
+
+
+def rate_page_styles(approved_page: Path) -> None:
+    """Extract the styles of the shared rate page parts from the approved curve page."""
+    allowed = set(json.loads(RATE_PAGE_SELECTORS.read_text()))
+    styles = rate_rules(
+        approved_rate_rules(approved_page),
+        lambda prelude: scoped_selectors(prelude, allowed),
+        keep_animations=True,
+    )
+    directory = Path(__file__).resolve().parents[1] / "app"
+    (directory / "reference-rate-pages.css").write_text(styles)
+
+
+def bonds_page_styles(approved_page: Path) -> None:
+    """Extract the styles that only the bonds page uses from its approved page."""
+    common = set(json.loads(BONDS_PAGE_SELECTORS.read_text()))
+    # The animation of the loading bars is already in the shared file.
+    styles = rate_rules(
+        approved_rate_rules(approved_page),
+        lambda prelude: bonds_page_selectors(prelude, common),
+        keep_animations=False,
+    )
+    directory = Path(__file__).resolve().parents[1] / "app"
+    (directory / "reference-bonds-page.css").write_text(styles)
+
+
 if __name__ == "__main__":
-    if "--public-only" in sys.argv:
+    if "--rate-pages" in sys.argv:
+        extract_styles = bonds_page_styles if "bonds" in sys.argv else rate_page_styles
+        extract_styles(Path(sys.argv[1]))
+    elif "--public-only" in sys.argv:
         public_screen_styles(Path(sys.argv[1]))
     else:
         port_styles(Path(sys.argv[1]))

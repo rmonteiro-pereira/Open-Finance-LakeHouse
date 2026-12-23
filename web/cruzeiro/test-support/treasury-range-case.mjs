@@ -67,6 +67,7 @@ try {
     }
     const summary = await readTreasurySummary("manifest");
     expect(summary.latestDate).toBe("2026-12-16");
+    expect(summary.quoteDays).toEqual(["2026-12-15", "2026-12-16"]);
     expect(summary.currentQuotes.map((quote) => quote.bond_key)).toEqual(["LFT:2030-03-01"]);
     expect(summary.quotes.some((quote) => quote.bond_key === "LTN:2028-01-01")).toBe(true);
   }
