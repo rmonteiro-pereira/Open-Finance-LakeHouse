@@ -64,14 +64,14 @@ export function LoadingDay({ id = "day" }: { id?: string }) {
   );
 }
 
-/** A named row of options inside `LoadingControls`. */
-export function LoadingOptions({ label, options }: { label: string; options: string[] }) {
+/** A named row of options inside `LoadingControls`. The id is that of the same row on the loaded page. */
+export function LoadingOptions({ label, options, id }: { label: string; options: string[]; id?: string }) {
   return (
     <div className="control">
       <span>
         <LoadingText>{label}</LoadingText>
       </span>
-      <div className="options">
+      <div className="options" id={id}>
         {options.map((option) => (
           <LoadingButton key={option}>{option}</LoadingButton>
         ))}

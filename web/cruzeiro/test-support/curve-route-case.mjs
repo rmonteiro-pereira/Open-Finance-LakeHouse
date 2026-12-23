@@ -98,6 +98,8 @@ async function open(query = {}) {
   charts.length = 0;
   bars.length = 0;
   const html = renderToStaticMarkup(await resolved(await route({ searchParams: Promise.resolve(query) })));
+  // Every state names its source, because the footer credits the one that the page names.
+  expect(html).toMatch(/class="curve-screen curve-page" data-source="(di|tesouro)" aria-busy="(true|false)"/);
   return { html, text: html.replace(/<[^>]+>/g, "") };
 }
 const idsOf = (html) => [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
@@ -256,6 +258,15 @@ expect(futures.text).toContain("a tela usa contratos de juro real (DAP) com mais
 expect(chartNamed("Taxas por vencimento").lines[0].dots[1].details).toEqual(["Prefixada: 21,00% · 34.567 contratos"]);
 expect(chartNamed("Taxas por vencimento").lines[2].dots[0].details).toEqual(["Inflação implícita: 11,00%"]);
 expect(chartNamed("Taxa do vencimento por dia").annotations.tooltipLines[0].noteAt("2026-12-18")).toBe(" · 34.567 contratos");
+
+// The page of the Tesouro, which credits only the Tesouro, has no number of a contract, even when the release has them.
+const withoutTreasury = releases.tesouro;
+releases.tesouro = { days: DAYS, slopes: SLOPES, daysWithoutReal: 0, hasFailed: false };
+const beside = await open({ source: "tesouro" });
+expect(beside.html).toContain('data-source="tesouro"');
+expect(beside.text).toContain("Tesouro Direto: taxas de venda dos títulos públicos em 18/12/2026.");
+expect(beside.text).not.toMatch(/21,00%|34\.567|DI1/);
+releases.tesouro = withoutTreasury;
 
 const REASON = "O arquivo da B3 deste dia veio sem os contratos de DAP.";
 const withoutDap = await open({ day: DAY_WITHOUT_DAP });
