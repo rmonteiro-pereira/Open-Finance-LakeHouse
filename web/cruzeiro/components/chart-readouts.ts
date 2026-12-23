@@ -55,6 +55,8 @@ function latestRow({ rows }: ReadLine, date: string): Point | undefined {
 /** The tooltip stops at each date or named place and reads every line there, and the decision of that date. */
 function axisReadout({ readLines, frame, options }: DrawnParts, stops: AxisStop[]): Readout {
   const { unavailableLabel, tooltipLines, annotations = {} } = options;
+  const { decisions: marked, toldDecisions = [] } = annotations;
+  const decisionsFirst = !marked || marked.detailFirst;
   function valuesAt(date: string): TooltipText[] {
     if (tooltipLines) return tooltipLines.map((line) => readValue(line, rowAt(line, date), unavailableLabel));
     return readLines.map((line) => readValue(line, latestRow(line, date), unavailableLabel));
@@ -62,8 +64,8 @@ function axisReadout({ readLines, frame, options }: DrawnParts, stops: AxisStop[
   function describe(index: number): TooltipText[] {
     const { date, name } = stops[index];
     const title = { text: name, strong: true };
-    const decisions = (annotations.decisions?.marks ?? []).filter((mark) => mark.date === date).map(({ detail }) => ({ text: detail }));
-    return annotations.decisions?.detailFirst ? [title, ...decisions, ...valuesAt(date)] : [title, ...valuesAt(date), ...decisions];
+    const decisions = (marked?.marks ?? toldDecisions).filter((mark) => mark.date === date).map(({ detail }) => ({ text: detail }));
+    return decisionsFirst ? [title, ...decisions, ...valuesAt(date)] : [title, ...valuesAt(date), ...decisions];
   }
   return { x: (index) => frame.xDate(stops[index].date), count: stops.length, describe, dates: stops.map(({ date }) => date) };
 }

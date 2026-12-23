@@ -322,6 +322,13 @@ test("the tooltip can read other lines than those of the chart, only at their ow
   expect(inspector.describe(1).map((part) => part.text)).toEqual(["11/01/2025", "Copom: −25 pontos-base", "Tesouro A: -2,00%", "Preço de venda: sem dado"]);
 });
 
+test("a chart beside the one with the decisions says them without marking them", () => {
+  const drawing = drawingOf([line], { toldDecisions: decisions.marks });
+  expect(drawing.inspector.describe(1).map((part) => part.text)).toEqual(["11/01/2025", "Copom: −25 pontos-base", "Taxa inventada: -2,00%"]);
+  expect(drawing.svg.attributes["data-decision-text"]).toBeUndefined();
+  expect(decisionTexts(drawing)).toEqual([]);
+});
+
 test("the server's first drawing has every mark", () => {
   const valueRange = { points: line.points.map(([date]) => [date, 0, 2]), stepped: true };
   const annotations = { shadeBelowZero: true, dayMark: { date: "2025-01-11", text: "11/01/2025" }, chosenDot: "x", decisions, valueRange, endLabels: { placement: "column" } };

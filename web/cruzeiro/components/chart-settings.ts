@@ -127,6 +127,8 @@ export type ChartAnnotations = {
   /** The key of the chosen place of an axis with named positions. It is told to people who hear the chart, and the page shows it. */
   chosenPosition?: string;
   decisions?: DecisionSettings;
+  /** Decisions that the tooltip says before the values, for a chart that does not mark them because the one beside it does. */
+  toldDecisions?: DecisionMark[];
   stepValues?: StepValues;
   valueRange?: ValueRange;
   tooltipLines?: TooltipLine[];
