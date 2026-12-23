@@ -103,11 +103,12 @@ def run_checks(con: "duckdb.DuckDBPyConnection", model: str) -> None:
     logged with a sample, pushed as a DQ metric (same Alertmanager path as the
     bronze gate), and raised. What the error stops is decided in :func:`execute_models`.
     """
-    for check in CHECKS.get(model, []):
+    from ofl.platform.metrics import record_gold_check_failure, record_gold_checks_passed
+
+    checks = CHECKS.get(model, [])
+    for check in checks:
         violations = con.execute(_check_sql(check)).to_arrow_table()
         if violations.num_rows:
-            from ofl.platform.metrics import record_gold_check_failure
-
             record_gold_check_failure(model, check=check, violations=violations.num_rows)
             log.error(
                 "gold_check_failed",
@@ -121,6 +122,8 @@ def run_checks(con: "duckdb.DuckDBPyConnection", model: str) -> None:
                 f"{violations.num_rows} violating row(s)"
             )
         log.info("gold_check_passed", model=model, check=check)
+    if checks:
+        record_gold_checks_passed(model)
 
 
 def configure_minio(con: "duckdb.DuckDBPyConnection") -> None:

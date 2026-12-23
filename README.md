@@ -858,7 +858,8 @@ The parts that make this behave like a system rather than a set of scripts:
   recomputation (calendar-interval `product()` vs the mart's row-window `exp/sum/ln`). A
   violation fails the gold task and pushes the same DQ metrics the bronze gate does. The marts in
   `SELF_WITHHELD_MARTS` (today `mart_copom_decisions`) are the exception: a violation holds back only
-  that mart, whose last good version stays, and the rest of the run and the publication go on.
+  that mart, whose last good version stays, and the rest of the run and the publication go on. The
+  metrics of a mart clear on its next build that passes.
 - **Per-series observability.** Ingest pods push `ofl_series_last_success_timestamp_seconds` (the
   latest landed *data* date, not wall-clock), plus DQ and failure gauges, keyed by
   `{series, source, domain, cadence}` — the same series key joins Prometheus, OpenMetadata and the
