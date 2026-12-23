@@ -438,7 +438,8 @@ def test_a_slice_with_an_unknown_input_is_skipped_and_the_rest_is_published(
 ):
     monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
     _create_copom(con)
-    del registry.series[removed]
+    # The registry is loaded once for every test, so what is taken out has to come back.
+    monkeypatch.delitem(registry.series, removed)
     manifest = _publish(con, tmp_path, registry, run_id="r1")
     assert {"name": "mart_copom_meeting_daily", "reason": "missing"} in manifest["skipped"]
     assert list(tmp_path.rglob("mart_copom_meeting_daily*")) == []
