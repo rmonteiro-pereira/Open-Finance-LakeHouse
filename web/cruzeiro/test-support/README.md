@@ -61,8 +61,18 @@ bun web/cruzeiro/test-support/bonds-fixture.mjs TITULOS_HTML web/cruzeiro/domain
 
 ```sh
 PYTHONPATH=. python web/cruzeiro/test-support/bonds_snapshot.py TITULOS_HTML DIRETORIO_DE_SAIDA
-python -m http.server 8766 --bind 127.0.0.1 --directory DIRETORIO_DE_SAIDA
+bun web/cruzeiro/test-support/release-server.mjs DIRETORIO_DE_SAIDA 8766
 ```
+
+`release-server.mjs` atende pedidos de partes de um arquivo, como o servidor de produção. O servidor simples do Python devolve sempre o arquivo inteiro e esconde o custo real de cada leitura.
+
+`bond_day_files.py` escreve em `bond-day-files/` três tabelas inventadas, com os grupos de linhas do publicador, para `bonds-range-case.mjs` contar os pedidos de um dia. Requer DuckDB.
+
+```sh
+PYTHONPATH=. python web/cruzeiro/test-support/bond_day_files.py web/cruzeiro/test-support/bond-day-files
+```
+
+`measure-bond-day.mjs DIRETORIO_DA_PUBLICACAO [DIAS]` mede a primeira visita a um dia, sem nada em cache, com e sem a fatia na ordem dos dias: tempo, pedidos e bytes. Execute com `taskset -c 0` para usar uma só CPU. Falha quando a pior visita passa de 2 segundos.
 
 `measure-bonds-page.mjs ORIGEM` mede os dados que a página envia ao navegador, em um build de produção, e falha quando a abertura passa de 60 kB.
 
