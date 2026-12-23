@@ -11,6 +11,7 @@ from ofl.attribution import attribution
 from ofl.cruzeiro.snapshot_contract import Manifest
 from ofl.publish import (
     MART_INPUTS,
+    SCREEN_ONLY_SLICES,
     SITE_SLICES,
     UNRELEASED_MARTS,
     LocalTarget,
@@ -107,7 +108,26 @@ def _create_futures(con):
         con.execute(f"CREATE TABLE {mart} AS {select}")
 
 
-def test_the_curves_of_b3_futures_leave_only_as_slices_for_the_screen(con, tmp_path, registry):
+def test_a_publication_writes_nothing_of_the_curves_of_b3_futures(con, tmp_path, registry):
+    assert set(FUTURES_TABLES) <= UNRELEASED_MARTS
+    _create_futures(con)
+    _publish(con, tmp_path, registry, run_id="r1")
+
+    written = [path for path in tmp_path.rglob("*") if path.is_file()]
+    assert written
+    assert [path for path in written if "rate_futures" in path.name] == []
+    for path in written:
+        assert b"rate_futures" not in path.read_bytes(), path
+
+
+def test_the_files_that_the_public_address_must_refuse_are_those_with_b3_data():
+    assert set(SCREEN_ONLY_SLICES) == {"mart_equity_daily", *FUTURES_TABLES}
+
+
+def test_once_released_the_curves_of_b3_futures_leave_only_as_slices_for_the_screen(
+    con, tmp_path, registry, monkeypatch
+):
+    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
     _create_futures(con)
     manifest = _publish(con, tmp_path, registry, run_id="r1")
 
@@ -128,6 +148,7 @@ def test_the_curves_of_b3_futures_leave_only_as_slices_for_the_screen(con, tmp_p
 def test_a_slice_without_a_source_column_refuses_a_mart_of_several_sources(
     con, tmp_path, registry, monkeypatch
 ):
+    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
     _create_futures(con)
     monkeypatch.setitem(MART_INPUTS, "mart_rate_futures_daily", ("b3_deriv_quotes", "b3_oi"))
     manifest = _publish(con, tmp_path, registry, run_id="r1")

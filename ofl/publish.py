@@ -28,8 +28,9 @@ offered for download. Raw observations are exported for ``open`` series only.
 site to show (``SITE_SLICES``), in more than one file when the site reads them in more than one order. The slice is uploaded so the site can read it, but the manifest
 lists it as ``derived`` with ``download: false``, so the API does not offer it as a download. The
 file itself can still be read by anyone who knows its path in the public bucket.
-Today this covers the Tesouro Direto quotes, and from B3 the daily COTAHIST prices and the curves of the DI1 and DAP
-futures, which the owner publishes as non-commercial use. The address that anyone can read must refuse the files with B3's data.
+Today this covers the Tesouro Direto quotes and the daily B3 COTAHIST prices, which the owner publishes as non-commercial
+use. The slices with the curves of B3's DI1 and DAP futures are ready and wait in ``UNRELEASED_MARTS``. The address that anyone
+can read must refuse the files with B3's data (``SCREEN_ONLY_SLICES``); ``tools/check_private_slices.py`` checks it.
 
 The target is a bucket (``OFL_PUBLISH_BUCKET``, optional ``OFL_PUBLISH_PREFIX``). By default
 it lives on the lakehouse's own object store, served read-only by the deployment; set
@@ -121,7 +122,14 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
 
 # Marts that no page of the site shows yet, whether their licence allows publication or not.
 # The snapshot does not mention them at all, because the site also lists the marts a snapshot skipped.
-UNRELEASED_MARTS: frozenset[str] = frozenset()
+# The `mart_rate_futures_*` pair leaves this set only after tools/check_private_slices.py has shown that the public
+# address refuses its two files: from then on the publisher uploads them.
+UNRELEASED_MARTS = frozenset(
+    {
+        "mart_rate_futures_curve_terms",
+        "mart_rate_futures_daily",
+    }
+)
 
 
 class SiteSlice(NamedTuple):
@@ -193,6 +201,10 @@ SITE_SLICES: dict[str, SiteSlice] = {
         has_source_column=False,
     ),
 }
+
+# B3's data may be shown on the site and not redistributed, so the address that anyone can read must refuse these files.
+_B3_SOURCES = ("b3_cotahist", "b3_deriv_quotes")
+SCREEN_ONLY_SLICES = tuple(name for name, item in SITE_SLICES.items() if item.source in _B3_SOURCES)
 
 # The column that says how recent a mart is, in order of preference.
 _DATE_COLUMNS = ("date", "trade_date", "month", "meeting_date")

@@ -1,4 +1,4 @@
-"""The curves of B3's futures are for the screen alone: the API and MCP name them as not available and serve no row."""
+"""Once released, the curves of B3's futures are for the screen alone: the API and MCP name them as not available and serve no row."""
 
 import asyncio
 import json
@@ -12,7 +12,9 @@ MARKER = "77.125"
 
 
 @pytest.fixture
-def extra_tables():
+def extra_tables(monkeypatch):
+    # The publisher holds both marts back today. This is the snapshot that it will write when they are released.
+    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
     return (
         "CREATE TABLE mart_rate_futures_curve_terms AS SELECT DATE '2026-12-18' AS trade_date, "
         "5::INTEGER AS term_years, DATE '2032-01-02' AS term_date, 77.125::DOUBLE AS nominal_rate, "

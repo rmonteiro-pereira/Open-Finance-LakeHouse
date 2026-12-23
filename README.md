@@ -229,10 +229,19 @@ Two private marts carry the same curves from B3's futures, computed in [`ofl/rat
 nominal from DI1 and real from DAP. `mart_rate_futures_curve_terms` has the same columns as the Tesouro terms, and a day without
 DAP keeps its nominal rates with empty real ones. `mart_rate_futures_daily` has every contract with its expiry (read from its
 code), business days, settlement rate and contracts traded, the curve it is drawn on that day (`drawn_on_curve`), the implied inflation and the
-forward rate. B3's terms keep both out of every download, the API and MCP. The snapshot carries them as site slices, for the
-screen alone and non-commercial use: the public address must refuse `snapshots/<run>/marts/mart_rate_futures_curve_terms.parquet` and
-`snapshots/<run>/marts/mart_rate_futures_daily.parquet`, as it does the stock prices. New screens read
-these two and not `mart_di_curve_points`, which interpolates in a straight line over calendar days.
+forward rate. B3's terms keep both out of every download, the API and MCP. They are meant for the screen alone, for non-commercial use, as site
+slices that are ready in [`ofl/publish.py`](ofl/publish.py) and **not published yet**: `UNRELEASED_MARTS` holds both back. New screens
+read these two and not `mart_di_curve_points`, which interpolates in a straight line over calendar days.
+
+Releasing them takes three steps, in this order, because from the last one on the files are in the bucket:
+
+1. The public address refuses `snapshots/<run>/marts/mart_rate_futures_curve_terms.parquet` and
+   `snapshots/<run>/marts/mart_rate_futures_daily.parquet`, as it does `mart_equity_daily.parquet`.
+2. `uv run python tools/check_private_slices.py ADDRESS RUN_ID` ends with `OK`. It asks a snapshot that the address already serves for
+   the first bytes of each private file. Each must be refused in another way than a name that does not exist, and an open file must be
+   served. The private files do not have to exist yet.
+3. A separate change takes both marts out of `UNRELEASED_MARTS`. The next publication carries them, and the curve page opens on B3's
+   futures instead of the Tesouro.
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
