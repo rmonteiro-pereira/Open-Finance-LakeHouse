@@ -139,7 +139,7 @@ def test_window_replaces_only_returned_dates(monkeypatch, local_bronze, series_k
 
     def download(file_name, day):
         if day not in days[2:4]:
-            return None
+            raise b3_arquivos.DayWithoutData(b3_arquivos.NoDataReason.NO_FILE)
         return (
             template.replace(b"2026-06-19", str(day).encode())
             .replace(b"6851297", b"9999999")
