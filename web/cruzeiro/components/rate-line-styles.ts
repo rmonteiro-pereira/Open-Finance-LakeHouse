@@ -1,7 +1,7 @@
 import type { ChartLine } from "./chart-settings";
 import type { SwatchLine } from "./line-swatch";
 
-type LineStyle = { swatch: SwatchLine; line: Pick<ChartLine, "color" | "dash" | "width"> };
+export type LineStyle = { swatch: SwatchLine; line: Pick<ChartLine, "color" | "dash" | "width"> };
 
 /** The width of the line that a chart is about, and of the lines it is compared with. */
 export const MAIN_LINE_WIDTH = 2.8;

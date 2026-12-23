@@ -21,6 +21,13 @@ const credits: Credit[] = [
     site: "https://www.b3.com.br/",
   },
   {
+    name: "Banco Central do Brasil, pesquisa Focus",
+    use: "Selic esperada para cada reunião na página do Copom.",
+    licence: "Open Database License (ODbL) 1.0",
+    site: "https://dadosabertos.bcb.gov.br/dataset/expectativas-mercado",
+    licenceFile: "https://opendatacommons.org/licenses/odbl/1-0/",
+  },
+  {
     name: "TradingView Lightweight Charts™ 5.3.0",
     use: "Gráficos de velas, volume e minigráficos da página de ações.",
     licence: "Apache License 2.0",

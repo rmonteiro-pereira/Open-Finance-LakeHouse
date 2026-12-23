@@ -39,7 +39,7 @@ test("list pages gate readiness and bond pages stay one second apart after their
     await lists;
     expect(isWarm()).toBe(true);
     await advance(250);
-    expect(asked).toEqual(["/healthz", "/", "/series", "/acoes", "/renda-fixa", "/renda-fixa/curva", firstBond]);
+    expect(asked).toEqual(["/healthz", "/", "/series", "/acoes", "/renda-fixa", "/renda-fixa/curva", "/renda-fixa/copom", firstBond]);
 
     await advance(5_000);
     expect(asked.at(-1)).toBe(firstBond);
@@ -48,9 +48,9 @@ test("list pages gate readiness and bond pages stay one second apart after their
     await advance(999);
     expect(asked.at(-1)).toBe(firstBond);
     await advance(1);
-    expect(asked.slice(6)).toEqual([firstBond, secondBond]);
+    expect(asked.slice(7)).toEqual([firstBond, secondBond]);
     await advance(1_000);
-    expect(asked.slice(6)).toEqual([firstBond, secondBond]);
+    expect(asked.slice(7)).toEqual([firstBond, secondBond]);
   } finally {
     fetchPage.mockRestore();
   }
@@ -91,8 +91,8 @@ test("the pages that prepare a new release are asked for at intervals, one after
   const fetchPage = spyOn(globalThis, "fetch").mockImplementation(async (url) => {
     asked.push(new URL(url).pathname);
     if (asked.length === 1) return { ok: true, arrayBuffer: () => firstBody.promise };
-    if (asked.length === 3) throw new Error("not listening");
-    if (asked.length === 4) return new Response("error page", { status: 500 });
+    if (asked.length === 4) throw new Error("not listening");
+    if (asked.length === 5) return new Response("error page", { status: 500 });
     return new Response("page");
   });
   const errors = spyOn(console, "error").mockImplementation(() => {});
@@ -114,11 +114,11 @@ test("the pages that prepare a new release are asked for at intervals, one after
     expect(asked).toEqual(["/renda-fixa"]);
     firstBody.resolve();
     await setImmediate();
-    expect(asked).toEqual(["/renda-fixa", "/renda-fixa/curva"]);
+    expect(asked).toEqual(["/renda-fixa", "/renda-fixa/curva", "/renda-fixa/copom"]);
 
     intervals[0].ask();
     await setImmediate();
-    expect(asked.slice(2)).toEqual(["/renda-fixa", "/renda-fixa/curva"]);
+    expect(asked.slice(3)).toEqual(["/renda-fixa", "/renda-fixa/curva", "/renda-fixa/copom"]);
     expect(errors.mock.calls.map(([message, { message: reason }]) => [message, reason])).toEqual([
       ["warm-up of /renda-fixa failed", "not listening"],
       ["warm-up of /renda-fixa/curva failed", "HTTP 500"],
@@ -134,7 +134,7 @@ test("the server starts looking for new releases once its first reads are over, 
   const lastBody = Promise.withResolvers();
   const lastAsked = Promise.withResolvers();
   const fetchPage = spyOn(globalThis, "fetch").mockImplementation(async (url) => {
-    if (new URL(url).pathname !== "/renda-fixa/curva") return new Response("page");
+    if (new URL(url).pathname !== "/renda-fixa/copom") return new Response("page");
     lastAsked.resolve();
     return { ok: true, arrayBuffer: () => lastBody.promise };
   });

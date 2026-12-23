@@ -193,7 +193,7 @@ try {
   rows.eves[0].chance = 140;
   const badEves = publish(everyMart);
   const withBadEves = await getCopomReleaseAt(badEves);
-  expect(withBadEves).toMatchObject({ days: ["2030-12-10", "2030-12-20"], hasFailed: true });
+  expect(withBadEves).toMatchObject({ days: ["2030-12-10", "2030-12-20"], hasFailed: true, canOpen: true });
   expect(withBadEves.eves[0]).toMatchObject({ chance: null, chanceMissing: "not_available" });
   expect(failures()).toEqual([["copom_table_unavailable", "release", "eves"]]);
   expect(lives).toEqual(["max", FAILED_READ_LIFE]);
@@ -216,7 +216,7 @@ try {
   rows.outlooks[0].di_rate = "high";
   startAgain();
   const badOutlooks = publish(everyMart);
-  expect(await getCopomReleaseAt(badOutlooks)).toMatchObject({ days: ["2030-12-09", "2030-12-16", "2030-12-23"], tradeDays: [], hasFailed: true });
+  expect(await getCopomReleaseAt(badOutlooks)).toMatchObject({ days: ["2030-12-09", "2030-12-16", "2030-12-23"], tradeDays: [], hasFailed: true, canOpen: false });
   // The broken table is not asked for again on each day of that release.
   startAgain();
   expect((await getCopomDayAt(badOutlooks, "2030-12-16", "2030-12-13", FOCUS_ONLY)).forecasts).toHaveLength(2);
@@ -248,7 +248,7 @@ try {
 
   // Decisions that cannot be read leave the days, and an effective Selic that cannot be read leaves out the gap.
   lostFiles.add("decisions");
-  expect(await getCopomReleaseAt(publish(everyMart))).toMatchObject({ days: ["2030-12-10", "2030-12-20"], decisions: [], eves: [], hasFailed: true });
+  expect(await getCopomReleaseAt(publish(everyMart))).toMatchObject({ days: ["2030-12-10", "2030-12-20"], decisions: [], eves: [], hasFailed: true, canOpen: false });
   lostFiles.clear();
   startAgain();
   isPreparedReleaseLost = true;

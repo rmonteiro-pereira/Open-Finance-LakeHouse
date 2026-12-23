@@ -4,6 +4,7 @@ Usage: python port_styles.py MOCK_DIRECTORY [--public-only]
        python port_styles.py APPROVED_RATE_CURVE_HTML --rate-pages
        python port_styles.py APPROVED_BONDS_HTML --rate-pages bonds
        python port_styles.py APPROVED_RATE_CURVE_HTML --rate-pages curve
+       python port_styles.py APPROVED_COPOM_HTML --rate-pages copom
 Requires tinycss2. Run only when deliberately updating the frozen presentation.
 """
 
@@ -26,6 +27,9 @@ BONDS_PAGE_RENAMED = {
     ".titles-screen select": ".titles-screen button.select",
     ".titles-screen #add-bond": ".titles-screen #history-comparison button.select",
 }
+COPOM_PAGE_SELECTORS = Path(__file__).parent / "copom-page-style-selectors.json"
+COPOM_PAGE_SCOPE = ".copom-screen"
+COPOM_PAGE_RENAMED = {".copom-screen select": ".copom-screen button.select"}
 CURVE_PAGE_SELECTORS = Path(__file__).parent / "curve-page-style-selectors.json"
 CURVE_PAGE_SCOPE = ".curve-page"
 # The approved page moves this row with a script on narrow screens. The site has it in both places, so it is a class.
@@ -155,20 +159,32 @@ def scoped_selectors(prelude: str, allowed: set[str]) -> list[str]:
     ]
 
 
-def bonds_page_selectors(prelude: str, common: set[str]) -> list[str]:
-    """Keep the bonds page's own selectors, and limit the common ones it needs to that page.
+def own_page_selectors(
+    prelude: str, common: set[str], scope: str, renamed: dict[str, str]
+) -> list[str]:
+    """Keep the selectors with the class of a page, and limit the common ones it needs to that page.
 
     One class takes the place of another, so the approved cascade keeps its result.
     """
     kept = []
     for selector in (" ".join(part.split()) for part in prelude.split(",")):
-        if BONDS_PAGE_SCOPE in selector:
-            kept.append(BONDS_PAGE_RENAMED.get(selector, selector))
+        if scope in selector:
+            kept.append(renamed.get(selector, selector))
         elif selector in common and selector.startswith(RATE_PAGE_SCOPE):
-            kept.append(selector.replace(RATE_PAGE_SCOPE, BONDS_PAGE_SCOPE, 1))
+            kept.append(selector.replace(RATE_PAGE_SCOPE, scope, 1))
         elif selector in common:
-            kept.append(f":where({BONDS_PAGE_SCOPE}) {selector}")
+            kept.append(f":where({scope}) {selector}")
     return kept
+
+
+def bonds_page_selectors(prelude: str, common: set[str]) -> list[str]:
+    """The selectors that the bonds page needs, with the site's own select in the place of the browser's."""
+    return own_page_selectors(prelude, common, BONDS_PAGE_SCOPE, BONDS_PAGE_RENAMED)
+
+
+def copom_page_selectors(prelude: str, common: set[str]) -> list[str]:
+    """The selectors that the Copom page needs, with the site's own select in the place of the browser's."""
+    return own_page_selectors(prelude, common, COPOM_PAGE_SCOPE, COPOM_PAGE_RENAMED)
 
 
 def curve_page_selectors(prelude: str, allowed: set[str]) -> list[str]:
@@ -256,9 +272,35 @@ def curve_page_styles(approved_page: Path) -> None:
     (directory / "reference-curve-page.css").write_text(styles)
 
 
+def without_repeated_rules(css: str) -> str:
+    """The approved Copom page carries the common rules twice. The second copy wins, so the first is left out."""
+    first_rule = css[: css.index("}") + 1]
+    return css[css.rindex(first_rule) :]
+
+
+def copom_page_styles(approved_page: Path) -> None:
+    """Extract the styles that only the Copom page uses from its approved page."""
+    common = set(json.loads(COPOM_PAGE_SELECTORS.read_text()))
+    # The animation of the loading bars is already in the shared file.
+    styles = rate_rules(
+        without_repeated_rules(approved_rate_rules(approved_page)),
+        lambda prelude: copom_page_selectors(prelude, common),
+        keep_animations=False,
+    )
+    # A text that may not wrap would be cut on a narrow screen. The page keeps short texts together with a space that does not break.
+    styles = re.sub(r"\s*white-space: nowrap;", "", styles)
+    styles = re.sub(r"^[^\n{}]*\{\s*\}\n", "", styles, flags=re.MULTILINE)
+    directory = Path(__file__).resolve().parents[1] / "app"
+    (directory / "reference-copom-page.css").write_text(styles)
+
+
 if __name__ == "__main__":
     if "--rate-pages" in sys.argv:
-        page_styles = {"bonds": bonds_page_styles, "curve": curve_page_styles}
+        page_styles = {
+            "bonds": bonds_page_styles,
+            "curve": curve_page_styles,
+            "copom": copom_page_styles,
+        }
         extract_styles = page_styles.get(sys.argv[-1], rate_page_styles)
         extract_styles(Path(sys.argv[1]))
     elif "--public-only" in sys.argv:

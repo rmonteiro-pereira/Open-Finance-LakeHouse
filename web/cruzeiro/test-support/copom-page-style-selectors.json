@@ -1,0 +1,17 @@
+[
+  ".curve-screen .plot",
+  ".curve-screen svg path",
+  ".curve-screen .tip",
+  ".curve-screen .tip span",
+  ".curve-screen table",
+  ".curve-screen table.grid thead th",
+  ".curve-screen table.grid tbody td",
+  ".curve-screen td",
+  ".curve-screen th",
+  ".curve-screen td:first-child",
+  ".curve-screen th:first-child",
+  ".curve-screen td small",
+  ".curve-screen td button",
+  ".history-now",
+  ".history-now b"
+]

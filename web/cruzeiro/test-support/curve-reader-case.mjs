@@ -111,24 +111,24 @@ try {
   ]);
   expect(paths).not.toContain("/large-bonds.parquet");
 
-  // The last sixteen small files are kept. One more pushes out the first, which is then asked for again.
-  const smallFiles = Array.from({ length: 17 }, (_, index) => `small-${index + 1}.parquet`);
+  // The last eighteen small files are kept. One more pushes out the first, which is then asked for again.
+  const smallFiles = Array.from({ length: 19 }, (_, index) => `small-${index + 1}.parquet`);
   const manyFiles = publish(smallFiles.map((path) => ({ ...terms, path })));
   const readFile = (path) => readPublishedTable(manyFiles, { ...CURVE_TABLES.tesouro.terms, isPublished: (mart) => mart.path === path });
-  for (const path of smallFiles.slice(0, 16)) await readFile(path);
+  for (const path of smallFiles.slice(0, 18)) await readFile(path);
   paths = [];
   await readFile("small-1.parquet");
   expect(paths).toEqual([]);
-  await readFile("small-17.parquet");
+  await readFile("small-19.parquet");
   await readFile("small-2.parquet");
   await readFile("small-1.parquet");
-  expect(paths).toEqual(["/small-17.parquet", "/small-1.parquet"]);
+  expect(paths).toEqual(["/small-19.parquet", "/small-1.parquet"]);
 
   // A route with its own copy of the module finds the same files.
   paths = [];
   const otherCopy = await import("../../server/snapshot?copy");
   expect(otherCopy.readPublishedTable).not.toBe(readPublishedTable);
-  expect(await otherCopy.readPublishedTable(manyFiles, { ...CURVE_TABLES.tesouro.terms, isPublished: (mart) => mart.path === "small-17.parquet" })).toHaveLength(2);
+  expect(await otherCopy.readPublishedTable(manyFiles, { ...CURVE_TABLES.tesouro.terms, isPublished: (mart) => mart.path === "small-19.parquet" })).toHaveLength(2);
   expect(paths).toEqual([]);
 
   // A manifest that could not be read is asked for again.

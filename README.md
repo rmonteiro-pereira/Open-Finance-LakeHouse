@@ -265,7 +265,11 @@ or chance has its reason beside it. The option prices are kept as published, so 
 estimate needs the Selic target (`selic_meta`) and an effective rate (`over`) at most five business days old, and the eves need the Focus
 survey per meeting: without it the other two marts are still built.
 They are meant for the screen alone, for non-commercial use, as site slices that are ready in [`ofl/publish.py`](ofl/publish.py) and
-**not published yet** (`UNRELEASED_MARTS`). They are released by the same three steps.
+**not published yet** (`UNRELEASED_MARTS`). They are released by the same three steps. The change that takes them out of
+`UNRELEASED_MARTS` also credits B3's DI futures and Copom options, with the condition of non-commercial use, in two places: `/creditos`
+(`web/cruzeiro/components/credits.tsx`) and the footer of the Copom page (`CopomSourceCredits` in
+`web/cruzeiro/components/treasury-source.tsx`). Until then both name the Banco Central alone, and the Copom page opens on Focus and on the
+decisions, and says "sem dado" for DI and options.
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).

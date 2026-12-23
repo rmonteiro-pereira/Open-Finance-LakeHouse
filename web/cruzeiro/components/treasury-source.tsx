@@ -29,6 +29,11 @@ export function CurveSourceCredits() {
   );
 }
 
+/** The credits of the Copom page. B3 is credited, for non-commercial use, by the change that releases the tables computed from its prices. */
+export function CopomSourceCredits() {
+  return <p className="meta copom-credits">Fonte: Banco Central (Selic e Focus)</p>;
+}
+
 /** Use the series quality wording for daily data more than seven days old. */
 export function TreasuryFreshness({ latestDate, generatedAt, today }: { latestDate: string; generatedAt: string; today: string }) {
   const date = latestDate || generatedAt.slice(0, 10);

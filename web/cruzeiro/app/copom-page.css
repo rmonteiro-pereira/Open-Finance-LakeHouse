@@ -1,0 +1,52 @@
+/*
+ * The approved page moves its controls into the card of the chart with a script on a phone.
+ * Here they are always beside that card, inside an area that has no box of its own on a wide screen.
+ * On a phone the area takes the box of the card, and the parts of the card stand in it with the controls.
+ */
+.copom-screen .copom-main .path-area {
+  display: contents;
+}
+.copom-screen .path-area > :not(.path-card) {
+  grid-column: 1 / -1;
+}
+.copom-screen .path-area > :is(#copom-controls, #notice) {
+  /* The controls stand as near to the cards as to the parts of the page above them. */
+  margin-bottom: -4px;
+}
+@media (max-width: 599px) {
+  .copom-screen .copom-main .path-area.card {
+    display: flex;
+  }
+  .copom-screen .copom-main .path-card {
+    display: contents;
+  }
+  .copom-screen .path-area.card > :is(#copom-controls, #notice) {
+    order: 1;
+    margin-bottom: 0;
+  }
+  .copom-screen .path-area.card .path-note {
+    order: 2;
+  }
+}
+/* "DI (estimativa)" is longer than the approved name of the column, which stands here beside every other one. */
+@media (min-width: 601px) and (max-width: 1100px), (min-width: 1351px) {
+  .curve-screen.copom-screen #meeting-table:not(.many) th:nth-child(5) {
+    width: 15%;
+  }
+}
+/* The phone chart stands between 600 and 1100 px too, where the loading block has the height of a wide screen. */
+@media (min-width: 901px) and (max-width: 1100px) {
+  .copom-screen .path-card .loading-plot {
+    height: var(--loading-plot-phone-height);
+  }
+}
+.copom-screen .loading-chance {
+  display: block;
+  height: 13px;
+}
+/* The buttons inside the table keep their approved size. On a touch screen they grow to 44 px. */
+@media (pointer: coarse) {
+  .curve-screen.copom-screen #meeting-table button {
+    min-height: 44px;
+  }
+}
