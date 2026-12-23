@@ -21,7 +21,8 @@ from ofl.ingestion.b3_arquivos import (
     parse_open_position,
     parse_trade_information,
 )
-from ofl.registry import load_registry
+from ofl.platform.http import collection_run
+from ofl.registry import RequestLimits, load_registry
 
 _OI = (
     "RptDt;TckrSymb;ISIN;Asst;XprtnCd;SgmtNm;OpnIntrst;VartnOpnIntrst;DstrbtnId;"
@@ -113,7 +114,8 @@ def local_bronze(monkeypatch, tmp_path):
     monkeypatch.delenv("OFL_PUSHGATEWAY_URL", raising=False)
     monkeypatch.setattr(landing, "bronze_uri", lambda fact, key: str(tmp_path / key))
     monkeypatch.setattr(landing, "delta_storage_options", dict)
-    return tmp_path
+    with collection_run(RequestLimits()):
+        yield tmp_path
 
 
 @pytest.mark.parametrize("series_key", ["b3_oi", "b3_deriv_quotes"])

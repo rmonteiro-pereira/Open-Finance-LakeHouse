@@ -15,9 +15,9 @@ from __future__ import annotations
 from datetime import date
 
 import polars as pl
-import requests
 
 from ofl.ingestion.landing import land_bronze
+from ofl.platform import http
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -54,7 +54,7 @@ def _normalize(payload: list) -> pl.DataFrame:
 
 
 def fetch_ibge(agregado: int, indicador: int) -> pl.DataFrame:
-    resp = requests.get(IBGE_URL.format(agregado=agregado, indicador=indicador), timeout=60)
+    resp = http.get(IBGE_URL.format(agregado=agregado, indicador=indicador), timeout=60)
     resp.raise_for_status()
     return _normalize(resp.json())
 

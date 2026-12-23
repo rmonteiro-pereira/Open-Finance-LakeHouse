@@ -25,10 +25,10 @@ from datetime import date, timedelta
 from urllib.parse import quote, urlencode
 
 import polars as pl
-import requests
 
 from ofl.business_calendar import business_day_on_or_after
 from ofl.ingestion.landing import land_bronze
+from ofl.platform import http
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -83,7 +83,7 @@ def fetch_focus(extra: dict, since: str | None = None, order_by: str = "Data") -
         }
         # Olinda rejects '+'-encoded spaces in $filter — force %20 via quote_via.
         query = urlencode(params, quote_via=quote)
-        resp = requests.get(f"{url}?{query}", timeout=90)
+        resp = http.get(f"{url}?{query}", timeout=90)
         resp.raise_for_status()
         batch = resp.json().get("value", [])
         rows.extend(batch)

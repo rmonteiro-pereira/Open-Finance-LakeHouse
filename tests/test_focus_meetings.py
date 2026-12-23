@@ -48,7 +48,7 @@ def collect(monkeypatch):
             urls.append(url)
             return _Answer(rows)
 
-        monkeypatch.setattr(bacen_focus.requests, "get", answer)
+        monkeypatch.setattr(bacen_focus.http, "get", answer)
         bacen_focus.ingest_bacen_focus(load_registry().series[KEY])
         return pl.from_arrow(landed[-1]), urls
 

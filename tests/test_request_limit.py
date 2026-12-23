@@ -1,16 +1,32 @@
 """The request limit per run and host. Every answer comes from a fake transport; nothing reaches the network."""
 
 import io
+import json
 import time
+import zipfile
 from collections import Counter
-from urllib.parse import urlsplit
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
 
-from ofl.platform import http
+from ofl import cli, ingestion
+from ofl.ingestion import b3_arquivos, bacen
+from ofl.platform import http, metrics
 from ofl.platform.http import RequestLimitExceeded, collection_run
-from ofl.registry import HostRequestLimit, RequestLimits
+from ofl.registry import HostRequestLimit, RequestLimits, load_registry
+
+FIXTURES = Path(__file__).parent / "fixtures"
+FOCUS_ROW = json.loads((FIXTURES / "copom/focus_selic_sample.json").read_text(encoding="utf-8"))[0]
+FOCUS_PAGES = 4
+TRIES_BEFORE_SUCCESS = 3
+# yfinance opens its own connections, so its two handlers are outside the shared client.
+OUTSIDE_THE_CLIENT = {"yahoo", "b3"}
+HTTP_ERROR = 500
+HTTP_NOT_FOUND = 404
+REGISTRY = load_registry("sources/registry.yml")
+COUNTED_SERIES = [s for s in REGISTRY.active() if s.handler not in OUTSIDE_THE_CLIENT]
 
 
 def _answer(request, status=200, body=b"", headers=None):
@@ -46,6 +62,88 @@ def transport(monkeypatch):
     return fake
 
 
+@pytest.fixture
+def no_landing(monkeypatch):
+    """Drop the collected frames: these tests are about requests, not storage."""
+    for handler in ingestion._HANDLERS.values():
+        monkeypatch.setitem(handler.__globals__, "land_bronze", lambda series, _frame, **_options: {"series": series.key})
+
+
+def _zipped(content):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("data.txt", content)
+    return buffer.getvalue()
+
+
+def _package(request):
+    dataset = parse_qs(urlsplit(request.url).query)["id"][0]
+    names = [s.extra["resource_name"] for s in COUNTED_SERIES if s.handler == "tesouro_flows"] + ["prices"]
+    resources = [{"format": "CSV", "name": name, "url": f"https://www.tesourotransparente.gov.br/{dataset}/{name}"} for name in names]
+    return json.dumps({"result": {"resources": resources}}).encode()
+
+
+def _tesouro_file(request):
+    dataset = urlsplit(request.url).path.split("/")[1]
+    flow = next((s.extra["flow"] for s in COUNTED_SERIES if s.handler == "tesouro_flows" and s.extra["dataset_id"] == dataset), None)
+    if flow is None:
+        return b"Tipo Titulo;Data Vencimento;Data Base\nTesouro Selic;01/03/2029;02/01/2026\n"
+    sample = "recompras_sample.csv" if flow == "buyback" else "vendas_sample.csv"
+    return (FIXTURES / "fixed_income" / sample).read_bytes()
+
+
+def _focus_page(request):
+    skipped = int(parse_qs(urlsplit(request.url).query)["$skip"][0])
+    is_last = skipped // 10_000 == FOCUS_PAGES - 1
+    return json.dumps({"value": [FOCUS_ROW] * (1 if is_last else 10_000)}).encode()
+
+
+class _SourceSites:
+    """The sources on a bad but survivable day: SGS and the B3 portal answer only on the last try."""
+
+    def __init__(self):
+        self.tries = Counter()
+
+    def __call__(self, request):
+        host = urlsplit(request.url).hostname
+        if host == "api.bcb.gov.br":
+            return self._on_the_last_try(request, request.url, b'[{"data": "02/01/2026", "valor": "1.0"}]')
+        if host == "arquivos.b3.com.br":
+            return self._b3_portal(request)
+        return _answer(request, body=self._body(host, request))
+
+    def _on_the_last_try(self, request, key, body):
+        self.tries[key] += 1
+        if self.tries[key] % TRIES_BEFORE_SUCCESS:
+            return _answer(request, HTTP_ERROR)
+        return _answer(request, body=body)
+
+    def _b3_portal(self, request):
+        if "requestname" in request.url:
+            return _answer(request, body=b'{"token": "one-shot"}')
+        return self._on_the_last_try(request, "b3 file", b"not a file the parser reads")
+
+    @staticmethod
+    def _body(host, request):
+        if host == "www.tesourotransparente.gov.br":
+            return _package(request) if "package_show" in request.url else _tesouro_file(request)
+        bodies = {
+            "olinda.bcb.gov.br": _focus_page,
+            "www4.bcb.gov.br": lambda _: _zipped((FIXTURES / "fixed_income/demab_negt_sample.csv").read_bytes()),
+            "bvmf.bmfbovespa.com.br": lambda _: _zipped(b""),
+            "servicodados.ibge.gov.br": lambda _: b"[]",
+            "www.ipeadata.gov.br": lambda _: b'{"value": []}',
+        }
+        return bodies[host](request)
+
+
+@pytest.mark.parametrize("series", COUNTED_SERIES, ids=lambda series: series.key)
+def test_a_daily_run_of_each_source_stays_under_its_limit(series, transport, no_landing):
+    transport.reply = _SourceSites()
+    ingestion.run_ingestion(series)
+    assert transport.sent
+
+
 def test_the_limit_refuses_the_next_request_and_names_the_host(transport):
     with collection_run(RequestLimits(default=2)):
         http.get("https://site.example/1")
@@ -54,6 +152,25 @@ def test_the_limit_refuses_the_next_request_and_names_the_host(transport):
             http.get("https://site.example/3")
     assert (refusal.value.host, refusal.value.limit, refusal.value.count) == ("site.example", 2, 2)
     assert transport.sent == ["https://site.example/1", "https://site.example/2"]
+
+
+@pytest.mark.parametrize(
+    "collect",
+    [
+        lambda: bacen.fetch_sgs(11),
+        lambda: b3_arquivos._download("DerivativesOpenPosition", b3_arquivos.date(2026, 12, 22)),
+    ],
+    ids=["sgs", "b3_portal"],
+)
+def test_retries_count_and_do_not_swallow_the_refusal(transport, collect):
+    def fail(request):
+        body = b'{"token": "one-shot"}' if "requestname" in request.url else b""
+        return _answer(request, 200 if body else HTTP_ERROR, body)
+
+    transport.reply = fail
+    with collection_run(RequestLimits(default=2)), pytest.raises(RequestLimitExceeded):
+        collect()
+    assert len(transport.sent) == 2  # noqa: PLR2004 - the limit above
 
 
 def test_hosts_are_counted_apart_and_a_redirect_counts_on_the_host_it_reaches(transport):
@@ -84,6 +201,26 @@ def test_a_request_outside_a_run_is_refused(transport):
     assert not transport.sent
 
 
+@pytest.mark.parametrize(
+    ("key", "long_daily_window", "backfill"),
+    [
+        ("b3_oi", {"lookback_days": 30}, {"start": "2026-10-01", "end": "2026-11-11"}),
+        ("bacen_demab_trades", {"months_back": 30}, {"from_month": "2024-01"}),
+        ("b3_cotahist", {"years_back": 15}, {"years_back": None, "years": list(range(2010, 2026))}),
+    ],
+)
+def test_a_long_window_needs_the_backfill_option(transport, no_landing, key, long_daily_window, backfill):
+    transport.reply = _SourceSites()
+    series = REGISTRY.series[key]
+    with pytest.raises(RequestLimitExceeded):
+        ingestion.run_ingestion(series.model_copy(update={"extra": series.extra | long_daily_window}))
+    refused_at = len(transport.sent)
+
+    transport.sent.clear()
+    ingestion.run_ingestion(series.model_copy(update={"extra": series.extra | backfill}))
+    assert len(transport.sent) > refused_at
+
+
 def test_a_backfill_still_has_a_limit(transport):
     limits = RequestLimits(hosts={"site.example": HostRequestLimit(daily=1, backfill=3)})
     with collection_run(limits):
@@ -92,3 +229,21 @@ def test_a_backfill_still_has_a_limit(transport):
             http.get(f"https://site.example/{page}")
         with pytest.raises(RequestLimitExceeded):
             http.get("https://site.example/3")
+
+
+def test_ingest_runs_the_other_sources_records_the_failure_and_still_fails(monkeypatch):
+    collected = []
+    recorded = []
+
+    def run(series):
+        if series.key == "selic":
+            raise RequestLimitExceeded("api.bcb.gov.br", 15, 15)
+        collected.append(series.key)
+        return {"series": series.key}
+
+    monkeypatch.setattr(ingestion, "run_ingestion", run)
+    monkeypatch.setattr(metrics, "record_ingest_failure", lambda series, reason: recorded.append((series.key, reason)))
+    with pytest.raises(RequestLimitExceeded):
+        cli.main(["ingest", "--domain", "rates"])
+    assert "cdi" in collected
+    assert recorded == [("selic", "RequestLimitExceeded")]

@@ -33,6 +33,7 @@ import polars as pl
 import requests
 
 from ofl.ingestion.landing import land_bronze
+from ofl.platform import http
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -60,7 +61,7 @@ def _download(file_name: str, day: date, *, retries: int = 3) -> bytes | None:
     iso = day.isoformat()
     for attempt in range(retries):
         try:
-            r = requests.get(
+            r = http.get(
                 f"{BASE_URL}/requestname",
                 params={"fileName": file_name, "date": iso},
                 headers=_HEADERS,
@@ -71,7 +72,7 @@ def _download(file_name: str, day: date, *, retries: int = 3) -> bytes | None:
             token = (r.json() or {}).get("token")
             if not token:
                 return None
-            f = requests.get(f"{BASE_URL}/", params={"token": token}, headers=_HEADERS, timeout=300)
+            f = http.get(f"{BASE_URL}/", params={"token": token}, headers=_HEADERS, timeout=300)
             if f.status_code != 200:  # 401/5xx — transient; retry then skip
                 if attempt < retries - 1:
                     time.sleep(1.5 * (attempt + 1))
@@ -241,6 +242,8 @@ def ingest_b3_arquivos(series: Series) -> dict:
         )
     else:
         dates, is_backfill = _resolve_window(extra)
+    if is_backfill:
+        http.allow_backfill()
 
     frames: list[pl.DataFrame] = []
     fetched = 0

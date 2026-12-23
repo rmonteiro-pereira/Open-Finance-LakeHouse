@@ -45,7 +45,7 @@ def test_fetch_ima_parses_levels(monkeypatch):
         def json(self):
             return payload
 
-    monkeypatch.setattr(anbima.requests, "get", lambda *a, **k: _Resp())
+    monkeypatch.setattr(anbima.http, "get", lambda *a, **k: _Resp())
     df = fetch_anbima_ima("cid", "tok")
     assert set(df["indice"].to_list()) == {"IMA-B", "IRF-M"}
     imab = df.filter(df["indice"] == "IMA-B").row(0, named=True)

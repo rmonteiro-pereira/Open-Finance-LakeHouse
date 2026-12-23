@@ -9,9 +9,9 @@ Replaces the legacy ``ipea_receita`` handler, which returned ``random`` mock dat
 from __future__ import annotations
 
 import polars as pl
-import requests
 
 from ofl.ingestion.landing import land_bronze
+from ofl.platform import http
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -44,7 +44,7 @@ def _parse(rows: list) -> pl.DataFrame:
 
 
 def fetch_ipea(sercodigo: str) -> pl.DataFrame:
-    resp = requests.get(ODATA.format(code=sercodigo), timeout=120)
+    resp = http.get(ODATA.format(code=sercodigo), timeout=120)
     resp.raise_for_status()
     return _parse(resp.json().get("value", []))
 

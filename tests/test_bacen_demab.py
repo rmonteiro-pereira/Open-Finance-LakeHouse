@@ -179,7 +179,7 @@ class _StubResponse:
 
 def _answer_with(monkeypatch, status_code: int):
     monkeypatch.setattr(
-        bacen_demab.requests, "get", lambda *_args, **_kwargs: _StubResponse(status_code)
+        bacen_demab.http, "get", lambda *_args, **_kwargs: _StubResponse(status_code)
     )
 
 

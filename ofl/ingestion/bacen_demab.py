@@ -15,11 +15,11 @@ import zipfile
 from datetime import date
 
 import polars as pl
-import requests
 
 from ofl.bond_identity import bond_key, family_of_selic_code
 from ofl.ingestion.brazilian_decimal import brazilian_decimal
 from ofl.ingestion.landing import land_bronze
+from ofl.platform import http
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -178,7 +178,7 @@ def _download(month_code: str, *, is_current_month: bool) -> bytes | None:
     A 404 for any earlier month means a file went missing and must stop the run.
     """
     url = f"{BASE_URL}/NegT{month_code}.ZIP"
-    response = requests.get(url, headers=_HEADERS, timeout=120)
+    response = http.get(url, headers=_HEADERS, timeout=120)
     if response.status_code == HTTP_NOT_FOUND and is_current_month:
         return None
     response.raise_for_status()
@@ -189,6 +189,8 @@ def _download(month_code: str, *, is_current_month: bool) -> bytes | None:
 def ingest_bacen_demab(series: Series) -> dict:
     today = date.today()
     current_month = f"{today.year:04d}{today.month:02d}"
+    if series.extra.get("from_month"):
+        http.allow_backfill()
     frames = []
     for code in months_to_fetch(series.extra, today):
         csv_bytes = _download(code, is_current_month=code == current_month)

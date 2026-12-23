@@ -21,6 +21,8 @@ log = get_logger("ofl.cli")
 
 def _ingest(args: argparse.Namespace) -> int:
     from ofl.ingestion import run_ingestion
+    from ofl.platform.http import RequestLimitExceeded
+    from ofl.platform.metrics import record_ingest_failure
 
     reg = load_registry()
     if args.series:
@@ -30,9 +32,20 @@ def _ingest(args: argparse.Namespace) -> int:
     else:
         targets = reg.active()
 
-    results = [run_ingestion(s) for s in targets]
+    results = []
+    refusals = []
+    for series in targets:
+        try:
+            results.append(run_ingestion(series))
+        except RequestLimitExceeded as exc:
+            refusals.append(exc)
+            log.error("ingest_request_limit", series=series.key, host=exc.host, limit=exc.limit, count=exc.count)
+            record_ingest_failure(series, reason=type(exc).__name__)
     landed = sum(1 for r in results if not r.get("skipped"))
-    log.info("ingest_done", requested=len(targets), landed=landed)
+    log.info("ingest_done", requested=len(targets), landed=landed, refused=len(refusals))
+    if refusals:
+        # The command still fails, as for any other failed source, once the other sources have run.
+        raise refusals[0]
     return 0
 
 

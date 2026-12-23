@@ -14,6 +14,7 @@ import polars as pl
 import requests
 
 from ofl.ingestion.landing import land_bronze
+from ofl.platform import http
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -45,7 +46,7 @@ def _get_window(series_id: int, start: date, end: date) -> tuple[str, list | Non
         "dataFinal": end.strftime(_BR_DATE),
     }
     try:
-        resp = requests.get(SGS_URL.format(series_id=series_id), params=params, timeout=60)
+        resp = http.get(SGS_URL.format(series_id=series_id), params=params, timeout=60)
     except requests.RequestException as exc:
         log.warning("sgs_window_error", series_id=series_id, error=str(exc))
         return "error", None

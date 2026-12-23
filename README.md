@@ -270,7 +270,17 @@ Configuration is environment-driven — no secrets in code:
 | `OFL_REGISTRY` | Registry path override (defaults to `sources/registry.yml`) |
 | `OFL_SPARK_DRIVER_MEMORY` / `OFL_SPARK_JARS_PACKAGED` | Silver-lane Spark tuning |
 | `OPENLINEAGE_URL` / `OFL_PUSHGATEWAY_URL` | Lineage & metrics backends (optional; unset = no-op) |
-| `OFL_B3_WINDOW` | `YYYY-MM-DD..YYYY-MM-DD` backfill window for the B3 portal lane; fact tables replace only returned dates (also for registry `start`/`end`), preserving all others. Instruments remain a latest-day whole-table snapshot; daily fact runs append. |
+| `OFL_B3_WINDOW` | `YYYY-MM-DD..YYYY-MM-DD` backfill window for the B3 portal lane, which also raises its request limit to the back-fill one; fact tables replace only returned dates (also for registry `start`/`end`), preserving all others. Instruments remain a latest-day whole-table snapshot; daily fact runs append. |
+
+**Request limits.** Each run may send a source's site only so many requests, set per host under
+`request_limits` in [`sources/registry.yml`](sources/registry.yml); a host without an entry gets the
+default. One run is one source collected once, or one `ofl letters` / `ofl news` command. Retries, pages
+and redirects count. The request over the limit is refused with `RequestLimitExceeded`, naming the host,
+the limit and the count: that source lands nothing, the other sources still run, and the command exits with
+an error. A series also raises the usual ingest failure alert; letters and news have no metric, only the log and the exit code. An Airflow retry is a new run with a new count.
+A back-fill gets its own, higher limit only when asked for: `OFL_B3_WINDOW` or `start` for the B3 portal,
+`from_month` for the central bank's bond trades, `years` for COTAHIST. `ofl letters collect --limit N`
+adds N requests per host. Yahoo series are not counted, because `yfinance` opens its own connections.
 
 **Containers.** Two offline images (pods have no external egress), built from `docker/`:
 

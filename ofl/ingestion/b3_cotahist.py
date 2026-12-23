@@ -20,9 +20,9 @@ import zipfile
 from datetime import date
 
 import polars as pl
-import requests
 
 from ofl.ingestion.landing import land_bronze
+from ofl.platform import http
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -80,7 +80,7 @@ def _file_names(extra: dict) -> list[str]:
 
 
 def _download(name: str) -> bytes:
-    resp = requests.get(f"{BASE_URL}/{name}", headers=_HEADERS, timeout=180)
+    resp = http.get(f"{BASE_URL}/{name}", headers=_HEADERS, timeout=180)
     resp.raise_for_status()
     with zipfile.ZipFile(io.BytesIO(resp.content)) as z:
         return z.read(z.namelist()[0])  # one .TXT per ZIP
@@ -146,6 +146,8 @@ def _select(df: pl.DataFrame, extra: dict) -> pl.DataFrame:
 def ingest_b3_cotahist(series: Series) -> dict:
     extra = series.extra
     names = _file_names(extra)
+    if extra.get("years"):
+        http.allow_backfill()
     # Filter each file before concatenating: a full annual archive is ~2 GiB in memory,
     # the filtered rows a few MiB, so the peak is one year however many are requested.
     frames = [_select(parse_cotahist(_download(n)), extra) for n in names]

@@ -16,9 +16,9 @@ import base64
 import os
 
 import polars as pl
-import requests
 
 from ofl.ingestion.landing import land_bronze
+from ofl.platform import http
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -99,7 +99,7 @@ def _credentials() -> tuple[str, str]:
 
 def _access_token(client_id: str, client_secret: str) -> str:
     basic = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
-    resp = requests.post(
+    resp = http.post(
         TOKEN_URL,
         headers={"Authorization": f"Basic {basic}", "Content-Type": "application/json"},
         json={"grant_type": "client_credentials"},
@@ -111,7 +111,7 @@ def _access_token(client_id: str, client_secret: str) -> str:
 
 def fetch_anbima_tpf(client_id: str, token: str, *, data: str | None = None) -> pl.DataFrame:
     params = {"data": data} if data else {}
-    resp = requests.get(
+    resp = http.get(
         TPF_URL,
         headers={"client_id": client_id, "access_token": token},
         params=params,
@@ -125,7 +125,7 @@ def fetch_anbima_ima(client_id: str, token: str, *, data: str | None = None) -> 
     """Fetch the IMA results for a date as ``(indice, date, value)`` — every
     sub-index in one payload; the caller filters its own ``indice``."""
     params = {"data": data} if data else {}
-    resp = requests.get(
+    resp = http.get(
         IMA_URL,
         headers={"client_id": client_id, "access_token": token},
         params=params,
