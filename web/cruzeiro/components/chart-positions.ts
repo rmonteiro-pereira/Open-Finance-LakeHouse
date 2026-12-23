@@ -75,15 +75,15 @@ type PositionChoice = {
 
 /**
  * The column of each place, up to the middle between it and its neighbours, so that a click in it means the same as the nearest place.
- * The outer sides are as wide as the inner ones and end with the plot. An outline from there to a far side would not point at one place.
+ * The first and the last column are as wide on their outer side as on the inner one, within the plot, so that the outline of the focus stays around its place.
  */
 function placeColumns(centres: number[], left: number, right: number): { start: number; end: number }[] {
+  const middles = centres.slice(1).map((centre, index) => (centres[index] + centre) / 2);
   return centres.map((centre, index) => {
-    const before = centres[index - 1];
-    const after = centres[index + 1];
-    const halfBefore = (centre - (before ?? 2 * centre - (after ?? Infinity))) / 2;
-    const halfAfter = ((after ?? 2 * centre - (before ?? -Infinity)) - centre) / 2;
-    return { start: Math.max(left, centre - halfBefore), end: Math.min(right, centre + halfAfter) };
+    // A single place has no neighbour and takes the whole plot.
+    const middleBefore = middles[index - 1] ?? middles[index] ?? Infinity;
+    const middleAfter = middles[index] ?? middles[index - 1] ?? Infinity;
+    return { start: Math.max(left, centre - Math.abs(centre - middleBefore)), end: Math.min(right, centre + Math.abs(centre - middleAfter)) };
   });
 }
 
