@@ -5,8 +5,9 @@
 --
 -- `asset`/`expiration_code` come from the open-interest fact (covers expired
 -- contracts in history); `maturity`/`multiplier` come from the latest instrument
--- snapshot (best-effort — contracts that expired before the snapshot have null
--- maturity but keep their price/OI rows).
+-- snapshot, which only knows the contracts listed on its day. A DI1 contract missing
+-- there takes its maturity from its code (`dim_di_expiry`, see ofl/di_contract.py).
+-- Any other missing contract has a null maturity but keeps its price/OI rows.
 WITH q AS (
     SELECT symbol, date, segment, last_price, settlement_price, settlement_rate,
            ref_price, contracts, notional
@@ -25,8 +26,8 @@ SELECT
     coalesce(oi.asset, inst.asset_i)        AS asset,
     q.symbol,
     oi.expiration_code,
-    inst.expiration_date                    AS maturity,
-    date_diff('day', q.date, inst.expiration_date) AS days_to_maturity,
+    coalesce(inst.expiration_date, di.expiration_date) AS maturity,
+    date_diff('day', q.date, coalesce(inst.expiration_date, di.expiration_date)) AS days_to_maturity,
     q.segment,
     q.last_price,
     q.settlement_price,
@@ -41,4 +42,5 @@ SELECT
 FROM q
 LEFT JOIN oi   ON oi.symbol = q.symbol AND oi.date = q.date
 LEFT JOIN inst ON inst.symbol = q.symbol
+LEFT JOIN dim_di_expiry di ON di.symbol = q.symbol
 ORDER BY asset, q.date, maturity;

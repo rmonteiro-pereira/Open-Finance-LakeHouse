@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from ofl.bond_identity import bond_family_table
 from ofl.config import get_settings
+from ofl.di_contract import di_expiry_table
 from ofl.platform.io import delta_storage_options, gold_uri, silver_uri
 from ofl.platform.logging import get_logger
 
@@ -65,6 +66,7 @@ class GoldCheckError(RuntimeError):
 # `fact_treasury_flow`; `mart_equity_daily` reads `fact_security_price`; the derivatives marts read
 # `fact_derivatives_quote` / `fact_open_interest` joined to `dim_instrument`.
 # `dim_bond_family` is not a silver table: it comes from ofl/bond_identity.py (see register_bond_families).
+# `dim_di_expiry` is not one either: it comes from ofl/di_contract.py (see register_di_expiries).
 _SILVER_TABLES = [
     "fact_observation",
     "dim_series",
@@ -159,6 +161,41 @@ def register_bond_families(con: "duckdb.DuckDBPyConnection") -> None:
     con.register("dim_bond_family", bond_family_table().to_arrow())
 
 
+def register_di_expiries(con: duckdb.DuckDBPyConnection) -> None:
+    """Expose the expiry of every DI1 contract code as ``dim_di_expiry``."""
+    con.register("dim_di_expiry", di_expiry_table().to_arrow())
+
+
+def warn_of_di_expiry_disagreements(con: duckdb.DuckDBPyConnection) -> None:
+    """Log every DI1 contract whose registered expiry differs from the one computed from its code.
+
+    The marts use the registered date, which is B3's own, so a difference does not stop the build.
+    It means the rule or the holiday calendar is wrong, and then so are the contracts missing from the register.
+    """
+    if not con.execute("SELECT 1 FROM duckdb_views() WHERE view_name = 'dim_instrument'").fetchone():
+        return
+    disagreements = con.execute(
+        """
+        SELECT
+            registered.symbol,
+            registered.expiration_date AS registered_expiry,
+            computed.expiration_date AS computed_expiry
+        FROM dim_instrument registered
+        LEFT JOIN dim_di_expiry computed USING (symbol)
+        WHERE registered.asset = 'DI1'
+          AND registered.expiration_date IS NOT NULL
+          AND registered.expiration_date IS DISTINCT FROM computed.expiration_date
+        ORDER BY registered.symbol
+        """
+    ).to_arrow_table()
+    if disagreements.num_rows:
+        log.warning(
+            "di_expiry_disagrees_with_register",
+            contracts=disagreements.num_rows,
+            sample=disagreements.slice(0, 5).to_pylist(),
+        )
+
+
 def register_silver(con: "duckdb.DuckDBPyConnection") -> None:
     """Expose silver Delta tables as DuckDB views the SQL models reference by name.
 
@@ -227,4 +264,6 @@ def run_gold(write: bool = True) -> dict[str, int]:
     configure_minio(con)
     register_silver(con)
     register_bond_families(con)
+    register_di_expiries(con)
+    warn_of_di_expiry_disagreements(con)
     return execute_models(con, write=write, skip_on_error=True)
