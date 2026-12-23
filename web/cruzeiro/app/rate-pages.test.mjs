@@ -4,7 +4,9 @@ import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { COPOM_VIEW_OPTIONS } from "../components/copom-controls";
+import { Shell } from "../components/shell";
 import { CopomSourceCredits, CurveSourceCredits } from "../components/treasury-source";
+import { renderAtAddress } from "../test-support/browser-address.mjs";
 
 const siteDirectory = path.resolve(import.meta.dir, "..");
 const rateStyleFiles = ["reference-rate-pages.css", "rate-pages.css"];
@@ -73,18 +75,48 @@ test("every element that the approved styles name by its id is on the pages, so 
   expect(lost).toEqual([]);
 });
 
-test("the two views of the Copom page share a row on a phone 390 px wide", () => {
-  // Widths in Manrope 600, without the spaces and in font sizes, read from the font file.
+test("the two views of the Copom page share a row on a phone 390 px wide, with the approved padding", () => {
+  // Widths in Manrope 600, without the spaces and in font sizes, and the width of its space, read from the font file.
   const letters = { "Focus e DI, um dia": 7.612, "Uma previsão, várias datas": 12.055 };
-  // The widest space among the system fonts measured. Those of Arial (0.278) and Roboto (0.248) are narrower.
-  const widestSpace = 0.3;
+  const space = 0.2;
   const fontSize = 13;
-  const [, padding] = /@media \(max-width: 600px\) \{\s*\.copom-screen #copom-views button \{\s*padding-inline: (\d+)px;/.exec(readStyles("copom-page.css"));
+  const [, padding] = /\.curve-screen \.options button \{[^}]*padding: \d+px (\d+)px;/.exec(readStyles("reference-rate-pages.css"));
+  expect(readStyles("copom-page.css")).not.toContain("#copom-views button");
   const [, gap] = /\.curve-screen \.options \{[^}]*gap: (\d+)px;/.exec(readStyles("reference-rate-pages.css"));
-  const widths = COPOM_VIEW_OPTIONS.map(([, name]) => (letters[name] + (name.split(" ").length - 1) * widestSpace) * fontSize + 2 * Number(padding));
+  const widths = COPOM_VIEW_OPTIONS.map(([, name]) => (letters[name] + (name.split(" ").length - 1) * space) * fontSize + 2 * Number(padding));
   // The row is as wide as the screen less the margins of the page, the card and the row itself.
+  expect(widths[0] + widths[1] + Number(gap)).toBeCloseTo(315.9, 1);
   expect(widths[0] + widths[1] + Number(gap)).toBeLessThan(320);
   for (const file of ["copom-controls.tsx", "copom-loading.tsx"]) expect(readFileSync(path.join(siteDirectory, "components", file), "utf8")).toContain('id="copom-views"');
+});
+
+/** The options of each local font of the layout, as they are written there. */
+function layoutFonts() {
+  const layout = readFileSync(path.join(import.meta.dir, "layout.tsx"), "utf8");
+  return Object.fromEntries([...layout.matchAll(/const (\w+) = localFont\(\{([\s\S]*?)\n\}\);/g)].map(([, name, options]) => [name, options]));
+}
+
+test("the space of Manrope comes from the font file that every page already has", () => {
+  const { manrope, manropeSpace, geistMono } = layoutFonts();
+  // These options are in the name of the file that the build emits. One that differs would be a second download.
+  for (const option of ["src", "preload", "adjustFontFallback"]) {
+    const written = (options) => new RegExp(`^  ${option}: (.*),$`, "m").exec(options)?.[1];
+    expect(written(manropeSpace)).toBe(written(manrope));
+  }
+  expect(manrope).toContain('value: "U+0000-001F, U+0021-009F, U+00A1-10FFFF"');
+  expect(manropeSpace).toContain('value: "U+0020, U+00A0"');
+  // Geist Mono has its own space on every page, as in the approved ones.
+  expect(geistMono).not.toContain("unicode-range");
+});
+
+test("only the interest rate pages and their footer use the space of Manrope", () => {
+  const users = readdirSync(import.meta.dir)
+    .filter((name) => name.endsWith(".css"))
+    .flatMap((name) => [...readStyles(name).matchAll(/([^{};]+)\{[^{}]*var\(--font-sans-with-space\)/g)].map(([, selector]) => selector.trim()));
+  expect(users.sort()).toEqual([".curve-screen", ".site-footer[data-rate-page]"]);
+  const hasMark = (path) => renderAtAddress(createElement(Shell, { items: [] }), { path }).includes('data-rate-page="true"');
+  for (const page of ["curva", "copom", "titulos"]) expect(hasMark(`/renda-fixa/${page}`)).toBe(true);
+  for (const other of ["/", "/renda-fixa", "/renda-fixa/LTN%3A2032-01-01", "/creditos"]) expect(hasMark(other)).toBe(false);
 });
 
 /**

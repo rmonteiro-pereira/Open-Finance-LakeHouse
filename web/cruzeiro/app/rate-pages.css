@@ -1,3 +1,6 @@
+.curve-screen {
+  --font-sans: var(--font-sans-with-space);
+}
 /*
  * Loading state of the rate pages. The approved page measures each text in the browser and lays a bar over it.
  * Here the bar is the background of the text itself, so the server can send it with the right size and line breaks.

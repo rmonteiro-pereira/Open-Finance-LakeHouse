@@ -53,7 +53,7 @@ before calculating normalized levels, calendar windows, volatility, drawdown and
 connection examples use the configured public site origin and public snapshot values. The account address `/app/acesso` is reserved for
 the separate account interface; these public screens do not authenticate or save personal data.
 
-Cruzeiro serves self-hosted variable WOFF2 subsets from `web/cruzeiro/app/fonts`. The root layout preloads Manrope for body text and lets the browser request Geist Mono when used. Both subsets preserve hinting and OpenType features, including Manrope's tabular digits. `reference-fonts.css` matches the local mono fallback's line metrics and fractional glyph advance to Geist Mono while the download completes.
+Cruzeiro serves self-hosted variable WOFF2 subsets from `web/cruzeiro/app/fonts`. The root layout preloads Manrope for body text and lets the browser request Geist Mono when used. Both subsets preserve hinting and OpenType features, including Manrope's tabular digits. The layout declares the Manrope file twice: once without the space, for every page, and once with the space alone, which only the interest rate pages and their footer use. `reference-fonts.css` matches the local mono fallback's line metrics and fractional glyph advance to Geist Mono while the download completes.
 
 Cruzeiro's `config.py` validates its own environment settings. `db.py` owns numbered SQL
 migration application and grants. `keys.py` owns key parsing, HMAC verification and

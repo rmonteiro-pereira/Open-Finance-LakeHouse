@@ -22,10 +22,11 @@ export type SearchItem = {
   href?: string;
 };
 
-/** The fixed-income pages with sources of their own. The others show only the data of the Tesouro. */
+/** The interest rate pages, each with the credits of its own sources. The other fixed-income pages show only the data of the Tesouro. */
 const CREDITS_BY_PATH: Record<string, () => ReactNode> = {
   "/renda-fixa/curva": CurveSourceCredits,
   "/renda-fixa/copom": CopomSourceCredits,
+  "/renda-fixa/titulos": TreasurySource,
 };
 
 /** Responsive rail, top bar, global search and mobile navigation. */
@@ -125,9 +126,11 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
             <main className="content" id="conteudo">
               {children}
             </main>
-            <footer className="site-footer" data-treasury={pathname.startsWith("/renda-fixa") || undefined}>
+            <footer className="site-footer" data-treasury={pathname.startsWith("/renda-fixa") || undefined} data-rate-page={pathname in CREDITS_BY_PATH || undefined}>
               {pathname.startsWith("/renda-fixa") && <RateCredits />}
-              <Link prefetch={false} href="/creditos">Créditos e licenças</Link>
+              <Link prefetch={false} href="/creditos">
+                Créditos e licenças
+              </Link>
             </footer>
             {mobileNavigation}
           </div>
