@@ -25,7 +25,7 @@ export function BondPicker({ choices, comparedCount }: { choices: [key: string, 
       <div>Comparar com outro título</div>
       <Choice label="Comparar com outro título" value={key} options={choices} onChange={setPickedKey} triggerText={name} disabled={isUnavailable} />
       {/* The button stays reachable when nothing fits, so that adding the last bond does not drop the keyboard focus. */}
-      <button type="button" id={ADD_BUTTON_ID} aria-disabled={isUnavailable || undefined} aria-describedby={LIMIT_NOTE_ID} onClick={addPicked}>
+      <button type="button" id={ADD_BUTTON_ID} aria-disabled={isUnavailable || undefined} data-unavailable={isUnavailable || undefined} aria-describedby={LIMIT_NOTE_ID} onClick={addPicked}>
         Adicionar
       </button>
       <span className="meta" id={LIMIT_NOTE_ID} role="status">
@@ -40,7 +40,7 @@ export function RemoveBondButton({ bondKey, name }: { bondKey: string; name: str
   const update = useUrlField();
   function removeBond() {
     update("others", (requested) => listWithout(requested, "others", bondKey));
-    document.getElementById(ADD_BUTTON_ID)?.focus({ preventScroll: true });
+    document.getElementById(ADD_BUTTON_ID)?.focus();
   }
   return (
     <button type="button" aria-label={`Tirar ${name}`} onClick={removeBond}>
