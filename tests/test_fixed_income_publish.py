@@ -194,9 +194,7 @@ def test_non_treasury_parquet_is_byte_identical_to_the_previous_writer(
 
     monkeypatch.setattr(publisher, "_write_parquet", previous_layout)
     previous = _publish(con, tmp_path / "previous", registry)
-    unchanged = [
-        entry for entry in current["marts"] if entry["name"] not in ROW_LAYOUTS
-    ]
+    unchanged = [entry for entry in current["marts"] if entry["name"] not in ROW_LAYOUTS]
     assert any(entry["name"] == "mart_fx" for entry in unchanged)
     for entry in unchanged:
         before = next(item for item in previous["marts"] if item["name"] == entry["name"])
@@ -292,7 +290,9 @@ def test_releasing_the_new_marts_changes_no_other_file(con, tmp_path, registry):
     _create_decisions(con)
     after = _publish(con, tmp_path / "after", registry)
 
-    assert {mart["name"] for mart in after["marts"]} - {mart["name"] for mart in before["marts"]} == {
+    assert {mart["name"] for mart in after["marts"]} - {
+        mart["name"] for mart in before["marts"]
+    } == {
         BOND_DAY_MART,
         DECISION_MART,
     }
