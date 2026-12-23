@@ -693,7 +693,7 @@ series:
   # Instrument registry (listed) — the dimension that resolves expiry, multiplier,
   # strike and ISIN for every contract. Snapshot: the handler always pulls the
   # latest available day and overwrites (kept full-universe so any listed contract
-  # joins). DI1 contracts missing from it get their expiry from ofl/di_contract.py.
+  # joins). DI1 contracts missing from it get their expiry from ofl/futures_contract.py.
   b3_instruments:
     domain: reference
     handler: b3_arquivos

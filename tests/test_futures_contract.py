@@ -1,10 +1,16 @@
-"""The expiry of a DI1 contract follows from its code and the bank holidays."""
+"""The expiry of a DI1 or DAP contract follows from its code and the bank holidays."""
 
 from datetime import date
 
 import pytest
 
-from ofl.di_contract import MONTH_LETTERS, di_expiry, di_expiry_table
+from ofl.futures_contract import (
+    MONTH_LETTERS,
+    contract_month,
+    dap_expiry,
+    di_expiry,
+    di_expiry_table,
+)
 
 
 @pytest.mark.parametrize(
@@ -21,7 +27,7 @@ from ofl.di_contract import MONTH_LETTERS, di_expiry, di_expiry_table
         ("DI1M51", date(2051, 6, 2)),  # Corpus Christi on the 1st
     ],
 )
-def test_a_contract_expires_on_the_first_business_day_of_its_month(symbol, expiry):
+def test_a_di_contract_expires_on_the_first_business_day_of_its_month(symbol, expiry):
     assert di_expiry(symbol) == expiry
 
 
@@ -30,6 +36,31 @@ def test_a_contract_expires_on_the_first_business_day_of_its_month(symbol, expir
 )
 def test_a_malformed_or_foreign_code_has_no_expiry(symbol):
     assert di_expiry(symbol) is None
+    assert dap_expiry(symbol.replace("DI1", "DAP")) is None
+
+
+@pytest.mark.parametrize(
+    ("symbol", "expiry"),
+    [
+        ("DAPF27", date(2027, 1, 15)),  # the 15th is a plain Friday
+        ("DAPK27", date(2027, 5, 17)),  # the 15th is a Saturday
+        ("DAPX27", date(2027, 11, 16)),  # Republic on a Monday
+        ("DAPG26", date(2026, 2, 18)),  # a Sunday, then Carnival Monday and Tuesday
+    ],
+)
+def test_a_dap_contract_expires_on_the_15th_or_the_next_business_day(symbol, expiry):
+    assert dap_expiry(symbol) == expiry
+
+
+def test_the_code_gives_the_year_and_month_of_its_own_product_only():
+    assert contract_month("DI1V31", "DI1") == (2031, 10)
+    assert contract_month("DAPF27", "DAP") == (2027, 1)
+    assert contract_month("DAPF27", "DI1") is None
+
+
+def test_each_product_has_its_own_rule():
+    assert di_expiry("DAPF27") is None
+    assert dap_expiry("DI1F27") is None
 
 
 def test_the_table_holds_each_code_once_with_an_expiry():

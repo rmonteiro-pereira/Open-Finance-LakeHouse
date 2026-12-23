@@ -6,7 +6,7 @@
 -- `asset`/`expiration_code` come from the open-interest fact (covers expired
 -- contracts in history); `maturity`/`multiplier` come from the latest instrument
 -- snapshot, which only knows the contracts listed on its day. A DI1 contract missing
--- there takes its maturity from its code (`dim_di_expiry`, see ofl/di_contract.py).
+-- there takes its maturity from its code (`dim_di_expiry`, see ofl/futures_contract.py).
 -- `mart_di_curve_points` resolves the expiry the same way: change both together.
 -- Any other missing contract has a null maturity but keeps its price/OI rows.
 WITH q AS (

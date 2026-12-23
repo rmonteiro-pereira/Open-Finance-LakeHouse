@@ -22,7 +22,7 @@
 -- tables `mart_futures_curve` reads — so this mart stays independent of the
 -- other marts. The instrument snapshot only knows the contracts listed on its day,
 -- so contracts that expired before it or were listed after it take their expiry
--- from the contract code (`dim_di_expiry`, see ofl/di_contract.py). The register
+-- from the contract code (`dim_di_expiry`, see ofl/futures_contract.py). The register
 -- wins where it has a date; the runner logs any date on which the two disagree.
 -- `mart_futures_curve` resolves the expiry the same way: change both together.
 WITH di_expiry AS (
