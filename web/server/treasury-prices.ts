@@ -1,9 +1,8 @@
 import { scheduleBondWarmup } from "./warm-up";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
-import { readCopomDecisions, readTreasuryDay, readTreasuryRelease, readTreasurySummary, getLatestManifestPath } from "./snapshot";
+import { readTreasuryDay, readTreasuryRelease, readTreasurySummary, getLatestManifestPath } from "./snapshot";
 import { buildTreasuryCurve, treasuryBondSummaries } from "../cruzeiro/domain/treasury-curve";
-import type { CopomDecision } from "../cruzeiro/domain/copom-decisions";
 import { treasuryDay, unknownProducts, unquotedBond, type DayBond } from "../cruzeiro/domain/treasury-day";
 import type { TreasuryBond, TreasuryFlow } from "../cruzeiro/domain/treasury-bonds";
 import type { TreasuryQuote, TreasuryFlowRow } from "../cruzeiro/domain/treasury-rows";
@@ -76,13 +75,6 @@ async function getFirstSaleAt(manifestPath: string, bondKey: string): Promise<st
   const { flows } = treasuryHistory(await getTreasuryHistoryAt(manifestPath, bondKey), bondKey);
   const saleDates = flows.filter((flow) => flow.sale_quantity !== null).map((flow) => flow.date);
   return saleDates.sort()[0] ?? null;
-}
-
-/** Cache the Copom decisions of one release. */
-export async function getCopomDecisionsAt(manifestPath: string): Promise<CopomDecision[]> {
-  "use cache";
-  cacheLife("max");
-  return readCopomDecisions(manifestPath);
 }
 
 type QuoteHistoryPoint = Pick<TreasuryQuote, "date" | "yield" | "buy_rate" | "sell_price">;

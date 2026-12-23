@@ -1,17 +1,17 @@
 import { z } from "zod";
 import type { Mart } from "../../server/snapshot";
 import type { DecisionMark } from "../components/chart-settings";
-import { basisPointChange, basisPointUnit, dateLabel, formatValue, signedPoints } from "./numbers";
+import { basisPointChange, basisPointText, dateLabel, rateText } from "./numbers";
+import { isOpenMart, publishedDate } from "./published-table";
 
 /** Columns read from the open mart of Copom decisions. */
 export const COPOM_DECISION_COLUMNS = ["effective_date", "selic_target", "previous_target", "in_force_since"];
 
-const date = z.preprocess((value) => (value instanceof Date ? value.toISOString().slice(0, 10) : value), z.iso.date());
 const decisionSchema = z.object({
-  effective_date: date,
+  effective_date: publishedDate,
   selic_target: z.number().finite(),
   previous_target: z.number().finite().nullable(),
-  in_force_since: date.nullable(),
+  in_force_since: publishedDate.nullable(),
 });
 
 /** One decision, from the first day it is in force. `in_force_since` is the start of the level, which later meetings may only have kept. */
@@ -19,7 +19,7 @@ export type CopomDecision = z.infer<typeof decisionSchema>;
 
 /** The decisions are public only as the open table built from the central bank's Selic target alone. */
 export function isCopomDecisionMart(mart: Mart): boolean {
-  return mart.name === "mart_copom_decisions" && mart.redistribution === "open" && mart.download === true && mart.inputs?.length === 1 && mart.inputs[0] === "selic_meta";
+  return isOpenMart(mart, "mart_copom_decisions", ["selic_meta"]);
 }
 
 /** Validate the decisions at the boundary, in the order they came into force. */
@@ -32,7 +32,7 @@ export function selicTargetSentence(decisions: CopomDecision[], day: string): st
   const decision = decisions.findLast(({ effective_date }) => effective_date <= day);
   if (!decision) return "Selic meta: sem dado de decisão anterior neste arquivo.";
   const since = decision.in_force_since ? ` desde ${dateLabel(decision.in_force_since)}` : "";
-  return `Selic meta: ${formatValue("percent", decision.selic_target)}${since}, objetivo do Copom para a taxa básica.`;
+  return `Selic meta: ${rateText(decision.selic_target)}${since}, objetivo do Copom para a taxa básica.`;
 }
 
 /** The decisions that came into force between two days, as a chart marks them. One without the rate before it has no change to show. */
@@ -40,6 +40,6 @@ export function decisionMarks(decisions: CopomDecision[], firstDay: string, last
   return decisions.flatMap(({ effective_date, selic_target, previous_target }) => {
     const change = basisPointChange(selic_target, previous_target);
     if (change === null || effective_date < firstDay || effective_date > lastDay) return [];
-    return [{ date: effective_date, change, detail: `Copom: Selic meta ${formatValue("percent", selic_target)}, ${signedPoints(change)} ${basisPointUnit(change)}.` }];
+    return [{ date: effective_date, change, detail: `Copom: Selic meta ${rateText(selic_target)}, ${basisPointText(change)}.` }];
   });
 }

@@ -6,10 +6,10 @@ import type { HistoryWindow } from "../domain/treasury-bond-history";
 import { usePricePlotHeight } from "./bond-card-heights";
 import { BOND_LINE_STYLES } from "./bond-line-styles";
 import { Chart, DecisionKey } from "./chart";
-import type { ChartAnnotations, ChartLine, ChartMeasures, DecisionMark, SpacedDates, TooltipLine } from "./chart-settings";
+import type { ChartAnnotations, ChartLine, DecisionMark, TooltipLine } from "./chart-settings";
 import { createSharedMarker } from "./chart-shared-marker";
+import { RATE_DATE_AXIS, rateChartMeasures } from "./rate-chart-measures";
 
-const HISTORY_AXIS: SpacedDates = { kind: "spaced", size: 10, below: 22, spacing: 62, endSpace: 28 };
 /** The room for the names of the compared bonds, right of the plot. */
 const NAMES_GUTTER = 124;
 const PLAIN_GUTTER = 18;
@@ -47,10 +47,6 @@ function readings(rates: ChartLine[], [price]: ChartLine[]): TooltipLine[] {
   return [chosen, { name: price.name, unit: price.unit, points: price.points }, ...others];
 }
 
-function historyMeasures(height: number, margins: ChartMeasures["margins"]): ChartMeasures {
-  return { height, margins: { top: 20, ...margins }, scale: "snug", gridColor: "var(--d-border)", valueText: { size: 10, gap: 9 } };
-}
-
 /** The rate and the price in two charts that read the same date together. */
 export function BondHistoryCharts({ names, history, decisions, rateHeader, priceHeader, priceNote }: BondHistoryChartsProps) {
   const rateCard = useRef<HTMLElement>(null);
@@ -70,9 +66,9 @@ export function BondHistoryCharts({ names, history, decisions, rateHeader, price
     [isComparing, decisions, chart],
   );
   const priceAnnotations = useMemo((): ChartAnnotations => ({ endLabels: { placement: "none" }, tooltipLines: chart.tooltipLines }), [chart]);
-  const rateMeasures = useMemo(() => historyMeasures(isComparing ? 420 : 340, { right: isComparing ? NAMES_GUTTER : PLAIN_GUTTER, bottom: 74, left: 54 }), [isComparing]);
-  const priceMeasures = useMemo(() => historyMeasures(priceHeight, { right: PLAIN_GUTTER, bottom: 36, left: 76 }), [priceHeight]);
-  const shared = { dateDomain: chart.dateDomain, dateAxis: HISTORY_AXIS, sharedMarker, legend: false, minusSign: true };
+  const rateMeasures = useMemo(() => rateChartMeasures(isComparing ? 420 : 340, { top: 20, right: isComparing ? NAMES_GUTTER : PLAIN_GUTTER, bottom: 74, left: 54 }), [isComparing]);
+  const priceMeasures = useMemo(() => rateChartMeasures(priceHeight, { top: 20, right: PLAIN_GUTTER, bottom: 36, left: 76 }), [priceHeight]);
+  const shared = { dateDomain: chart.dateDomain, dateAxis: RATE_DATE_AXIS, sharedMarker, legend: false, minusSign: true };
   const hasRates = history.rates.some(hasValues);
   const missing = <div className="plot">sem dado: não há cotação no período.</div>;
   return (

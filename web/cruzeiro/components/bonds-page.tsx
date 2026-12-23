@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { getCopomDecisionsAt, getTreasuryDayAt, getTreasuryReleaseAt, getUnquotedBondsAt } from "../../server/treasury-prices";
+import { getCopomDecisionsAt } from "../../server/copom-decisions";
+import { getTreasuryDayAt, getTreasuryReleaseAt, getUnquotedBondsAt } from "../../server/treasury-prices";
 import { selicTargetSentence, type CopomDecision } from "../domain/copom-decisions";
 import { dateLabel } from "../domain/numbers";
 import type { Query } from "../domain/query";

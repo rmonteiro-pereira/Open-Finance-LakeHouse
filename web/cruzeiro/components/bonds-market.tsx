@@ -1,18 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { dateLabel, number, signedPoints } from "../domain/numbers";
+import { dateLabel, number, priceText, rateText, signedPoints } from "../domain/numbers";
 import { field } from "../domain/query";
 import type { BondChange } from "../domain/treasury-changes";
-import { priceText, rateText } from "../domain/treasury-day";
 import { Chart } from "./chart";
-import type { ChartAnnotations, ChartDot, ChartLine, ChartMeasures, SpacedDates } from "./chart-settings";
+import type { ChartAnnotations, ChartDot, ChartLine, ChartMeasures } from "./chart-settings";
 import { useHeightBesideTable } from "./bond-card-heights";
+import { RATE_DATE_AXIS, rateChartMeasures } from "./rate-chart-measures";
 import { RateText } from "./rate-text";
 import { useUrlField } from "./url-controls";
 
 const STACKED_PLOT_HEIGHT = 320;
-const MATURITY_AXIS: SpacedDates = { kind: "spaced", size: 10, below: 22, spacing: 62, endSpace: 28 };
 const PHONE_MEASURES = { height: STACKED_PLOT_HEIGHT };
 
 /** Choose a bond in the address. The bond that was asked for last needs no other request. */
@@ -87,14 +86,7 @@ function MaturityCard({ bonds, chosenKey, earlierDay, tableCard, onPoint, onChoo
   }, [bonds]);
   const annotations = useMemo((): ChartAnnotations => ({ dotSpacing: 14, chosenDot: chosenKey, endLabels: { placement: "chosenDot" } }), [chosenKey]);
   const measures = useMemo(
-    (): ChartMeasures => ({
-      height,
-      mediumHeight: STACKED_PLOT_HEIGHT,
-      margins: { top: 38, right: 20, bottom: 48, left: 46 },
-      scale: "snug",
-      gridColor: "var(--d-border)",
-      valueText: { size: 10, gap: 9 },
-    }),
+    (): ChartMeasures => ({ ...rateChartMeasures(height, { top: 38, right: 20, bottom: 48, left: 46 }), mediumHeight: STACKED_PLOT_HEIGHT }),
     [height],
   );
   const pointFocused = (event: FocusEvent<HTMLElement>) => onPoint(event.target.getAttribute("data-dot"));
@@ -109,7 +101,7 @@ function MaturityCard({ bonds, chosenKey, earlierDay, tableCard, onPoint, onChoo
           annotations={annotations}
           measures={measures}
           phoneMeasures={PHONE_MEASURES}
-          dateAxis={MATURITY_AXIS}
+          dateAxis={RATE_DATE_AXIS}
           minusSign
           onChooseDot={onChoose}
         />

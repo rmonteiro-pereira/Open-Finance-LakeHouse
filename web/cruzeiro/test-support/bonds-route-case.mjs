@@ -34,9 +34,11 @@ mock.module("../../server/treasury-prices", () => ({
   getTreasuryReleaseAt: async () => ({ bonds: [...bonds, reserve], quoteDays: DAYS }),
   getTreasuryDayAt: async (_path, day) => dayBonds(day),
   getUnquotedBondsAt: async () => [unquotedBond(reserve)],
-  getCopomDecisionsAt: async () => (hasNewMarts ? [{ effective_date: "2026-12-17", selic_target: 13.75, previous_target: 14, in_force_since: "2026-12-17" }] : []),
   getTreasuryHistoryAt: async () => "",
   treasuryHistory: () => ({ quotes: DAYS.map((date) => ({ date, yield: 13.5, buy_rate: 13.4, sell_price: 800 })), flows: [] }),
+}));
+mock.module("../../server/copom-decisions", () => ({
+  getCopomDecisionsAt: async () => (hasNewMarts ? [{ effective_date: "2026-12-17", selic_target: 13.75, previous_target: 14, in_force_since: "2026-12-17" }] : []),
 }));
 const route = (await import("../app/renda-fixa/titulos/page")).default;
 const { BondsPage } = await import("../components/bonds-page");
