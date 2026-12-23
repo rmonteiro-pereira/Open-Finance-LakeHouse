@@ -30,8 +30,8 @@ function reservedHeights({ title, compact, bars, measures, phoneMeasures }: Seri
   return plotHeights(windowMeasures(settings, false).height, windowMeasures(settings, true).height);
 }
 
-/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. `onChooseDot` lets people choose a dot, and `annotations.chosenDot` shows the choice. `onChoosePosition` lets them choose a named place of the axis. */
-export function Chart({ firstDrawing, onChooseDot, onChoosePosition, ...props }: SeriesChartProps & ChartInteractions & { firstDrawing?: string }) {
+/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. `onChooseDot` lets people choose a dot, and `annotations.chosenDot` shows the choice. `onChoosePosition` lets them choose a named place of the axis, and `sharedMarker` links the chart to others. */
+export function Chart({ firstDrawing, onChooseDot, onChoosePosition, sharedMarker, ...props }: SeriesChartProps & ChartInteractions & { firstDrawing?: string }) {
   const {
     lines,
     title,
@@ -80,7 +80,7 @@ export function Chart({ firstDrawing, onChooseDot, onChoosePosition, ...props }:
       measures,
       phoneMeasures,
     });
-    return (host: HTMLDivElement) => drawSeriesChart(host, settings, { onChooseDot, onChoosePosition });
+    return (host: HTMLDivElement) => drawSeriesChart(host, settings, { onChooseDot, onChoosePosition, sharedMarker });
   }, [
     title,
     lines,
@@ -102,6 +102,7 @@ export function Chart({ firstDrawing, onChooseDot, onChoosePosition, ...props }:
     phoneMeasures,
     onChooseDot,
     onChoosePosition,
+    sharedMarker,
   ]);
   return (
     <>

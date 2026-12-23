@@ -1,6 +1,7 @@
 import type { ThinnedFrom } from "../domain/chart-line";
 import type { Point } from "../domain/numbers";
 import type { DateAxis } from "./chart-axes";
+import type { SharedMarker } from "./chart-shared-marker";
 
 /** A colour of the site, by its CSS variable, so a chart follows the theme. */
 export type SiteColor = `var(--d-${string})`;
@@ -27,7 +28,12 @@ export type ChooseDot = (key: string) => void;
 export type ChoosePosition = (key: string) => void;
 
 /** What a person can do with a chart besides reading it. */
-export type ChartInteractions = { onChooseDot?: ChooseDot; onChoosePosition?: ChoosePosition };
+export type ChartInteractions = {
+  onChooseDot?: ChooseDot;
+  onChoosePosition?: ChoosePosition;
+  /** Shows the date under the pointer in every chart that has the same shared marker. Only charts read along their dates take part. */
+  sharedMarker?: SharedMarker;
+};
 
 /** How a line looks. What is left out keeps the look every chart has. */
 export type LineLook = {

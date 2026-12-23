@@ -184,6 +184,7 @@ CSS selects the Cruzeiro catalog and stock layouts at first paint. Catalog trend
 - `dateAxis` can be `{ kind: "spaced", size, below, spacing }`, which writes as many dates as fit. `monthly` keeps the first date of each month, and `endSpace` keeps the last date inside the drawing.
 - `dateAxis` can also be `{ kind: "positions", positions, size, below, spacing }`, for places at equal distances such as Copom meetings. Each place has a `key`, which the points of the lines and the `dayMark` use in place of a date. Its `name` starts the tooltip and its `axisText` is written on the axis; a place without a `name` only holds values. `phoneSpacing` replaces `spacing` in a phone window.
 - `onChoosePosition` is a property of `Chart`, for browser components. A click anywhere in the drawing chooses the nearest named place. The arrows read the places, and Enter or the space bar chooses the one in the tooltip.
+- `sharedMarker` links charts that show the same dates, such as the rate and the price of a bond. Create one with `createSharedMarker()` (`chart-shared-marker.ts`), keep it in the state of the page and give it to each chart. Reading a date in one chart marks the same date in the others.
 - `minusSign` writes negative numbers with "−" on the axis and in the values.
 
 ```tsx

@@ -24,6 +24,7 @@ import {
 } from "./chart-marks";
 import { chartReadout } from "./chart-readouts";
 import { makePositionsChoosable, placeOnPositions } from "./chart-positions";
+import { markerFollower, type SharedMarker } from "./chart-shared-marker";
 import { focusedDot, makeDotsChoosable } from "./chart-dot-choice";
 import { drawPlacedEndLabels, endLabelRoom, endLabelTexts, type EndLabel } from "./chart-end-labels";
 
@@ -75,6 +76,8 @@ export type Inspector = {
   dots?: { x: number; y: number }[];
   name: string;
   describe: (index: number) => TooltipText[];
+  /** The date of each value, when the chart is read along its dates. */
+  dates?: string[];
 };
 /** A described line chart, the left and right ends of its axes, its dots, the named places of its axis, and what its tooltip needs. */
 export type LineDrawing = { svg: Shape; left: number; right: number; dots: PlacedDot[]; positions?: NamedPosition[]; inspector: Inspector };
@@ -115,8 +118,8 @@ function tooltipSwatch(color: string, dash?: string): Element {
   swatch.style.background = color;
   return swatch;
 }
-/** Inspect the published values with pointer or keyboard. The result lets other controls of the chart show the values too. */
-export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: Inspector) {
+/** Inspect the published values with pointer or keyboard. The result lets other controls of the chart show the values too. `onShow` receives the value shown, or null when it is hidden. */
+export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: Inspector, onShow: (index: number | null) => void = () => {}) {
   const cross = node("line", { y1: config.top, y2: config.bottom, stroke: "var(--d-strong)", "stroke-width": 1, visibility: "hidden" });
   svg.append(cross);
   const tip = document.createElement("div");
@@ -146,10 +149,12 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     const ratio = plot.clientWidth / config.width;
     tip.style.left = Math.max(0, Math.min(plot.clientWidth - tip.offsetWidth, config.x(selected) * ratio + 12)) + "px";
     plot.setAttribute("aria-description", parts.map((part) => part.text).join(", "));
+    onShow(selected);
   }
   function hide() {
     tip.hidden = true;
     cross.setAttribute("visibility", "hidden");
+    onShow(null);
   }
   function drawingX(clientX: number): number {
     const box = svg.getBoundingClientRect();
@@ -302,23 +307,35 @@ export function lineDrawing(width: number, lines: RenderLine[], options: DrawOpt
   return { svg, left, right, dots, positions, inspector: { width, top: measures.pointerTop ?? top, bottom, name, ...chartReadout(parts, stops) } };
 }
 
-/** Draw a line chart at the plot's own width and let people inspect its values. The interactions let them also choose a dot or a place on the axis. */
-export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOptions = {}, { onChooseDot, onChoosePosition }: ChartInteractions = {}) {
+/** Mark the date that people read in the other charts of the group. */
+function followOtherCharts(plot: HTMLElement, svg: SVGSVGElement, { top, bottom, dates, x }: Inspector, sharedMarker: SharedMarker): (() => void) | undefined {
+  if (!dates) return undefined;
+  const marker = node("line", { y1: top, y2: bottom, stroke: "var(--d-strong)", "stroke-width": 1, visibility: "hidden" });
+  svg.append(marker);
+  return sharedMarker.follow(plot, markerFollower(marker, dates, x));
+}
+
+/** Draw a line chart at the plot's own width and let people inspect its values. The interactions let them also choose a dot or a place on the axis, and link it to other charts. The result, when there is one, ends that link. */
+export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOptions = {}, interactions: ChartInteractions = {}): (() => void) | undefined {
+  const { onChooseDot, onChoosePosition, sharedMarker } = interactions;
   const drawing = lineDrawing(plot.clientWidth, lines, options);
   if (!drawing) {
     plot.textContent = "Não há valores neste período. Escolha outro período.";
-    return;
+    return undefined;
   }
   const focusedKey = onChooseDot ? focusedDot(plot) : null;
   const svg = svgElement(drawing.svg) as SVGSVGElement;
   plot.replaceChildren(svg);
-  const { showAt, hide, stopAt, selectedStop } = chartInspector(plot, svg, drawing.inspector);
+  const { showAt, hide, stopAt, selectedStop } = chartInspector(plot, svg, drawing.inspector, (index) => {
+    const { dates } = drawing.inspector;
+    if (dates) sharedMarker?.show(plot, index === null ? null : dates[index]);
+  });
   const { name, width } = drawing.inspector;
   if (onChoosePosition && drawing.positions) {
     makePositionsChoosable(plot, svg, { chartName: name, keys: drawing.positions.map(({ key }) => key), stopAt, selectedStop, onChoosePosition });
   }
-  if (!onChooseDot) return;
-  makeDotsChoosable(plot, svg, { chartName: name, width, dots: drawing.dots, chosenDot: options.annotations?.chosenDot, onChooseDot, showAt, hide }, focusedKey);
+  if (onChooseDot) makeDotsChoosable(plot, svg, { chartName: name, width, dots: drawing.dots, chosenDot: options.annotations?.chosenDot, onChooseDot, showAt, hide }, focusedKey);
+  return sharedMarker && followOtherCharts(plot, svg, drawing.inspector, sharedMarker);
 }
 
 /** A phone window can need more space between the names of an axis. */
@@ -390,8 +407,8 @@ export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boo
   return { lines: rendered, options };
 }
 
-/** Draw a series chart once the plot has a visible width. */
-export function drawSeriesChart(host: HTMLElement, settings: SeriesChartSettings, interactions: ChartInteractions = {}) {
+/** Draw a series chart once the plot has a visible width. The result, when there is one, ends its link to other charts. */
+export function drawSeriesChart(host: HTMLElement, settings: SeriesChartSettings, interactions: ChartInteractions = {}): (() => void) | undefined {
   const { lines, options } = seriesChartInput(settings, window.innerWidth < PHONE_WINDOW_WIDTH);
-  drawLine(host, lines, options, interactions);
+  return drawLine(host, lines, options, interactions);
 }

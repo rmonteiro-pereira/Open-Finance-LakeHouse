@@ -3,7 +3,7 @@ import { dotReadout, hasValue, lineSteps } from "./chart-marks";
 import type { DrawnParts, Geometry, Inspector, RenderLine, TooltipText } from "./chart-rendering";
 
 /** Where the tooltip of a chart stops, and what it says there. */
-type Readout = Pick<Inspector, "x" | "count" | "describe">;
+type Readout = Pick<Inspector, "x" | "count" | "describe" | "dates">;
 
 /** A place of the tooltip on the horizontal axis, and the text it starts with there. */
 export type AxisStop = { date: string; name: string };
@@ -23,7 +23,7 @@ function axisReadout({ lines, frame, options }: DrawnParts, stops: AxisStop[]): 
     const decisions = (annotations.decisions?.marks ?? []).filter((mark) => mark.date === date).map(({ detail }) => ({ text: detail }));
     return annotations.decisions?.detailFirst ? [title, ...decisions, ...values] : [title, ...values, ...decisions];
   }
-  return { x: (index) => frame.xDate(stops[index].date), count: stops.length, describe };
+  return { x: (index) => frame.xDate(stops[index].date), count: stops.length, describe, dates: stops.map(({ date }) => date) };
 }
 
 /** The tooltip stops in the middle of each step and says between which dates its value holds. */
