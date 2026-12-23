@@ -15,6 +15,7 @@ from ofl.copom_calendar import copom_meeting_table
 from ofl.futures_contract import di_expiry_table
 from ofl.platform.io import delta_storage_options, gold_uri, silver_uri
 from ofl.platform.logging import get_logger
+from ofl.treasury_curve import treasury_curve_tables
 
 if TYPE_CHECKING:
     import duckdb
@@ -45,6 +46,8 @@ MODELS = [
     "mart_di_curve_points",
     "mart_di_curve_slope",
     "mart_copom_decisions",
+    "mart_treasury_curve_terms",
+    "mart_treasury_bond_daily",
 ]
 
 # Post-build data checks — the dbt-singular convention without dbt: each file in
@@ -58,12 +61,22 @@ CHECKS: dict[str, list[str]] = {
     "mart_real_interest": ["assert_real_interest_ipca_recomputes"],
     "mart_di_curve_points": ["assert_di_curve_points_are_bracketed"],
     "mart_copom_decisions": ["assert_copom_decisions_are_complete"],
+    "mart_treasury_curve_terms": [
+        "assert_treasury_bonds_are_tesouro_direto_quotes",
+        "assert_treasury_curve_terms_are_bracketed",
+    ],
+    "mart_treasury_bond_daily": [
+        "assert_treasury_bonds_are_tesouro_direto_quotes",
+        "assert_treasury_bond_daily_has_one_row_per_bond_and_day",
+    ],
 }
 
 # Marts whose failed check holds back only themselves: the stored version stays, the alert metric
 # is sent, and the other marts are still built and published. They feed only the interest rate
 # pages, which can show the previous version, so a mistake in them must not stop the whole site.
-SELF_WITHHELD_MARTS = frozenset({"mart_copom_decisions"})
+SELF_WITHHELD_MARTS = frozenset(
+    {"mart_copom_decisions", "mart_treasury_curve_terms", "mart_treasury_bond_daily"}
+)
 
 
 class GoldCheckError(RuntimeError):
@@ -76,6 +89,8 @@ class GoldCheckError(RuntimeError):
 # `dim_bond_family` is not a silver table: it comes from ofl/bond_identity.py (see register_bond_families).
 # `dim_di_expiry` is not one either: it comes from ofl/futures_contract.py (see register_di_expiries).
 # `dim_copom_meeting` is not one either: it comes from ofl/copom_calendar.py (see register_copom_meetings).
+# `treasury_bond_day` and `treasury_curve_term` are computed from `fact_treasury` in ofl/treasury_curve.py
+# (see register_treasury_curves).
 _SILVER_TABLES = [
     "fact_observation",
     "dim_series",
@@ -219,6 +234,42 @@ def register_copom_meetings(con: "duckdb.DuckDBPyConnection") -> None:
     con.register("dim_copom_meeting", copom_meeting_table().to_arrow())
 
 
+TESOURO_DIRETO_QUOTES = """
+    SELECT date, bond, maturity, sell_rate
+    FROM fact_treasury
+    WHERE source = 'tesouro_direto'
+      AND sell_rate IS NOT NULL
+      AND maturity > date
+"""
+
+
+def register_treasury_curves(con: duckdb.DuckDBPyConnection) -> None:
+    """Compute the Tesouro Direto curves and expose them as ``treasury_bond_day`` and ``treasury_curve_term``.
+
+    Only the interest rate pages use them, so a failure here leaves out their two marts and not the whole build.
+    Quotes that cannot be read count as a missing upstream. Quotes that no curve can be made of raise the alert
+    of a failed check.
+    """
+    import duckdb
+
+    from ofl.platform.metrics import record_gold_check_failure
+
+    try:
+        quotes = con.execute(TESOURO_DIRETO_QUOTES).pl()
+    except duckdb.Error as exc:
+        log.warning("treasury_curves_skipped", error=str(exc))
+        return
+    try:
+        tables = treasury_curve_tables(quotes)
+    except ValueError as exc:
+        log.error("treasury_curves_failed", error=str(exc))
+        for mart in ("mart_treasury_curve_terms", "mart_treasury_bond_daily"):
+            record_gold_check_failure(mart, check="treasury_curves_can_be_computed", violations=1)
+        return
+    con.register("treasury_bond_day", tables.bond_days.to_arrow())
+    con.register("treasury_curve_term", tables.term_days.to_arrow())
+
+
 def register_silver(con: "duckdb.DuckDBPyConnection") -> None:
     """Expose silver Delta tables as DuckDB views the SQL models reference by name.
 
@@ -301,4 +352,5 @@ def run_gold(write: bool = True) -> dict[str, int]:
     register_di_expiries(con)
     warn_of_di_expiry_disagreements(con)
     register_copom_meetings(con)
+    register_treasury_curves(con)
     return execute_models(con, write=write, skip_on_error=True)

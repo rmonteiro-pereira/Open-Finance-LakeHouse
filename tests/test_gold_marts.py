@@ -19,6 +19,7 @@ from ofl.transform.gold.runner import (
     register_bond_families,
     register_copom_meetings,
     register_di_expiries,
+    register_treasury_curves,
 )
 
 FIXED_INCOME_FIXTURES = Path(__file__).parent / "fixtures" / "fixed_income"
@@ -117,6 +118,7 @@ def con():
     c.register("fact_bond_trade", bond_trade.to_arrow())
     register_bond_families(c)
     register_copom_meetings(c)
+    register_treasury_curves(c)
     c.register("fact_security_price", sec.to_arrow())
     c.register("fact_open_interest", oi.to_arrow())
     c.register("fact_derivatives_quote", dq.to_arrow())
@@ -142,6 +144,8 @@ def test_all_marts_execute(con):
         "mart_di_curve_points",
         "mart_di_curve_slope",
         "mart_copom_decisions",
+        "mart_treasury_curve_terms",
+        "mart_treasury_bond_daily",
     }
     assert all(v > 0 for v in counts.values())
 
