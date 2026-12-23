@@ -20,7 +20,13 @@ export function dailyPoints({ days, values }: DailyValues): Point[] {
 }
 
 /** One number of the line above a history chart, with the day it belongs to when the page shows it. */
-export type SummaryItem = { label: string; value: string; date?: string };
+export type SummaryItem = {
+  label: string;
+  value: string;
+  /** Written after the value in the plain style of the text, when the page does not make it part of the number. */
+  unit?: string;
+  date?: string;
+};
 
 /** How a kind of history writes a value and the change between two of them. */
 export type SummaryTexts = { written: (value: number) => string; change: (last: number, first: number) => string };

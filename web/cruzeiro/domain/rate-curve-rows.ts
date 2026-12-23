@@ -16,7 +16,7 @@ const COMPUTED_DECIMALS = 8;
 function withoutNoise(rate: number | null): number | null {
   return rate === null ? null : Number(rate.toFixed(COMPUTED_DECIMALS));
 }
-const computedRate = z.number().finite().nullable().transform(withoutNoise);
+export const computedRate = z.number().finite().nullable().transform(withoutNoise);
 
 const termSchema = z.object({
   trade_date: publishedDate,

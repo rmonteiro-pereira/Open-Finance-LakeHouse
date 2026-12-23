@@ -13,7 +13,14 @@ const quote = {
   source: "tesouro_direto",
 };
 const bondDay = { trade_date: new Date("2026-12-16"), bond_key: "LTN:2028-01-01", business_days: 258, first_quote_date: new Date("2025-01-02") };
-const decision = { effective_date: new Date("2026-12-10"), selic_target: 13.75, previous_target: 13.75, in_force_since: new Date("2026-09-17") };
+const decision = {
+  meeting: "R8/2026",
+  meeting_date: new Date("2026-12-09"),
+  effective_date: new Date("2026-12-10"),
+  selic_target: 13.75,
+  previous_target: 13.75,
+  in_force_since: new Date("2026-09-17"),
+};
 const filtersAsked = [];
 mock.module("hyparquet", () => ({
   parquetMetadataAsync: async (file) => {
@@ -57,7 +64,9 @@ try {
   expect(day.bondDays).toEqual([{ trade_date: "2026-12-16", bond_key: "LTN:2028-01-01", business_days: 258, first_quote_date: "2025-01-02" }]);
   expect(filtersAsked).toContainEqual({ date: { $eq: new Date("2026-12-16") } });
   expect(filtersAsked).toContainEqual({ trade_date: { $eq: new Date("2026-12-16") } });
-  expect(await readCopomDecisions(release.manifestPath)).toEqual([{ effective_date: "2026-12-10", selic_target: 13.75, previous_target: 13.75, in_force_since: "2026-09-17" }]);
+  expect(await readCopomDecisions(release.manifestPath)).toEqual([
+    { meeting: "R8/2026", meeting_date: "2026-12-09", effective_date: "2026-12-10", selic_target: 13.75, previous_target: 13.75, in_force_since: "2026-09-17" },
+  ]);
 
   // The slice in the order of its days takes the place of the one by bond, and only with its own licence.
   const byDay = { ...curve, name: "mart_yield_curve_by_day", path: "by-day.parquet" };

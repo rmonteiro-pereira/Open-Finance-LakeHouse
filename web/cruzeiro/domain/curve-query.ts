@@ -4,15 +4,15 @@ import type { Query } from "./query";
 import { CURVE_NAMES, CURVE_SOURCES, type CurveName, type CurvePoint, type CurveSource } from "./rate-curve";
 import type { HistoryPeriod } from "./rate-history";
 import {
-  comparedDays,
   COMPARISON_DISTANCES,
+  pageDays,
   parseChoice,
   parseChoiceList,
-  publishedDayBefore,
   ratePageQuery,
   requestedList,
   type ComparisonDistance,
   type DaySelection,
+  type PageDays,
   type RatePageQuery,
 } from "./rate-page-query";
 
@@ -68,20 +68,15 @@ export function firstDistance({ distances }: Pick<CurveChoices, "distances">): C
   return distances[0] ?? FALLBACK_DISTANCE;
 }
 
-/** The days on the main chart, and every day that the page reads, the chosen one first. */
-export type PageDays = { compared: string[]; all: string[] };
-
-/** The days of a page. The preparation of a release and the page both ask here, so that a visitor finds what was prepared. */
-export function pageDays(choices: Pick<CurveChoices, "view" | "distances">, day: string, pinned: string[], publishedDays: string[]): PageDays {
-  const compared = choices.view === "many" ? comparedDays(day, choices.distances.map(Number), pinned, publishedDays) : [day];
-  const earlier = [...FIGURE_DISTANCES, Number(firstDistance(choices))].flatMap((distance) => publishedDayBefore(day, distance, publishedDays) ?? []);
-  return { compared, all: [...new Set([...compared, ...earlier])] };
+/** The days of the page with some choices. */
+export function curvePageDays({ view, distances }: Pick<CurveChoices, "view" | "distances">, day: string, pinned: string[], publishedDays: string[]): PageDays {
+  return pageDays(day, view === "many" ? { distances, pinned } : null, [...FIGURE_DISTANCES, Number(firstDistance({ distances }))], publishedDays);
 }
 
 /** The pages of the last day in each view, with the comparisons that it opens with and with every one turned on. */
 export function openingPages(publishedDays: string[]): PageDays[] {
   const last = publishedDays[publishedDays.length - 1];
-  return CURVE_VIEWS.flatMap((view) => [DEFAULT_DISTANCES, DISTANCES].map((distances) => pageDays({ view, distances }, last, [], publishedDays)));
+  return CURVE_VIEWS.flatMap((view) => [DEFAULT_DISTANCES, DISTANCES].map((distances) => curvePageDays({ view, distances }, last, [], publishedDays)));
 }
 
 /** A curve and one of its bonds or contracts share a field of the address, because a click on the chart chooses both. */

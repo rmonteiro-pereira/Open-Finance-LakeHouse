@@ -5,7 +5,7 @@ import { decisionCoverageNote, decisionMarks, selicTargetSentence, type CopomDec
 import { curveFigures, type CurveFigure } from "../domain/curve-figures";
 import { curveSummary, maturityHistory, PERIODS_BY_SOURCE, slopeHistory, type InstrumentDay } from "../domain/curve-history";
 import { calculationNotes } from "../domain/curve-notes";
-import { chosenPoint, curvePageQuery, firstDistance, openingSource, pageDays, pointsOfEveryDay, readCurveChoices, type CurveChoices } from "../domain/curve-query";
+import { chosenPoint, curvePageDays, curvePageQuery, firstDistance, openingSource, pointsOfEveryDay, readCurveChoices, type CurveChoices } from "../domain/curve-query";
 import { curveOpeningSentence } from "../domain/curve-reading";
 import { MISSING_REAL_REASON, SOURCE_TEXTS } from "../domain/curve-source-texts";
 import { earlierForwardSteps, forwardSteps } from "../domain/forward-steps";
@@ -225,7 +225,7 @@ async function CurveDayPage({ releasePath, releases, choices, pinned, selection 
   const release = releases[choices.source];
   const publishedBefore = (calendarDays: number) => publishedDayBefore(selection.day, calendarDays, release.days);
   const distance = firstDistance(choices);
-  const names = pageDays(choices, selection.day, pinned, release.days);
+  const names = curvePageDays(choices, selection.day, pinned, release.days);
   const [days, decisions] = await Promise.all([readDays(releasePath, choices, names.all), getCopomDecisionsAt(releasePath)]);
   if (!days) return <MissingSource choices={choices} hasFailed selection={selection} />;
   const day = days.get(selection.day)!;

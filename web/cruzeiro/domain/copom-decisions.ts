@@ -5,16 +5,21 @@ import { basisPointChange, basisPointText, dateLabel, rateText } from "./numbers
 import { isOpenMart, publishedDate } from "./published-table";
 
 /** Columns read from the open mart of Copom decisions. */
-export const COPOM_DECISION_COLUMNS = ["effective_date", "selic_target", "previous_target", "in_force_since"];
+export const COPOM_DECISION_COLUMNS = ["meeting", "meeting_date", "effective_date", "selic_target", "previous_target", "in_force_since"];
 
 const decisionSchema = z.object({
+  meeting: z.string(),
+  meeting_date: publishedDate,
   effective_date: publishedDate,
   selic_target: z.number().finite(),
   previous_target: z.number().finite().nullable(),
   in_force_since: publishedDate.nullable(),
 });
 
-/** One decision, from the first day it is in force. `in_force_since` is the start of the level, which later meetings may only have kept. */
+/**
+ * One decision, from the first day it is in force. `meeting` is its name in the Focus survey, such as "R1/2027".
+ * `in_force_since` is the start of the level, which later meetings may only have kept.
+ */
 export type CopomDecision = z.infer<typeof decisionSchema>;
 
 /** The decisions are public only as the open table built from the central bank's Selic target alone. */
@@ -25,6 +30,31 @@ export function isCopomDecisionMart(mart: Mart): boolean {
 /** Validate the decisions at the boundary, in the order they came into force. */
 export function parseCopomDecisions(rows: Record<string, unknown>[]): CopomDecision[] {
   return rows.map((row) => decisionSchema.parse(row)).sort((first, second) => first.effective_date.localeCompare(second.effective_date));
+}
+
+/** What a page says when the rate of a new decision has not reached the central bank's series yet. */
+export const TARGET_NOT_PUBLISHED = "A Selic meta em vigor neste dia ainda não estava publicada.";
+const NO_DECISION = "As decisões do Copom não têm dado para este dia.";
+
+/**
+ * The day of the first meeting already held whose rate is not known, or null. A decision enters its table only with its rate, so the
+ * meeting is found among the dates that the calendar had announced. Without any known decision there is nothing to be late.
+ */
+export function meetingWithoutRate(decisions: CopomDecision[], meetingDates: (string | null)[], lastDay: string): string | null {
+  const lastKnown = decisions.at(-1)?.meeting_date;
+  if (!lastKnown) return null;
+  const held = meetingDates.filter((date) => date !== null && date > lastKnown && date < lastDay);
+  return held.sort()[0] ?? null;
+}
+
+/** The decision in force on a day, or why it is not known. */
+export type SelicInForce = { decision: CopomDecision; missingReason: null } | { decision: null; missingReason: string };
+
+/** The decision in force on a day. After a meeting whose rate is not known, the rate of the one before is not in force any more. On the day of the meeting it still is. */
+export function selicInForce(decisions: CopomDecision[], undecidedMeeting: string | null, day: string): SelicInForce {
+  if (undecidedMeeting !== null && day > undecidedMeeting) return { decision: null, missingReason: TARGET_NOT_PUBLISHED };
+  const decision = decisions.findLast(({ effective_date }) => effective_date <= day);
+  return decision ? { decision, missingReason: null } : { decision: null, missingReason: NO_DECISION };
 }
 
 /** The Selic target in force on a day. A decision counts from its first day in force, not from the evening of the meeting. */

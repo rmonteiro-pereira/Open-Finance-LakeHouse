@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { decisionCoverageNote, decisionMarks, isCopomDecisionMart, parseCopomDecisions, selicTargetSentence } from "./copom-decisions";
+import { decisionCoverageNote, decisionMarks, isCopomDecisionMart, meetingWithoutRate, parseCopomDecisions, selicInForce, selicTargetSentence, TARGET_NOT_PUBLISHED } from "./copom-decisions";
 
 const decisions = parseCopomDecisions([
-  { effective_date: new Date("2026-12-10"), selic_target: 13.75, previous_target: 13.75, in_force_since: new Date("2026-09-17") },
-  { effective_date: new Date("2026-09-17"), selic_target: 13.75, previous_target: 14, in_force_since: new Date("2026-09-17") },
-  { effective_date: "2020-02-06", selic_target: 4.25, previous_target: null, in_force_since: null },
+  { meeting: "R8/2026", meeting_date: new Date("2026-12-09"), effective_date: new Date("2026-12-10"), selic_target: 13.75, previous_target: 13.75, in_force_since: new Date("2026-09-17") },
+  { meeting: "R6/2026", meeting_date: new Date("2026-09-16"), effective_date: new Date("2026-09-17"), selic_target: 13.75, previous_target: 14, in_force_since: new Date("2026-09-17") },
+  { meeting: "R1/2020", meeting_date: "2020-02-05", effective_date: "2020-02-06", selic_target: 4.25, previous_target: null, in_force_since: null },
 ]);
 
 test("the Selic target is dated from the start of its level, not from the last meeting", () => {
@@ -16,6 +16,23 @@ test("a decision does not count on the day of the meeting, before it is in force
   expect(selicTargetSentence(decisions, "2026-09-16")).toBe("Selic meta: 4,25%, objetivo do Copom para a taxa básica.");
   expect(selicTargetSentence(decisions, "2020-02-05")).toBe("Selic meta: sem dado de decisão anterior neste arquivo.");
   expect(selicTargetSentence([], "2026-12-18")).toBe("Selic meta: sem dado de decisão anterior neste arquivo.");
+});
+
+test("the first meeting held after the last known decision is the one without a rate", () => {
+  const dates = ["2027-03-17", null, "2026-12-09", "2027-01-27", "2026-09-16"];
+  expect(meetingWithoutRate(decisions, dates, "2027-01-28")).toBe("2027-01-27");
+  expect(meetingWithoutRate(decisions, dates, "2027-04-01")).toBe("2027-01-27");
+  // On its own day the meeting has not decided anything yet.
+  expect(meetingWithoutRate(decisions, dates, "2027-01-27")).toBeNull();
+  expect(meetingWithoutRate([], dates, "2027-04-01")).toBeNull();
+});
+
+test("after a meeting without a rate the Selic in force is not known, and the old one does not stand in for it", () => {
+  const rateOn = (day, undecided) => selicInForce(decisions, undecided, day).decision?.selic_target;
+  expect(rateOn("2027-01-27", "2027-01-27")).toBe(13.75);
+  expect(selicInForce(decisions, "2027-01-27", "2027-01-28")).toEqual({ decision: null, missingReason: TARGET_NOT_PUBLISHED });
+  expect(rateOn("2027-01-28", null)).toBe(13.75);
+  expect(selicInForce(decisions, null, "2020-02-05").missingReason).toContain("não têm dado para este dia");
 });
 
 test("a chart marks the decisions between its dates on their first day in force", () => {
@@ -37,5 +54,5 @@ test("the decisions are read only from the open table of the central bank's targ
   const mart = { name: "mart_copom_decisions", redistribution: "open", download: true, inputs: ["selic_meta"] };
   expect(isCopomDecisionMart(mart)).toBe(true);
   for (const change of [{ redistribution: "derived" }, { download: false }, { inputs: ["selic_meta", "b3_oi"] }, { name: "mart_fx" }]) expect(isCopomDecisionMart({ ...mart, ...change })).toBe(false);
-  expect(() => parseCopomDecisions([{ effective_date: "2026-12-10", selic_target: "13.75", previous_target: null, in_force_since: null }])).toThrow();
+  expect(() => parseCopomDecisions([{ meeting: "R8/2026", meeting_date: "2026-12-09", effective_date: "2026-12-10", selic_target: "13.75", previous_target: null, in_force_since: null }])).toThrow();
 });
