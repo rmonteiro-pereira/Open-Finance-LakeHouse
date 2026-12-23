@@ -9,7 +9,15 @@ from pyarrow import parquet
 
 from ofl.attribution import attribution
 from ofl.cruzeiro.snapshot_contract import Manifest
-from ofl.publish import MART_INPUTS, UNRELEASED_MARTS, LocalTarget, PublishError, mart_tier, publish
+from ofl.publish import (
+    MART_INPUTS,
+    UNRELEASED_MARTS,
+    UNRELEASED_SERIES,
+    LocalTarget,
+    PublishError,
+    mart_tier,
+    publish,
+)
 from ofl.registry import load_registry
 from ofl.transform.gold.runner import MODELS
 
@@ -76,6 +84,21 @@ def test_a_snapshot_never_names_an_unreleased_mart_although_its_licence_is_open(
     assert [path for path in written if "mart_copom_decisions" in path.name] == []
     texts = [path.read_text() for path in written if path.suffix == ".json"]
     assert texts and not any("mart_copom_decisions" in text for text in texts)
+
+
+def test_an_unreleased_series_is_in_no_published_file_although_its_licence_is_open(
+    con, tmp_path, registry
+):
+    key = "focus_selic_por_reuniao"
+    assert key in UNRELEASED_SERIES <= set(registry.series)
+    assert registry.series[key].redistribution == "open"
+    con.execute(f"INSERT INTO fact_observation VALUES ('{key}', DATE '2026-12-18', 13.75)")
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+    catalog = json.loads((tmp_path / manifest["catalog"]).read_text())["series"]
+    assert "selic" in {series["key"] for series in catalog}
+    assert not any(key in path.read_text() for path in tmp_path.rglob("*.json"))
+    observations = (tmp_path / manifest["observations"]["path"]).as_posix()
+    assert duckdb.sql(f"SELECT DISTINCT series_id FROM '{observations}'").fetchall() == [("selic",)]
 
 
 def test_tiers_come_from_the_source_and_the_most_restrictive_wins(registry):
@@ -196,7 +219,9 @@ def test_downloaded_files_and_manifest_credit_the_same_inputs(con, tmp_path, reg
     for descriptor in [*manifest["marts"], manifest["observations"]]:
         credits = descriptor["attribution"]
         inputs = descriptor.get("inputs") or sorted(
-            item.key for item in registry.active() if item.redistribution == "open"
+            item.key
+            for item in registry.active()
+            if item.redistribution == "open" and item.key not in UNRELEASED_SERIES
         )
         assert credits == {
             key: attribution(registry.series[key].handler, key).model_dump() for key in inputs
