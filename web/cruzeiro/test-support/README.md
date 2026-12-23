@@ -129,8 +129,25 @@ CURVE_FIXTURE=RASCUNHO/curva-di.json bun test web/cruzeiro/domain/curve-fixture.
 
 Com os dados da B3, o teste das frases de abertura aponta duas frases, uma em cada um de dois dias. Nelas há uma queda com meio ponto-base exato, que a página aprovada arredonda em direção a zero e o site, para longe de zero, como nas altas. É uma correção aceita; qualquer outra diferença é um defeito.
 
-`curve_snapshot.py TITULOS_HTML PASTA` acrescenta as quatro tabelas das curvas à publicação local de `bonds_snapshot.py`, com contratos de DI e DAP inventados. Sirva a pasta com `release-server.mjs`. `measure-curve-day.mjs PASTA di` e `measure-curve-day.mjs PASTA tesouro` medem a primeira visita, com limite de 2 segundos, em cinco situações: publicação nova sem preparo, publicação preparada, dias antigos fixados, durante o preparo da publicação seguinte e depois de reiniciar. Mostram também quanto o preparo demora e quantos pedidos faz. `kept-reads.mjs` faz o papel do cache do Next, que não existe fora dele, e `measure-bonds-page.mjs` mede os dados enviados ao navegador. Cada endereço indicado tem o limite de 60 kB, e basta um acima dele para falhar:
+`curve_snapshot.py TITULOS_HTML PASTA` acrescenta as quatro tabelas das curvas à publicação local de `bonds_snapshot.py`, com contratos de DI e DAP inventados. Sirva a pasta com `release-server.mjs`. `measure-curve-day.mjs PASTA di` e `measure-curve-day.mjs PASTA tesouro` medem a primeira visita, com limite de 2 segundos, em cinco situações: publicação nova sem preparo, publicação preparada, dias antigos fixados, durante o preparo da publicação seguinte e depois de reiniciar. Mostram também quanto o preparo demora e quantos pedidos faz. `versioned-release.mjs` serve a mesma pasta como uma publicação nova, para as medições da curva e do Copom. `kept-reads.mjs` faz o papel do cache do Next, que não existe fora dele, e `measure-bonds-page.mjs` mede os dados enviados ao navegador. Cada endereço indicado tem o limite de 60 kB, e basta um acima dele para falhar:
 
 ```sh
 bun web/cruzeiro/test-support/measure-bonds-page.mjs ORIGEM '/renda-fixa/curva' '/renda-fixa/curva?view=many' '/renda-fixa/curva?source=tesouro&period=5A'
 ```
+
+## Copom
+
+`copom-fixture.mjs` executa as funções da página aprovada do Copom sobre as linhas inventadas de `made-up-copom.mjs` e grava as linhas e as respostas, para comparação com os módulos do site. Nenhuma taxa, preço ou quantidade desse arquivo vem da B3 ou do Focus:
+
+```sh
+bun web/cruzeiro/test-support/copom-fixture.mjs COPOM_HTML web/cruzeiro/domain/copom-fixture.json
+```
+
+As linhas da própria página aprovada têm dados da B3, que não podem ser redistribuídos e nunca entram no repositório. Com `approved` no fim do comando, o script usa essas linhas e recusa um destino dentro de qualquer repositório git. `copom-fixture.test.mjs` lê outro arquivo quando `COPOM_FIXTURE` traz o caminho dele:
+
+```sh
+bun web/cruzeiro/test-support/copom-fixture.mjs COPOM_HTML RASCUNHO/copom.json approved
+COPOM_FIXTURE=RASCUNHO/copom.json bun test web/cruzeiro/domain/copom-fixture.test.mjs
+```
+
+`copom_snapshot.py TITULOS_HTML COPOM_HTML PASTA` acrescenta as tabelas do Copom à publicação local de `bonds_snapshot.py`: a pesquisa Focus e as decisões da página aprovada, que são dados abertos, e contratos e opções inventados. O dia 20/05/2026 fica sem opções, 21/05/2026, quase sem negócios, e 21/09/2026, com um ajuste que não explica os contratos. Com `--open-only`, a publicação sai sem as tabelas da B3. Sirva a pasta com `release-server.mjs`. `measure-copom-day.mjs PASTA` mede o que o visitante espera, com limite de 2 segundos, em cinco situações: publicação nova sem preparo, publicação preparada, dias antigos, durante o preparo da publicação seguinte e depois de reiniciar. Também falha quando as três tabelas lidas inteiras passam de 240 kB. `measure-bonds-page.mjs ORIGEM /renda-fixa/copom` mede os dados enviados ao navegador.

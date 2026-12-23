@@ -13,22 +13,14 @@
  */
 import { mock } from "bun:test";
 import { expire, forgetEverything } from "./kept-reads.mjs";
-import { serveRelease } from "./release-server.mjs";
+import { oldDays, reportSituations, serveVersions, slowest } from "./versioned-release.mjs";
 
 mock.module("next/cache", () => ({ cacheLife() {} }));
 mock.module("next/server", () => ({ connection: async () => {} }));
-const LIMIT_IN_MILLISECONDS = 2000;
 
 const [directory, source = "di", dayCount = "6"] = process.argv.slice(2);
 if (!directory) throw new Error("Usage: bun measure-curve-day.mjs RELEASE_DIRECTORY [di|tesouro] [DAYS]");
-let version = 0;
-/** The same files under another address are another release, of which the readers know nothing. */
-const asVersion = (path) => `${path}?version=${version}`;
-const release = serveRelease(directory, {
-  changeLatest: ({ manifest }) => ({ manifest: asVersion(manifest) }),
-  changeManifest: (manifest) => ({ ...manifest, marts: manifest.marts.map((mart) => ({ ...mart, path: asVersion(mart.path) })) }),
-});
-process.env.SNAPSHOT_URL = release.url;
+const versions = serveVersions(directory);
 const { getLatestManifestPath } = await import("../../server/snapshot");
 const { getCurveDayAt, getCurveHistoryAt, getCurveReleaseAt, getCurveReleasePath } = await import("../../server/rate-curve");
 const { getCopomDecisionsAt } = await import("../../server/copom-decisions");
@@ -42,39 +34,22 @@ const DISTANCES = { three: [1, 30, 365], many: [1, 7, 30, 365] };
 const PINNED_DISTANCES = [1, 30, 365, 60, 90, 180, 270];
 
 function publishNext() {
-  version++;
+  versions.publishNext();
   // Next would give the previous release until this one is ready. Here the preparation itself is what has to be waited for.
   expire("currentCurvePath");
 }
 
-/** Make the reads of one page, and say how long they took and how many requests started meanwhile. */
-async function visit(manifestPath, days, { day, distances, curve }) {
-  const requestsBefore = release.requests.length;
-  const started = performance.now();
+/** Make the reads of one page. */
+async function readPage(manifestPath, days, { day, distances, curve }) {
   const visited = [day, ...distances.flatMap((distance) => publishedDayBefore(day, distance, days) ?? [])];
   const [read] = await Promise.all([Promise.all([...new Set(visited)].map((visitedDay) => getCurveDayAt(manifestPath, source, visitedDay))), getCopomDecisionsAt(manifestPath)]);
   if (read.includes(null)) throw new Error(`${day} or a day it compares with could not be read`);
   const chosen = chosenPoint(curvePoints(read[0])[curve], "");
   const history = chosen ? await getCurveHistoryAt(manifestPath, source, curve, chosen.key) : [];
   if (history === null) throw new Error(`The history of ${chosen.key} could not be read`);
-  return { milliseconds: Math.round(performance.now() - started), requests: release.requests.length - requestsBefore };
 }
 
-/** The slowest of some visits, made one after the other. */
-async function slowest(visits) {
-  let worst = { milliseconds: 0, requests: 0 };
-  for (const makeVisit of visits) {
-    const cost = await makeVisit();
-    if (cost.milliseconds >= worst.milliseconds) worst = cost;
-  }
-  return worst;
-}
-
-/** Days spread over the whole release, the oldest first, without the last one. */
-function oldDays(days) {
-  const count = Math.min(Number(dayCount), days.length - 1);
-  return Array.from({ length: count }, (_, index) => days[Math.floor((index * (days.length - 2)) / Math.max(1, count - 1))]);
-}
+const visit = (manifestPath, days, view) => versions.measure(() => readPage(manifestPath, days, view));
 
 /** A release after its preparation. */
 async function prepared() {
@@ -85,7 +60,7 @@ async function prepared() {
 }
 
 async function unpreparedVisit(options) {
-  version++;
+  versions.publishNext();
   const manifestPath = await getLatestManifestPath();
   const { days } = await getCurveReleaseAt(manifestPath, source);
   return visit(manifestPath, days, { day: days.at(-1), ...options });
@@ -114,22 +89,18 @@ async function visitDuringPreparation(day, curve, delay) {
 }
 
 async function visitAfterRestart(options) {
-  version++;
+  versions.publishNext();
   forgetEverything();
-  const requestsBefore = release.requests.length;
-  const started = performance.now();
-  const manifestPath = await getCurveReleasePath();
-  const { days } = await getCurveReleaseAt(manifestPath, source);
-  await visit(manifestPath, days, { day: days.at(-1), ...options });
-  return { milliseconds: Math.round(performance.now() - started), requests: release.requests.length - requestsBefore };
+  return versions.measure(async () => {
+    const manifestPath = await getCurveReleasePath();
+    const { days } = await getCurveReleaseAt(manifestPath, source);
+    await readPage(manifestPath, days, { day: days.at(-1), ...options });
+  });
 }
 
 async function preparation() {
   publishNext();
-  const requestsBefore = release.requests.length;
-  const started = performance.now();
-  await getCurveReleasePath();
-  return { milliseconds: Math.round(performance.now() - started), requests: release.requests.length - requestsBefore };
+  return versions.measure(getCurveReleasePath);
 }
 
 try {
@@ -143,7 +114,7 @@ try {
     results[`prepared, ${view}`] = await everyCurve(preparedVisit);
     results[`restart, ${view}`] = await everyCurve(visitAfterRestart);
   }
-  const pinnedVisits = oldDays(days).flatMap((day) => CURVE_NAMES.map((curve) => [day, curve]));
+  const pinnedVisits = oldDays(days, Number(dayCount)).flatMap((day) => CURVE_NAMES.map((curve) => [day, curve]));
   results["unprepared, four pinned"] = await slowest(CURVE_NAMES.map((curve) => () => unpreparedVisit({ distances: PINNED_DISTANCES, curve })));
   results["old days, four pinned"] = await slowest(
     pinnedVisits.map(
@@ -159,10 +130,7 @@ try {
           visitDuringPreparation(day, curve, (index % 6) * 150),
     ),
   );
-  console.table(results);
-  const tooSlow = Object.entries(results).filter(([, { milliseconds }]) => milliseconds > LIMIT_IN_MILLISECONDS);
-  for (const [situation, { milliseconds }] of tooSlow) console.error(`${situation}: ${milliseconds} ms, over the limit of ${LIMIT_IN_MILLISECONDS}.`);
-  if (tooSlow.length) process.exitCode = 1;
+  reportSituations(results);
 } finally {
-  release.stop();
+  versions.stop();
 }

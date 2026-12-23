@@ -25,7 +25,7 @@ async function measure(path) {
   const response = await fetch(origin + path);
   if (!response.ok) throw new Error(`${path} answered HTTP ${response.status}`);
   const html = await response.text();
-  if (!/ id="(title-)?results"/.test(html)) throw new Error(`${path} has no results, so its weight means nothing`);
+  if (!/ id="((copom|title)-)?results"/.test(html)) throw new Error(`${path} has no results, so its weight means nothing`);
   const data = pageData(html);
   if (!data) throw new Error(`${path} has no page data in the expected scripts`);
   return { path, dataBytes: Buffer.byteLength(data), dataGzip: gzipSync(data).length, htmlBytes: Buffer.byteLength(html), htmlGzip: gzipSync(html).length };
