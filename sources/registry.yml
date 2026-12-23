@@ -29,24 +29,29 @@ version: 1
 # Retries, pages and redirects count. `per_backfill_run` applies only when the run asks for a back-fill:
 # OFL_B3_WINDOW for one command, or `start`, `from_month` or `years` in a series below. Take those three out
 # once the back-fill has landed: while one stays in this file, every run of that series keeps the higher limit.
+#
+# One `ofl ingest` command also has a total per host over all its series, and each request counts in both.
+# The total is (series collected from `handlers`) x `normal_requests` x `command_margin`, never below `per_run`;
+# each series in a back-fill adds its `per_backfill_run`. For a host without an entry the total is `default`.
 request_limits:
   default: 10                 # a normal run sends 1 to 3 requests to a host without its own entry
+  command_margin: 1.5         # half as many again as a normal day; a site failing on every series is stopped
   # A letters run lists each site first: robots.txt and up to 17 pages is 18, doubled for redirects and rounded up.
   # `ofl letters collect --limit N` adds 2 requests for each of its N downloads (20 when not given).
   letters_listing: 40
   hosts:
     # 4 windows of 10 years since 1994, each tried up to 3 times, is 12; one more window is 15.
-    api.bcb.gov.br: { per_run: 15 }
+    api.bcb.gov.br: { per_run: 15, normal_requests: 4, handlers: [bacen_sgs] }
     # The yearly forecasts take about 4 pages of 10,000 rows (estimated); three times that.
-    olinda.bcb.gov.br: { per_run: 12 }
+    olinda.bcb.gov.br: { per_run: 12, normal_requests: 4, handlers: [bacen_focus] }
     # The news lane reads 5 feeds and robots.txt, which is 6; twice that.
     www.bcb.gov.br: { per_run: 12 }
     # 2 monthly files a day; the history is 288 files in Dec 2026 and grows by 12 a year.
-    www4.bcb.gov.br: { per_run: 6, per_backfill_run: 400 }
+    www4.bcb.gov.br: { per_run: 6, per_backfill_run: 400, normal_requests: 2, handlers: [bacen_demab] }
     # 3 days, 2 requests each, up to 3 tries, is 18; the portal keeps about 262 weekdays, which is 524 requests.
-    arquivos.b3.com.br: { per_run: 20, per_backfill_run: 800 }
+    arquivos.b3.com.br: { per_run: 20, per_backfill_run: 800, normal_requests: 6, handlers: [b3_arquivos] }
     # 3 yearly files a day; every year since 1986 is 41 files.
-    bvmf.bmfbovespa.com.br: { per_run: 6, per_backfill_run: 60 }
+    bvmf.bmfbovespa.com.br: { per_run: 6, per_backfill_run: 60, normal_requests: 3, handlers: [b3_cotahist] }
 
 defaults:
   table_format: delta

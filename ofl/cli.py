@@ -21,7 +21,7 @@ log = get_logger("ofl.cli")
 
 def _ingest(args: argparse.Namespace) -> int:
     from ofl.ingestion import run_ingestion
-    from ofl.platform.http import RequestLimitExceeded
+    from ofl.platform.http import RequestLimitExceeded, ingest_command
     from ofl.platform.metrics import record_ingest_failure
 
     reg = load_registry()
@@ -34,13 +34,14 @@ def _ingest(args: argparse.Namespace) -> int:
 
     results = []
     refusals = []
-    for series in targets:
-        try:
-            results.append(run_ingestion(series))
-        except RequestLimitExceeded as exc:
-            refusals.append(exc)
-            log.error("ingest_request_limit", series=series.key, host=exc.host, limit=exc.limit, count=exc.count)
-            record_ingest_failure(series, reason=type(exc).__name__)
+    with ingest_command(reg.request_limits, targets):
+        for series in targets:
+            try:
+                results.append(run_ingestion(series))
+            except RequestLimitExceeded as exc:
+                refusals.append(exc)
+                log.error("ingest_request_limit", series=series.key, host=exc.host, limit=exc.limit, count=exc.count)
+                record_ingest_failure(series, reason=type(exc).__name__)
     landed = sum(1 for r in results if not r.get("skipped"))
     log.info("ingest_done", requested=len(targets), landed=landed, refused=len(refusals))
     if refusals:

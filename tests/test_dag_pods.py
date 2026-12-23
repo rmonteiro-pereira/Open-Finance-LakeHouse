@@ -46,3 +46,8 @@ def test_publish_task_passes_first_public_run(monkeypatch):
     environment = {item.name: item.value for item in task.env_vars}
     assert environment["OFL_PUBLISH_FIRST_RUN"] == "20261214T000000Z"
     assert environment["OFL_PUBLISH_BUCKET"] == "public-snapshots"
+
+
+def test_the_full_rebuild_is_not_retried_because_a_retry_restarts_the_request_count(ofl_dags):
+    assert ofl_dags.backfill_dag.get_task("ingest_all").retries == 0
+    assert ofl_dags.backfill_dag.get_task("gold").retries > 0

@@ -6,6 +6,7 @@ Airflow DAG generation, and the silver ``dim_series`` dimension all read from he
 
 from __future__ import annotations
 
+import math
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -56,12 +57,18 @@ class Series(BaseModel):
 
 
 class HostRequestLimit(BaseModel):
-    """Most requests one run may send to a host. A run that asked for a back-fill gets ``per_backfill_run``."""
+    """Most requests one run may send to a host. A run that asked for a back-fill gets ``per_backfill_run``.
+
+    ``normal_requests`` and ``handlers`` say what a run usually sends and which series send it. They
+    give the limit of a command that collects several of those series.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     per_run: PositiveInt
     per_backfill_run: PositiveInt | None = None
+    normal_requests: PositiveInt = 1
+    handlers: list[str] = Field(default_factory=list)
 
 
 class RequestLimits(BaseModel):
@@ -71,6 +78,7 @@ class RequestLimits(BaseModel):
 
     default: PositiveInt = 10
     letters_listing: PositiveInt = 40
+    command_margin: float = Field(default=1.5, ge=1)
     hosts: dict[str, HostRequestLimit] = Field(default_factory=dict)
 
     def limit_for(self, host: str, *, backfill: bool = False) -> int:
@@ -80,6 +88,15 @@ class RequestLimits(BaseModel):
         if backfill and limit.per_backfill_run is not None:
             return limit.per_backfill_run
         return limit.per_run
+
+    def command_limit_for(self, host: str, targets: list[Series]) -> int:
+        """Limit of one command over ``targets``: their normal requests plus the margin, and never below one run's."""
+        limit = self.hosts.get(host)
+        if limit is None:
+            return self.default
+        series_on_host = sum(1 for series in targets if series.handler in limit.handlers)
+        expected = series_on_host * limit.normal_requests
+        return max(limit.per_run, math.ceil(expected * self.command_margin))
 
     def for_letters(self, downloads: int) -> RequestLimits:
         """Limits of a letters run: the listing, then two requests per download because a link may redirect."""

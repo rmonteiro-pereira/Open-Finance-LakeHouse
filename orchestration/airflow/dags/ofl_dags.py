@@ -335,7 +335,8 @@ with DAG(
     default_args=_DEFAULTS,
     tags=["ofl", "backfill", "manual"],
 ) as backfill_dag:
-    ingest_all = _pod("ingest_all", ["ingest"], execution_timeout=_SPARK_TIMEOUT)
+    # A retry would start the request count again and collect every source a second time.
+    ingest_all = _pod("ingest_all", ["ingest"], execution_timeout=_SPARK_TIMEOUT, retries=0)
     silver = _pod(
         "silver",
         ["silver"],

@@ -122,10 +122,14 @@ def _focus_page(request):
 
 
 class _SourceSites:
-    """The sources on a bad but survivable day: SGS and the B3 portal answer only on the last try."""
+    """The sources on a bad but survivable day: SGS and the B3 portal answer only on the last try.
 
-    def __init__(self):
+    With ``tries_needed=1`` it is a normal day, and every request is answered at once.
+    """
+
+    def __init__(self, tries_needed=TRIES_BEFORE_SUCCESS):
         self.tries = Counter()
+        self.tries_needed = tries_needed
 
     def __call__(self, request):
         host = urlsplit(request.url).hostname
@@ -139,7 +143,7 @@ class _SourceSites:
 
     def _on_the_last_try(self, request, key, body):
         self.tries[key] += 1
-        if self.tries[key] % TRIES_BEFORE_SUCCESS:
+        if self.tries[key] % self.tries_needed:
             return _answer(request, HTTP_ERROR)
         return _answer(request, body=body)
 
@@ -262,6 +266,82 @@ def test_a_backfill_still_has_a_limit(transport):
             http.get(f"https://site.example/{page}")
         with pytest.raises(RequestLimitExceeded):
             http.get("https://site.example/3")
+
+
+def test_the_runs_of_a_command_share_one_total(transport):
+    with http.ingest_command(RequestLimits(default=3), targets=[]):
+        with collection_run(RequestLimits(default=3)):
+            http.get("https://site.example/1")
+            http.get("https://site.example/2")
+        with collection_run(RequestLimits(default=3)):
+            http.get("https://site.example/3")
+            with pytest.raises(RequestLimitExceeded, match="3 already sent in this command"):
+                http.get("https://site.example/4")
+
+
+def test_a_backfill_run_adds_only_its_own_limit_to_the_total(transport):
+    limits = RequestLimits(hosts={"site.example": HostRequestLimit(per_run=1, per_backfill_run=3)})
+    with http.ingest_command(limits, targets=[]):
+        with collection_run(limits):
+            http.allow_backfill()
+            for page in range(3):
+                http.get(f"https://site.example/{page}")
+        with collection_run(limits):
+            http.get("https://site.example/other")
+        with collection_run(limits), pytest.raises(RequestLimitExceeded, match="this command"):
+            http.get("https://site.example/one-more")
+
+
+@pytest.mark.parametrize(
+    ("outer", "inner"),
+    [
+        (collection_run, collection_run),
+        (collection_run, lambda limits: http.ingest_command(limits, targets=[])),
+        (
+            lambda limits: http.ingest_command(limits, targets=[]),
+            lambda limits: http.ingest_command(limits, targets=[]),
+        ),
+    ],
+    ids=["run in run", "command in run", "command in command"],
+)
+def test_no_other_nesting_can_restart_a_count(outer, inner):
+    limits = RequestLimits()
+    with outer(limits), pytest.raises(RuntimeError, match="restart its count"), inner(limits):
+        pass
+
+
+@pytest.fixture
+def ingest_all_counted(monkeypatch, no_landing):
+    """Run ``ofl ingest`` over every active series, without the two handlers that use yfinance."""
+    for handler in OUTSIDE_THE_CLIENT:
+        monkeypatch.setitem(ingestion._HANDLERS, handler, lambda series: {"series": series.key})
+    return lambda: cli.main(["ingest"])
+
+
+def test_a_normal_command_sends_the_requests_its_total_is_derived_from(
+    transport, ingest_all_counted
+):
+    transport.reply = _SourceSites(tries_needed=1)
+    assert ingest_all_counted() == 0
+
+    sent = transport.per_host()
+    for host, limit in REGISTRY.request_limits.hosts.items():
+        series_on_host = [s for s in COUNTED_SERIES if s.handler in limit.handlers]
+        assert sent[host] == len(series_on_host) * limit.normal_requests
+
+
+def test_the_total_stops_a_site_that_fails_on_every_series_and_the_others_still_run(
+    transport, ingest_all_counted
+):
+    transport.reply = _SourceSites()
+    with pytest.raises(RequestLimitExceeded, match="this command"):
+        ingest_all_counted()
+
+    sent = transport.per_host()
+    sgs_series = len(REGISTRY.by_handler("bacen_sgs"))
+    # Four windows for each series, and half as many again.
+    assert sent["api.bcb.gov.br"] == sgs_series * 4 * 1.5
+    assert {"servicodados.ibge.gov.br", "www.ipeadata.gov.br", "olinda.bcb.gov.br"} <= set(sent)
 
 
 def test_ingest_runs_the_other_sources_records_the_failure_and_still_fails(monkeypatch):

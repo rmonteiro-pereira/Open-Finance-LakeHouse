@@ -277,11 +277,25 @@ Configuration is environment-driven — no secrets in code:
 default. One run is one source collected once, or one `ofl letters` / `ofl news` command. Retries, pages
 and redirects count. The request over the limit is refused with `RequestLimitExceeded`, naming the host,
 the limit and the count: that source lands nothing, the other sources still run, and the command exits with
-an error. A series also raises the usual ingest failure alert; letters and news have no metric, only the log and the exit code. An Airflow retry is a new run with a new count.
+an error. A series also raises the usual ingest failure alert; letters and news have no metric, only the
+log and the exit code.
+
+An `ofl ingest` command that collects several series also has a total per host: the normal requests of those
+series and half as many again. Each request counts in the run and in the command.
+
 A back-fill gets its own, higher limit only when asked for: `OFL_B3_WINDOW` or `start` for the B3 portal,
-`from_month` for the central bank's bond trades, `years` for COTAHIST. `ofl letters collect` allows each site
-40 requests to list its letters and 2 for each download, 20 downloads unless `--limit N` says otherwise.
-Yahoo series are not counted, because `yfinance` opens its own connections.
+`from_month` for the central bank's bond trades, `years` for COTAHIST. The last three live in the registry,
+so take them out once the back-fill has landed. `ofl letters collect` allows each site 40 requests to list
+its letters and 2 for each download, 20 downloads unless `--limit N` says otherwise. Yahoo series are not
+counted, because `yfinance` opens its own connections.
+
+The worst case, taking the central bank's SGS site as the example:
+
+| What runs | Most requests to `api.bcb.gov.br` |
+|---|---|
+| One series task of the daily DAG | 45: the limit of 15, on the first try and on two Airflow retries, each a new run |
+| All 30 series tasks on one day | 1,350, against 120 on a normal day |
+| `ofl_backfill`, or `ofl ingest` without options | 180: the command's total, and Airflow does not retry it |
 
 **Containers.** Two offline images (pods have no external egress), built from `docker/`:
 
