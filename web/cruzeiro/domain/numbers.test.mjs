@@ -14,6 +14,8 @@ import {
   roundAxis,
   shiftMonths,
   yearTotal,
+  basisPointChange,
+  basisPointUnit,
 } from "./numbers";
 
 const irregular = [
@@ -241,4 +243,19 @@ test("changes in basis points are whole, with a sign that is not a hyphen", asyn
   expect(formatValue("basis_points", 0)).toBe("0 pontos-base");
   expect(formatValue("basis_points", NaN)).toBe("sem dado");
   expect(["-1,50%", "1,50%", "R$ -5,00", "+12 pontos-base", "−42 pontos-base"].map(withMinusSign)).toEqual(["−1,50%", "1,50%", "R$ −5,00", "+12 pontos-base", "−42 pontos-base"]);
+});
+
+test("a change in basis points is rounded from the published decimals, with halves away from zero", () => {
+  expect(basisPointChange(13.6, 14.96)).toBe(-136);
+  expect(basisPointChange(1.005, 1)).toBe(1);
+  expect(basisPointChange(1, 1.005)).toBe(-1);
+  expect(basisPointChange(1.0049, 1)).toBe(0);
+  expect(basisPointChange(0.05, -0.05)).toBe(10);
+  expect(Object.is(basisPointChange(1, 1.0049), 0)).toBe(true);
+  expect(basisPointChange(null, 1)).toBeNull();
+  expect(basisPointChange(1, undefined)).toBeNull();
+});
+
+test("only one basis point is singular", () => {
+  expect([1, -1, 0, 2].map(basisPointUnit)).toEqual(["ponto-base", "ponto-base", "pontos-base", "pontos-base"]);
 });

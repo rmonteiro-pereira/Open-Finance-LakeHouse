@@ -141,6 +141,33 @@ export function signedPoints(change: number): string {
   const rounded = Math.round(change) || 0;
   return (rounded > 0 ? "+" : "") + withMinusSign(number(rounded, 0));
 }
+/** The digits of a decimal number as one whole number of its smallest unit. */
+function decimalUnits(value: number, digits: number): bigint {
+  const [whole, fraction = ""] = String(value).split(".");
+  return BigInt(whole + fraction.padEnd(digits, "0"));
+}
+function decimalPlaces(value: number): number {
+  return String(value).split(".")[1]?.length ?? 0;
+}
+/**
+ * The change between two rates in whole basis points, with halves rounded away from zero, or null without both rates.
+ * It works on the published decimals, because a binary subtraction can put a half on the wrong side.
+ */
+export function basisPointChange(current: number | null | undefined, previous: number | null | undefined): number | null {
+  if (current == null || previous == null) return null;
+  const digits = Math.max(decimalPlaces(current), decimalPlaces(previous), 2);
+  const difference = decimalUnits(current, digits) - decimalUnits(previous, digits);
+  const zero = BigInt(0);
+  const two = BigInt(2);
+  const unitsPerPoint = BigInt("1" + "0".repeat(digits - 2));
+  const size = difference < zero ? -difference : difference;
+  const rounded = Number((size * two + unitsPerPoint) / (unitsPerPoint * two));
+  return difference < zero && rounded ? -rounded : rounded;
+}
+/** "ponto-base" for one, "pontos-base" for every other count. */
+export function basisPointUnit(points: number): string {
+  return Math.abs(points) === 1 ? "ponto-base" : "pontos-base";
+}
 /** Signed change with a direction that does not rely on colour. */
 export function formatChange(value: number | null, points = true): string {
   if (value === null) return "Sem base em 12 meses";
