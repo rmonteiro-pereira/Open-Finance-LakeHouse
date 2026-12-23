@@ -1,7 +1,8 @@
 import { nearestDotIndex } from "../domain/chart-line";
 import { makeChoosable } from "./chart-choice";
 import type { ChooseDot } from "./chart-settings";
-import { dotDescription, type PlacedDot } from "./chart-marks";
+import type { PlacedDot } from "./chart-marks";
+import { dotDescription } from "./chart-readouts";
 
 /** Farthest a click may land from a dot and still choose it. It gives a small dot the target of a 44 px button. */
 const CLICK_REACH = 22;

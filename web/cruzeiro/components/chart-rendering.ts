@@ -31,14 +31,13 @@ import {
   hasContent,
   hasValue,
   lineEnd,
-  lineSample,
   linePath,
   ownStroke,
   placeDots,
   showsEndDot,
   type PlacedDot,
 } from "./chart-marks";
-import { chartReadout, type ReadLine } from "./chart-readouts";
+import { chartReadout, lineSample, type ReadLine } from "./chart-readouts";
 import { makePositionsChoosable, placeOnPositions } from "./chart-positions";
 import { markerFollower, type SharedMarker } from "./chart-shared-marker";
 import { makeDotsChoosable } from "./chart-dot-choice";

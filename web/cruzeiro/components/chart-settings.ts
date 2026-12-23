@@ -87,7 +87,7 @@ export type DecisionSettings = {
 };
 
 /**
- * Write the values of one stepped line on its steps, where they fit without touching another line. `line` and `reference` are keys of lines.
+ * Write the values of one stepped line on its steps, where they fit and no level part of another line runs through them. `line` and `reference` are keys of lines.
  * A value lower than the `reference` line is written under its step, and every other one over it.
  * The tooltip of the chart then stops once per step and reads only that line, so it still has the values that did not fit.
  */

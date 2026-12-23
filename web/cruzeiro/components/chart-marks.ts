@@ -1,7 +1,6 @@
-import { dateLabel, signedPoints, type Point } from "../domain/numbers";
+import { signedPoints, type Point } from "../domain/numbers";
 import { labelShape, shape, textWidth, type Shape } from "./chart-shapes";
 import type { ChartAnnotations, ChartDot, DecisionSettings, RangePoint, StepValues, ValueRange } from "./chart-settings";
-import type { TooltipText } from "./chart-inspector";
 import type { Geometry, RenderLine } from "./chart-rendering";
 
 export type Segment = { x1: number; y1: number; x2: number; y2: number };
@@ -233,7 +232,10 @@ export function lineSteps({ rows }: RenderLine): Step[] {
 
 const STEP_VALUE_SIZE = 10.5;
 
-/** Write the value of each step in the middle of it. A value without room, or that another line would cross, is left to the tooltip. */
+/**
+ * Write the value of each step in the middle of it. A value without room is left to the tooltip, and so is one on the level part of another line.
+ * The jumps of other lines and sloped lines are not looked at: they may pass behind a value, whose outline keeps it readable.
+ */
 export function drawStepValues(svg: Shape, lines: RenderLine[], settings: StepValues, geometry: Geometry) {
   const stepped = lines.find((line) => line.key === settings.line);
   if (!stepped) return;
@@ -282,30 +284,4 @@ export function drawDecisions(svg: Shape, { marks, below }: DecisionSettings, { 
     const text = signsOnly ? decisionSign(change) : signedPoints(change);
     svg.children.push(labelShape(x, top + 20, text, { anchor: "middle", size: signsOnly ? 8 : 10, strong: true, halo: true }));
   });
-}
-
-/**
- * One dot in words, for people who hear the chart: the texts of the tooltip, with the name, date and value first when the
- * page left them out, and the earlier value that the stem shows only as a drawing.
- */
-export function dotDescription(placed: PlacedDot): string {
-  const { dot, line } = placed;
-  const format = line.precise ?? line.format;
-  const texts = describeDot(placed).map(({ text }) => text);
-  const isUnsaid = (fact: string) => !texts.some((text) => text.includes(fact));
-  const facts = [dot.name, dateLabel(dot.date), format(dot.value)].filter(isUnsaid);
-  const earlier = dot.earlier !== undefined && isUnsaid(format(dot.earlier)) ? [`Antes: ${format(dot.earlier)}`] : [];
-  return [...facts, ...texts, ...earlier].join(", ");
-}
-
-/** What the tooltip needs to draw a sample of a line. */
-export function lineSample({ color, dash, width }: Pick<TooltipText, "color" | "dash" | "width">): Omit<TooltipText, "text"> {
-  return { color, dash, width };
-}
-
-/** The first text of a dot carries the sample of its line. */
-export function describeDot({ dot, line }: PlacedDot): TooltipText[] {
-  const format = line.precise ?? line.format;
-  const texts = dot.details ?? [`${line.hideStroke ? dateLabel(dot.date) : dot.name}: ${format(dot.value)}`];
-  return texts.map((text, index) => (index ? { text } : { text, ...lineSample(line) }));
 }

@@ -1,5 +1,5 @@
 import { dateLabel, type Point } from "../domain/numbers";
-import { describeDot, hasValue, lineSample, lineSteps } from "./chart-marks";
+import { hasValue, lineSteps, type PlacedDot } from "./chart-marks";
 import type { Inspector, TooltipText } from "./chart-inspector";
 import type { DrawnParts, Geometry, RenderLine } from "./chart-rendering";
 
@@ -8,6 +8,32 @@ type Readout = Pick<Inspector, "x" | "count" | "describe" | "dates" | "stopAt">;
 
 /** A place of the tooltip on the horizontal axis, and the text it starts with there. */
 export type AxisStop = { date: string; name: string };
+
+/**
+ * One dot in words, for people who hear the chart: the texts of the tooltip, with the name, date and value first when the
+ * page left them out, and the earlier value that the stem shows only as a drawing.
+ */
+export function dotDescription(placed: PlacedDot): string {
+  const { dot, line } = placed;
+  const format = line.precise ?? line.format;
+  const texts = describeDot(placed).map(({ text }) => text);
+  const isUnsaid = (fact: string) => !texts.some((text) => text.includes(fact));
+  const facts = [dot.name, dateLabel(dot.date), format(dot.value)].filter(isUnsaid);
+  const earlier = dot.earlier !== undefined && isUnsaid(format(dot.earlier)) ? [`Antes: ${format(dot.earlier)}`] : [];
+  return [...facts, ...texts, ...earlier].join(", ");
+}
+
+/** What the tooltip needs to draw a sample of a line. */
+export function lineSample({ color, dash, width }: Pick<TooltipText, "color" | "dash" | "width">): Omit<TooltipText, "text"> {
+  return { color, dash, width };
+}
+
+/** The first text of a dot carries the sample of its line. */
+function describeDot({ dot, line }: PlacedDot): TooltipText[] {
+  const format = line.precise ?? line.format;
+  const texts = dot.details ?? [`${line.hideStroke ? dateLabel(dot.date) : dot.name}: ${format(dot.value)}`];
+  return texts.map((text, index) => (index ? { text } : { text, ...lineSample(line) }));
+}
 
 /** A line as the tooltip reads it. */
 export type ReadLine = Pick<RenderLine, "name" | "rows" | "format" | "precise" | "dash" | "width"> & { color?: string };
