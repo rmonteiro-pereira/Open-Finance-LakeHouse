@@ -2,11 +2,11 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
-import { queryHref, type ParsedQuery } from "../domain/query";
+import { queryHref, type Query } from "../domain/query";
 import { Tabs } from "@base-ui/react/tabs";
 import { Choice } from "./choice";
 
-const UrlContext = createContext<ParsedQuery>({});
+const UrlContext = createContext<Query>({});
 const periodNames: Record<string, string> = {
   "6M": "Últimos 6 meses",
   "1A": "Último ano",
@@ -14,7 +14,7 @@ const periodNames: Record<string, string> = {
   Tudo: "Todo o histórico",
 };
 /** Share canonical server-parsed URL values with every interactive control. */
-export function UrlState({ query, children }: { query: ParsedQuery; children: ReactNode }) {
+export function UrlState({ query, children }: { query: Query; children: ReactNode }) {
   return <UrlContext.Provider value={query}>{children}</UrlContext.Provider>;
 }
 /** Update one validated public URL field while preserving supported selections. */
@@ -32,6 +32,24 @@ export function useUrlField() {
 export function UrlChoice(props: { field: string; label: string; value: string; options: [string, string][] }) {
   const update = useUrlField();
   return <Choice {...props} onChange={(value) => update(props.field, value)} />;
+}
+/** One option of a row of buttons: address value, visible text and, for a short text, the name a screen reader says. */
+export type UrlOption = readonly [value: string, text: string, spokenName?: string];
+/** Select one option in the URL from a row of buttons that are all visible. */
+export function UrlOptions({ field, label, value, options, id }: { field: string; label: string; value: string; options: readonly UrlOption[]; id?: string }) {
+  const update = useUrlField();
+  function choose(next: string) {
+    if (next !== value) update(field, next);
+  }
+  return (
+    <div className="options" id={id} role="group" aria-label={label}>
+      {options.map(([key, text, spokenName]) => (
+        <button type="button" key={key} aria-pressed={key === value} aria-label={spokenName} onClick={() => choose(key)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
 }
 /** Calendar periods remain shareable and survive tab changes. */
 export function PeriodControl({ value }: { value: string }) {
