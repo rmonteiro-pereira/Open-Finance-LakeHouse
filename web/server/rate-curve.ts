@@ -15,14 +15,37 @@ async function currentCurvePath(): Promise<string> {
   "use cache";
   cacheLife("snapshot");
   const path = await getLatestManifestPath();
-  await Promise.all(CURVE_SOURCES.map((source) => getCurveReleaseAt(path, source)));
+  await getCurveReleasesAt(path);
   return path;
 }
 
-/** The current release, whose days and slopes are read before it takes the place of the previous one. */
+/**
+ * The current release. When a new one arrives, its days and slopes are read in the background before it takes the place of the previous one.
+ * The start-up warm-up does not visit this page, so after a start the first visitor waits for that read.
+ */
 export async function getCurveReleasePath(): Promise<string> {
   await connection();
   return currentCurvePath();
+}
+
+/** What is known of a source in a release. `hasFailed` tells a table that could not be read from one that the release does not carry. */
+export type CurveSourceRelease = CurveRelease & { hasFailed: boolean };
+const NO_DAYS: CurveRelease = { days: [], slopes: { "1-2": [], "2-5": [], "5-10": [] }, daysWithoutReal: 0 };
+
+async function readCurveSource(manifestPath: string, source: CurveSource): Promise<CurveSourceRelease> {
+  try {
+    return { ...(await getCurveReleaseAt(manifestPath, source)), hasFailed: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(JSON.stringify({ level: "error", source: "snapshot", event: "curve_source_unavailable", curveSource: source, manifestPath, error: message }));
+    return { ...NO_DAYS, hasFailed: true };
+  }
+}
+
+/** The days and slopes of every source. One that cannot be read counts as empty, so that a bad row in one never takes the other off the page. The next request tries it again. */
+export async function getCurveReleasesAt(manifestPath: string): Promise<Record<CurveSource, CurveSourceRelease>> {
+  const releases = await Promise.all(CURVE_SOURCES.map(async (source) => [source, await readCurveSource(manifestPath, source)] as const));
+  return Object.fromEntries(releases) as Record<CurveSource, CurveSourceRelease>;
 }
 
 function termsByDay(terms: DatedTerm[]): CurveDay[] {
@@ -57,7 +80,8 @@ export async function getCurveDayAt(manifestPath: string, source: CurveSource, d
 
 /**
  * The history of one bond or contract on a curve, in the order of the days.
- * The rates of a bond come from its own history, which the pages of the bonds share and the server prepares beforehand.
+ * The rates of a bond come from its own history, the cache entry that the bond pages share. The background warm-up fills it one bond at a time,
+ * so a bond it has not reached yet is read on the first visit.
  */
 export async function getCurveHistoryAt(manifestPath: string, source: CurveSource, curve: CurveName, key: string): Promise<InstrumentDay[]> {
   if (source !== "tesouro" || curve === "implied") return getInstrumentHistoryAt(manifestPath, source, key);
