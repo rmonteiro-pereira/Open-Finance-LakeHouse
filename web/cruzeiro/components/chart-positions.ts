@@ -23,7 +23,9 @@ export function placeOnPositions(settings: SeriesChartSettings): SeriesChartSett
   const dayOf = dayByKey(dateAxis.positions);
   const lines = settings.lines.map((line) => ({ ...line, points: line.points.map(([key, value]) => [dayOf(key), value] as const) }));
   const dayMark = annotations?.dayMark && { ...annotations.dayMark, date: dayOf(annotations.dayMark.date) };
-  return { ...settings, lines, annotations: { ...annotations, dayMark }, dateDomain: [positionDay(0), positionDay(dateAxis.positions.length - 1)] };
+  const range = annotations?.valueRange;
+  const valueRange = range && { ...range, points: range.points.map(([key, low, high]) => [dayOf(key), low, high] as const) };
+  return { ...settings, lines, annotations: { ...annotations, dayMark, valueRange }, dateDomain: [positionDay(0), positionDay(dateAxis.positions.length - 1)] };
 }
 
 type PositionChoice = {

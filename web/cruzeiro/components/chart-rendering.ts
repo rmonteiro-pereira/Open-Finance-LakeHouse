@@ -1,6 +1,17 @@
 import type { Point } from "../domain/numbers";
 import { axisTickDigits, formatValue, number, dateLabel, withMinusSign } from "../domain/numbers";
-import { lineColor, windowMeasures, type ChartAnnotations, type ChartInteractions, type ChartMargins, type ChartMeasures, type CycleMark, type LineLook, type SeriesChartSettings } from "./chart-settings";
+import {
+  lineColor,
+  windowMeasures,
+  type ChartAnnotations,
+  type ChartInteractions,
+  type ChartMargins,
+  type ChartMeasures,
+  type CycleMark,
+  type LineLook,
+  type SeriesChartSettings,
+  type ValueRange,
+} from "./chart-settings";
 import { nearestDotIndex, nearestPointIndex, type ThinnedFrom } from "../domain/chart-line";
 import { labelShape, shape, type LabelSettings, type Shape } from "./chart-shapes";
 import { chartScale, horizontalAxis, drawValueAxis, clipRowsToDomain, drawEndLabels, drawCycleMarks, type DateAxis, type NamedPosition } from "./chart-axes";
@@ -13,6 +24,7 @@ import {
   drawDots,
   drawStems,
   drawStepValues,
+  drawValueRange,
   hasContent,
   hasValue,
   lineEnd,
@@ -197,6 +209,11 @@ function drawnValues({ rows, dots = [] }: RenderLine): number[] {
   return [...rows.map((row) => row[1]), ...dots.flatMap((dot) => [dot.value, dot.earlier ?? dot.value])];
 }
 
+/** The scale reaches the range too, where the plot shows it. */
+function rangeValues(valueRange: ValueRange | undefined, [first, last]: [string, string]): number[] {
+  return (valueRange?.points ?? []).filter(([date]) => date >= first && date <= last).flatMap(([, low, high]) => [low, high]);
+}
+
 /** The part of a line inside the date range. A clipped line gets a value at the edge, and a dot outside is left out. */
 function lineInRange(line: RenderLine, start: string, end: string): RenderLine {
   const dots = line.dots?.filter(({ date }) => date >= start && date <= end);
@@ -243,7 +260,8 @@ function drawLines(svg: Shape, { lines, dots, frame, options: { focus, annotatio
 }
 
 function drawMarksUnderLines(svg: Shape, { lines, dots, frame, options }: DrawnParts) {
-  const { shadeBelowZero, dayMark } = options.annotations ?? {};
+  const { valueRange, shadeBelowZero, dayMark } = options.annotations ?? {};
+  if (valueRange) drawValueRange(svg, valueRange, frame);
   if (shadeBelowZero) drawBelowZero(svg, lines[0], frame);
   if (dayMark && !dayMark.overLines) drawDayMark(svg, dayMark, frame.width, frame);
   drawStems(svg, dots, frame);
@@ -286,7 +304,7 @@ export function lineDrawing(width: number, lines: RenderLine[], options: DrawOpt
   const labelledHeight = placedLabels ? top + endLabelRoom(placedLabels.labels) + bottomSpace : 0;
   const height = Math.max((options.height || 280) + dateAxis.extraHeight, labelledHeight);
   const bottom = height - bottomSpace;
-  const numeric = lines.flatMap(drawnValues).filter(Number.isFinite);
+  const numeric = [...lines.flatMap(drawnValues), ...rangeValues(annotations.valueRange, range)].filter(Number.isFinite);
   const scale = chartScale(numeric, measures, annotations.shadeBelowZero ? { ...options, baseline: options.baseline ?? 0 } : options);
   const low = scale.minimum;
   const high = scale.maximum + (options.marks?.length ? scale.step : 0);

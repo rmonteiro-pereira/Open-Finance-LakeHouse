@@ -261,13 +261,33 @@ test("the tooltip of a chart with written steps stops at each step, also at thos
   expect(inspector.x(0)).toBeGreaterThan(left);
 });
 
+test("a range on dates joins its values with straight edges, leaves a gap where one is missing and widens the scale", () => {
+  const points = [
+    ["2025-01-01", 1, 4],
+    ["2025-01-11", -3, 5],
+    ["2025-01-21", NaN, 6],
+    ["2025-01-31", 0, 9],
+    ["2025-02-10", 1, 3],
+    ["2026-02-10", -90, 90],
+  ];
+  const drawing = drawingOf([line], { valueRange: { points } });
+  const areas = shapes(drawing, "path", { opacity: 0.1 });
+  expect(areas.map((area) => area.attributes.d.match(/[MLZ]/g).join(""))).toEqual(["MLLLZ", "MLLLZ"]);
+  const { top, bottom } = drawing.inspector;
+  const heights = areas.flatMap((area) => [...area.attributes.d.matchAll(/ ([\d.]+)/g)].map((match) => Number(match[1])));
+  heights.forEach((height) => expect(height >= top && height <= bottom).toBe(true));
+  expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan((bottom - top) / 2);
+  expect(drawing.svg.children.indexOf(areas[1])).toBeLessThan(drawing.svg.children.findIndex((item) => item.attributes.class === "ln"));
+});
+
 test("the server's first drawing has every mark", () => {
-  const annotations = { shadeBelowZero: true, dayMark: { date: "2025-01-11", text: "11/01/2025" }, chosenDot: "x", decisions, endLabels: { placement: "column" } };
+  const valueRange = { points: line.points.map(([date]) => [date, 0, 2]), stepped: true };
+  const annotations = { shadeBelowZero: true, dayMark: { date: "2025-01-11", text: "11/01/2025" }, chosenDot: "x", decisions, valueRange, endLabels: { placement: "column" } };
   const dots = [{ key: "x", date: "2025-01-11", value: -2, name: "Ponto", hollow: true, earlier: 1 }];
   const html = firstSeriesDrawing({ title: "Histórico inventado", lines: [{ ...line, dash: "8 4", dots }], annotations }, 841);
   for (const size of ["phone", "wide"]) {
     const version = html.split(`data-size="${size}"`)[1].split("data-size=")[0];
-    for (const mark of ['stroke-dasharray="8 4"', 'fill-opacity="0.24"', 'data-dot="x"', ">11/01/2025<", ">−25<", 'paint-order="stroke"', 'stroke="var(--d-muted)"']) expect(version).toContain(mark);
+    for (const mark of ['stroke-dasharray="8 4"', 'fill-opacity="0.24"', 'data-dot="x"', 'opacity="0.1"', ">11/01/2025<", ">−25<", 'paint-order="stroke"', 'stroke="var(--d-muted)"']) expect(version).toContain(mark);
     expect(version).not.toContain("NaN");
   }
 });

@@ -93,6 +93,16 @@ export type DecisionSettings = {
  */
 export type StepValues = { line: string; reference?: string };
 
+/** The lowest and the highest answer to one question on one date. NaN in either of them leaves a gap. */
+export type RangePoint = readonly [date: string, low: number, high: number];
+
+/**
+ * A flat area from the lowest to the highest value, under the lines and without a text of its own.
+ * It has its own values, unlike the gradient of a `band` chart, which fills the space between two lines.
+ * With `stepped`, both edges keep their values until the next date and change there together.
+ */
+export type ValueRange = { points: RangePoint[]; stepped?: boolean };
+
 /** Optional marks. A chart without them is drawn exactly as before they existed. */
 export type ChartAnnotations = {
   endLabels?: EndLabelSettings;
@@ -105,6 +115,7 @@ export type ChartAnnotations = {
   chosenDot?: string;
   decisions?: DecisionSettings;
   stepValues?: StepValues;
+  valueRange?: ValueRange;
 };
 
 /**
@@ -133,7 +144,7 @@ export type SpacedDates = AxisText & { kind: "spaced"; monthly?: boolean };
 export type AxisPosition = { key: string; name?: string; axisText?: string };
 
 /**
- * Places at equal distances, in this order. The points of the lines and the day mark give the `key` of a place where they would give a date.
+ * Places at equal distances, in this order. The points of the lines, the range and the day mark give the `key` of a place where they would give a date.
  * Every line needs a point at each named place, with NaN where it has no value. Dots, decisions and cycle marks need real dates and have no place on this axis.
  */
 export type NamedPositions = AxisText & { kind: "positions"; positions: AxisPosition[] };

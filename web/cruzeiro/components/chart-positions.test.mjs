@@ -61,6 +61,40 @@ test("the server's first drawing has the names of the places, and never the days
   expect(html).not.toMatch(/jan\/70|NaN/);
 });
 
+/** The heights of the drawing at the places of two known values give the value at every other height. */
+function valueReader(drawing) {
+  const [path] = shapes(drawing, "path", { stroke: "var(--d-neutral)" });
+  const [lowest, , highest] = path.attributes.d.match(/(?<=[ V])[\d.]+(?=[HV]|$)/g).map(Number);
+  return (y) => 14.5 + ((lowest - y) / (lowest - highest)) * 0.5;
+}
+
+test("both edges of a stepped range change at a meeting, to the answers of that same meeting", () => {
+  const answers = meetings.map(({ key }, index) => (index === 6 ? [key, NaN, 15] : [key, 14 - index / 2, 15.25 + index / 8]));
+  const range = { points: [["hoje", 15, 15], ...answers], stepped: true };
+  const drawing = drawingOf({ annotations: { ...annotations, valueRange: range } });
+  const valueAt = valueReader(drawing);
+  const paths = shapes(drawing, "path", { opacity: 0.1 });
+  expect(paths.length).toBe(2);
+  const corners = paths.map((path) => path.attributes.d.match(/[\d.]+ [\d.]+/g).map((corner) => corner.split(" ").map(Number)));
+  const { left, right } = drawing;
+  const place = (index) => left + ((index + 2) / (positions.length - 1)) * (right - left);
+  range.points.slice(0, -1).forEach(([, low, high], index) => {
+    const middle = (place(index) + place(index + 1)) / 2;
+    const crossed = corners.flatMap((outline) => outline.flatMap(([x, y], at) => (crosses(outline[at + 1], x, y, middle) ? [y] : [])));
+    const isGap = Number.isNaN(low) || Number.isNaN(range.points[index + 1][1]);
+    const values = crossed.map(valueAt).sort((first, second) => first - second);
+    expect(values.length).toBe(isGap ? 0 : 2);
+    if (isGap) return;
+    expect(values[0]).toBeCloseTo(low, 6);
+    expect(values[1]).toBeCloseTo(high, 6);
+  });
+});
+
+/** Whether the level stroke from one corner to the next passes over a place. */
+function crosses(next, x, y, place) {
+  return next !== undefined && Math.abs(next[1] - y) < 1e-6 && Math.min(x, next[0]) < place && Math.max(x, next[0]) > place;
+}
+
 function drawn(onChoosePosition) {
   const plot = new PageElement("div", 400);
   drawSeriesChart(plot, chartSettings(chart), { onChoosePosition });

@@ -1,6 +1,6 @@
 import { dateLabel, signedPoints, type Point } from "../domain/numbers";
 import { labelShape, shape, textWidth, type Shape } from "./chart-shapes";
-import type { ChartAnnotations, ChartDot, DecisionSettings, StepValues } from "./chart-settings";
+import type { ChartAnnotations, ChartDot, DecisionSettings, RangePoint, StepValues, ValueRange } from "./chart-settings";
 import type { Geometry, Inspector, RenderLine, TooltipText } from "./chart-rendering";
 
 export type Segment = { x1: number; y1: number; x2: number; y2: number };
@@ -84,6 +84,36 @@ export function ownStroke({ dash, width, sharp }: Pick<RenderLine, "dash" | "wid
     attributes["stroke-linecap"] = "butt";
   }
   return attributes;
+}
+
+/** Split a range where the lowest or the highest value is missing. */
+function rangeRuns(points: RangePoint[]): RangePoint[][] {
+  const runs: RangePoint[][] = [[]];
+  points.forEach((point) => {
+    const [date, low, high] = point;
+    if (hasValue([date, low]) && hasValue([date, high])) runs.at(-1)!.push(point);
+    else runs.push([]);
+  });
+  return runs.filter((run) => run.length > 1);
+}
+
+/** The corners of one edge, from left to right. A stepped edge keeps its value until the next date. */
+function edgeCorners(edge: Point[], { xDate, y }: Geometry, stepped = false): string[] {
+  return edge.flatMap(([date, value], index) => {
+    const corner = `${xDate(date)} ${y(value)}`;
+    return stepped && index > 0 ? [`${xDate(date)} ${y(edge[index - 1][1])}`, corner] : [corner];
+  });
+}
+
+/** Paint the space from the lowest to the highest value, with a gap where one of them is missing. */
+export function drawValueRange(svg: Shape, { points, stepped }: ValueRange, geometry: Geometry) {
+  const inside = points.filter(([date]) => geometry.xDate(date) >= geometry.left - 0.5 && geometry.xDate(date) <= geometry.right + 0.5);
+  rangeRuns(inside).forEach((run) => {
+    const highEdge = run.map(([date, , high]): Point => [date, high]);
+    const lowEdge = run.map(([date, low]): Point => [date, low]);
+    const outline = [...edgeCorners(highEdge, geometry, stepped), ...edgeCorners(lowEdge, geometry, stepped).reverse()];
+    svg.children.push(shape("path", { d: `M${outline.join("L")}Z`, fill: "var(--d-c1)", opacity: 0.1 }));
+  });
 }
 
 /** Paint the space between zero and the parts of a line that are below it. */
