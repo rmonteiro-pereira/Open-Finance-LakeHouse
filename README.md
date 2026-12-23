@@ -277,12 +277,13 @@ Configuration is environment-driven — no secrets in code:
 default. One run is one source collected once, or one `ofl letters` / `ofl news` command. Retries, pages
 and redirects count. The request over the limit is refused with `RequestLimitExceeded`, naming the host,
 the limit and the count: that source lands nothing, the other sources still run, and the command exits with
-an error. A series also raises the usual ingest failure alert; letters and news have no metric, only the
-log and the exit code.
+an error. The usual ingest failure alert follows in the daily DAG and in a command over several series.
+Letters, news and an `ofl ingest --series X` typed by hand send no metric, only the log and the exit code.
 
 An `ofl ingest` command that collects several series also has a total per host: the normal requests of those
 series and half as many again, with room for at least one of them to use its whole limit. Each request counts
-in the run and in the command.
+in the run and in the command. Any other error in one of the series does not stop the rest either: the
+command raises the first error once every series has run.
 
 A back-fill gets its own, higher limit only when asked for: `OFL_B3_WINDOW` or `start` for the B3 portal,
 `from_month` for the central bank's bond trades, `years` for COTAHIST. The last three live in the registry,

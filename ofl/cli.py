@@ -21,8 +21,9 @@ log = get_logger("ofl.cli")
 
 def _ingest(args: argparse.Namespace) -> int:
     from ofl.ingestion import run_ingestion
-    from ofl.platform.http import RequestLimitExceeded, ingest_command
+    from ofl.platform.http import ingest_command
     from ofl.platform.metrics import record_ingest_failure
+    from ofl.quality.contracts import ContractBreach
 
     reg = load_registry()
     if args.series:
@@ -33,22 +34,22 @@ def _ingest(args: argparse.Namespace) -> int:
         targets = reg.active()
 
     results = []
-    refusals = []
+    failures = []
     with ingest_command(reg.request_limits, targets):
         for series in targets:
             try:
                 results.append(run_ingestion(series))
-            except RequestLimitExceeded as exc:
-                refusals.append(exc)
-                log.error("ingest_request_limit", series=series.key, host=exc.host, limit=exc.limit, count=exc.count)
-                if not args.series:
-                    # A one-series task is reported by its Airflow callback; here the callback knows only the command.
+            except Exception as exc:  # one series must not stop the others
+                failures.append(exc)
+                log.exception("ingest_series_failed", series=series.key, reason=type(exc).__name__)
+                # A one-series task is reported by its Airflow callback; over several series the callback knows only
+                # the command. A contract breach has already raised its own alert.
+                if not args.series and not isinstance(exc, ContractBreach):
                     record_ingest_failure(series, reason=type(exc).__name__)
     landed = sum(1 for r in results if not r.get("skipped"))
-    log.info("ingest_done", requested=len(targets), landed=landed, refused=len(refusals))
-    if refusals:
-        # The command still fails, as for any other failed source, once the other sources have run.
-        raise refusals[0]
+    log.info("ingest_done", requested=len(targets), landed=landed, failed=len(failures))
+    if failures:
+        raise failures[0]
     return 0
 
 

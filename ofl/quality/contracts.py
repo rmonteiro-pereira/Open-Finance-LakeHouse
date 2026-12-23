@@ -8,6 +8,10 @@ import pandera.polars as pa
 import polars as pl
 
 
+class ContractBreach(ValueError):
+    """A series broke its contract. Its data quality failure is already recorded when this is raised."""
+
+
 #: Structural contract: dtypes, non-null keys, one row per (series_id, date).
 #: Extra lineage columns (source, ingested_at, load_id) are allowed.
 observation_schema = pa.DataFrameSchema(

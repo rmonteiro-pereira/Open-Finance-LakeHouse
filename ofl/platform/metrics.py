@@ -17,7 +17,7 @@ table) and the OpenLineage job name:
 
     ofl_series_last_success_timestamp_seconds   latest landed *data* date (not wall-clock)
     ofl_dq_passed / ofl_dq_failed               1/0 — last contract verdict for the series
-    ofl_ingest_failed                           1/0 — last run failed after retries, or was refused a request
+    ofl_ingest_failed                           1/0 — last run failed, after retries when it was a task of its own
 
 The grouping key is just ``series`` (one Pushgateway group per series). Pushes use
 POST so same-named metrics are replaced while the others in the group survive — a
@@ -130,10 +130,12 @@ def record_ingest_failure(series: Series, *, reason: str) -> None:
     """Flag an ingest run failure.
 
     A one-series task is flagged by the Airflow ``on_failure_callback``, after its last retry. A command that
-    collects several series flags each one refused by a request limit itself, because the callback sees only the
-    command. A series is never flagged by both for one failure: ``reason`` is a label, so a second push with another
-    reason would look like a new alert. :func:`record_ingest_success` clears the gauge whatever its reason was, the
-    next time the series lands.
+    collects several series flags each failed one itself, because the callback sees only the command. It leaves
+    out a contract breach, which :func:`record_dq_failure` has already flagged.
+
+    The command and the callback never flag the same failure of a series: ``reason`` is a label, so a second push
+    with another reason would look like a new alert. :func:`record_ingest_success` clears the gauge whatever its
+    reason was, the next time the series lands.
     """
     labels = {**_labels(series), "reason": reason}
     _push(series.key, _line("ofl_ingest_failed", 1, labels))

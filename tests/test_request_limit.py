@@ -18,6 +18,7 @@ from ofl.documents.sources import Collector, Manager
 from ofl.ingestion import b3_arquivos, bacen
 from ofl.platform import http, metrics
 from ofl.platform.http import RequestLimitExceeded, collection_run
+from ofl.quality.contracts import ContractBreach
 from ofl.registry import HostRequestLimit, RequestLimits, load_registry
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -363,22 +364,31 @@ def test_the_total_stops_a_site_that_fails_on_every_series_and_the_others_still_
 
 
 @pytest.mark.parametrize(
-    ("chosen", "recorded_by_the_command"),
+    ("chosen", "error", "recorded_by_the_command"),
     [
-        (["--domain", "rates"], [("selic", "RequestLimitExceeded")]),
+        (
+            ["--domain", "rates"],
+            RequestLimitExceeded("api.bcb.gov.br", 15, 15),
+            [("selic", "RequestLimitExceeded")],
+        ),
+        (["--domain", "rates"], RuntimeError("no answer"), [("selic", "RuntimeError")]),
+        # A contract breach was recorded as a data quality failure before it was raised.
+        (["--domain", "rates"], ContractBreach("above the maximum"), []),
         # The Airflow callback of a one-series task records the failure; recording it here too would alert twice.
-        (["--series", "selic"], []),
+        (["--series", "selic"], RequestLimitExceeded("api.bcb.gov.br", 15, 15), []),
+        (["--series", "selic"], RuntimeError("no answer"), []),
     ],
+    ids=["refused", "error", "contract breach", "refused alone", "error alone"],
 )
-def test_a_refused_series_fails_the_command_after_the_others_and_is_recorded_once(
-    monkeypatch, chosen, recorded_by_the_command
+def test_a_failed_series_fails_the_command_after_the_others_and_is_recorded_once(
+    monkeypatch, chosen, error, recorded_by_the_command
 ):
     collected = []
     recorded = []
 
     def run(series):
         if series.key == "selic":
-            raise RequestLimitExceeded("api.bcb.gov.br", 15, 15)
+            raise error
         collected.append(series.key)
         return {"series": series.key}
 
@@ -388,10 +398,25 @@ def test_a_refused_series_fails_the_command_after_the_others_and_is_recorded_onc
         "record_ingest_failure",
         lambda series, reason: recorded.append((series.key, reason)),
     )
-    with pytest.raises(RequestLimitExceeded):
+    with pytest.raises(type(error)) as raised:
         cli.main(["ingest", *chosen])
+    assert raised.value is error
     assert ("cdi" in collected) == ("--domain" in chosen)
     assert recorded == recorded_by_the_command
+
+
+def test_the_command_raises_the_first_of_several_errors(monkeypatch):
+    errors = {"selic": RuntimeError("first"), "cdi": ValueError("second")}
+
+    def run(series):
+        if series.key in errors:
+            raise errors[series.key]
+        return {"series": series.key}
+
+    monkeypatch.setattr(ingestion, "run_ingestion", run)
+    monkeypatch.setattr(metrics, "record_ingest_failure", lambda _series, reason: None)
+    with pytest.raises(RuntimeError, match="first"):
+        cli.main(["ingest", "--domain", "rates"])
 
 
 def _news_command(monkeypatch, limits):

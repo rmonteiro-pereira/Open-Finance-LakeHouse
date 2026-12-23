@@ -6,7 +6,7 @@ itself dies (OOM/137, image-pull) before it could push anything. Fires only on
 FINAL failure (after retries), so a transient API 429 that self-heals is silent.
 
 It is the only source of the metric for a one-series task. ``ofl ingest`` over several series, as in
-``ofl_backfill``, also flags each series refused by a request limit, because this callback sees
+``ofl_backfill``, also flags each series that failed, because this callback sees
 only the command.
 
 The task_id is ``ingest_<series>``, so the series is recovered directly — no
