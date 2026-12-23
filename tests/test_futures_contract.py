@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from ofl.di_contract import MONTH_LETTERS, di_expiry, di_expiry_table
+from ofl.futures_contract import MONTH_LETTERS, di_expiry, di_expiry_table
 
 
 @pytest.mark.parametrize(

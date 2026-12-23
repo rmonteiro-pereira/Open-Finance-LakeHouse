@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from ofl.bond_identity import bond_family_table
 from ofl.config import get_settings
-from ofl.di_contract import di_expiry_table
+from ofl.futures_contract import di_expiry_table
 from ofl.platform.io import delta_storage_options, gold_uri, silver_uri
 from ofl.platform.logging import get_logger
 
@@ -66,7 +66,7 @@ class GoldCheckError(RuntimeError):
 # `fact_treasury_flow`; `mart_equity_daily` reads `fact_security_price`; the derivatives marts read
 # `fact_derivatives_quote` / `fact_open_interest` joined to `dim_instrument`.
 # `dim_bond_family` is not a silver table: it comes from ofl/bond_identity.py (see register_bond_families).
-# `dim_di_expiry` is not one either: it comes from ofl/di_contract.py (see register_di_expiries).
+# `dim_di_expiry` is not one either: it comes from ofl/futures_contract.py (see register_di_expiries).
 _SILVER_TABLES = [
     "fact_observation",
     "dim_series",
