@@ -2,6 +2,12 @@
  * The approved page moves its controls under the chart with a script on a narrow screen.
  * Here the page writes them in both places and shows one, so that nothing moves when it becomes interactive.
  */
+/* Without a chart the controls and the reason stand as far apart as the other parts of the page. */
+.curve-page .curve-without-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 @media (min-width: 901px) {
   .curve-page .narrow-controls {
     display: none;
@@ -13,6 +19,9 @@
   }
   .curve-page #curve-table .traded {
     display: none;
+  }
+  .curve-page .curve-without-chart {
+    gap: 14px;
   }
 }
 /* The date field of the second place looks as the first one. */

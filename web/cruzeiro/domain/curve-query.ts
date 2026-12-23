@@ -54,8 +54,15 @@ export function chosenPoint(points: CurvePoint[], requestedKey: string): CurvePo
   return points.find(({ key }) => key === requestedKey) ?? openingContract ?? points.findLast(({ hasCoupons }) => !hasCoupons);
 }
 
+/** The bonds or contracts drawn on at least one of the days, in the order of their maturities. The first day that has one gives its numbers. */
+export function pointsOfEveryDay(days: CurvePoint[][]): CurvePoint[] {
+  const byKey = new Map<string, CurvePoint>();
+  for (const point of days.flat()) if (!byKey.has(point.key)) byKey.set(point.key, point);
+  return [...byKey.values()].sort((first, second) => first.maturity.localeCompare(second.maturity));
+}
+
 /** The canonical address of the page. */
-export function curvePageQuery(selection: DaySelection, pinned: string[], choices: CurveChoices, chosenKey: string): RatePageQuery {
+export function curvePageQuery(selection: DaySelection | null, pinned: string[], choices: CurveChoices, chosenKey: string): RatePageQuery {
   const { source, view, distances, period, slope, curve } = choices;
   return ratePageQuery(selection, pinned, { source, view, compare: distances, period, slope, curve: curveAddress(curve, chosenKey) });
 }

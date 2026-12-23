@@ -239,9 +239,11 @@ Releasing them takes three steps, in this order, because from the last one on th
    `snapshots/<run>/marts/mart_rate_futures_daily.parquet`, as it does `mart_equity_daily.parquet`.
 2. `uv run python tools/check_private_slices.py ADDRESS RUN_ID` ends with `OK`. It asks a snapshot that the address already serves for
    the first bytes of each private file. Each must be refused in another way than a name that does not exist, and an open file must be
-   served. The private files do not have to exist yet.
+   served. The private files do not have to exist yet. A proxy that lets only listed files through gives the same refusal to a name that
+   does not exist, so this check cannot prove it and fails: the proxy has to refuse the private names with an answer of its own.
 3. A separate change takes both marts out of `UNRELEASED_MARTS`. The next publication carries them, and the curve page opens on B3's
-   futures instead of the Tesouro.
+   futures instead of the Tesouro. The same change adds B3's DI and DAP futures to `/creditos`
+   (`web/cruzeiro/components/credits.tsx`), with the condition of non-commercial use.
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).

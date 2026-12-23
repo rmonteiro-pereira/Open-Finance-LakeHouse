@@ -114,18 +114,9 @@ As oito capturas de página inteira de `/series`, `/series/ipca`, `/comparar` e 
 
 ## Curva de juros
 
-`curve-fixture.mjs` executa as funções da página aprovada da curva sobre as linhas dela e grava as linhas e as respostas em `domain/curve-fixture.json`, que `curve-fixture.test.mjs` compara com os módulos do site. O arquivo do repositório tem só dados do Tesouro Direto, e o teste recusa nele qualquer contrato da B3.
+`curve-fixture.mjs CURVA_HTML ARQUIVO [tesouro|di]` executa as funções da página aprovada da curva sobre as linhas dela e grava em ARQUIVO as linhas e as respostas. Nem esse arquivo nem um teste que o leia estão no repositório.
 
-```sh
-bun web/cruzeiro/test-support/curve-fixture.mjs CURVA_HTML web/cruzeiro/domain/curve-fixture.json
-```
-
-Os dados da B3 não podem ser redistribuídos e nunca entram no repositório. Para a mesma comparação com eles, grave o arquivo em uma pasta de rascunho fora de qualquer repositório git (o script recusa outro destino) e indique-o na variável `CURVE_FIXTURE`, lida somente por esse teste:
-
-```sh
-bun web/cruzeiro/test-support/curve-fixture.mjs CURVA_HTML RASCUNHO/curva-di.json di
-CURVE_FIXTURE=RASCUNHO/curva-di.json bun test web/cruzeiro/domain/curve-fixture.test.mjs
-```
+Os dados da B3 não podem ser redistribuídos e nunca entram no repositório: com `di`, o script recusa um destino dentro de qualquer repositório git.
 
 `curve_snapshot.py TITULOS_HTML PASTA` acrescenta as quatro tabelas das curvas à publicação local de `bonds_snapshot.py`, com contratos de DI e DAP inventados. Sirva a pasta com `release-server.mjs`. `measure-curve-day.mjs PASTA di` e `measure-curve-day.mjs PASTA tesouro` medem a primeira visita a um dia, com limite de 2 segundos, e `measure-bonds-page.mjs` mede os dados enviados ao navegador. Cada endereço indicado tem o limite de 60 kB, e basta um acima dele para falhar:
 

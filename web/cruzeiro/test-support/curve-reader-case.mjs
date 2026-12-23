@@ -1,7 +1,8 @@
 // The readers of the curve ask only for the tables they may show, and an older release has no curve.
 import { expect, mock } from "bun:test";
 
-mock.module("next/cache", () => ({ cacheLife() {} }));
+const lives = [];
+mock.module("next/cache", () => ({ cacheLife: (life) => lives.push(life) }));
 mock.module("next/server", () => ({ connection: async () => {} }));
 const day = new Date("2026-12-18");
 const rowsByFile = {
@@ -23,8 +24,12 @@ const contractRow = {
 };
 rowsByFile["/contracts.parquet"] = [contractRow];
 const asked = [];
-/** The size by which the stub of the Parquet reader knows the file with an invalid row. */
+/** The size by which the stub of the Parquet reader knows a file with an invalid row. */
 const BROKEN_FILE_BYTES = 2;
+function rowsOf(file, columns) {
+  const rows = rowsByFile[fileOf(columns)];
+  return file.byteLength === BROKEN_FILE_BYTES ? rows.map((row) => ({ ...row, nominal_rate: "not a rate", rate: "not a rate" })) : rows;
+}
 let paths = [];
 let releaseCount = 0;
 let footerReads = 0;
@@ -39,19 +44,16 @@ mock.module("hyparquet", () => ({
     return { row_groups: [] };
   },
   parquetRead() {},
-  parquetScan: async ({ columns, pruningFilter }) => {
+  parquetScan: async ({ file, columns, pruningFilter }) => {
     asked.push({ columns, pruningFilter });
-    const rows = rowsByFile[fileOf(columns)];
+    const rows = rowsOf(file, columns);
     return { ranges: [{ rowStart: 0, rowEnd: rows.length }], readColumn: ({ column }) => rows.map((row) => row[column]) };
   },
-  parquetReadObjects: async ({ file, columns }) => {
-    const rows = rowsByFile[fileOf(columns)];
-    return file.byteLength === BROKEN_FILE_BYTES ? [{ ...rows[0], nominal_rate: "not a rate" }] : rows;
-  },
+  parquetReadObjects: async ({ file, columns }) => rowsOf(file, columns),
 }));
 const { readPublishedTable } = await import("../../server/snapshot");
 const { CURVE_TABLES } = await import("../domain/rate-curve-rows");
-const { getCurveDayAt, getCurveHistoryAt, getCurveReleaseAt, getCurveReleasesAt } = await import("../../server/rate-curve");
+const { getCurveDayAt, getCurveHistoryAt, getCurveReleaseAt, getCurveReleasePath, getCurveReleasesAt } = await import("../../server/rate-curve");
 const open = { bytes: 1, redistribution: "open", download: true, inputs: ["tesouro_direto"] };
 const terms = { ...open, name: "mart_treasury_curve_terms", path: "terms.parquet" };
 const bonds = { ...open, name: "mart_treasury_bond_daily", path: "bonds.parquet" };
@@ -59,6 +61,8 @@ const slice = { bytes: 1, redistribution: "derived", download: false, inputs: ["
 const futureTerms = { ...slice, name: "mart_rate_futures_curve_terms", path: "future-terms.parquet" };
 const contracts = { ...slice, name: "mart_rate_futures_daily", path: "contracts.parquet" };
 const originalFetch = globalThis.fetch;
+const originalError = console.error;
+const logged = [];
 process.env.SNAPSHOT_URL = "http://localhost:8766";
 
 /** Publish a release under a name of its own, because the reader keeps what it knows about one. */
@@ -68,6 +72,7 @@ function publish(marts) {
   globalThis.fetch = async (url) => {
     const path = new URL(url).pathname;
     paths.push(path);
+    if (path === "/latest.json") return Response.json({ manifest: manifestPath });
     return path === `/${manifestPath}` ? Response.json({ marts, generated_at: "2026-12-19T00:00:00Z" }) : new Response(new ArrayBuffer(path.includes("broken") ? BROKEN_FILE_BYTES : 1));
   };
   return manifestPath;
@@ -75,7 +80,7 @@ function publish(marts) {
 
 try {
   const release = publish([terms, bonds]);
-  expect(await getCurveReleaseAt(release, "tesouro")).toEqual({ days: ["2026-12-18"], slopes: { "1-2": [null], "2-5": [30], "5-10": [null] }, daysWithoutReal: 0 });
+  expect(await getCurveReleaseAt(release, "tesouro")).toEqual({ days: ["2026-12-18"], slopes: { "1-2": [null], "2-5": [30], "5-10": [null] }, daysWithoutReal: 0, hasFailed: false });
   const read = await getCurveDayAt(release, "tesouro", "2026-12-18");
   expect(read.terms.map(({ years, nominal }) => [years, nominal])).toEqual([
     [2, 13.2],
@@ -112,14 +117,47 @@ try {
 
   // One invalid row of B3 takes away that source alone, and says so in the log.
   const both = publish([terms, bonds, { ...futureTerms, path: "broken-terms.parquet" }, contracts]);
-  const originalError = console.error;
-  const logged = [];
   console.error = (line) => logged.push(JSON.parse(line));
+  lives.length = 0;
   const sources = await getCurveReleasesAt(both);
-  console.error = originalError;
   expect(sources.di).toMatchObject({ days: [], hasFailed: true });
   expect(sources.tesouro).toMatchObject({ days: ["2026-12-18"], hasFailed: false });
   expect(logged.map(({ event, curveSource }) => [event, curveSource])).toEqual([["curve_source_unavailable", "di"]]);
+  // The failure is kept for ten minutes and no longer. The Tesouro keeps the life of the release.
+  expect(lives.filter((life) => life !== "max")).toEqual([{ stale: 30, revalidate: 600, expire: 600 }]);
+  expect(await getCurveReleasePath()).toBe(both);
+
+  // An invalid contract shows only when a day or a history is read. The error does not leave the reader, and its message is in the log.
+  const brokenContracts = publish([futureTerms, { ...contracts, path: "broken-contracts.parquet", bytes: BROKEN_FILE_BYTES }]);
+  logged.length = 0;
+  lives.length = 0;
+  expect((await getCurveReleaseAt(brokenContracts, "di")).hasFailed).toBe(false);
+  expect(await getCurveDayAt(brokenContracts, "di", "2026-12-18")).toBeNull();
+  expect(await getCurveHistoryAt(brokenContracts, "di", "nominal", "DI1F29")).toBeNull();
+  expect(logged.map(({ part, key }) => [part, key])).toEqual([
+    ["day", "2026-12-18"],
+    ["history", "DI1F29"],
+  ]);
+  expect(logged.every(({ error }) => error.includes("rate"))).toBe(true);
+  expect(lives.filter((life) => life !== "max")).toHaveLength(2);
+
+  // Without any readable curve the path is refused, so the cache keeps the previous release. The missing slices of B3 do not make up for it.
+  const brokenTerms = { ...terms, path: "broken-treasury-terms.parquet" };
+  for (const marts of [[brokenTerms, bonds], [brokenTerms, bonds, { ...futureTerms, path: "broken-terms.parquet" }, contracts]]) {
+    publish(marts);
+    await expect(getCurveReleasePath()).rejects.toThrow("could be read");
+  }
+  // A release from before the curves has nothing to read, which is not a failure.
+  const withoutCurves = publish([]);
+  expect(await getCurveReleasePath()).toBe(withoutCurves);
+
+  // The history of a bond comes from another cache entry, and a failure there is told in the same way.
+  logged.length = 0;
+  const unreachable = publish([terms, bonds]);
+  globalThis.fetch = async () => new Response(null, { status: 404 });
+  expect(await getCurveHistoryAt(unreachable, "tesouro", "nominal", "LTN:2028-01-01")).toBeNull();
+  expect(logged.map(({ curveSource, part }) => [curveSource, part])).toEqual([["tesouro", "history"]]);
+  console.error = originalError;
 
   const downloadable = publish([futureTerms, contracts].map((mart) => ({ ...mart, redistribution: "open", download: true })));
   expect((await getCurveReleaseAt(downloadable, "di")).days).toEqual([]);
@@ -134,5 +172,6 @@ try {
     expect(paths).toEqual([`/${older}`]);
   }
 } finally {
+  console.error = originalError;
   globalThis.fetch = originalFetch;
 }

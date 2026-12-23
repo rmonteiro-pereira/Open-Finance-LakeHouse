@@ -27,10 +27,13 @@ async function firstVisit(manifestPath, days, day) {
   release.requests.length = 0;
   const started = performance.now();
   const visited = [day, ...[1, 30, 365].flatMap((distance) => publishedDayBefore(day, distance, days) ?? [])];
-  const [shown] = await Promise.all([...new Set(visited)].map((visitedDay) => getCurveDayAt(manifestPath, source, visitedDay)));
+  const read = await Promise.all([...new Set(visited)].map((visitedDay) => getCurveDayAt(manifestPath, source, visitedDay)));
+  if (read.includes(null)) throw new Error(`${day} or a day it compares with could not be read`);
+  const [shown] = read;
   const chosen = chosenPoint(curvePoints(shown).nominal, "");
   if (!chosen) throw new Error(`${day} has no curve`);
-  await getCurveHistoryAt(manifestPath, source, "nominal", chosen.key);
+  const history = await getCurveHistoryAt(manifestPath, source, "nominal", chosen.key);
+  if (history === null) throw new Error(`The history of ${chosen.key} could not be read`);
   const milliseconds = Math.round(performance.now() - started);
   return { day, milliseconds, requests: release.requests.length, bytes: release.requests.reduce((total, { bytes }) => total + bytes, 0) };
 }
@@ -38,6 +41,7 @@ async function firstVisit(manifestPath, days, day) {
 try {
   const manifestPath = await getLatestManifestPath();
   const { days } = await getCurveReleaseAt(manifestPath, source);
+  if (!days.length) throw new Error(`The release has no readable day of ${source}`);
   const count = Math.min(Number(dayCount), days.length);
   const visits = [];
   // Days spread over the whole release, the oldest first.

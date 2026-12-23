@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { curveFigures } from "./curve-figures";
 import { curveSummary, maturityHistory, slopeHistory } from "./curve-history";
 import { calculationNotes } from "./curve-notes";
-import { chosenPoint, curveAddress, curvePageQuery, readCurveChoices } from "./curve-query";
+import { chosenPoint, curveAddress, curvePageQuery, pointsOfEveryDay, readCurveChoices } from "./curve-query";
 import { curveOpeningSentence } from "./curve-reading";
 import { earlierForwardSteps, forwardSteps, stepPoints } from "./forward-steps";
 import { contractColumns, contractsNote } from "./futures-contracts";
@@ -243,4 +243,22 @@ test("the canonical address holds every choice, the pinned days and a day that i
     pinned: "2026-11-17",
   });
   expect(curveAddress("real", "")).toBe("real");
+});
+
+test("a bond or contract of any day drawn can be chosen, with the numbers of the first day that has it", () => {
+  const point = (key, maturity, rate) => ({ key, maturity, hasCoupons: false, contracts: 2000, rate });
+  const chosenDay = [point("DAPK30", "2030-05-15", 7)];
+  const otherDay = [point("DAPK29", "2029-05-15", 8), point("DAPK30", "2030-05-15", 9)];
+  expect(pointsOfEveryDay([chosenDay, otherDay]).map(({ key, rate }) => [key, rate])).toEqual([
+    ["DAPK29", 8],
+    ["DAPK30", 7],
+  ]);
+  expect(chosenPoint(pointsOfEveryDay([[], otherDay]), "DAPK29").key).toBe("DAPK29");
+  expect(pointsOfEveryDay([[], []])).toEqual([]);
+});
+
+test("a source without published days has an address with its choices and no day", () => {
+  const choices = readCurveChoices({ source: "di", day: "2026-12-18" }, "tesouro");
+  expect(curvePageQuery(null, [], choices, "")).toMatchObject({ source: "di", view: "three", curve: "nominal" });
+  expect(curvePageQuery(null, [], choices, "")).not.toHaveProperty("day");
 });

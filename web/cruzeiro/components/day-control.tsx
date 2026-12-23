@@ -26,21 +26,26 @@ function useDayState(): DayStateValue {
   return state;
 }
 
+/** The days of a source that has none. Its page draws no day control, and only this state keeps its place, so that the control in use is not made again. */
+const NO_DAYS: DaySelection = { hasData: false, requested: "", first: "", last: "", nearby: [] };
+
 function isSameDay(one: DaySelection, other: DaySelection): boolean {
   return one.requested === other.requested && shownDay(one) === shownDay(other);
 }
 
 /** Shares the typed date between the day control and its message, which the pages place in different spots. */
 export function DayState({
-  selection,
+  selection: knownDays,
   notice,
   children,
 }: {
-  selection: DaySelection;
+  /** Null when nothing was published. The page then leaves the day control out. */
+  selection: DaySelection | null;
   /** Why another day is on screen, or an empty text. */
   notice: string;
   children: ReactNode;
 }) {
+  const selection = knownDays ?? NO_DAYS;
   const update = useUrlField();
   const isPending = useNavigationPending();
   const [dayField, setDayField] = useState(() => dayFieldFor(shownDay(selection)));

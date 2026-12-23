@@ -149,10 +149,10 @@ export function closedDayNotice(selection: DaySelection): string {
   return `Sem cotação em ${dateLabel(selection.requested)}. Mostramos o dia anterior com dado: ${dateLabel(selection.day)}.`;
 }
 
-/** Build the canonical address of a page from its checked day, pinned days and choices. A list of choices is written even when empty. */
-export function ratePageQuery(selection: DaySelection, pinned: readonly string[], choices: Record<string, string | readonly string[]>): RatePageQuery {
+/** Build the canonical address of a page from its checked day, pinned days and choices. A list of choices is written even when empty. Without published days there is no day to write. */
+export function ratePageQuery(selection: DaySelection | null, pinned: readonly string[], choices: Record<string, string | readonly string[]>): RatePageQuery {
   const fields = Object.entries(choices).map(([name, choice]) => [name, typeof choice === "string" ? choice : choiceListValue(choice)]);
-  if (selection.requested !== selection.last) fields.push(["day", selection.requested]);
+  if (selection && selection.requested !== selection.last) fields.push(["day", selection.requested]);
   if (pinned.length) fields.push(["pinned", pinned.join(",")]);
   return Object.fromEntries(fields) as RatePageQuery;
 }

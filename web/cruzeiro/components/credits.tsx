@@ -21,13 +21,6 @@ const credits: Credit[] = [
     site: "https://www.b3.com.br/",
   },
   {
-    name: "B3, contratos futuros de DI e de DAP",
-    termsLabel: "Condição",
-    use: "Taxas de ajuste, contratos negociados e curvas calculadas com eles na página da curva de juros.",
-    licence: "Fonte: B3; uso não comercial",
-    site: "https://www.b3.com.br/",
-  },
-  {
     name: "TradingView Lightweight Charts™ 5.3.0",
     use: "Gráficos de velas, volume e minigráficos da página de ações.",
     licence: "Apache License 2.0",

@@ -4,12 +4,13 @@ import type { ReactNode } from "react";
 import { PERIODS_BY_SOURCE } from "../domain/curve-history";
 import { SOURCE_TEXTS } from "../domain/curve-source-texts";
 import { CURVE_SOURCES } from "../domain/rate-curve";
+import { DAY_FIELD_IDS } from "./curve-controls";
 import { LoadingControls, LoadingDay, LoadingNote, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
 import { RateScreen } from "./rate-screen";
 
-/** The source that the page opens with. */
+/** The source of the approved loading design. The page itself opens on the Tesouro until the snapshot carries B3's futures. */
 const OPENING_SOURCE = "di";
-/** The sample texts set the size of each bar. None of their digits reaches the page. */
+/** The sample texts set the size of each bar. Every figure in this file is invented and none is a rate of B3 or of the Tesouro. None of their digits reaches the page. */
 const SAMPLE_FIGURES = [
   { name: "Juro de 2 anos", value: "13,60%", changes: "1 dia −14 · 1 mês −51", notes: ["Taxa fixa por ano para emprestar de 18/12/26 até dez/28."] },
   { name: "Juro de 5 anos", value: "13,99%", changes: "1 dia −13 · 1 mês −16", notes: ["Quanto o mercado pede por ano para manter a taxa fixa por cinco anos."] },
@@ -104,12 +105,12 @@ function LoadingSlopes() {
   );
 }
 
-function LoadingPageControls({ place }: { place: "wide-controls" | "narrow-controls" }) {
+function LoadingPageControls({ place }: { place: "wide" | "narrow" }) {
   return (
-    <div className={place}>
+    <div className={`${place}-controls`}>
       <LoadingControls>
         <LoadingOptions label="Fonte" options={CURVE_SOURCES.map((source) => SOURCE_TEXTS[source].name)} />
-        <LoadingDay />
+        <LoadingDay id={DAY_FIELD_IDS[place]} />
         <LoadingOptions label="Vista" options={["Três curvas, um dia", "Uma curva, várias datas"]} />
       </LoadingControls>
     </div>
@@ -155,13 +156,13 @@ export function CurveLoading() {
       <p className="meta units">
         <LoadingText>Variações em pontos-base: 100 pontos-base equivalem a 1 ponto percentual.</LoadingText>
       </p>
-      <LoadingPageControls place="wide-controls" />
+      <LoadingPageControls place="wide" />
       <div id="results">
         <div className="curve-main">
           <LoadingCard title={<LoadingText>Três curvas em 18/12/2026</LoadingText>}>
             <LoadingOptions label="Curvas" options={["Prefixada", "Juro real", "Inflação implícita"]} />
             <LoadingPlot height={460} phoneHeight={370} />
-            <LoadingPageControls place="narrow-controls" />
+            <LoadingPageControls place="narrow" />
             <LoadingNote>A distância entre a prefixada e o juro real é, quase toda, a inflação implícita.</LoadingNote>
             <LoadingNote>Clique em um ponto para ver a história do vencimento. No teclado, use as setas e Enter.</LoadingNote>
           </LoadingCard>

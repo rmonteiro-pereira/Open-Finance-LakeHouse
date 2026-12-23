@@ -21,8 +21,8 @@ mock.module("../components/chart", () => ({
 const DAYS = ["2026-11-18", "2026-12-11", "2026-12-17", "2026-12-18"];
 const SLOPES = { "1-2": [1, 1, 1, 1], "2-5": [-25, null, 3, 3], "5-10": [null, null, null, null] };
 const releases = {
-  di: { days: [], slopes: {}, daysWithoutReal: 0 },
-  tesouro: { days: DAYS, slopes: SLOPES, daysWithoutReal: 0 },
+  di: { days: [], slopes: {}, daysWithoutReal: 0, hasFailed: false },
+  tesouro: { days: DAYS, slopes: SLOPES, daysWithoutReal: 0, hasFailed: false },
 };
 let decisions = [
   { effective_date: "2026-11-05", selic_target: 14, previous_target: 14.25, in_force_since: "2026-11-05" },
@@ -65,16 +65,20 @@ function futuresDay(day) {
   return { day, terms: hasRealContracts ? terms : terms.map((term) => ({ ...term, real: null, implied: null })), instruments: contracts };
 }
 const dayOf = { di: futuresDay, tesouro: curveDay };
+/** Which reads fail, as the readers say it: with null. */
+const unreadable = { days: [], history: false };
 mock.module("../../server/rate-curve", () => ({
   getCurveReleasePath: async () => "manifest.json",
-  getCurveReleaseAt: async (_path, source) => releases[source],
-  getCurveDayAt: async (_path, source, day) => dayOf[source](day),
-  getCurveHistoryAt: async (_path, source, _curve, key) =>
-    DAYS.flatMap((day) =>
+  getCurveReleasesAt: async () => releases,
+  getCurveDayAt: async (_path, source, day) => (unreadable.days.includes(day) ? null : dayOf[source](day)),
+  getCurveHistoryAt: async (_path, source, _curve, key) => {
+    if (unreadable.history) return null;
+    return DAYS.flatMap((day) =>
       dayOf[source](day)
         .instruments.filter((item) => item.key === key)
         .map((item) => [day, item.rate, item.impliedInflation, item.contracts]),
-    ),
+    );
+  },
 }));
 mock.module("../../server/copom-decisions", () => ({ getCopomDecisionsAt: async () => decisions }));
 const route = (await import("../app/renda-fixa/curva/page")).default;
@@ -94,6 +98,11 @@ async function open(query = {}) {
   bars.length = 0;
   const html = renderToStaticMarkup(await resolved(await route({ searchParams: Promise.resolve(query) })));
   return { html, text: html.replace(/<[^>]+>/g, "") };
+}
+const idsOf = (html) => [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
+function expectUniqueIds(html) {
+  const ids = idsOf(html);
+  expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
 }
 const chartNamed = (title) => charts.find((chart) => chart.title === title);
 
@@ -117,8 +126,7 @@ expect(opening.html.match(/>5A<\/button>/g)).toHaveLength(1);
 expect(opening.html).toContain('id="day"');
 expect(opening.html).toContain('id="day-under-chart"');
 expect(opening.html).not.toMatch(/anbima|snapshot|parquet/i);
-const ids = [...opening.html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
-expect(new Set(ids).size).toBe(ids.length);
+expectUniqueIds(opening.html);
 
 // The slope: a gap where a day has no value, the word beside a negative number, and the decisions from their first day in force.
 expect(chartNamed("Inclinação por dia").lines[0].points[1][1]).toBeNaN();
@@ -134,6 +142,7 @@ const several = await open({ view: "many", compare: "1,30" });
 expect(chartNamed("Taxas por vencimento").lines.map(({ name }) => name)).toEqual(["18/12/2026", "17/12/2026", "18/11/2026"]);
 expect(chartNamed("Taxas por vencimento").lines[0].dots.map(({ echoesChoice }) => echoesChoice)).toEqual([false, true, false]);
 expect(several.text).toContain("Prefixada em várias datas");
+expectUniqueIds(several.html);
 // The bond of 2032 did not exist on the first day: its cell says so and its bar is left out of a comparison with that day.
 expect(several.text).toContain("Sem dado: o título não tinha cotação nesse dia.");
 expect(bars[0]).toMatchObject({ subtitle: "contra 17/12/26", dateDomain: ["2028-01-01", "2037-01-01"] });
@@ -166,13 +175,19 @@ expect(early.text).toContain("Tesouro Direto: sem taxas publicadas em 04/01/2020
 expect(early.text).toContain("Sem dado de Tesouro Direto em 04/01/2020. Os dados desta fonte começam em 18/11/2026.");
 expect(early.text).toContain("Dia anterior ao início desta fonte.");
 expect(early.html).not.toContain('id="results"');
-expect(early.html).not.toContain("narrow-controls");
+// The controls stay in both places, so that the one in use keeps the focus on a narrow screen too.
+expect(early.html).toContain("wide-controls");
+expect(early.html).toContain("narrow-controls");
+expect(early.html).not.toContain('id="curve-card"');
+expectUniqueIds(early.html);
 expect(charts).toHaveLength(0);
 
 const loading = await open({ state: "loading" });
 expect(loading.text).toContain("Carregando as taxas");
 expect(loading.text).toContain("Taxas por prazo");
 expect(loading.text).not.toMatch(/\d/);
+expect(idsOf(loading.html).filter((id) => id.startsWith("day"))).toEqual(["day", "day-under-chart"]);
+expectUniqueIds(loading.html);
 
 decisions = [];
 const withoutDecisions = await open();
@@ -180,12 +195,28 @@ expect(withoutDecisions.text).toContain("Decisões do Copom: sem dado.");
 expect(withoutDecisions.html).not.toContain("decision-key");
 expect(chartNamed("Juros a termo").lines.map(({ key }) => key)).toEqual(["chosen", "earlier"]);
 
-expect((await open({ source: "di" })).text).toContain("DI futuro: sem dado nesta publicação.");
+// A source that is not there still offers the other one, and no day or view that would lead nowhere.
+const missing = await open({ source: "di" });
+expect(missing.text).toContain("DI futuro: sem dado nesta publicação.");
+expect(missing.html.match(/<button type="button" aria-pressed="false">Tesouro Direto<\/button>/g)).toHaveLength(2);
+expect(missing.html).not.toContain('id="day"');
+expect(missing.text).not.toContain("Vista");
+expectUniqueIds(missing.html);
+
+// A source that could not be read says so, and the other one opens as usual.
+releases.di.hasFailed = true;
+const failed = await open({ source: "di" });
+expect(failed.text).toContain("DI futuro: não foi possível ler as taxas agora.");
+expect(failed.text).not.toContain("sem dado nesta publicação");
+expect(failed.text).toContain("Tente de novo em alguns minutos ou escolha outra fonte.");
+expect(failed.html).not.toContain('id="day"');
+expect((await open()).text).toContain("Três curvas em 18/12/2026");
+releases.di.hasFailed = false;
 releases.tesouro = { ...releases.di };
 expect((await open()).text).toContain("Tesouro Direto: sem dado nesta publicação.");
 
 // With the slices of B3 the page opens on them.
-releases.di = { days: DAYS, slopes: SLOPES, daysWithoutReal: 1 };
+releases.di = { days: DAYS, slopes: SLOPES, daysWithoutReal: 1, hasFailed: false };
 const futures = await open();
 expect(futures.html).toContain('data-source="di"');
 expect(futures.text).toContain("DI futuro: contratos da B3 que fixam o juro até uma data. Taxas de ajuste de 18/12/2026.");
@@ -207,11 +238,39 @@ expect(withoutDap.text).toContain(`Sem dado: 11/12/26. ${REASON}`);
 expect(chartNamed("Taxas por vencimento").lines.map(({ name }) => name)).toEqual(["Prefixada"]);
 expect(withoutDap.html.match(/ · sem dado<\/button>/g)).toHaveLength(2);
 
-const realDays = await open({ day: DAY_WITHOUT_DAP, view: "many", curve: "real", compare: "30" });
+const realDays = await open({ day: DAY_WITHOUT_DAP, view: "many", curve: "real", compare: "none", pinned: "2026-11-18" });
 expect(realDays.text).toContain(`11/12/2026: ${REASON} As outras datas com dado continuam no gráfico.`);
-expect(realDays.text).toContain("História de um vencimento: juro real, sem dado");
+// The chosen day has no real curve, so the contract is one of those on the other line. A click on that line chooses it.
+expect(realDays.text).toContain("História de um vencimento: juro real, mai/29");
+const [chosenDayLine, otherDayLine] = chartNamed("Taxas por vencimento").lines;
+expect(chosenDayLine.dots).toHaveLength(0);
+expect(otherDayLine.dots.map(({ date, echoesChoice }) => [date, echoesChoice])).toEqual([["2029-05-15", true]]);
+expect(chartNamed("Taxa do vencimento por dia").lines[0].points.filter(([, rate]) => !Number.isNaN(rate)).map(([shownDay]) => shownDay)).toEqual(["2026-11-18"]);
+// With one day on the chart there is no other line to choose from.
+expect((await open({ day: DAY_WITHOUT_DAP, curve: "real" })).text).toContain("História de um vencimento: juro real, sem dado");
 const threeDays = await open({ view: "many", compare: "1,30" });
 expect(threeDays.text).toContain("Negociados");
 expect(threeDays.text).toContain("34,6 mil");
 expect((await open({ view: "many", compare: "1,7,30" })).html).not.toContain('class="traded"');
 expect((await open({ source: "di", day: "2025-03-10" })).text).toContain("Sem dado de DI futuro em 10/03/2025. Os dados desta fonte começam em 18/11/2026.");
+
+// A broken file of contracts is found only when a day or a history is read. Both views then say so, and offer another day, the other view and the other source.
+for (const failure of [
+  { days: ["2026-12-18"], history: false },
+  { days: ["2026-12-17"], history: false },
+  { days: [], history: true },
+]) {
+  Object.assign(unreadable, failure);
+  for (const view of ["three", "many"]) {
+    const broken = await open({ source: "di", view, compare: "1,30" });
+    expect(broken.text).toContain("DI futuro: não foi possível ler as taxas agora.");
+    expect(broken.html.match(/<button type="button" aria-pressed="false">Tesouro Direto<\/button>/g)).toHaveLength(2);
+    expect(broken.text).toContain("Tente de novo em alguns minutos, ou escolha outro dia ou outra fonte.");
+    expect(broken.html).toContain('id="day"');
+    expect(broken.html).toContain('id="day-under-chart"');
+    expect(broken.text).toContain("Vista");
+    expect(broken.html).not.toContain('id="results"');
+    expectUniqueIds(broken.html);
+    expect(charts).toHaveLength(0);
+  }
+}

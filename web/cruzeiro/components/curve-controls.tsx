@@ -13,23 +13,33 @@ const SOURCE_OPTIONS = CURVE_SOURCES.map((source): [CurveSource, string] => [sou
 /** Each source has its own days and its own bonds or contracts, so another one opens on its last day. */
 const FIELDS_OF_A_SOURCE = ["day", "pinned", "curve"];
 
-/** Where the controls stand: above the results on a wide screen, under the chart on a narrow one, or above on both when there is no chart. */
-type Place = "wide" | "narrow" | "both";
-const PLACE_CLASSES: Record<Place, string> = { wide: "controls wide-controls", narrow: "controls narrow-controls", both: "controls" };
+/** The id of the date field in each place where the controls stand. */
+export const DAY_FIELD_IDS = { wide: "day", narrow: "day-under-chart" };
+
+type CurveControlsProps = {
+  source: CurveSource;
+  view: CurveView;
+  /** Above the results on a wide screen, or under the chart on a narrow one. */
+  place: "wide" | "narrow";
+  /** A source without any published day has no day and no view to choose, only another source. */
+  hasDays: boolean;
+};
 
 /** The source, the day and the view. The page writes them in two places, and the style sheet shows one, so that nothing moves when the page becomes interactive. */
-export function CurveControls({ source, view, place }: { source: CurveSource; view: CurveView; place: Place }) {
+export function CurveControls({ source, view, place, hasDays }: CurveControlsProps) {
   return (
-    <div className={PLACE_CLASSES[place]}>
+    <div className={`controls ${place}-controls`}>
       <div className="control">
         <span>Fonte</span>
         <RateOptions field="source" label="Fonte" value={source} options={SOURCE_OPTIONS} clears={FIELDS_OF_A_SOURCE} />
       </div>
-      <DayControl fieldName="Dia da curva" placeholder="dd/mm/aaaa" id={place === "narrow" ? "day-under-chart" : "day"} />
-      <div className="control">
-        <span>Vista</span>
-        <RateOptions field="view" label="Vista" value={view} options={VIEW_OPTIONS} />
-      </div>
+      {hasDays && <DayControl fieldName="Dia da curva" placeholder="dd/mm/aaaa" id={DAY_FIELD_IDS[place]} />}
+      {hasDays && (
+        <div className="control">
+          <span>Vista</span>
+          <RateOptions field="view" label="Vista" value={view} options={VIEW_OPTIONS} />
+        </div>
+      )}
     </div>
   );
 }
