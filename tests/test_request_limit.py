@@ -58,6 +58,12 @@ class _Transport:
         return Counter(urlsplit(url).hostname for url in self.sent)
 
 
+@pytest.fixture(autouse=True)
+def default_logging(monkeypatch):
+    """Keep the commands from setting up logging, which would stay on and hide the log from later tests."""
+    monkeypatch.setattr(cli, "configure_logging", lambda: None)
+
+
 @pytest.fixture
 def transport(monkeypatch):
     fake = _Transport()
