@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Sparkline } from "./chart";
-import { chartInspector } from "./chart-rendering";
+import { chartInspector } from "./chart-inspector";
 import { drawComparisonRisk } from "./comparison-chart";
 import { Connect } from "./connect";
 import { Icon } from "./icons";

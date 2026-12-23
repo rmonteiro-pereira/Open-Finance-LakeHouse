@@ -1,12 +1,47 @@
 import type { Point } from "../domain/numbers";
-import { axisTickDigits, formatValue, number, dateLabel } from "../domain/numbers";
-import { lineColor, type ChartAnnotations, type ChooseDot, type CycleMark, type LineLook, type SeriesChartSettings } from "./chart-settings";
-import { nearestDotIndex, nearestPointIndex, type ThinnedFrom } from "../domain/chart-line";
-import { labelShape, shape, type LabelSettings, type Shape } from "./chart-shapes";
-import { niceScale, dateAxisTicks, drawDateAxis, clipRowsToDomain, valueAtDate, drawEndLabels, drawCycleMarks, type DateAxis } from "./chart-axes";
-import { chartDates, dotReadout, drawBelowZero, drawDayMark, drawDots, drawStems, hasContent, hasValue, lineEnd, linePath, ownStroke, placeDots, showsEndDot, type PlacedDot } from "./chart-marks";
-import { focusedDot, makeDotsChoosable } from "./chart-dot-choice";
-import { drawPlacedEndLabels, endLabelRoom, endLabelTexts } from "./chart-end-labels";
+import { axisTickDigits, formatValue, number, dateLabel, withMinusSign } from "../domain/numbers";
+import {
+  lineColor,
+  windowMeasures,
+  type ChartAnnotations,
+  type ChartInteractions,
+  type ChartMargins,
+  type ChartMeasures,
+  type CycleMark,
+  type LineLook,
+  type SeriesChartSettings,
+  type ValueRange,
+  type WindowKind,
+} from "./chart-settings";
+import type { ThinnedFrom } from "../domain/chart-line";
+import { focusedOption } from "./chart-choice";
+import { node, svgElement } from "./chart-elements";
+import { chartInspector, type Inspector } from "./chart-inspector";
+import { shape, type Shape } from "./chart-shapes";
+import { chartScale, horizontalAxis, drawValueAxis, clipRowsToDomain, drawEndLabels, drawCycleMarks, type DateAxis, type NamedPosition } from "./chart-axes";
+import {
+  chartDates,
+  drawBand,
+  drawBelowZero,
+  drawDayMark,
+  drawDecisions,
+  drawDots,
+  drawStems,
+  drawStepValues,
+  drawValueRange,
+  hasContent,
+  lineEnd,
+  linePath,
+  ownStroke,
+  placeDots,
+  showsEndDot,
+  type PlacedDot,
+} from "./chart-marks";
+import { chartReadout, lineSample, type ReadLine } from "./chart-readouts";
+import { makePositionsChoosable, placeOnPositions } from "./chart-positions";
+import { markerFollower, type SharedMarker } from "./chart-shared-marker";
+import { makeDotsChoosable } from "./chart-dot-choice";
+import { drawPlacedEndLabels, endLabelRoom, endLabelTexts, type EndLabel } from "./chart-end-labels";
 
 /** One line in the approved SVG renderer. */
 export type RenderLine = Omit<LineLook, "color"> & {
@@ -40,113 +75,26 @@ export type DrawOptions = {
   endLabelGap?: number;
   unavailableLabel?: string;
   annotations?: ChartAnnotations;
+  /** Read by the tooltip in place of the lines. */
+  tooltipLines?: ReadLine[];
+  /** The spaces besides `left`, already chosen for the phone or the wide window. */
+  margins?: Omit<ChartMargins, "left">;
+  /** Already chosen for the phone or the wide window. The height and the margins have options of their own. */
+  measures?: Omit<ChartMeasures, "height" | "mediumHeight" | "margins">;
 };
-export type TooltipText = { text: string; strong?: boolean; color?: string; dash?: string };
-export type Inspector = {
-  width: number;
-  top: number;
-  bottom: number;
-  x: (index: number) => number;
-  count: number;
-  /** Where each value sits, when the chart is a scatter of dots instead of values in order from left to right. */
-  dots?: { x: number; y: number }[];
-  name: string;
-  describe: (index: number) => TooltipText[];
-};
-/** A described line chart, the left and right ends of its axes, its dots, and what its tooltip needs. */
-export type LineDrawing = { svg: Shape; left: number; right: number; dots: PlacedDot[]; inspector: Inspector };
+/** A described line chart, the left and right ends of its axes, its dots, the named places of its axis, and what its tooltip needs. */
+export type LineDrawing = { svg: Shape; left: number; right: number; dots: PlacedDot[]; positions?: NamedPosition[]; inspector: Inspector };
 /** Below this plot width the chart drops the names at the end of its lines. */
 export const PHONE_PLOT_WIDTH = 500;
 /** Below this window width the tall charts are lower. */
 export const PHONE_WINDOW_WIDTH = 600;
-let gradientCount = 0;
+/** Up to this window width a chart can have its medium height. */
+const MEDIUM_WINDOW_WIDTH = 1100;
+/** The room that the default names need right of the plot. */
+const DEFAULT_NAMES_WIDTH = 128;
 /** Portuguese month labels shared by the approved axes. */
 export function monthText(date: string) {
   return ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(date.slice(5, 7)) - 1] + "/" + date.slice(2, 4);
-}
-/** Render the approved SVG elements without changing their order. */
-export function node<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number> = {}, textContent?: string) {
-  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
-  if (textContent !== undefined) element.textContent = textContent;
-  return element;
-}
-/** Turn a described drawing into live elements, keeping its order. */
-function svgElement({ tag, attributes, text, children }: Shape): SVGElement {
-  const element = node(tag, attributes, text);
-  element.append(...children.map(svgElement));
-  return element;
-}
-export function label(x: number, y: number, text: string, settings: LabelSettings = {}) {
-  return svgElement(labelShape(x, y, text, settings)) as SVGTextElement;
-}
-/** A dashed line shows its pattern in the tooltip, so that two lines can be told apart without their colours. */
-function tooltipSwatch(color: string, dash?: string): Element {
-  if (dash) {
-    const sample = node("svg", { width: 22, height: 10, "aria-hidden": "true", style: "flex:none" });
-    sample.append(node("line", { x1: 0, x2: 22, y1: 5, y2: 5, stroke: color, "stroke-width": 2, "stroke-dasharray": dash }));
-    return sample;
-  }
-  const swatch = document.createElement("i");
-  swatch.style.background = color;
-  return swatch;
-}
-/** Inspect the published values with pointer or keyboard. The result lets other controls of the chart show the values too. */
-export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: Inspector) {
-  const cross = node("line", { y1: config.top, y2: config.bottom, stroke: "var(--d-strong)", "stroke-width": 1, visibility: "hidden" });
-  svg.append(cross);
-  const tip = document.createElement("div");
-  tip.className = "tip";
-  tip.hidden = true;
-  plot.append(tip);
-  const positions = Array.from({ length: config.count }, (_, index) => config.x(index));
-  let selected = config.count - 1;
-  plot.tabIndex = 0;
-  plot.setAttribute("role", "group");
-  plot.setAttribute("aria-label", config.name + ". Use as setas para consultar os valores.");
-  function showAt(index: number) {
-    selected = Math.max(0, Math.min(config.count - 1, index));
-    cross.setAttribute("x1", String(config.x(selected)));
-    cross.setAttribute("x2", String(config.x(selected)));
-    cross.setAttribute("visibility", "visible");
-    const parts = config.describe(selected);
-    tip.replaceChildren(
-      ...parts.map((part) => {
-        const text = document.createElement(part.strong ? "b" : "span");
-        text.textContent = part.text;
-        if (part.color) text.prepend(tooltipSwatch(part.color, part.dash));
-        return text;
-      }),
-    );
-    tip.hidden = false;
-    const ratio = plot.clientWidth / config.width;
-    tip.style.left = Math.max(0, Math.min(plot.clientWidth - tip.offsetWidth, config.x(selected) * ratio + 12)) + "px";
-    plot.setAttribute("aria-description", parts.map((part) => part.text).join(", "));
-  }
-  function hide() {
-    tip.hidden = true;
-    cross.setAttribute("visibility", "hidden");
-  }
-  svg.addEventListener("pointermove", (event) => {
-    const box = svg.getBoundingClientRect();
-    const pointerX = ((event.clientX - box.left) / box.width) * config.width;
-    if (config.dots) {
-      const pointerY = ((event.clientY - box.top) / box.width) * config.width;
-      showAt(nearestDotIndex(config.dots, pointerX, pointerY));
-      return;
-    }
-    showAt(nearestPointIndex(positions, pointerX));
-  });
-  svg.addEventListener("pointerleave", hide);
-  plot.onfocus = () => showAt(selected);
-  plot.onblur = hide;
-  plot.onkeydown = (event) => {
-    const moves: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity };
-    if (!(event.key in moves)) return;
-    event.preventDefault();
-    showAt(selected + moves[event.key]);
-  };
-  return { showAt: (x: number) => showAt(nearestPointIndex(positions, x)), hide };
 }
 /** Room above the plot for the texts that stand there. */
 function topSpace({ marks, annotations }: DrawOptions): number {
@@ -157,6 +105,11 @@ function topSpace({ marks, annotations }: DrawOptions): number {
 /** Every value the scale has to reach. */
 function drawnValues({ rows, dots = [] }: RenderLine): number[] {
   return [...rows.map((row) => row[1]), ...dots.flatMap((dot) => [dot.value, dot.earlier ?? dot.value])];
+}
+
+/** The scale reaches the range too, where the plot shows it. */
+function rangeValues(valueRange: ValueRange | undefined, [first, last]: [string, string]): number[] {
+  return (valueRange?.points ?? []).filter(([date]) => date >= first && date <= last).flatMap(([, low, high]) => [low, high]);
 }
 
 /** The part of a line inside the date range. A clipped line gets a value at the edge, and a dot outside is left out. */
@@ -190,122 +143,143 @@ function drawLineWithDots(svg: Shape, geometry: Geometry, { line, dots, color, s
   svg.children.push(shape("circle", { cx: geometry.xDate(date), cy: geometry.y(value), r: 4, fill: color, stroke: "var(--d-surface)", "stroke-width": 2 }));
 }
 
+/** What a drawing is made of, once every position is known. */
+export type DrawnParts = { lines: RenderLine[]; readLines: RenderLine[]; dots: PlacedDot[]; frame: Geometry & { width: number; height: number }; options: DrawOptions };
+
+/** Every line, each over its own dots. */
+function drawLines(svg: Shape, { lines, dots, frame, options: { focus, annotations, measures } }: DrawnParts) {
+  const inPaintOrder = measures?.lastLineOnTop ? lines : lines.slice().reverse();
+  inPaintOrder.forEach((line) => {
+    const focused = !focus || focus === line.key;
+    const color = focused ? line.color : "var(--d-neutral)";
+    const lineDots = dots.filter((dot) => dot.line === line);
+    drawLineWithDots(svg, frame, { line, dots: lineDots, color, strokeWidth: focused ? 2.5 : 1.75, chosenDot: annotations?.chosenDot });
+  });
+}
+
+function drawMarksUnderLines(svg: Shape, { lines, dots, frame, options }: DrawnParts) {
+  const { valueRange, shadeBelowZero, dayMark } = options.annotations ?? {};
+  if (valueRange) drawValueRange(svg, valueRange, frame);
+  if (shadeBelowZero) drawBelowZero(svg, lines[0], frame);
+  if (dayMark && !dayMark.overLines) drawDayMark(svg, dayMark, frame.width, frame);
+  drawStems(svg, dots, frame);
+  if (options.band && lines.length > 1) drawBand(svg, lines, frame);
+}
+
+/** A chart that chose a placement for its names has `placedLabels`. The others have the default names where they fit. */
+type EndNames = { placedLabels: EndLabel[]; defaultEndLabels: boolean };
+
+function drawMarksOverLines(svg: Shape, { lines, dots, frame, options }: DrawnParts, { placedLabels, defaultEndLabels }: EndNames) {
+  const { dayMark, endLabels, decisions, stepValues } = options.annotations ?? {};
+  if (dayMark?.overLines) drawDayMark(svg, dayMark, frame.width, frame);
+  if (defaultEndLabels) drawEndLabels(svg, lines, frame, options.endLabelGap);
+  if (endLabels) drawPlacedEndLabels(svg, frame, { settings: endLabels, labels: placedLabels, lines, dots });
+  const markedLine = lines.find((line) => line.rows.length);
+  if (markedLine) drawCycleMarks(svg, options.marks || [], markedLine, frame);
+  if (decisions) drawDecisions(svg, decisions, frame);
+  if (stepValues) drawStepValues(svg, lines, stepValues, frame);
+}
+
+/** The lines that the tooltip names, in the order given: those that are drawn and, when the chart asks, also those without any value. */
+function linesToRead(given: RenderLine[], drawn: RenderLine[], annotations: ChartAnnotations): RenderLine[] {
+  const named = annotations.nameMissingValues ? given.map((line) => drawn.find(({ key }) => key === line.key) ?? { ...line, rows: [], dots: [] }) : drawn;
+  return named.filter((line) => !line.hideInTooltip);
+}
+
 /** Describe a line chart at one width without touching the page. The server draws its first version from this, and the browser every later one. */
 export function lineDrawing(width: number, lines: RenderLine[], options: DrawOptions = {}): LineDrawing | null {
+  const givenLines = lines;
   lines = lines.filter(hasContent);
   if (!lines.length) return null;
   const phone = width < PHONE_PLOT_WIDTH;
-  const annotations = options.annotations ?? {};
+  const { annotations = {}, measures = {}, margins = {} } = options;
   const defaultEndLabels = !annotations.endLabels && !phone && lines.length <= 4;
   const left = options.left || 44;
-  const top = annotations.topSpace ?? topSpace(options);
+  const top = margins.top ?? topSpace(options);
   const wholeRange = chartDates(lines);
-  const domainStart = options.dateDomain?.[0] ?? wholeRange[0];
-  const domainEnd = options.dateDomain?.[1] ?? wholeRange.at(-1)!;
-  lines = lines.map((line) => lineInRange(line, domainStart, domainEnd)).filter(hasContent);
+  const range: [string, string] = options.dateDomain ?? [wholeRange[0], wholeRange.at(-1)!];
+  lines = lines.map((line) => lineInRange(line, ...range)).filter(hasContent);
   if (!lines.length) return null;
-  const placedLabels = annotations.endLabels && endLabelTexts(lines, annotations, width - left);
-  const right = width - (placedLabels?.gutter ?? (defaultEndLabels ? 128 : 16));
+  const placedLabels = annotations.endLabels && endLabelTexts(lines, annotations, width - left, margins.right);
+  const plainRight = defaultEndLabels ? Math.max(DEFAULT_NAMES_WIDTH, margins.right ?? 0) : (margins.right ?? 16);
+  const right = width - (placedLabels?.gutter ?? plainRight);
   const dates = chartDates(lines);
-  const ticks = dateAxisTicks(options.dateDomain ?? dates, right - left, lines[0].thinnedFrom, options.dateAxis);
-  const axisRows = options.dateAxis === "years" ? Math.max(1, Math.ceil(((ticks.length - 1) * 66) / (right - left))) : 1;
-  const axisHeight = 28 + (axisRows - 1) * 16;
-  const labelledHeight = placedLabels ? top + endLabelRoom(placedLabels.labels) + axisHeight : 0;
-  const height = Math.max((options.height || 280) + (axisRows - 1) * 16, labelledHeight);
-  const bottom = height - axisHeight;
-  const firstTime = Date.parse(options.dateAxis === "years" ? ticks[0].date : domainStart);
-  const lastTime = Date.parse(options.dateAxis === "years" ? ticks.at(-1)!.date : domainEnd);
-  const numeric = lines.flatMap(drawnValues).filter(Number.isFinite);
-  const scale = niceScale(numeric, annotations.shadeBelowZero ? { ...options, baseline: options.baseline ?? 0 } : options);
+  const dateAxis = horizontalAxis(options.dateAxis, { dates, range, tickDates: options.dateDomain, thinnedFrom: lines[0].thinnedFrom }, { left, right });
+  const bottomSpace = (margins.bottom ?? 28) + dateAxis.extraHeight;
+  const labelledHeight = placedLabels ? top + endLabelRoom(placedLabels.labels) + bottomSpace : 0;
+  const height = Math.max((options.height || 280) + dateAxis.extraHeight, labelledHeight);
+  const bottom = height - bottomSpace;
+  const numeric = [...lines.flatMap(drawnValues), ...rangeValues(annotations.valueRange, range)].filter(Number.isFinite);
+  const scale = chartScale(numeric, measures, annotations.shadeBelowZero ? { ...options, baseline: options.baseline ?? 0 } : options);
   const low = scale.minimum;
   const high = scale.maximum + (options.marks?.length ? scale.step : 0);
   if (high > scale.maximum) scale.ticks.push(high);
-  const xDate = (date: string) => left + ((Date.parse(date) - firstTime) / (lastTime - firstTime || 1)) * (right - left);
-  const x = (index: number) => xDate(dates[index]);
-  const y = (value: number) => bottom - ((value - low) / (high - low)) * (bottom - top);
-  const svg = shape("svg", { width, height, viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": lines.map((line) => line.name).join(", ") });
-  scale.ticks.forEach((value) => {
-    const zeroLine = annotations.shadeBelowZero && value === 0;
-    const tickStroke = value === low ? "var(--d-axis)" : "var(--d-grid)";
-    svg.children.push(shape("line", { x1: left, x2: right, y1: y(value), y2: y(value), stroke: zeroLine ? "var(--d-strong)" : tickStroke, ...(zeroLine ? { "stroke-width": 1.5 } : {}) }));
-    svg.children.push(labelShape(left - 6, y(value) + 4, options.axis ? options.axis(value, scale.digits, scale.step) : number(value, scale.digits), { anchor: "end" }));
-  });
-  if (options.baseline !== undefined) svg.children.push(shape("line", { x1: left, x2: right, y1: y(options.baseline), y2: y(options.baseline), stroke: "var(--d-axis)", "stroke-dasharray": "3 3" }));
-  const geometry: Geometry = { xDate, y, left, right, top, bottom, phone };
-  drawDateAxis(svg, ticks, geometry, axisRows);
-  const dots = placeDots(lines, geometry, annotations);
-  if (annotations.shadeBelowZero) drawBelowZero(svg, lines[0], geometry);
-  if (annotations.dayMark) drawDayMark(svg, annotations.dayMark, width, geometry);
-  drawStems(svg, dots, geometry);
-  if (options.band && lines.length > 1) {
-    const joined = lines[0].rows.filter((row) => row[0] >= lines[1].rows[0][0] && row[0] <= lines[1].rows.at(-1)![0]);
-    const upper = { ...lines[0], rows: joined };
-    const reverse = joined
-      .slice()
-      .reverse()
-      .map((row) => "L" + xDate(row[0]) + " " + y(valueAtDate(lines[1].rows, row[0], lines[1].stepped)))
-      .join("");
-    const gradientId = "band-" + ++gradientCount;
-    const defs = shape("defs");
-    const gradient = shape("linearGradient", { id: gradientId, x1: 0, y1: 0, x2: 0, y2: 1 });
-    gradient.children.push(shape("stop", { offset: "0%", style: "stop-color:var(--d-c1);stop-opacity:.4" }), shape("stop", { offset: "100%", style: "stop-color:var(--d-c1);stop-opacity:.02" }));
-    defs.children.push(gradient);
-    svg.children.push(defs);
-    svg.children.push(shape("path", { d: linePath(upper, geometry) + reverse + "Z", fill: "url(#" + gradientId + ")" }));
-  }
-  lines
-    .slice()
-    .reverse()
-    .forEach((line) => {
-      const focused = !options.focus || options.focus === line.key;
-      const color = focused ? line.color : "var(--d-neutral)";
-      const lineDots = dots.filter((dot) => dot.line === line);
-      drawLineWithDots(svg, geometry, { line, dots: lineDots, color, strokeWidth: focused ? 2.5 : 1.75, chosenDot: annotations.chosenDot });
-    });
-  if (defaultEndLabels) drawEndLabels(svg, lines, geometry, options.endLabelGap);
-  if (annotations.endLabels && placedLabels) drawPlacedEndLabels(svg, { ...geometry, width, height }, { settings: annotations.endLabels, labels: placedLabels.labels, lines, dots });
-  const markedLine = lines.find((line) => line.rows.length);
-  if (markedLine) drawCycleMarks(svg, options.marks || [], markedLine, geometry);
-  const frame = { width, top, bottom, name: lines.map((line) => line.name).join(", ") };
-  if (dots.length) return { svg, left, right, dots, inspector: { ...frame, ...dotReadout(dots) } };
-  const inspector: Inspector = {
-    ...frame,
-    x,
-    count: dates.length,
-    describe: (index) => {
-      const date = dates[index];
-      return [
-        { text: dateLabel(date), strong: true },
-        ...lines.map((line) => {
-          const row = line.rows.findLast((row) => row[0] <= date);
-          const value = row && hasValue(row) ? (line.precise || line.format)(row[1]) : (options.unavailableLabel ?? "sem dado");
-          return { text: line.name + ": " + value, color: line.color, dash: line.dash };
-        }),
-      ];
-    },
-  };
-  return { svg, left, right, dots, inspector };
+  const y = (value: number) => bottom - ((value - low) / (high - low || 1)) * (bottom - top);
+  const name = lines.map((line) => line.name).join(", ");
+  const svg = shape("svg", { width, height, viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": name });
+  const frame = { xDate: dateAxis.xDate, y, left, right, top, bottom, phone, width, height };
+  drawValueAxis(svg, { scale, measures, format: options.axis ?? number, baseline: options.baseline, strongZero: annotations.shadeBelowZero }, frame);
+  dateAxis.draw(svg, bottom);
+  const dots = placeDots(lines, frame, annotations);
+  const parts: DrawnParts = { lines, readLines: linesToRead(givenLines, lines, annotations), dots, frame, options };
+  drawMarksUnderLines(svg, parts);
+  drawLines(svg, parts);
+  drawMarksOverLines(svg, parts, { placedLabels: placedLabels?.labels ?? [], defaultEndLabels });
+  const { positions } = dateAxis;
+  const stops = positions ?? dates.map((date) => ({ date, name: dateLabel(date) }));
+  return { svg, left, right, dots, positions, inspector: { width, top: measures.pointerTop ?? top, bottom, name, ...chartReadout(parts, stops) } };
 }
 
-/** Draw a line chart at the plot's own width and let people inspect its values. With `onChooseDot`, they can also choose a dot. */
-export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOptions = {}, onChooseDot?: ChooseDot) {
+/** Mark the date that people read in the other charts of the group. */
+function followOtherCharts(plot: HTMLElement, svg: SVGSVGElement, { top, bottom, dates, x }: Inspector, sharedMarker: SharedMarker): (() => void) | undefined {
+  if (!dates) return undefined;
+  const marker = node("line", { y1: top, y2: bottom, stroke: "var(--d-strong)", "stroke-width": 1, visibility: "hidden" });
+  svg.append(marker);
+  return sharedMarker.follow(plot, markerFollower(marker, dates, x));
+}
+
+/** Draw a line chart at the plot's own width and let people inspect its values. The interactions let them also choose a dot or a place on the axis, and link it to other charts. The result, when there is one, ends that link. */
+export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOptions = {}, interactions: ChartInteractions = {}): (() => void) | undefined {
+  const { onChooseDot, onChoosePosition, sharedMarker } = interactions;
   const drawing = lineDrawing(plot.clientWidth, lines, options);
   if (!drawing) {
     plot.textContent = "Não há valores neste período. Escolha outro período.";
-    return;
+    return undefined;
   }
-  const focusedKey = onChooseDot ? focusedDot(plot) : null;
+  const focusedKey = focusedOption(plot);
   const svg = svgElement(drawing.svg) as SVGSVGElement;
   plot.replaceChildren(svg);
-  const readout = chartInspector(plot, svg, drawing.inspector);
-  if (!onChooseDot) return;
-  const { name, width } = drawing.inspector;
-  makeDotsChoosable(plot, svg, { chartName: name, width, dots: drawing.dots, chosenDot: options.annotations?.chosenDot, onChooseDot, ...readout }, focusedKey);
+  const { showAt, hide, stopAt } = chartInspector(plot, svg, drawing.inspector, (index) => {
+    const { dates } = drawing.inspector;
+    if (dates) sharedMarker?.show(plot, index === null ? null : dates[index]);
+  });
+  const { inspector, left, right, dots, positions } = drawing;
+  const { chosenDot, chosenPosition } = options.annotations ?? {};
+  if (onChoosePosition && positions) {
+    const keys = positions.map(({ key }) => key);
+    makePositionsChoosable(plot, svg, { keys, inspector, left, right, chosenPosition, onChoosePosition, stopAt, showAt, hide }, focusedKey);
+  }
+  if (onChooseDot) makeDotsChoosable(plot, svg, { chartName: inspector.name, width: inspector.width, dots, chosenDot, onChooseDot, showAt, hide }, focusedKey);
+  return sharedMarker && followOtherCharts(plot, svg, drawing.inspector, sharedMarker);
+}
+
+export function windowKind(windowWidth: number): WindowKind {
+  if (windowWidth < PHONE_WINDOW_WIDTH) return "phone";
+  return windowWidth <= MEDIUM_WINDOW_WIDTH ? "medium" : "wide";
+}
+
+/** A phone window can need more space between the names of an axis. */
+function windowAxis(axis: DateAxis, kind: WindowKind): DateAxis {
+  if (typeof axis === "string" || kind !== "phone") return axis;
+  return { ...axis, spacing: axis.phoneSpacing ?? axis.spacing };
 }
 
 /** Set up the approved lines, axes and labels of a series chart. */
-export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boolean): { lines: RenderLine[]; options: DrawOptions } {
-  const { lines, history, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, annotations } = settings;
+export function seriesChartInput(settings: SeriesChartSettings, kind: WindowKind): { lines: RenderLine[]; options: DrawOptions } {
+  const { lines, dateDomain, annotations } = placeOnPositions(settings);
+  const { band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, endLabelGap, unavailableLabel, minusSign } = settings;
+  const { height, margins: { left: ownLeft, ...margins } = {}, ...measures } = windowMeasures(settings, kind);
+  const signed = (text: string) => (minusSign ? withMinusSign(text) : text);
   const shortNames: Record<string, string> = {
     selic_meta: "Meta Selic",
     ipca_12m: "IPCA 12 meses",
@@ -321,6 +295,8 @@ export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boo
     hideEndDot: item.hideEndDot,
     dots: item.dots,
     dotRadius: item.dotRadius,
+    sharp: item.sharp,
+    hideInTooltip: item.hideInTooltip,
     key: item.key,
     name: shortNames[item.key] ?? item.name,
     endLabel: item.endLabel,
@@ -329,39 +305,47 @@ export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boo
     stepped: item.stepped,
     thinnedFrom: item.thinnedFrom,
     color: lineColor(item, index),
-    format: (value) => (valueScale === 1 ? formatValue(item.unit, value) : `${number(value / valueScale, 2)} ${valueSuffix}`),
-    precise: valueScale === 1 ? undefined : (value) => formatValue(item.unit, value),
+    format: (value) => signed(valueScale === 1 ? formatValue(item.unit, value, item.valueDigits) : `${number(value / valueScale, 2)} ${valueSuffix}`),
+    precise: valueScale === 1 ? undefined : (value) => signed(formatValue(item.unit, value, item.valueDigits)),
   }));
-  let height = compact ? 150 : 230;
-  if (history) height = phoneWindow ? 300 : 380;
+  const tooltipLines = annotations?.tooltipLines?.map((line) => ({
+    ...lineSample(line),
+    name: line.name,
+    rows: line.points,
+    format: (value: number) => signed(formatValue(line.unit, value, line.valueDigits)),
+  }));
   let left = compact && lines[0]?.unit === "brl" ? 60 : 44;
   if (currencyAxis) left = 94;
+  function tickText(value: number, digits: number, step: number): string {
+    if (valueScale !== 1) {
+      const scaledDigits = Math.min(axisTickDigits(step / valueScale), axisTickDigits(value / valueScale));
+      return `${formatValue(lines[0].unit, value / valueScale, scaledDigits)} ${valueSuffix}`;
+    }
+    if (currencyAxis || (compact && lines[0]?.unit === "brl")) return "R$ " + number(value, trimAxisDecimals ? axisTickDigits(value) : 2);
+    return number(value, digits) + (lines[0]?.unit.startsWith("percent") ? "%" : "");
+  }
   const options: DrawOptions = {
     height,
-    left,
-    dateAxis,
+    left: ownLeft ?? left,
+    dateAxis: windowAxis(dateAxis, kind),
     dateDomain,
     endLabelGap,
     unavailableLabel,
     annotations,
+    tooltipLines,
+    margins,
+    measures,
     small: compact,
     zero: lines[0]?.key === "selic_meta",
     band,
     marks,
-    axis: (value, digits, step) => {
-      if (valueScale !== 1) {
-        const scaledDigits = Math.min(axisTickDigits(step / valueScale), axisTickDigits(value / valueScale));
-        return `${formatValue(lines[0].unit, value / valueScale, scaledDigits)} ${valueSuffix}`;
-      }
-      if (currencyAxis || (compact && lines[0]?.unit === "brl")) return "R$ " + number(value, trimAxisDecimals ? axisTickDigits(value) : 2);
-      return number(value, digits) + (lines[0]?.unit.startsWith("percent") ? "%" : "");
-    },
+    axis: (value, digits, step) => signed(tickText(value, digits, step)),
   };
   return { lines: rendered, options };
 }
 
-/** Draw a series chart once the plot has a visible width. */
-export function drawSeriesChart(host: HTMLElement, settings: SeriesChartSettings, onChooseDot?: ChooseDot) {
-  const { lines, options } = seriesChartInput(settings, window.innerWidth < PHONE_WINDOW_WIDTH);
-  drawLine(host, lines, options, onChooseDot);
+/** Draw a series chart once the plot has a visible width. The result, when there is one, ends its link to other charts. */
+export function drawSeriesChart(host: HTMLElement, settings: SeriesChartSettings, interactions: ChartInteractions = {}): (() => void) | undefined {
+  const { lines, options } = seriesChartInput(settings, windowKind(window.innerWidth));
+  return drawLine(host, lines, options, interactions);
 }

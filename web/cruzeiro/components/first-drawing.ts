@@ -1,7 +1,8 @@
 import type { ComparedSeries } from "../domain/comparison";
 import { chartSettings, type SeriesChartProps } from "./chart-settings";
-import { lineDrawing, PHONE_PLOT_WIDTH, seriesChartInput, type DrawOptions, type LineDrawing, type RenderLine } from "./chart-rendering";
+import { lineDrawing, seriesChartInput, type DrawOptions, type LineDrawing, type RenderLine } from "./chart-rendering";
 import type { Shape } from "./chart-shapes";
+import { DECISION_TEXT } from "./chart-marks";
 import { comparisonChartInput } from "./comparison-chart";
 
 /**
@@ -72,35 +73,42 @@ function stretchedShape(item: Shape, left: number, right: number, height: number
   return markup(item.tag, attributes, escaped(item.text ?? ""));
 }
 
-function stretchedDrawing({ svg, left, right, inspector }: LineDrawing, size: "phone" | "wide"): string {
+function stretchedDrawing({ svg, left, right, inspector }: LineDrawing, size: FirstDrawingSize): string {
   const { width } = inspector;
   const height = Number(svg.attributes.height);
   const content = svg.children.map((item) => stretchedShape(item, left, right, height)).join("");
   const style = `margin-left:${left}px;width:calc(100% - ${left + width - right}px);max-width:none;overflow:visible`;
-  const frame = { height, role: "img", "aria-label": svg.attributes["aria-label"], style };
+  const frame: Record<string, string | number> = { height, role: "img", "aria-label": svg.attributes["aria-label"], style };
+  // The key of the decisions depends on the text that fits at this width.
+  if (svg.attributes[DECISION_TEXT]) frame[DECISION_TEXT] = svg.attributes[DECISION_TEXT];
   return markup("div", { "data-size": size }, markup("svg", frame, content));
 }
 
-/** The chart as HTML for the page's first paint, in a phone and a wide version; CSS shows the one that fits. The browser replaces it with its own drawing. */
-function firstDrawing(input: (phoneWindow: boolean) => ChartInput, wideWidth: number): string | undefined {
+type FirstDrawingSize = "phone" | "wide";
+
+/**
+ * The chart as HTML for the page's first paint, in a phone and a wide version; CSS shows the one that fits. The browser replaces it with its own drawing.
+ * With `hasMediumHeight`, neither version fits a medium window, which keeps the reserved box until the browser draws.
+ */
+function firstDrawing(input: (size: FirstDrawingSize) => ChartInput, wideWidth: number, hasMediumHeight = false): string | undefined {
   const sizes = [
     { size: "phone", width: PHONE_PLOT },
     { size: "wide", width: wideWidth },
   ] as const;
   const versions = sizes.map(({ size, width }) => {
-    const { lines, options } = input(width < PHONE_PLOT_WIDTH);
+    const { lines, options } = input(size);
     const drawing = lineDrawing(width, lines, options);
     return drawing ? stretchedDrawing(drawing, size) : "";
   });
   const content = versions.join("");
-  return content ? `<div class="first-drawing">${content}</div>` : undefined;
+  return content ? `<div class="first-drawing"${hasMediumHeight ? " data-medium-height" : ""}>${content}</div>` : undefined;
 }
 
 /** Line charts only: bars and the filled band have shapes this markup does not write. */
 export function firstSeriesDrawing(props: LineChartProps, wideWidth: number): string | undefined {
-  return firstDrawing((phoneWindow) => seriesChartInput(chartSettings(props), phoneWindow), wideWidth);
+  return firstDrawing((size) => seriesChartInput(chartSettings(props), size), wideWidth, props.measures?.mediumHeight !== undefined);
 }
 
 export function firstComparisonDrawing(items: ComparedSeries[], mode: string, highlight: string, wideWidth: number): string | undefined {
-  return firstDrawing((phoneWindow) => comparisonChartInput(items, mode, highlight, phoneWindow), wideWidth);
+  return firstDrawing((size) => comparisonChartInput(items, mode, highlight, size === "phone"), wideWidth);
 }

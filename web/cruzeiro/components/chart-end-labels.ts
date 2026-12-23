@@ -17,6 +17,11 @@ const LABEL_SIZE = 11;
 const TEXT_DESCENT = 0.3;
 const COLUMN_SPACE = 8;
 const BOTTOM_SPACE = 6;
+/** In a column above and below, how far the first row of a label is from the height of its line end, and the least distances. */
+const ABOVE_END = 28;
+const BELOW_END = 18;
+const HIGHEST_BASELINE = 44;
+const LEAST_BASELINE_DISTANCE = 36;
 const NAMES_GUTTER = 112;
 const PLAIN_GUTTER = 18;
 
@@ -27,7 +32,7 @@ const CLEARANCES: Record<"atEnds" | "aboveBelow" | "chosenDot", Clearance> = {
 };
 
 function rowHeight(placement: EndLabelPlacement): number {
-  return placement === "aboveBelow" ? 15 : 14;
+  return placement === "aboveBelow" || placement === "columnAboveBelow" ? 15 : 14;
 }
 
 /** Split a name between words. A word wider than the limit keeps its own row and is never cut. */
@@ -42,7 +47,7 @@ function wrappedName(name: string, limit: number): string[] {
 }
 
 function besidePlot(placement: EndLabelPlacement): boolean {
-  return placement === "column" || placement === "atEnds";
+  return placement === "column" || placement === "columnAboveBelow" || placement === "atEnds";
 }
 
 function nameLimit(placement: EndLabelPlacement, gutter: number, plotWidth: number): number {
@@ -51,10 +56,10 @@ function nameLimit(placement: EndLabelPlacement, gutter: number, plotWidth: numb
   return plotWidth - 24;
 }
 
-/** The labels a chart shows and the space they need right of the plot. `plotWidth` is the width right of the value axis. */
-export function endLabelTexts(lines: RenderLine[], annotations: ChartAnnotations, plotWidth: number): { labels: EndLabel[]; gutter: number } {
+/** The labels a chart shows and the space they need right of the plot. `plotWidth` is the width right of the value axis, and `rightMargin` replaces the gutter. */
+export function endLabelTexts(lines: RenderLine[], annotations: ChartAnnotations, plotWidth: number, rightMargin?: number): { labels: EndLabel[]; gutter: number } {
   const { placement, gutter: wantedGutter } = annotations.endLabels!;
-  const gutter = wantedGutter ?? (besidePlot(placement) ? NAMES_GUTTER : PLAIN_GUTTER);
+  const gutter = rightMargin ?? wantedGutter ?? (besidePlot(placement) ? NAMES_GUTTER : PLAIN_GUTTER);
   if (placement === "none") return { labels: [], gutter };
   const limit = nameLimit(placement, gutter, plotWidth);
   const labels = labelledObservations(lines, annotations).map((observation) => {
@@ -95,6 +100,29 @@ function stackedTops(labels: AnchoredLabel[], { top, bottom }: Frame): number[] 
     limit = tops[index];
   }
   return tops.map((labelTop) => labelTop + COLUMN_SPACE / 2);
+}
+
+/** The distance from the first row of a label to that of the next one. Wrapped names need more than the least distance. */
+function baselineDistance({ height }: AnchoredLabel): number {
+  return Math.max(LEAST_BASELINE_DISTANCE, height + BOTTOM_SPACE);
+}
+
+/** One under the other in the order given, each above the height of its line end and the last one under it. They move up only when the last ones would leave the drawing. */
+function topsAboveAndBelow(labels: AnchoredLabel[], frame: Frame): number[] {
+  let free = HIGHEST_BASELINE;
+  const baselines = labels.map((label, index) => {
+    const isLowest = index === labels.length - 1;
+    const baseline = Math.max(free, label.end.y + (isLowest ? BELOW_END : -ABOVE_END));
+    free = baseline + baselineDistance(label);
+    return baseline;
+  });
+  const textEnd = frame.height - LABEL_SIZE * TEXT_DESCENT;
+  for (let index = labels.length - 1; index >= 0; index--) {
+    const rowsBelowFirst = labels[index].height - rowHeight("columnAboveBelow");
+    const limit = index === labels.length - 1 ? textEnd - rowsBelowFirst : baselines[index + 1] - baselineDistance(labels[index]);
+    baselines[index] = Math.min(baselines[index], limit);
+  }
+  return baselines.map((baseline) => baseline - LABEL_SIZE);
 }
 
 function distanceToPoint(box: Box, point: Position): number {
@@ -210,13 +238,13 @@ function orderedAtSharedEnds(labels: AnchoredLabel[], places: Position[], cleara
   return touch ? places : ordered;
 }
 
-/** Tie a label to its line: a sample of the line, or a thin connector to its end. */
-function drawColumnLink(svg: Shape, { line, end }: AnchoredLabel, { x, y }: Position, keys = false) {
+/** Tie a label to its line: a sample of the line, or a thin connector from its end to `tie`. */
+function drawColumnLink(svg: Shape, { line, end }: AnchoredLabel, { x, y }: Position, { tie, keys = false }: { tie: Position; keys?: boolean }) {
   if (keys) {
     svg.children.push(shape("path", { d: `M${x - 11} ${y + 4}L${x - 3} ${y + 4}`, fill: "none", stroke: line.color, ...ownStroke(line) }));
     return;
   }
-  svg.children.push(shape("path", { d: `M${end.x} ${end.y}L${x - 4} ${y + 8}`, fill: "none", stroke: "var(--d-neutral)", "stroke-width": 1, "pointer-events": "none" }));
+  svg.children.push(shape("path", { d: `M${end.x} ${end.y}L${tie.x} ${tie.y}`, fill: "none", stroke: "var(--d-neutral)", "stroke-width": 1, "pointer-events": "none" }));
 }
 
 function drawLabelText(svg: Shape, { rows, width }: EndLabel, { x, y }: Position, placement: EndLabelPlacement) {
@@ -239,10 +267,13 @@ export function drawPlacedEndLabels(svg: Shape, frame: Frame, { settings, labels
       return { ...label, end: { x: dot?.x ?? frame.xDate(label.date), y: frame.y(label.value) } };
     })
     .sort((first, second) => first.end.y - second.end.y);
-  if (placement === "column") {
+  if (placement === "column" || placement === "columnAboveBelow") {
     const x = frame.right + 12;
-    stackedTops(anchored, frame).forEach((y, index) => {
-      drawColumnLink(svg, anchored[index], { x, y }, keys);
+    const isCentred = placement === "column";
+    const tops = isCentred ? stackedTops(anchored, frame) : topsAboveAndBelow(anchored, frame);
+    tops.forEach((y, index) => {
+      const tie = isCentred ? { x: x - 4, y: y + 8 } : { x: x - 5, y: y + LABEL_SIZE + 4 };
+      drawColumnLink(svg, anchored[index], { x, y }, { tie, keys });
       drawLabelText(svg, anchored[index], { x, y }, placement);
     });
     return;
