@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pandera.polars as pa
 import polars as pl
 
@@ -61,3 +63,10 @@ def validate_copom_expectation(df: pl.DataFrame, *, max_value: float | None = No
         if breaches:
             raise ValueError(f"{breaches} value(s) exceed the max bound {max_value}")
     return df
+
+
+#: The contract each fact must meet before it reaches bronze. A fact that is not here lands unchecked.
+VALIDATOR_BY_FACT: dict[str, Callable[..., pl.DataFrame]] = {
+    "observation": validate_observation,
+    "copom_expectation": validate_copom_expectation,
+}
