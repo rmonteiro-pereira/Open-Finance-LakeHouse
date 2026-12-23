@@ -5,8 +5,10 @@ import io
 import json
 import re
 from calendar import monthrange
+from collections import deque
 from dataclasses import dataclass
 from datetime import date, datetime
+from itertools import islice
 from urllib.parse import urlsplit
 
 from psycopg.types.json import Jsonb
@@ -314,13 +316,15 @@ def _first_pages(db, letters):
 
 
 def _manifest_letters(db, source, collection):
-    """Every stored letter in the selected manifests, as (manager, url, row)."""
-    letters = []
+    """The stored letters of each selected manifest in turn, as (manager, url, row).
+
+    The object limit bounds one manager's letters, not the whole library, which only grows."""
     manifests = source.objects("letters/manifest/" + (collection + ".jsonl" if collection else ""))
     for obj in manifests:
         manager = obj["key"].removeprefix("letters/manifest/").removesuffix(".jsonl")
         if not COLLECTION.fullmatch(manager) or (collection and manager != collection):
             continue
+        letters = []
         raw = source.read(obj["key"], db.settings.bridge_metadata_bytes)
         for line in raw.decode().splitlines():
             if not line.strip():
@@ -332,8 +336,8 @@ def _manifest_letters(db, source, collection):
                 raise ValueError("stored letter requires a valid checksum")
             letters.append((manager, source_url(row.get("url")), row))
             if len(letters) > db.settings.bridge_object_limit:
-                raise ValueError("letter scope exceeds object limit; select a manager")
-    return letters
+                raise ValueError(f"letters of manager {manager} exceed object limit")
+        yield letters
 
 
 @dataclass
@@ -371,10 +375,10 @@ def _load_first_pages(db, letters):
         letter.first_page_loaded = True
 
 
-def _dated_letters(db, source, collection, *, latest_year):
-    """Every stored letter, with page-chrome titles replaced and its period derived."""
+def _dated_letters(db, stored, *, latest_year):
+    """The stored letters, with page-chrome titles replaced and their periods derived."""
     letters = []
-    for manager, url, row in _manifest_letters(db, source, collection):
+    for manager, url, row in stored:
         link_text = str(row.get("title") or "")
         titled = {**row, "title": link_title(link_text, url)}
         letters.append(_StoredLetter(manager, url, titled, link_text))
@@ -414,8 +418,8 @@ def _add_fund_names(db, letters):
             letter.row["title"] = titled_with_fund(letter.row["title"], fund)
 
 
-def _letter_candidates(db, source, collection, *, latest_year):
-    """One sync candidate per stored letter, with its derived title and period.
+def _letter_batches(db, source, collection, *, latest_year):
+    """Sync candidates for each manager's stored letters, with derived titles and periods.
 
     Manifests written before page-chrome link texts were replaced still hold them, many
     titles name a month without its year, and a manager with several funds gives their
@@ -426,12 +430,13 @@ def _letter_candidates(db, source, collection, *, latest_year):
     processed, when its manager starts publishing for a second fund, or when a new year
     begins. The derived title and period are part of the signature, so only letters they
     change are synced again."""
-    letters = _dated_letters(db, source, collection, latest_year=latest_year)
-    _add_fund_names(db, letters)
-    return [
-        _letter_candidate(letter.manager, letter.url, letter.row, letter.period)
-        for letter in letters
-    ]
+    for stored in _manifest_letters(db, source, collection):
+        letters = _dated_letters(db, stored, latest_year=latest_year)
+        _add_fund_names(db, letters)
+        yield [
+            _letter_candidate(letter.manager, letter.url, letter.row, letter.period)
+            for letter in letters
+        ]
 
 
 def _letter_candidate(manager, url, row, period):
@@ -515,8 +520,11 @@ def sync_library(
             # Only limit candidates are held at a time, however many are pending.
             candidates = heapq.nlargest(limit, pending, key=_newest_first)
         else:
-            letters = _letter_candidates(db, source, collection, latest_year=date.today().year)
-            candidates = list(_pending(db, kind, [letters], result))[:limit]
+            batches = _letter_batches(db, source, collection, latest_year=date.today().year)
+            pending = _pending(db, kind, batches, result)
+            candidates = list(islice(pending, limit))
+            # The other managers are still walked, to count what remains for later runs.
+            deque(pending, maxlen=0)
     result["remaining"] -= len(candidates)
     for candidate in candidates:
         key, signature = candidate["key"], candidate["signature"]

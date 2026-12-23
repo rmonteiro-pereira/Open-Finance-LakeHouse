@@ -13,7 +13,7 @@ pytest.importorskip("psycopg")
 from ofl.documents.periods import HEADER_CHARACTERS
 from ofl.research.archive import index_text, item_identity
 from ofl.research.db import digest
-from ofl.research.library import _letter_candidates, date_interval, sync_library
+from ofl.research.library import _letter_batches, date_interval, sync_library
 from ofl.research.macro import catalog, export_series, series_query, sync_macro
 from ofl.research.search import search
 from ofl.research.worker import run_once
@@ -501,6 +501,46 @@ def fund_letters_manifest(letters, manager="test-manager"):
     return blobs
 
 
+def numbered_letters(manager, count):
+    """Distinct letters of one manager, each with its own original."""
+    return fund_letters_manifest(
+        [
+            (
+                f"%PDF-1.7\nsynthetic letter {number} of {manager}\n".encode(),
+                f"https://example.org/{manager}/letter-{number}.pdf",
+                f"Letter {number}",
+            )
+            for number in range(count)
+        ],
+        manager=manager,
+    )
+
+
+def test_letters_over_the_object_limit_are_imported_manager_by_manager(research):
+    db, store = research
+    managers = ("manager-a", "manager-b", "manager-c")
+    source = LibraryFixture(
+        {key: body for manager in managers for key, body in numbered_letters(manager, 2).items()}
+    )
+    db.settings.bridge_object_limit = 5
+    counts = [
+        sync_counts(sync_library(db, store, "letters", limit=4, source=source)) for _ in range(3)
+    ]
+    assert counts == [(4, 0, 2), (2, 4, 0), (0, 6, 0)]
+    originals = [key for key in source.reads if key.startswith("letters/files/")]
+    assert len(originals) == len(set(originals)) == 6
+    assert len(db.rows("SELECT id FROM items")) == 6
+
+
+def test_one_manager_over_the_object_limit_is_refused(research):
+    db, store = research
+    db.settings.bridge_object_limit = 5
+    source = LibraryFixture(numbered_letters("manager-a", 6))
+    with pytest.raises(ValueError, match="manager-a exceed object limit"):
+        sync_library(db, store, "letters", collection="manager-a", source=source)
+    assert not db.rows("SELECT id FROM items")
+
+
 def _letter_titles(db):
     return sorted(row["title"] for row in db.rows("SELECT title FROM items"))
 
@@ -580,7 +620,7 @@ def test_first_page_is_read_only_for_letters_no_other_source_names_a_fund_for():
     )
     db = FirstPageReads()
     source = LibraryFixture(fund_letters_manifest([named, unnamed, undated]))
-    _letter_candidates(db, source, None, latest_year=2026)
+    list(_letter_batches(db, source, None, latest_year=2026))
     expected = [
         item_identity("manager_letter", digest(["test-manager", letter[1]]))
         for letter in (undated, unnamed)

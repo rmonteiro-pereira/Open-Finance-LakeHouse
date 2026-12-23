@@ -102,9 +102,10 @@ connection settings. Object, metadata and original-size bounds are configured by
 `OFL_RESEARCH_BRIDGE_OBJECT_LIMIT`, `OFL_RESEARCH_BRIDGE_METADATA_BYTES` and
 `OFL_RESEARCH_BRIDGE_ASSET_BYTES`. A news sync without `--collection` walks the whole
 library one listing page at a time and has no object limit; the object limit applies to
-a news sync of one selected collection. Each run still imports at most `--sync-limit`
-batches, newest first, and reports how many remain. Ship `sources/news.yml` with the runtime so
-recorded source policy and current configured policy can be enforced together.
+a news sync of one selected collection and to the letters of any one manager. Each run
+still imports at most `--sync-limit` news batches (newest first) or letters, and reports
+how many remain. Ship `sources/news.yml` with the runtime so recorded source policy and
+current configured policy can be enforced together.
 Unknown news sources default to headline-only. Restricted source bodies are
 excluded from both indexing and preserved research captures. Publication dates
 retain their precision; missing dates remain unknown. Manager letters are
