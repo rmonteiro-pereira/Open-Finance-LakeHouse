@@ -128,7 +128,7 @@ export function formatValue(unit: string, value: number | null | undefined, digi
   if (unit === "brl") return `R$ ${number(value, digits)}`;
   if (unit === "usd_million") return `US$ ${number(value / 1000, 1)} bi`;
   if (unit === "brl_million") return `R$ ${number(value / 1000000, 2)} tri`;
-  if (unit === "basis_points") return `${signedPoints(value)} pontos-base`;
+  if (unit === "basis_points") return basisPointText(value);
   if (unit.startsWith("percent")) return `${number(value, digits)}%`;
   return `${number(value, digits)} índice`;
 }
@@ -141,32 +141,51 @@ export function signedPoints(change: number): string {
   const rounded = Math.round(change) || 0;
   return (rounded > 0 ? "+" : "") + withMinusSign(number(rounded, 0));
 }
-/** The digits of a decimal number as one whole number of its smallest unit. */
-function decimalUnits(value: number, digits: number): bigint {
-  const [whole, fraction = ""] = String(value).split(".");
-  return BigInt(whole + fraction.padEnd(digits, "0"));
+function powerOfTen(exponent: number): bigint {
+  return BigInt("1" + "0".repeat(exponent));
 }
-function decimalPlaces(value: number): number {
-  return String(value).split(".")[1]?.length ?? 0;
+/** A decimal number as a whole count of its last decimal place. Very large and very small numbers are written with an exponent, which moves that place. */
+function decimalUnits(value: number): { units: bigint; places: number } | null {
+  if (!Number.isFinite(value)) return null;
+  const [mantissa, exponent = "0"] = String(value).split("e");
+  const [whole, fraction = ""] = mantissa.split(".");
+  const places = fraction.length - Number(exponent);
+  const units = BigInt(whole + fraction);
+  return places < 0 ? { units: units * powerOfTen(-places), places: 0 } : { units, places };
 }
 /**
  * The change between two rates in whole basis points, with halves rounded away from zero, or null without both rates.
  * It works on the published decimals, because a binary subtraction can put a half on the wrong side.
  */
 export function basisPointChange(current: number | null | undefined, previous: number | null | undefined): number | null {
-  if (current == null || previous == null) return null;
-  const digits = Math.max(decimalPlaces(current), decimalPlaces(previous), 2);
-  const difference = decimalUnits(current, digits) - decimalUnits(previous, digits);
-  const zero = BigInt(0);
+  const now = decimalUnits(current ?? NaN);
+  const before = decimalUnits(previous ?? NaN);
+  if (!now || !before) return null;
+  const places = Math.max(now.places, before.places, 2);
+  const difference = now.units * powerOfTen(places - now.places) - before.units * powerOfTen(places - before.places);
+  const isFall = difference < BigInt(0);
+  const size = isFall ? -difference : difference;
   const two = BigInt(2);
-  const unitsPerPoint = BigInt("1" + "0".repeat(digits - 2));
-  const size = difference < zero ? -difference : difference;
+  const unitsPerPoint = powerOfTen(places - 2);
   const rounded = Number((size * two + unitsPerPoint) / (unitsPerPoint * two));
-  return difference < zero && rounded ? -rounded : rounded;
+  return isFall && rounded ? -rounded : rounded;
 }
 /** "ponto-base" for one, "pontos-base" for every other count. */
 export function basisPointUnit(points: number): string {
   return Math.abs(points) === 1 ? "ponto-base" : "pontos-base";
+}
+/** A change in basis points in words: "+25 pontos-base", "−1 ponto-base" or "sem dado". */
+export function basisPointText(change: number | null | undefined): string {
+  if (change == null || !Number.isFinite(change)) return "sem dado";
+  return `${signedPoints(change)} ${basisPointUnit(Math.round(change))}`;
+}
+/** A yearly rate in words, or "sem dado". */
+export function rateText(rate: number | null | undefined): string {
+  return withMinusSign(formatValue("percent", rate));
+}
+/** A price or a change of price in words. The space does not break, so the sign and the number stay together. */
+export function priceText(price: number | null | undefined): string {
+  return withMinusSign(formatValue("brl", price)).replace("R$ ", "R$\u00a0");
 }
 /** Signed change with a direction that does not rely on colour. */
 export function formatChange(value: number | null, points = true): string {

@@ -1,6 +1,6 @@
-import type { RateFigure } from "../components/rate-numbers";
-import { basisPointChange, basisPointUnit, dateLabel, number } from "./numbers";
-import { priceText, rateText, type DayBond } from "./treasury-day";
+import { basisPointChange, basisPointUnit, dateLabel, number, priceText, rateText } from "./numbers";
+import type { RateFigure } from "./rate-figure";
+import type { DayBond } from "./treasury-day";
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 

@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import type { RateFigure } from "../domain/rate-figure";
 import { RateNumbers } from "./rate-numbers";
 
 /** A grey bar with the size and line breaks of the text it stands for. Digits are replaced, so no number reaches the page before the data. */
@@ -17,7 +18,7 @@ export function LoadingPlot({ height, phoneHeight = height }: { height: number; 
 }
 
 /** The strip of five numbers while it loads. The sample texts set the size of each bar. */
-export function LoadingNumbers({ figures }: { figures: { name: string; value: string; changes?: string; notes: string[] }[] }) {
+export function LoadingNumbers({ figures }: { figures: RateFigure[] }) {
   return (
     <RateNumbers
       figures={figures.map(({ name, value, changes, notes }) => ({

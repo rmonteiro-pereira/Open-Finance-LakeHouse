@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { dateLabel, number } from "../domain/numbers";
+import { dateLabel, number, rateText } from "../domain/numbers";
 import { treasuryBondPath } from "../domain/treasury-bonds";
-import { rateText, type BondGroup, type ListedBond } from "../domain/treasury-day";
+import type { BondGroup, ListedBond } from "../domain/treasury-day";
 import { RateText } from "./rate-text";
 
 /** The whole row opens the page of the bond, through the link of its name. */

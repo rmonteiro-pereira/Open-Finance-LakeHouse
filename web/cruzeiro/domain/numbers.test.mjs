@@ -15,7 +15,10 @@ import {
   shiftMonths,
   yearTotal,
   basisPointChange,
+  basisPointText,
   basisPointUnit,
+  priceText,
+  rateText,
 } from "./numbers";
 
 const irregular = [
@@ -256,6 +259,29 @@ test("a change in basis points is rounded from the published decimals, with halv
   expect(basisPointChange(1, undefined)).toBeNull();
 });
 
+test("a rate that is not a number gives no change", () => {
+  for (const missing of [NaN, Infinity, -Infinity]) {
+    expect(basisPointChange(missing, 1)).toBeNull();
+    expect(basisPointChange(1, missing)).toBeNull();
+  }
+});
+
+test("rates written with an exponent are compared by their value", () => {
+  expect(String(1e-7)).toContain("e");
+  expect(basisPointChange(1e-7, 0)).toBe(0);
+  expect(basisPointChange(0.01, 1e-7)).toBe(1);
+  expect(basisPointChange(-1e-7, 0.005)).toBe(-1);
+  expect(basisPointChange(1.5e21, 1.5e21)).toBe(0);
+  expect(basisPointChange(2e21, 1e21)).toBe(1e23);
+});
+
 test("only one basis point is singular", () => {
   expect([1, -1, 0, 2].map(basisPointUnit)).toEqual(["ponto-base", "ponto-base", "pontos-base", "pontos-base"]);
+});
+
+test("rates, prices and changes are written the same way on every rate page", () => {
+  expect([13.6, -0.02, null].map(rateText)).toEqual(["13,60%", "−0,02%", "sem dado"]);
+  expect([1043.98, -12.3, undefined].map(priceText)).toEqual(["R$\u00a01.043,98", "R$\u00a0−12,30", "sem dado"]);
+  expect([25, -1, 0, null, NaN].map(basisPointText)).toEqual(["+25 pontos-base", "−1 ponto-base", "0 pontos-base", "sem dado", "sem dado"]);
+  expect(formatValue("basis_points", 1)).toBe("+1 ponto-base");
 });

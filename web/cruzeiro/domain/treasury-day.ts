@@ -1,4 +1,3 @@
-import { formatValue, withMinusSign } from "./numbers";
 import { bondCode, bondDisplayName, bondType, BOND_TYPE_NAMES, BOND_TYPES, parseBondKey, type BondType, type TreasuryBond } from "./treasury-bonds";
 import type { TreasuryBondDay, TreasuryQuote } from "./treasury-rows";
 
@@ -106,14 +105,4 @@ export function bondColumns(bonds: DayBond[]): [BondGroup[], BondGroup[]] {
     count += group.bonds.length;
   }
   return columns;
-}
-
-/** A yearly rate in words, or "sem dado". */
-export function rateText(rate: number | null | undefined): string {
-  return withMinusSign(formatValue("percent", rate));
-}
-
-/** A price or a change of price in words. The space does not break, so the sign and the number stay together. */
-export function priceText(price: number | null | undefined): string {
-  return withMinusSign(formatValue("brl", price)).replace("R$ ", "R$\u00a0");
 }

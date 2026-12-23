@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { RateText } from "./rate-text";
 
-/** One of the five numbers at the top of a rate page. */
-export type RateFigure = {
+/** A headline figure as it is drawn: the texts of a `RateFigure`, or bars in their place while the page loads. */
+type DrawnFigure = {
   name: ReactNode;
   value: ReactNode;
   /** How the number moved, in the text colour. Leave it out when the number has no value. */
@@ -12,7 +12,7 @@ export type RateFigure = {
 };
 
 /** The strip of five numbers of a rate page. */
-export function RateNumbers({ figures }: { figures: RateFigure[] }) {
+export function RateNumbers({ figures }: { figures: DrawnFigure[] }) {
   return (
     <div className="numbers">
       {figures.map(({ name, value, changes, notes }, index) => (

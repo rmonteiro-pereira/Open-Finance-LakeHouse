@@ -1,6 +1,6 @@
-import { basisPointChange, basisPointUnit, dateLabel, number } from "./numbers";
+import { basisPointChange, basisPointUnit, dateLabel, number, rateText } from "./numbers";
 import { BOND_TYPE_NAMES, type BondType } from "./treasury-bonds";
-import { rateText, type DayBond } from "./treasury-day";
+import type { DayBond } from "./treasury-day";
 
 /** How far back the page can compare: calendar days and the words for them. */
 export const COMPARISON_DISTANCES = [

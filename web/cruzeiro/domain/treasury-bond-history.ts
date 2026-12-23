@@ -1,5 +1,5 @@
-import { basisPointChange, basisPointUnit, dateLabel, signedPoints } from "./numbers";
-import { priceText, rateText, type DayBond } from "./treasury-day";
+import { basisPointChange, basisPointText, dateLabel, priceText, rateText } from "./numbers";
+import type { DayBond } from "./treasury-day";
 import type { TreasuryQuote } from "./treasury-rows";
 
 const DAY_IN_MILLISECONDS = 86_400_000;
@@ -43,7 +43,7 @@ export function historySummary(quotes: Quote[], measure: "rate" | "price", first
   if (!values.length) return [];
   const last = values[values.length - 1];
   const format = measure === "rate" ? rateText : priceText;
-  const change = measure === "rate" ? pointsText(last, values[0]) : priceText(last - values[0]);
+  const change = measure === "rate" ? basisPointText(basisPointChange(last, values[0])) : priceText(last - values[0]);
   const firstQuote = quotes[0].date;
   return [
     { label: "Última", value: format(last) },
@@ -53,17 +53,12 @@ export function historySummary(quotes: Quote[], measure: "rate" | "price", first
   ];
 }
 
-function pointsText(current: number | null, previous: number | null): string {
-  const change = basisPointChange(current, previous);
-  return change === null ? "sem dado" : `${signedPoints(change)} ${basisPointUnit(change)}`;
-}
-
 /** The last rate of a compared bond and how it moved in the period. */
 export function comparedBondSummary(quotes: Quote[]): { rate: string; note: string } {
   const first = quotes[0];
   const last = quotes.at(-1);
   if (!first || !last) return { rate: "sem dado", note: "sem cotação no período" };
-  return { rate: rateText(last.yield), note: `${pointsText(last.yield, first.yield)} desde ${dateLabel(first.date)}` };
+  return { rate: rateText(last.yield), note: `${basisPointText(basisPointChange(last.yield, first.yield))} desde ${dateLabel(first.date)}` };
 }
 
 /** Where the line of the chosen bond starts. */
