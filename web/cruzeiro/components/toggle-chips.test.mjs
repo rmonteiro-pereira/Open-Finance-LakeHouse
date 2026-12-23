@@ -81,6 +81,16 @@ test("a quick click back to the option on screen counts", () => {
   expect(addresses).toEqual(["/renda-fixa?source=tesouro", "/renda-fixa?source=di"]);
 });
 
+test("another source takes the fields of the old one out of the address", () => {
+  const options = [
+    ["di", "DI futuro"],
+    ["tesouro", "Tesouro Direto"],
+  ];
+  const props = { field: "source", label: "Fonte", value: "di", options, clears: ["day", "pinned", "curve"] };
+  const query = { source: "di", view: "many", day: "2026-05-04", pinned: "2026-04-30", curve: "real,DAPK29" };
+  expect(addressesAfterClicks(RateOptions, props, ["Tesouro Direto"], { query })).toEqual(["/renda-fixa?source=tesouro&view=many"]);
+});
+
 test("the main day is announced as a chip that cannot be turned off", () => {
   const html = renderAtAddress(h(ToggleChips, { label: "Datas", chips: chips.slice(0, 1), onToggle: () => {} }));
   expect(html).toContain('aria-pressed="true" aria-label="Data principal: 18/12/2026" aria-disabled="true">18/12/26</button>');

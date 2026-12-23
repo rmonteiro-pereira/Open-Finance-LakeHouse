@@ -36,6 +36,7 @@ export function RateScreen({
   closing,
   reading,
   loadingMessage,
+  source,
   children,
 }: {
   current: RatePage;
@@ -45,10 +46,12 @@ export function RateScreen({
   reading: ReactNode;
   /** Announced while the page waits for its data. Absent on a loaded page. */
   loadingMessage?: string;
+  /** Where the rates come from, on a page with more than one source. The footer credits it. */
+  source?: string;
   children: ReactNode;
 }) {
   return (
-    <div className={PAGE_CLASSES[current]} aria-busy={loadingMessage !== undefined}>
+    <div className={PAGE_CLASSES[current]} data-source={source} aria-busy={loadingMessage !== undefined}>
       <div>
         <h1>Renda fixa</h1>
         <p className="meta">

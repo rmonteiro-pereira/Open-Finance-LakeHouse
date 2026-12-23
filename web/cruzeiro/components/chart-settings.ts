@@ -114,7 +114,13 @@ export type ValueRange = { points: RangePoint[]; stepped?: boolean };
  * What the tooltip of a chart of dates reads at each date, in place of the lines of the chart, so that two charts can say the same.
  * A date without a point reads as unavailable. An entry without a colour has no sample of a line.
  */
-export type TooltipLine = Pick<LineLook, "color" | "dash" | "width" | "valueDigits"> & { name: string; unit: string; points: Point[] };
+export type TooltipLine = Pick<LineLook, "color" | "dash" | "width" | "valueDigits"> & {
+  name: string;
+  unit: string;
+  points: Point[];
+  /** Said right after the value of a date, such as the contracts traded on it. A date without a value has no note. */
+  noteAt?: (date: string) => string;
+};
 
 /** Optional marks. A chart without them is drawn exactly as before they existed. */
 export type ChartAnnotations = {

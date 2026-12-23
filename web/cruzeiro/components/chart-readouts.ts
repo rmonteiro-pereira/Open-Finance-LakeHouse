@@ -36,10 +36,10 @@ function describeDot({ dot, line }: PlacedDot): TooltipText[] {
 }
 
 /** A line as the tooltip reads it. */
-export type ReadLine = Pick<RenderLine, "name" | "rows" | "format" | "precise" | "dash" | "width"> & { color?: string };
+export type ReadLine = Pick<RenderLine, "name" | "rows" | "format" | "precise" | "dash" | "width"> & { color?: string; noteAt?: (date: string) => string };
 
 function readValue(line: ReadLine, row: Point | undefined, unavailableLabel = "sem dado"): TooltipText {
-  const value = row && hasValue(row) ? (line.precise ?? line.format)(row[1]) : unavailableLabel;
+  const value = row && hasValue(row) ? (line.precise ?? line.format)(row[1]) + (line.noteAt?.(row[0]) ?? "") : unavailableLabel;
   return { text: `${line.name}: ${value}`, ...lineSample(line) };
 }
 
