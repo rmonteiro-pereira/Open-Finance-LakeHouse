@@ -4,6 +4,7 @@ import path from "node:path";
 
 const siteDirectory = path.resolve(import.meta.dir, "..");
 const rateStyleFiles = ["reference-rate-pages.css", "rate-pages.css"];
+const bondStyleFiles = ["reference-bonds-page.css", "bonds-page.css"];
 const readStyles = (name) => readFileSync(path.join(import.meta.dir, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** The selectors of a style file, without at-rules and animation steps. A comma inside parentheses does not separate selectors. */
@@ -26,6 +27,14 @@ test("every rule is limited to the rate page frame, so no other page changes", (
   }
 });
 
+test("every rule of the bonds page is limited to that page", () => {
+  for (const name of bondStyleFiles) {
+    const selectors = selectorsOf(readStyles(name));
+    expect(selectors.length).toBeGreaterThan(1);
+    for (const selector of selectors) expect(selector).toMatch(/^(:where\(\.titles-screen\)|(\.curve-screen)?\.titles-screen)(?![\w-])/);
+  }
+});
+
 test("only the rate page frame uses the class that turns these rules on", () => {
   const users = [...sourceFiles("app"), ...sourceFiles("components")].filter((name) => readFileSync(path.join(siteDirectory, name), "utf8").includes("curve-screen"));
   expect(users).toEqual([path.join("components", "rate-screen.tsx")]);
@@ -37,7 +46,7 @@ test("the animation name is not used by another style file", () => {
 });
 
 test("colours come from tokens and no text is cut", () => {
-  for (const name of rateStyleFiles) {
+  for (const name of [...rateStyleFiles, ...bondStyleFiles]) {
     const styles = readStyles(name);
     expect(styles).not.toMatch(/:[^;{}]*(#[\da-f]{3,8}\b|\b(rgb|hsl|lab|oklch)a?\()[^;{}]*;/i);
     expect(styles).not.toMatch(/text-overflow|line-clamp|nowrap|overflow:\s*hidden/);

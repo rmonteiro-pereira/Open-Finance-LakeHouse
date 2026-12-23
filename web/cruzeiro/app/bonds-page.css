@@ -1,0 +1,10 @@
+/*
+ * The approved bonds page has a note between the chart of rates and the key of its decisions,
+ * so the shared rule for a key right after its chart does not reach this one.
+ */
+.titles-screen .plot:has(> svg[data-decision-text="signs"]) ~ .decision-key [data-key="numbers"] {
+  display: none;
+}
+.titles-screen .plot:has(> svg[data-decision-text="signs"]) ~ .decision-key [data-key="signs"] {
+  display: inline;
+}
