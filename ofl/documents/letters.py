@@ -66,12 +66,23 @@ def collect_manager(
         _archive_new_letters(
             manager, manifest, counts, backend=backend, client=client, limit=limit, dry_run=dry_run
         )
-    finally:
+    except BaseException:
         # A run that stops halfway must still record what it fetched, or the next one downloads it again.
         if not dry_run:
-            store.save_manifest(backend, manager.id, manifest)
+            _save_after_failure(backend, manager.id, manifest)
+        raise
+    if not dry_run:
+        store.save_manifest(backend, manager.id, manifest)
     log.info("letters_collected", manager=manager.id, **counts)
     return counts
+
+
+def _save_after_failure(backend: store.Backend, manager_id: str, manifest: dict[str, dict]) -> None:
+    """Save the manifest of a failed run. A failed save is only logged, so the error that stopped the run survives."""
+    try:
+        store.save_manifest(backend, manager_id, manifest)
+    except Exception:
+        log.exception("letters_manifest_save_failed", manager=manager_id)
 
 
 def _archive_new_letters(

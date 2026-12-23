@@ -444,6 +444,27 @@ def test_a_refused_letters_run_records_every_letter_it_fetched(tmp_path, transpo
     assert collect(RequestLimits(default=10)) == {"already_seen": 2, "stored": 3}
 
 
+class _ManifestWriteFails(store.LocalBackend):
+    def write(self, key, data, content_type):
+        if key == store.manifest_key("m"):
+            raise OSError("the archive is read-only")
+        super().write(key, data, content_type)
+
+
+@pytest.mark.parametrize(
+    ("limit", "error"),
+    [(4, RequestLimitExceeded), (10, OSError)],
+    ids=["refused and not saved", "only not saved"],
+)
+def test_a_failed_manifest_save_never_hides_the_refusal(tmp_path, transport, limit, error):
+    transport.reply = _letters_site([f"{LETTERS_PAGE}{number}.pdf" for number in range(5)])
+    client = PoliteClient(min_interval=0, limits=RequestLimits(default=limit))
+    with pytest.raises(error):
+        letters.collect_manager(
+            LETTERS_MANAGER, backend=_ManifestWriteFails(tmp_path), client=client
+        )
+
+
 def test_a_letters_backlog_ends_as_deferred_and_not_as_a_refusal(monkeypatch, tmp_path, transport):
     letter_urls = [f"http://site.example/cartas/{number}.pdf" for number in range(30)]
     transport.reply = _letters_site(letter_urls)
