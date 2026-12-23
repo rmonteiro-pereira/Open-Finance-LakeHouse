@@ -1,4 +1,6 @@
 -- Every decision taken since the first trade date must have one row, from a day before the meeting, with a value or a reason.
+--
+-- `copom_meeting_day` is read instead of its mart, which a failed check of its own may have withheld.
 WITH decided AS (
     SELECT meetings.meeting, meetings.meeting_date
     FROM dim_copom_meeting AS meetings
@@ -26,6 +28,11 @@ failures AS (
         END AS failure_reason
     FROM mart_copom_decision_eve
     LEFT JOIN decided USING (meeting)
+    UNION ALL
+    SELECT meeting, 'rate_of_a_poor_fit' AS failure_reason
+    FROM mart_copom_decision_eve AS eves
+    JOIN copom_meeting_day AS days USING (trade_date, meeting)
+    WHERE days.largest_fit_error > 3 AND eves.di_rate IS NOT NULL
 )
 SELECT *
 FROM failures

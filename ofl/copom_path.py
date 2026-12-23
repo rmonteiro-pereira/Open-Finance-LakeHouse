@@ -35,7 +35,15 @@ KNOWN_RATE_ERROR = 1e-7
 
 BASIS_POINTS_A_UNIT = 10_000
 
-MissingRate = Literal["calendar_not_published", "no_usable_contract", "past_last_contract"]
+# In basis points. A path that misses a contract by more than this no longer explains the market of the day.
+MAXIMUM_FIT_ERROR = 3.0
+
+MissingRate = Literal[
+    "calendar_not_published",
+    "no_usable_contract",
+    "past_last_contract",
+    "poor_fit",
+]
 
 
 class SelicLevel(NamedTuple):
@@ -75,7 +83,10 @@ def estimate_selic_path(
     calendars: Sequence[YearCalendar],
     selic: SelicLevel,
 ) -> SelicPath:
-    """The Selic after each meeting ahead, from the DI1 contracts of ``trade_date``."""
+    """The Selic after each meeting ahead, from the DI1 contracts of ``trade_date``.
+
+    When one contract is missed by more than ``MAXIMUM_FIT_ERROR``, the day keeps its fits and has no rate.
+    """
     ahead = meetings_ahead(trade_date, calendars)
     starts = [each.meeting.effective_date for each in ahead if each.announced]
     contracts = _usable_contracts(trade_date, quotes, calendars)
@@ -93,12 +104,15 @@ def estimate_selic_path(
     # Announced calendars come first, so the rates line up with the first meetings and the rest have none.
     estimated = [math.expm1(log_rate) * 100 + gap for log_rate in log_rates[1:]]
     last_expiry = contracts[-1].expiry
+    is_poor_fit = max(fit.error for fit in fits) > MAXIMUM_FIT_ERROR
     rates = []
     for position, each in enumerate(ahead):
-        if each.announced and each.meeting.effective_date < last_expiry:
-            rates.append(_meeting_rate(each, estimated[position], None))
-        else:
+        if not each.announced or each.meeting.effective_date >= last_expiry:
             rates.append(_meeting_rate(each, None, "past_last_contract"))
+        elif is_poor_fit:
+            rates.append(_meeting_rate(each, None, "poor_fit"))
+        else:
+            rates.append(_meeting_rate(each, estimated[position], None))
     return SelicPath(trade_date, tuple(rates), fits)
 
 

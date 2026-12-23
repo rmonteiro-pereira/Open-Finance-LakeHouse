@@ -9,7 +9,7 @@ import pytest
 from deltalake import DeltaTable
 
 from ofl.copom_calendar import load_copom_calendars
-from ofl.copom_path import SelicLevel, estimate_selic_path
+from ofl.copom_path import MAXIMUM_FIT_ERROR, SelicLevel, estimate_selic_path
 from ofl.futures_contract import di_expiry
 from ofl.interest_rate_curve import FuturesQuote
 from ofl.platform import metrics
@@ -160,6 +160,20 @@ def test_a_period_without_options_keeps_the_estimate(monkeypatch, pushed):
     assert _meeting(connection, EVE, "R4/2026", "di_rate")[0] is not None
 
 
+def test_a_day_with_a_poor_fit_has_no_rate_and_holds_nothing_back(monkeypatch, pushed):
+    # Both contracts cover only the meeting of June, and no single rate explains the two.
+    contradictory = [(EVE, "DI1N26", 11.8, None, 20_000.0), (EVE, "DI1Q26", 14.0, None, 20_000.0)]
+    connection, built = _run_gold(monkeypatch, _silver([*FUTURES_ROWS, *OPTION_ROWS, *contradictory]))
+    assert set(COPOM_EXPECTATION_MARTS) <= built
+    assert _alerts(pushed) == set()
+    error, *stored = _meeting(connection, EVE, "R4/2026", "largest_fit_error, di_rate, di_missing, total")
+    assert error > MAXIMUM_FIT_ERROR
+    assert stored == [None, "poor_fit", 101.5]
+    assert _meeting(connection, TWO_DAYS_BEFORE, "R4/2026", "di_missing") == (None,)
+    eve = connection.execute(f"SELECT di_rate, di_missing, chance FROM {EVES} WHERE meeting = 'R4/2026'").fetchone()
+    assert eve == (None, "poor_fit", 70.5)
+
+
 @pytest.mark.parametrize(
     ("check", "mart", "tampered", "reason"),
     [
@@ -169,7 +183,8 @@ def test_a_period_without_options_keeps_the_estimate(monkeypatch, pushed):
         (MEETINGS_CHECK, MEETINGS, "SELECT * REPLACE (NULL::DOUBLE AS di_rate) FROM {mart}", "rate_and_reason_disagree"),
         (MEETINGS_CHECK, MEETINGS, "SELECT * REPLACE ('no_usable_contract' AS di_missing) FROM {mart}", "rate_and_reason_disagree"),
         (MEETINGS_CHECK, MEETINGS, "SELECT * REPLACE (NULL::VARCHAR AS chance_missing) FROM {mart}", "chance_and_reason_disagree"),
-        (MEETINGS_CHECK, MEETINGS, "SELECT * REPLACE (3.01 AS largest_fit_error) FROM {mart}", "fit_error_above_3_basis_points"),
+        (MEETINGS_CHECK, MEETINGS, "SELECT * REPLACE (3.01 AS largest_fit_error) FROM {mart}", "rate_of_a_poor_fit"),
+        (EVES_CHECK, "copom_meeting_day", "SELECT * REPLACE (3.01 AS largest_fit_error) FROM {mart}", "rate_of_a_poor_fit"),
         (MEETINGS_CHECK, "copom_option_price", "SELECT * REPLACE (-0.1 AS price) FROM {mart}", "price_is_not_a_chance"),
         (PRICES_CHECK, PRICES, "SELECT * FROM {mart} UNION ALL SELECT * FROM {mart}", "repeated_change"),
         (PRICES_CHECK, PRICES, "SELECT * REPLACE (price + 50 AS price) FROM {mart}", "price_is_not_a_chance"),

@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+from ofl import copom_path
 from ofl.business_calendar import business_days_between
 from ofl.copom_calendar import YearCalendar
 from ofl.copom_path import SelicLevel, estimate_selic_path
@@ -93,6 +94,19 @@ def test_the_fit_weighs_contract_errors_against_jumps():
     assert [(fit.symbol, fit.error) for fit in path.fits] == [
         ("DI1U30", pytest.approx(error, abs=1e-5))
     ]
+
+
+def test_a_fit_beyond_the_limit_keeps_its_errors_and_has_no_rate(monkeypatch):
+    quotes = [contract("DI1V30", 11.8), contract("DI1F31", 11.7), contract("DI1F32", 11.5)]
+    good = estimate_selic_path(TRADE_DATE, quotes, CALENDARS, SELIC)
+    worst = max(fit.error for fit in good.fits)
+
+    monkeypatch.setattr(copom_path, "MAXIMUM_FIT_ERROR", worst)
+    assert estimate_selic_path(TRADE_DATE, quotes, CALENDARS, SELIC) == good
+    monkeypatch.setattr(copom_path, "MAXIMUM_FIT_ERROR", worst - 1e-6)
+    poor = estimate_selic_path(TRADE_DATE, quotes, CALENDARS, SELIC)
+    assert poor.fits == good.fits
+    assert {(row.rate, row.missing) for row in poor.rates} == {(None, "poor_fit")}
 
 
 def test_only_traded_di_contracts_up_to_the_last_known_january_count():

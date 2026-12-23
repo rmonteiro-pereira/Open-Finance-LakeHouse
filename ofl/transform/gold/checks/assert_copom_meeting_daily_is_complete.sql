@@ -1,7 +1,7 @@
 -- Every trade date must have one row for each meeting ahead, dated only once its calendar was public, with a value or a reason.
 --
 -- The meetings expected are found again here from the calendar and the settlements, apart from the code that calculated the rows.
--- A fit that misses a contract by more than 3 basis points no longer explains the market, so its rates are not shown.
+-- A fit that misses a contract by more than 3 basis points (MAXIMUM_FIT_ERROR in ofl/copom_path.py) must have no rate.
 -- Each option price must be between 0 and 100. The sum of a side may pass 100, because the prices are kept as published.
 WITH expected AS (
     SELECT
@@ -41,7 +41,7 @@ failures AS (
         CASE
             WHEN (di_rate IS NULL) = (di_missing IS NULL) THEN 'rate_and_reason_disagree'
             WHEN (total IS NULL) = (chance_missing IS NULL) THEN 'chance_and_reason_disagree'
-            WHEN largest_fit_error > 3 THEN 'fit_error_above_3_basis_points'
+            WHEN largest_fit_error > 3 AND di_rate IS NOT NULL THEN 'rate_of_a_poor_fit'
         END AS failure_reason
     FROM mart_copom_meeting_daily
     UNION ALL
