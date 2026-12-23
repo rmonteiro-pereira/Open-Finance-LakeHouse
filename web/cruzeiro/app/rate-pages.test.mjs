@@ -1,0 +1,45 @@
+import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+const siteDirectory = path.resolve(import.meta.dir, "..");
+const rateStyleFiles = ["reference-rate-pages.css", "rate-pages.css"];
+const readStyles = (name) => readFileSync(path.join(import.meta.dir, name), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+/** The selectors of a style file, without at-rules and animation steps. A comma inside parentheses does not separate selectors. */
+function selectorsOf(styles) {
+  const headers = [...styles.matchAll(/([^{};]+)\{/g)].map((match) => match[1].trim());
+  return headers.filter((header) => !/^(@|\d+%)/.test(header)).flatMap((header) => header.split(/,(?![^(]*\))/).map((selector) => selector.trim()));
+}
+
+function sourceFiles(directory) {
+  return readdirSync(path.join(siteDirectory, directory), { recursive: true })
+    .filter((name) => /\.tsx?$/.test(name))
+    .map((name) => path.join(directory, name));
+}
+
+test("every rule is limited to the rate page frame, so no other page changes", () => {
+  for (const name of rateStyleFiles) {
+    const selectors = selectorsOf(readStyles(name));
+    expect(selectors.length).toBeGreaterThan(5);
+    for (const selector of selectors) expect(selector).toMatch(/^(:where\(\.curve-screen\)|\.curve-screen)(?![\w-])/);
+  }
+});
+
+test("only the rate page frame uses the class that turns these rules on", () => {
+  const users = [...sourceFiles("app"), ...sourceFiles("components")].filter((name) => readFileSync(path.join(siteDirectory, name), "utf8").includes("curve-screen"));
+  expect(users).toEqual([path.join("components", "rate-screen.tsx")]);
+});
+
+test("the animation name is not used by another style file", () => {
+  const others = readdirSync(import.meta.dir).filter((name) => name.endsWith(".css") && !rateStyleFiles.includes(name));
+  for (const name of others) expect(readStyles(name)).not.toMatch(/@keyframes\s+loading-pulse\b/);
+});
+
+test("colours come from tokens and no text is cut", () => {
+  for (const name of rateStyleFiles) {
+    const styles = readStyles(name);
+    expect(styles).not.toMatch(/:[^;{}]*(#[\da-f]{3,8}\b|\b(rgb|hsl|lab|oklch)a?\()[^;{}]*;/i);
+    expect(styles).not.toMatch(/text-overflow|line-clamp|nowrap|overflow:\s*hidden/);
+  }
+});
