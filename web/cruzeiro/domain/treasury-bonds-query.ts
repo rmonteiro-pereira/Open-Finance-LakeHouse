@@ -3,7 +3,7 @@ import type { HistoryPeriod } from "./rate-history";
 import { COMPARISON_DISTANCES, parseChoice, ratePageQuery, requestedList, type ComparisonDistance, type DaySelection, type RatePageQuery } from "./rate-page-query";
 import { BOND_PERIODS } from "./treasury-bond-history";
 import { bondType, BOND_TYPES, type BondType, type TreasuryBond } from "./treasury-bonds";
-import { defaultBond, type DayBond } from "./treasury-day";
+import { defaultBond, unquotedBond, type DayBond } from "./treasury-day";
 
 /** More lines than this can no longer be told apart on the chart of rates. */
 export const MAX_COMPARED_BONDS = 4;
@@ -47,6 +47,15 @@ export function requestedBonds(query: Query, type: BondType, releaseBonds: Treas
   const chosen = releaseBonds.find((bond) => bond.key === field(query, "bond") && bondType(bond.name) === type) ?? null;
   const main = { key: chosen?.key ?? "", type, isQuoted: chosen === null || chosen.quoteDate !== null };
   return { chosen, others: comparedBonds(query, main, releaseBonds) };
+}
+
+/**
+ * The bond without quotes that the address asks for, on a day when those bonds could not be read. Null when it asks for another one, or for one that had matured.
+ * Without this the page would open on its usual bond, as if the reader had chosen it.
+ */
+export function unreadChosenBond(query: Query, type: BondType, releaseBonds: TreasuryBond[], day: string): DayBond | null {
+  const { chosen } = requestedBonds(query, type, releaseBonds);
+  return chosen && chosen.quoteDate === null && chosen.maturity > day ? unquotedBond(chosen) : null;
 }
 
 /** The canonical address of the page. A field without a bond is left out. */

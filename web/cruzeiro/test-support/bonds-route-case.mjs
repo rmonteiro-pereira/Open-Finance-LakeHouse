@@ -52,6 +52,7 @@ const route = (await import("../app/renda-fixa/titulos/page")).default;
 const { BondsPage } = await import("../components/bonds-page");
 const { BondHistory } = await import("../components/bond-history");
 const { DayControl, DayState } = await import("../components/day-control");
+const { RateOptions } = await import("../components/rate-options");
 const { addressesAfterClicks } = await import("./browser-address.mjs");
 
 /** Run the asynchronous components inside a tree, which the static renderer cannot wait for. */
@@ -140,12 +141,12 @@ expect(early.text).toContain("Sem dado em 04/01/2020. Os dados começam em 18/11
 expect(early.text).toContain("Ir para o primeiro dia");
 expect(early.html).not.toContain('id="title-results"');
 
-/** The address asked for by a click on a page without results, which holds its canonical address and the state of its day. */
-function addressAfter(page, buttonName) {
-  const outermost = page.type(page.props);
+/** The address asked for by one click on a control. The page holds its canonical address and the state of its day, inside a component of its own when it has no results. */
+function addressAfter(page, buttonName, Control = DayControl, props = { fieldName: "Dia dos títulos" }) {
+  const outermost = page.props.query ? page : page.type(page.props);
   const { selection } = outermost.props.children.props;
   const wrap = (control) => createElement(DayState, { selection, notice: "" }, control);
-  const [address] = addressesAfterClicks(DayControl, { fieldName: "Dia dos títulos" }, [buttonName], { query: outermost.props.query, wrap });
+  const [address] = addressesAfterClicks(Control, props, [buttonName], { query: outermost.props.query, wrap });
   return Object.fromEntries(new URLSearchParams(address.split("?")[1]));
 }
 
@@ -168,13 +169,22 @@ const badDay = await open({ day: "2026-12-17", bond: "LTN:2032-01-01", others: "
 expect(addressAfter(badDay.page, "Dia seguinte")).toMatchObject({ bond: "LTN:2032-01-01", others: "LTN:2028-01-01" });
 expect(addressAfter(badDay.page, "Dia seguinte")).not.toHaveProperty("day");
 
-// The bonds without quotes can be missing alone, on every type, and the page says so.
+// The bonds without quotes can be missing alone, on every type. The page says that they may be, and does not count what it cannot know.
 lost = { ...nothingLost, unquoted: true };
 for (const type of ["prefixado", "selic"]) {
   const withoutUnquoted = await open({ type });
-  expect(withoutUnquoted.text).toContain("Não foi possível ler agora os títulos que o Tesouro vende sem publicar taxa nem preço. Eles faltam nesta página.");
-  expect(withoutUnquoted.text).toContain("Todos os títulos do dia · 7");
+  expect(withoutUnquoted.text).toContain("Podem faltar nesta página títulos que o Tesouro vende sem publicar taxa nem preço: não foi possível ler agora as vendas deles.");
+  expect(withoutUnquoted.html).toContain('<h2 id="all-bonds-heading">Todos os títulos do dia</h2>');
+  expect(withoutUnquoted.text).toMatch(/títulos? (prefixados|Selic) com cotação/);
 }
+// One of them that the reader had chosen stays chosen. No other bond takes its place on the page or in the address.
+const unreadChoice = await open({ type: "selic", bond: reserve.key, day: "2026-12-17" });
+expect(unreadChoice.html).toContain('<h2 id="bond-name">Tesouro Reserva 2036</h2><p class="meta">Não foi possível ler agora as vendas deste título. Tente de novo em alguns minutos.</p></section>');
+expect(unreadChoice.html).not.toContain('data-selected="true"');
+expect(unreadChoice.html).not.toContain('class="title-histories"');
+expect(addressAfter(unreadChoice.page, "Dia seguinte").bond).toBe(reserve.key);
+const periods = { field: "period", label: "Período", value: "1A", options: [["5A", "5A"]] };
+expect(addressAfter(unreadChoice.page, "5A", RateOptions, periods)).toMatchObject({ bond: reserve.key, period: "5A" });
 
 /** The controls of the histories and the buttons that take a compared bond out. */
 function expectHistoryControls({ html }, comparedNames) {

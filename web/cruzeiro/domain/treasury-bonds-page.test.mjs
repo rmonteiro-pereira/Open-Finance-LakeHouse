@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { HISTORY_POINT_CAP } from "./chart-line";
 import { selectDay } from "./rate-page-query";
 import { bondType } from "./treasury-bonds";
-import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices, requestedBonds } from "./treasury-bonds-query";
+import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices, requestedBonds, unreadChosenBond } from "./treasury-bonds-query";
 import { BOND_PERIODS, comparedBondSummary, historyStartNote, historySummary, historyWindow, periodFirstDay, priceNote, quotesBetween } from "./treasury-bond-history";
 import { bondChanges, missingValueReasons, openingSentence } from "./treasury-changes";
 import { bondColumns, defaultBond, treasuryDay, unknownProducts, unquotedBond } from "./treasury-day";
@@ -117,6 +117,15 @@ test("the bonds of the address stay for the next day when they are in the releas
   // A bond without quotes is not compared with others.
   expect(keysOf({ bond: "LTN:2040-01-01", others: "LTN:2028-01-01" })).toEqual(["LTN:2040-01-01", []]);
   expect(keysOf({})).toEqual([undefined, []]);
+});
+
+test("a chosen bond without quotes that could not be read stays until it matures, and no quoted bond is taken for one", () => {
+  const dated = release.map((bond) => ({ ...bond, maturity: bond.key.slice(-10) }));
+  const nameOn = (day, bond) => unreadChosenBond({ bond }, "prefixado", dated, day)?.name;
+  expect(nameOn("2039-12-31", "LTN:2040-01-01")).toBe("Tesouro Prefixado 2040");
+  expect(nameOn("2040-01-01", "LTN:2040-01-01")).toBeUndefined();
+  expect(nameOn("2026-12-18", "LTN:2028-01-01")).toBeUndefined();
+  expect(nameOn("2026-12-18", "")).toBeUndefined();
 });
 
 test("the canonical address holds every choice, and no bond before the first day", () => {
