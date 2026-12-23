@@ -222,7 +222,7 @@ export function CopomLoading() {
           <div className="path-area card">
             <LoadingControls id="copom-controls">
               <LoadingDay />
-              <LoadingOptions label="Vista" options={COPOM_VIEW_OPTIONS.map(([, name]) => name)} />
+              <LoadingOptions id="copom-views" label="Vista" options={COPOM_VIEW_OPTIONS.map(([, name]) => name)} />
               <LoadingOptions label="Comparar chances com" options={COPOM_DISTANCES.map(([, name]) => name)} />
             </LoadingControls>
             <LoadingPath />

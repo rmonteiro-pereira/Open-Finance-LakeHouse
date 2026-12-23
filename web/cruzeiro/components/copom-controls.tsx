@@ -14,7 +14,7 @@ export function CopomControls({ view, chanceDistance }: Pick<CopomChoices, "view
       <DayControl fieldName="Dia das previsões" />
       <div className="control">
         <span>Vista</span>
-        <RateOptions field="view" label="Vista" value={view} options={COPOM_VIEW_OPTIONS} />
+        <RateOptions id="copom-views" field="view" label="Vista" value={view} options={COPOM_VIEW_OPTIONS} />
       </div>
       <div className="control">
         <span>Comparar chances com</span>

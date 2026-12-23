@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { COPOM_VIEW_OPTIONS } from "../components/copom-controls";
 
 const siteDirectory = path.resolve(import.meta.dir, "..");
 const rateStyleFiles = ["reference-rate-pages.css", "rate-pages.css"];
@@ -67,6 +68,20 @@ test("every element that the approved styles name by its id is on the pages, so 
   expect(ids.size).toBeGreaterThan(10);
   const lost = [...ids].filter((id) => !components.some((source) => source.includes(`"${id}"`)));
   expect(lost).toEqual([]);
+});
+
+test("the two views of the Copom page share a row on a phone 390 px wide", () => {
+  // Widths in Manrope 600, without the spaces and in font sizes, read from the font file.
+  const letters = { "Focus e DI, um dia": 7.612, "Uma previsão, várias datas": 12.055 };
+  // The widest space among the system fonts measured. Those of Arial (0.278) and Roboto (0.248) are narrower.
+  const widestSpace = 0.3;
+  const fontSize = 13;
+  const [, padding] = /@media \(max-width: 600px\) \{\s*\.copom-screen #copom-views button \{\s*padding-inline: (\d+)px;/.exec(readStyles("copom-page.css"));
+  const [, gap] = /\.curve-screen \.options \{[^}]*gap: (\d+)px;/.exec(readStyles("reference-rate-pages.css"));
+  const widths = COPOM_VIEW_OPTIONS.map(([, name]) => (letters[name] + (name.split(" ").length - 1) * widestSpace) * fontSize + 2 * Number(padding));
+  // The row is as wide as the screen less the margins of the page, the card and the row itself.
+  expect(widths[0] + widths[1] + Number(gap)).toBeLessThan(320);
+  for (const file of ["copom-controls.tsx", "copom-loading.tsx"]) expect(readFileSync(path.join(siteDirectory, "components", file), "utf8")).toContain('id="copom-views"');
 });
 
 test("only the rate page frame uses the class that turns these rules on", () => {
