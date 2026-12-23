@@ -359,8 +359,8 @@ def _conform_keyed_fact(
 ) -> dict:
     """Generic MERGE of a bronze fact into silver, one row per ``keys`` (default symbol x date).
 
-    ``fact_open_interest``, ``fact_derivatives_quote``, ``fact_treasury_flow`` and ``fact_bond_trade``
-    union their bronze tables, keep the latest ingestion per key, and upsert. Sources share
+    ``fact_open_interest``, ``fact_derivatives_quote``, ``fact_treasury_flow``, ``fact_bond_trade``
+    and ``fact_copom_expectation`` union their bronze tables, keep the latest ingestion per key, and upsert. Sources share
     one schema per fact, so a plain ``unionByName`` (no missing-column fill) holds.
     """
     from delta.tables import DeltaTable
@@ -522,6 +522,38 @@ def conform_bond_trades(spark: "SparkSession", registry: Registry | None = None)
     )
 
 
+_FACT_COPOM_EXPECTATION_DDL = (
+    "date DATE, meeting STRING, median DOUBLE, minimum DOUBLE, maximum DOUBLE, mean DOUBLE, std_dev DOUBLE, "
+    "respondents BIGINT, published_date DATE, "
+    "source STRING, ingested_at TIMESTAMP, load_id STRING"
+)
+_COPOM_EXPECTATION_COLS = [
+    "date",
+    "meeting",
+    "median",
+    "minimum",
+    "maximum",
+    "mean",
+    "std_dev",
+    "respondents",
+    "published_date",
+]
+
+
+def conform_copom_expectations(spark: "SparkSession", registry: Registry | None = None) -> dict:
+    """MERGE bronze ``copom_expectation`` series into ``silver.fact_copom_expectation`` (survey day x meeting)."""
+    reg = registry or load_registry()
+    return _conform_keyed_fact(
+        spark,
+        reg,
+        fact="copom_expectation",
+        table="fact_copom_expectation",
+        cols=_COPOM_EXPECTATION_COLS,
+        ddl=_FACT_COPOM_EXPECTATION_DDL,
+        keys=("date", "meeting"),
+    )
+
+
 def build_series_metrics(spark: "SparkSession") -> dict:
     """Derive ``silver.series_metrics`` (pct change + rolling avg/vol) via windows."""
     from pyspark.sql import functions as F
@@ -580,4 +612,5 @@ def run_silver(spark: "SparkSession", registry: Registry | None = None) -> dict:
     conform_derivatives_quotes(spark, reg)
     conform_treasury_flows(spark, reg)
     conform_bond_trades(spark, reg)
+    conform_copom_expectations(spark, reg)
     return result

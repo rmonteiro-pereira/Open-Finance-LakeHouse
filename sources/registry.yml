@@ -14,7 +14,7 @@
 #   category   : interest_rate | price_index | exchange_rate | fiscal | ...
 #   unit       : percent | percent_per_year | index | brl | brl_million | ...
 #   frequency  : daily | monthly | quarterly | annual
-#   fact       : observation | security_price | treasury | treasury_flow | bond_trade  (target silver fact)
+#   fact       : observation | security_price | treasury | treasury_flow | bond_trade | copom_expectation  (target silver fact)
 #   <handler-specific keys>:  sgs_id / symbols / dataset_id / ...
 #   max_value  : optional sanity bound used by quality contracts
 #   start_date : optional ISO floor for the backfill walk (per-series override of
@@ -446,6 +446,21 @@ series:
     horizon: current_year
     base_calculo: 0
     value_field: Mediana
+  focus_selic_por_reuniao:
+    domain: rates
+    handler: bacen_focus
+    name: "Focus — Selic expected after each Copom meeting"
+    category: expectation
+    unit: percent_per_year
+    frequency: weekly          # computed daily, published once a week
+    fact: copom_expectation
+    max_value: 100.0
+    # A Friday survey stays the newest one for 12 days when Carnival delays the next publication.
+    freshness_sla: "13d"
+    start_date: "2025-11-17"   # first survey day the interest rate pages need
+    resource: ExpectativasMercadoSelic
+    indicador: Selic
+    base_calculo: 0            # answers of the last 30 days
   focus_cambio_fim_ano:
     domain: fx
     handler: bacen_focus

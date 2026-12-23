@@ -138,6 +138,10 @@ Build custom views from these. Grain and columns:
 `date DATE, acronym STRING, bond_family STRING, selic_code STRING, isin STRING, issue_date DATE, maturity DATE, bond_key STRING, trades BIGINT, quantity BIGINT, value DOUBLE, value_is_derived BOOLEAN, price_min/avg/max/backing DOUBLE, par_value DOUBLE, rate_min/avg/max DOUBLE, brokered_trades BIGINT, brokered_quantity BIGINT, source, ingested_at, load_id`
 - Grain: `(selic_code, maturity, date)`; `isin` is blank on some rows. Rates are null where the source leaves them blank. `value` is derived (quantity x `price_avg`) when `value_is_derived`.
 
+### `fact_copom_expectation` — Selic expected after each Copom meeting (Focus survey)
+`date DATE, meeting STRING, median DOUBLE, minimum DOUBLE, maximum DOUBLE, mean DOUBLE, std_dev DOUBLE, respondents BIGINT, published_date DATE, source STRING, ingested_at TIMESTAMP, load_id STRING`
+- Grain: `(date, meeting)`. `date` is the survey day and `meeting` the survey's name for the meeting, `R1/2027` for the first of 2027 (same name in `mart_copom_decisions`). Only surveys with `published_date` up to day X were public on day X. `published_date` follows the central bank's weekly rule; it is not read from the source.
+
 ### `fact_security_price` — daily OHLCV (equities, ETFs, indices, FX, commodities)
 `symbol STRING, date DATE, open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE, volume DOUBLE, source STRING, ingested_at TIMESTAMP, load_id STRING`
 - Grain: `(symbol, date)`. Sources: `yahoo` (global + BR ETFs/commodities/FX), `b3` (Ibovespa index), `b3_cotahist` (official B3 cash-market equities).
@@ -192,11 +196,12 @@ Build custom views from these. Grain and columns:
 
 `domain` → `series_id` (what it is). Query `dim_series` for the live list. All land
 in `fact_observation` unless marked **[T]** (fact_treasury), **[S]** (fact_security_price),
-**[OI]** (fact_open_interest), **[DQ]** (fact_derivatives_quote) or **[I]** (dim_instrument).
+**[OI]** (fact_open_interest), **[DQ]** (fact_derivatives_quote), **[CE]** (fact_copom_expectation) or **[I]** (dim_instrument).
 
 - **rates:** `selic` (Selic over, daily), `cdi` (CDI daily), `over` (Selic annualized),
   `selic_meta` (Copom target), `tlp`, `cdi_anual` (CDI annualized base-252), `tr`,
-  `poupanca`, `focus_selic_fim_ano` (Focus survey: Selic, end-of-year median).
+  `poupanca`, `focus_selic_fim_ano` (Focus survey: Selic, end-of-year median),
+  `focus_selic_por_reuniao` **[CE]** (Focus survey: Selic per Copom meeting).
 - **inflation:** `ipca`, `ipca_15`, `inpc`, `igp_m`, `igp_di`, `igp_10`, `ipc_fipe`,
   `ipca_nucleo_ms`/`_ma`/`_dp`/`_ex3` (IPCA cores), `focus_ipca_12m` (Focus: 12m-ahead IPCA).
 - **fx:** `usd_brl` (PTAX sell), `eur_brl`, `usd_brl_compra` (PTAX buy), `focus_cambio_fim_ano`.

@@ -60,11 +60,13 @@ def land_bronze(
     # raises a per-series DQ metric (-> individual Alertmanager e-mail) and then
     # re-raises so the task FAILS and this series' bronze asset is withheld — bad
     # data never propagates to silver, and the other series are untouched.
-    if series.fact == "observation":
-        from ofl.quality.contracts import validate_observation
+    if series.fact in {"observation", "copom_expectation"}:
+        from ofl.quality.contracts import validate_copom_expectation, validate_observation
 
+        is_observation = series.fact == "observation"
+        validate = validate_observation if is_observation else validate_copom_expectation
         try:
-            validate_observation(enriched, max_value=series.max_value)
+            validate(enriched, max_value=series.max_value)
         except Exception as exc:  # noqa: BLE001 - any contract breach is a DQ failure
             from ofl.platform.metrics import record_dq_failure
 

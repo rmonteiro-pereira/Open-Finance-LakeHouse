@@ -4,7 +4,13 @@ from datetime import date
 
 import pytest
 
-from ofl.business_calendar import bank_holidays, easter_sunday, first_business_day, is_business_day
+from ofl.business_calendar import (
+    bank_holidays,
+    business_day_from,
+    easter_sunday,
+    first_business_day,
+    is_business_day,
+)
 
 
 def test_easter_and_the_holidays_counted_from_it():
@@ -55,3 +61,9 @@ def test_a_business_day_is_a_weekday_that_is_not_a_bank_holiday(day, expected):
 )
 def test_the_first_business_day_skips_weekends_and_holidays(year, month, expected):
     assert first_business_day(year, month) == expected
+
+
+def test_a_business_day_counts_from_itself_and_a_holiday_from_the_next_one():
+    assert business_day_from(date(2026, 12, 21)) == date(2026, 12, 21)
+    # Carnival Monday and Tuesday.
+    assert business_day_from(date(2026, 2, 16)) == date(2026, 2, 18)

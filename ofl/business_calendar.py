@@ -59,8 +59,12 @@ def is_business_day(day: date) -> bool:
     return day.weekday() < _SATURDAY and day not in bank_holidays(day.year)
 
 
-def first_business_day(year: int, month: int) -> date:
-    day = date(year, month, 1)
+def business_day_from(day: date) -> date:
+    """``day`` itself when it is a business day, otherwise the next one."""
     while not is_business_day(day):
         day += timedelta(days=1)
     return day
+
+
+def first_business_day(year: int, month: int) -> date:
+    return business_day_from(date(year, month, 1))
