@@ -38,3 +38,29 @@ test("a line with its own width or dash shows a sample of itself, and the others
   expect([plain.tag, plain.style.background]).toEqual(["i", "var(--d-c3)"]);
   expect(sampleOf({})).toBeUndefined();
 });
+
+/** Where the tooltip stands while a value at `x` is read, on a plot 400 px wide. The tooltip of a test page is 80 px wide. */
+function tooltipPlace(x, config = {}, plotWidth = 400) {
+  return onTestPage(() => {
+    const plot = new PageElement("div", plotWidth);
+    chartInspector(plot, new PageElement("svg", plotWidth), { width: 400, top: 0, bottom: 100, x: () => x, count: 1, name: "Taxas", describe: () => [{ text: "13,00%" }], ...config });
+    plot.onfocus();
+    const { top, bottom, left } = plot.children[0].style;
+    return { top, bottom, left };
+  });
+}
+
+test("a tooltip at the top leaves the foot of the chart free and stands on the side of the pointer that has room", () => {
+  const placeAtTop = (x, plotWidth) => tooltipPlace(x, { tooltipAtTop: true }, plotWidth);
+  expect(placeAtTop(100)).toEqual({ top: "2px", bottom: "auto", left: "114px" });
+  expect(placeAtTop(306).left).toBe("320px");
+  expect(placeAtTop(307).left).toBe("213px");
+  // Without room on either side it stays inside the plot, which may be narrower than the drawing.
+  expect(placeAtTop(200, 100).left).toBe("0px");
+});
+
+test("every other chart leaves the height of its tooltip to the style sheet and keeps it right of the pointer", () => {
+  expect(tooltipPlace(100)).toEqual({ top: undefined, bottom: undefined, left: "112px" });
+  expect(tooltipPlace(307).left).toBe("319px");
+  expect(tooltipPlace(390).left).toBe("320px");
+});

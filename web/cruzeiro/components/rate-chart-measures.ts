@@ -5,5 +5,5 @@ export const RATE_DATE_AXIS: SpacedDates = { kind: "spaced", size: 10, below: 22
 
 /** The scale, grid and value texts that the charts of the rate pages have in common, with the height and margins of one of them. */
 export function rateChartMeasures(height: number, margins: ChartMargins): ChartMeasures {
-  return { height, margins, scale: "snug", gridColor: "var(--d-border)", valueText: { size: 10, gap: 9 } };
+  return { height, margins, tooltipAtTop: true, scale: "snug", gridColor: "var(--d-border)", valueText: { size: 10, gap: 9 } };
 }

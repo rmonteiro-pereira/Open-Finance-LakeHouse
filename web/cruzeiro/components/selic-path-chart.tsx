@@ -24,6 +24,7 @@ function pathMeasures(height: number, stackedHeight: number): ChartMeasures {
     height,
     mediumHeight: stackedHeight,
     margins: { top: 30, right: 120, bottom: 66, left: 42 },
+    tooltipAtTop: true,
     scale: "halfPoint",
     gridColor: "var(--d-border)",
     valueText: { size: 10, gap: 7 },

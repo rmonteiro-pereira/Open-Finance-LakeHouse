@@ -7,5 +7,5 @@ export function curveDateAxis(below: number): SpacedDates {
 
 /** The scale, grid and value texts that the charts of the curve page have in common. */
 export function curveChartMeasures(height: number, margins: ChartMargins): ChartMeasures {
-  return { height, margins, pointerTop: 15, scale: "snug", gridColor: "var(--d-grid)", valueText: { size: 11, gap: 7 } };
+  return { height, margins, pointerTop: 15, tooltipAtTop: true, scale: "snug", gridColor: "var(--d-grid)", valueText: { size: 11, gap: 7 } };
 }

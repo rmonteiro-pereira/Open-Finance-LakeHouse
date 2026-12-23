@@ -6,6 +6,8 @@ export type Inspector = {
   width: number;
   top: number;
   bottom: number;
+  /** Set by the `tooltipAtTop` of the measures. */
+  tooltipAtTop?: boolean;
   x: (index: number) => number;
   count: number;
   /** Where each value sits, when the chart is a scatter of dots instead of values in order from left to right. */
@@ -19,6 +21,10 @@ export type Inspector = {
   /** The date of each value, when the chart is read along its dates. */
   dates?: string[];
 };
+/** The approved place of the tooltip on the interest rate pages, in pixels: its distance to the top of the drawing and to the pointer. */
+const TOP_TOOLTIP = { top: 2, gap: 14 };
+/** The other charts keep the tooltip to the right of the pointer, or as near to it as the plot allows. */
+const USUAL_POINTER_GAP = 12;
 /** A line with its own dash or width shows a sample of itself in the tooltip, so that two lines can be told apart without their colours. The others show a dot. */
 function tooltipSwatch({ color = "", dash = "", width }: TooltipText): Element {
   if (dash || width !== undefined) {
@@ -30,6 +36,11 @@ function tooltipSwatch({ color = "", dash = "", width }: TooltipText): Element {
   swatch.style.background = color;
   return swatch;
 }
+/** Keep the text on one side of the pointer, so that it never lies over the line that it explains. It goes to the left where the right side has no room. */
+function besidePointer(pointerX: number, tipWidth: number, plotWidth: number): number {
+  const isRoomy = pointerX + TOP_TOOLTIP.gap + tipWidth <= plotWidth;
+  return isRoomy ? pointerX + TOP_TOOLTIP.gap : pointerX - TOP_TOOLTIP.gap - tipWidth;
+}
 /** Inspect the published values with pointer or keyboard. The result lets other controls of the chart show the values too. `onShow` receives the value shown, or null when it is hidden. */
 export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: Inspector, onShow: (index: number | null) => void = () => {}) {
   const cross = node("line", { y1: config.top, y2: config.bottom, stroke: "var(--d-strong)", "stroke-width": 1, visibility: "hidden" });
@@ -37,6 +48,10 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
   const tip = document.createElement("div");
   tip.className = "tip";
   tip.hidden = true;
+  if (config.tooltipAtTop) {
+    tip.style.top = `${TOP_TOOLTIP.top}px`;
+    tip.style.bottom = "auto";
+  }
   plot.append(tip);
   const positions = Array.from({ length: config.count }, (_, index) => config.x(index));
   const stopAt = config.stopAt ?? ((x: number) => nearestPointIndex(positions, x));
@@ -60,7 +75,9 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     );
     tip.hidden = false;
     const ratio = plot.clientWidth / config.width;
-    tip.style.left = Math.max(0, Math.min(plot.clientWidth - tip.offsetWidth, config.x(selected) * ratio + 12)) + "px";
+    const pointerX = config.x(selected) * ratio;
+    const wantedLeft = config.tooltipAtTop ? besidePointer(pointerX, tip.offsetWidth, plot.clientWidth) : pointerX + USUAL_POINTER_GAP;
+    tip.style.left = Math.max(0, Math.min(plot.clientWidth - tip.offsetWidth, wantedLeft)) + "px";
     plot.setAttribute("aria-description", parts.map((part) => part.text).join(", "));
     onShow(selected);
   }
