@@ -25,12 +25,14 @@ print(json.dumps(fonts))
 
 function renderedCharacters() {
   const fonts = { Manrope: new Set(), GeistMono: new Set() };
-  const mono = getComputedStyle(document.documentElement).getPropertyValue("--font-geist-mono").trim().split(",")[0].replace(/["']/g, "");
-  const sans = getComputedStyle(document.documentElement).getPropertyValue("--font-manrope").trim().split(",")[0].replace(/["']/g, "");
+  const firstFamily = (variable) => getComputedStyle(document.documentElement).getPropertyValue(variable).trim().split(",")[0].replace(/["']/g, "");
+  const mono = firstFamily("--font-geist-mono");
+  // The interest rate pages name first the Manrope that has only the space.
+  const sans = [firstFamily("--font-manrope"), firstFamily("--font-manrope-space")];
 
   function add(text, style) {
     const face = style.fontFamily.split(",")[0].replace(/["']/g, "");
-    if (face !== sans && face !== mono) return;
+    if (!sans.includes(face) && face !== mono) return;
     if (style.visibility !== "visible") return;
     if (style.textTransform === "uppercase") text = text.toLocaleUpperCase(document.documentElement.lang);
     if (style.textTransform === "lowercase") text = text.toLocaleLowerCase(document.documentElement.lang);
