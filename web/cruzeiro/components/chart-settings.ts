@@ -77,7 +77,7 @@ export type DecisionMark = { date: string; change: number; detail: string };
 
 /**
  * Decisions marked at the foot of the chart, `below` pixels under the plot. The bottom margin has to leave room for them.
- * Marks near each other show only a sign: ▲ for a rise, ▼ for a cut and – for no change. The drawing says which text it has in `data-decision-text`, "signs" or "numbers", so that the page can show the right key.
+ * Marks near each other show only a sign: ▲ for a rise, ▼ for a cut and – for no change. `DecisionKey`, right after the chart, explains the text that is shown.
  */
 export type DecisionSettings = {
   marks: DecisionMark[];

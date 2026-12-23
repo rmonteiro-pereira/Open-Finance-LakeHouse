@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useState, type CSSProperties } from "react";
+import { useCallback, useId, useState, type CSSProperties, type ReactNode } from "react";
 import { ChartPlot, useVisiblePlot } from "./chart-plot";
 import { CHANGE_BARS_HEIGHT, chartSettings, isHistoryChart, lineColor, windowMeasures, type ChangeBarsSettings, type ChartInteractions, type ChartLine, type SeriesChartProps } from "./chart-settings";
 import { shiftMonths, type Point } from "../domain/numbers";
@@ -142,6 +142,19 @@ export function Chart({ firstDrawing, onChooseDot, onChoosePosition, sharedMarke
         />
       )}
     </>
+  );
+}
+
+/**
+ * Explains the decisions marked under a chart. It has one text for changes and one for signs, and the style sheet shows the one that the drawing uses.
+ * It has to come right after the chart. Its children come first, for what else the chart marks.
+ */
+export function DecisionKey({ children }: { children?: ReactNode }) {
+  return (
+    <p className="meta decision-key">
+      {children}Marcas no pé: Copom. <span data-key="signs">▲ subiu, ▼ caiu, – manteve. A mudança em pontos-base aparece ao apontar a data.</span>
+      <span data-key="numbers">Mudança da Selic em pontos-base.</span>
+    </p>
   );
 }
 

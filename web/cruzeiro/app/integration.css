@@ -443,6 +443,34 @@ button.select {
   }
 }
 
+/*
+ * The key under a chart explains the text of its decisions: changes, or signs where changes do not fit.
+ * The browser's drawing has one text. The server's two versions can differ, so each one counts only in the windows that show it.
+ */
+.decision-key [data-key="signs"],
+.plot:has(> svg[data-decision-text="signs"]) + .decision-key [data-key="numbers"] {
+  display: none;
+}
+.plot:has(> svg[data-decision-text="signs"]) + .decision-key [data-key="signs"] {
+  display: inline;
+}
+@media (max-width: 599.98px) {
+  .plot:has([data-size="phone"] > svg[data-decision-text="signs"]) + .decision-key [data-key="signs"] {
+    display: inline;
+  }
+  .plot:has([data-size="phone"] > svg[data-decision-text="signs"]) + .decision-key [data-key="numbers"] {
+    display: none;
+  }
+}
+@media (min-width: 600px) {
+  .plot:has([data-size="wide"] > svg[data-decision-text="signs"]) + .decision-key [data-key="signs"] {
+    display: inline;
+  }
+  .plot:has([data-size="wide"] > svg[data-decision-text="signs"]) + .decision-key [data-key="numbers"] {
+    display: none;
+  }
+}
+
 /* Keep the footer below the first viewport while streamed data replaces the short loading state. */
 .ofl .content:has([aria-label="Carregando"]) {
   min-height: 100svh;

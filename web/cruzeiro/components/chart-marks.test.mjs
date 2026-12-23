@@ -193,10 +193,18 @@ test("decisions show their change under the plot, and only a sign where the chan
   const wide = drawingOf([line], { decisions });
   expect(decisionTexts(wide).map((text) => text.text)).toEqual(["−25", "0"]);
   expect(wide.svg.attributes["data-decision-text"]).toBe("numbers");
-  const near = [...decisions.marks, { date: "2025-02-08", change: 50, detail: "" }].sort((first, second) => first.date.localeCompare(second.date));
+  const near = [...decisions.marks, { date: "2025-02-08", change: 50, detail: "" }];
   const crowded = drawingOf([line], { decisions: { ...decisions, marks: near } }, 332);
   expect(decisionTexts(crowded).map((text) => text.text)).toEqual(["▼", "▲", "–"]);
   expect(crowded.svg.attributes["data-decision-text"]).toBe("signs");
+});
+
+test("each version of the server's first drawing says which text its decisions have", () => {
+  const near = [...decisions.marks, { date: "2025-02-07", change: 50, detail: "" }];
+  const html = firstSeriesDrawing({ title: "Histórico inventado", lines: [line], annotations: { decisions: { ...decisions, marks: near } } }, 841);
+  const texts = Object.fromEntries([...html.matchAll(/data-size="(\w+)"><svg[^>]*data-decision-text="(\w+)"/g)].map(([, size, text]) => [size, text]));
+  expect(texts).toEqual({ phone: "signs", wide: "numbers" });
+  expect(firstSeriesDrawing({ title: "Histórico inventado", lines: [line] }, 841)).not.toContain("data-decision-text");
 });
 
 test("the tooltip says the decision of its date, before or after the values", () => {

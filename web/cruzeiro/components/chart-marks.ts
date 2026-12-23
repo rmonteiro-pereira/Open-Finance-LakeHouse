@@ -257,6 +257,9 @@ export function drawStepValues(svg: Shape, lines: RenderLine[], settings: StepVa
   });
 }
 
+/** The attribute of a drawing that says whether its decisions show "numbers" or "signs". */
+export const DECISION_TEXT = "data-decision-text";
+
 /** Below this distance between two decisions their changes would touch, so each shows only its sign. */
 const DECISION_NUMBER_SPACE = 38;
 
@@ -267,10 +270,13 @@ function decisionSign(change: number): string {
 
 /** Mark each decision under the plot, with its change in basis points where all of them fit. */
 export function drawDecisions(svg: Shape, { marks, below }: DecisionSettings, { xDate, left, right, bottom }: Geometry) {
-  const placed = marks.map(({ date, change }) => ({ change, x: xDate(date) })).filter(({ x }) => x >= left - 0.5 && x <= right + 0.5);
+  const placed = marks
+    .map(({ date, change }) => ({ change, x: xDate(date) }))
+    .filter(({ x }) => x >= left - 0.5 && x <= right + 0.5)
+    .sort((first, second) => first.x - second.x);
   const signsOnly = placed.some(({ x }, index) => index > 0 && x - placed[index - 1].x < DECISION_NUMBER_SPACE);
   const top = bottom + below;
-  svg.attributes["data-decision-text"] = signsOnly ? "signs" : "numbers";
+  svg.attributes[DECISION_TEXT] = signsOnly ? "signs" : "numbers";
   placed.forEach(({ change, x }) => {
     svg.children.push(shape("line", { x1: x, x2: x, y1: top, y2: top + 6, stroke: "var(--d-neutral)" }));
     const text = signsOnly ? decisionSign(change) : signedPoints(change);

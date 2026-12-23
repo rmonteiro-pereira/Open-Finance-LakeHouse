@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ChanceBar, ChangeBars, Chart } from "./chart";
+import { ChanceBar, ChangeBars, Chart, DecisionKey } from "./chart";
 
 const line = {
   key: "taxa",
@@ -43,6 +43,13 @@ test("change bars reserve their least height, and say when there is nothing to c
   const written = (changes) => renderToStaticMarkup(createElement(ChangeBars, { ...settings, changes }));
   expect(written([["2027-01-01", 12]])).toContain("--plot-height:210px;--phone-plot-height:210px");
   expect(written([])).toContain("Sem cotação coincidente para comparar.");
+});
+
+test("the key of the decisions has one text for changes and one for signs, after what the page adds", () => {
+  const html = renderToStaticMarkup(createElement(DecisionKey, null, "curva invertida. "));
+  expect(html).toContain(">curva invertida. Marcas no pé: Copom. <span");
+  expect(html).toContain('<span data-key="signs">▲ subiu, ▼ caiu, – manteve. A mudança em pontos-base aparece ao apontar a data.</span>');
+  expect(html).toContain('<span data-key="numbers">Mudança da Selic em pontos-base.</span>');
 });
 
 test("a chance bar keeps to its track, and says nothing about a missing chance", () => {
