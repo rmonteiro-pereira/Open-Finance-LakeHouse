@@ -74,9 +74,10 @@ def test_every_mart_declares_inputs_known_to_the_registry(registry):
 
 
 def test_a_snapshot_never_names_an_unreleased_mart_although_its_licence_is_open(
-    con, tmp_path, registry
+    con, tmp_path, registry, monkeypatch
 ):
     assert UNRELEASED_MARTS <= set(MODELS)
+    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset({"mart_treasury_curve_terms"}))
     assert mart_tier("mart_treasury_curve_terms", registry) == "open"
     con.execute("CREATE TABLE mart_treasury_curve_terms AS SELECT DATE '2026-12-09' AS trade_date")
     _publish(con, tmp_path, registry, run_id="r1")

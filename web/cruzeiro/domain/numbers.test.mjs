@@ -13,8 +13,11 @@ import {
   periodStart,
   roundAxis,
   shiftMonths,
+  shortDateLabel,
+  signedPoints as pointsWithSign,
   yearTotal,
   basisPointChange,
+  basisPointDifference,
   basisPointText,
   basisPointUnit,
   priceText,
@@ -257,6 +260,19 @@ test("a change in basis points is rounded from the published decimals, with halv
   expect(Object.is(basisPointChange(1, 1.0049), 0)).toBe(true);
   expect(basisPointChange(null, 1)).toBeNull();
   expect(basisPointChange(1, undefined)).toBeNull();
+});
+
+test("a difference keeps its decimals without binary noise, and its halves round away from zero", () => {
+  expect(basisPointDifference(12.345, 12.22)).toBe(12.5);
+  expect(basisPointDifference(12.22, 12.345)).toBe(-12.5);
+  expect([12.5, -12.5, 0.5, -0.5, -0.49].map(pointsWithSign)).toEqual(["+13", "−13", "+1", "−1", "0"]);
+  expect(basisPointText(-0.5)).toBe("−1 ponto-base");
+  expect(basisPointDifference(null, 1)).toBeNull();
+  expect(basisPointDifference(1, undefined)).toBeNull();
+});
+
+test("the short date keeps the day, the month and two digits of the year", () => {
+  expect(shortDateLabel("2026-12-18")).toBe("18/12/26");
 });
 
 test("a rate that is not a number gives no change", () => {

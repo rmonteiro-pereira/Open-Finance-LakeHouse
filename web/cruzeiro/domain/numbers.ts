@@ -136,9 +136,13 @@ export function formatValue(unit: string, value: number | null | undefined, digi
 export function withMinusSign(text: string): string {
   return text.replace(/-(?=\d)/, "−");
 }
+/** A change in basis points without its decimals. Halves go away from zero, so a rise and a fall round alike. */
+export function wholePoints(change: number): number {
+  return Math.sign(change) * Math.round(Math.abs(change)) || 0;
+}
 /** A change in whole basis points with its sign: "+25", "−25" or "0". */
 export function signedPoints(change: number): string {
-  const rounded = Math.round(change) || 0;
+  const rounded = wholePoints(change);
   return (rounded > 0 ? "+" : "") + withMinusSign(number(rounded, 0));
 }
 function powerOfTen(exponent: number): bigint {
@@ -170,6 +174,14 @@ export function basisPointChange(current: number | null | undefined, previous: n
   const rounded = Number((size * two + unitsPerPoint) / (unitsPerPoint * two));
   return isFall && rounded ? -rounded : rounded;
 }
+/**
+ * The change between two rates in basis points with its decimals, for a drawing or for a further subtraction, or null without both rates.
+ * Four decimals clear the noise of the binary subtraction, which could otherwise put a half on the wrong side.
+ */
+export function basisPointDifference(current: number | null | undefined, previous: number | null | undefined): number | null {
+  if (current == null || previous == null) return null;
+  return Number(((current - previous) * 100).toFixed(4));
+}
 /** "ponto-base" for one, "pontos-base" for every other count. */
 export function basisPointUnit(points: number): string {
   return Math.abs(points) === 1 ? "ponto-base" : "pontos-base";
@@ -177,7 +189,7 @@ export function basisPointUnit(points: number): string {
 /** A change in basis points in words: "+25 pontos-base", "−1 ponto-base" or "sem dado". */
 export function basisPointText(change: number | null | undefined): string {
   if (change == null || !Number.isFinite(change)) return "sem dado";
-  return `${signedPoints(change)} ${basisPointUnit(Math.round(change))}`;
+  return `${signedPoints(change)} ${basisPointUnit(wholePoints(change))}`;
 }
 /** A yearly rate in words, or "sem dado". */
 export function rateText(rate: number | null | undefined): string {
@@ -197,6 +209,10 @@ export function formatChange(value: number | null, points = true): string {
 /** Date label independent of the viewer's timezone. */
 export function dateLabel(date: string | null | undefined): string {
   return date ? date.slice(0, 10).split("-").reverse().join("/") : "sem data";
+}
+/** The same date with a two-digit year, for tables and chips: "18/12/26". */
+export function shortDateLabel(date: string): string {
+  return dateLabel(date).slice(0, 6) + date.slice(2, 4);
 }
 
 /** Decimal places needed to distinguish ticks after a unit scale, without trailing zeros. */

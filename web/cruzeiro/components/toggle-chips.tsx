@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { toggledChoice } from "../domain/rate-page-query";
-import { dateLabel } from "../domain/numbers";
+import { shortDateLabel } from "../domain/numbers";
 import { useUrlField } from "./url-controls";
 
 /** A chip that turns one line of a chart on or off. */
@@ -31,11 +31,6 @@ type ChipGroupProps = {
   children?: ReactNode;
 };
 
-/** Day written with a two-digit year, as the chips show it. */
-function shortDayLabel(day: string): string {
-  return dateLabel(day).slice(0, 6) + day.slice(2, 4);
-}
-
 /** Chips for lines the browser already holds: the caller keeps which ones are on. */
 export function ToggleChips({ label, chips, id, children, onToggle }: ChipGroupProps & { onToggle: (value: string) => void }) {
   return (
@@ -52,7 +47,7 @@ export function ToggleChips({ label, chips, id, children, onToggle }: ChipGroupP
         >
           {chip.sample}
           {chip.label}
-          {chip.day && <time dateTime={chip.day}>{shortDayLabel(chip.day)}</time>}
+          {chip.day && <time dateTime={chip.day}>{shortDateLabel(chip.day)}</time>}
         </button>
       ))}
       {children}

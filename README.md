@@ -223,7 +223,7 @@ inflation at 1, 2, 3, 4, 5, 7 and 10 years, with the date of each term; a term n
 `mart_treasury_bond_daily` has every bond with its business days to maturity, the curve it is drawn on (`drawn_on_curve`), the implied inflation and
 forward rate at its maturity, and the day it was first quoted. Both hold Tesouro Direto rows only, never ANBIMA, and start on
 2021-09-13: from that day the published prices count business days from the trade date, and before it one day less.
-`mart_treasury_bond_daily` is an open file of the public snapshot, sorted by day. `mart_treasury_curve_terms` is not in it yet (`UNRELEASED_MARTS` in [`ofl/publish.py`](ofl/publish.py)).
+Both are open files of the public snapshot, sorted by day.
 
 Two private marts carry the same curves from B3's futures, computed in [`ofl/rate_futures_curve.py`](ofl/rate_futures_curve.py):
 nominal from DI1 and real from DAP. `mart_rate_futures_curve_terms` has the same columns as the Tesouro terms, and a day without

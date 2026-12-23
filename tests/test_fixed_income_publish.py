@@ -20,6 +20,7 @@ FLOW_MART = "mart_treasury_flow_daily"
 TRADE_MART = "mart_bond_secondary_daily"
 BOND_DAY_MART = "mart_treasury_bond_daily"
 DECISION_MART = "mart_copom_decisions"
+CURVE_TERM_MART = "mart_treasury_curve_terms"
 
 
 @pytest.fixture
@@ -249,8 +250,32 @@ def test_the_bond_days_and_the_decisions_are_open_files_with_their_credit(con, t
     assert _entry(manifest, DECISION_MART)["max_date"] == "2026-12-09"
 
 
+def _create_curve_terms(con, days=2):
+    con.execute(f"""
+        CREATE OR REPLACE TABLE {CURVE_TERM_MART} AS SELECT
+            DATE '2021-09-13' + day::INTEGER AS trade_date, years::INTEGER AS term_years,
+            DATE '2030-01-01' AS term_date, 10.5 AS nominal_rate, 5.5 AS real_rate,
+            4.7 AS implied_inflation
+        FROM range({days}) days(day), (VALUES (1), (2), (3), (4), (5), (7), (10)) terms(years)
+        ORDER BY day DESC, years DESC
+    """)
+
+
+def test_the_curve_terms_are_an_open_file_in_the_order_of_their_days(con, tmp_path, registry):
+    _create_curve_terms(con, days=1200)
+    entry = _entry(_publish(con, tmp_path, registry), CURVE_TERM_MART)
+
+    assert (entry["redistribution"], entry["download"]) == ("open", True)
+    assert entry["inputs"] == ["tesouro_direto"]
+    assert entry["attribution"]["tesouro_direto"]["license"] == ODBL
+    path = str(tmp_path / entry["path"])
+    rows = con.execute("SELECT trade_date, term_years FROM read_parquet(?)", [path]).fetchall()
+    assert rows == sorted(rows)
+    assert len(rows) == 1200 * 7
+
+
 def test_no_anbima_or_b3_series_feeds_the_released_marts(registry):
-    for name in (BOND_DAY_MART, DECISION_MART):
+    for name in (BOND_DAY_MART, DECISION_MART, CURVE_TERM_MART):
         handlers = {registry.series[key].handler for key in MART_INPUTS[name]}
         assert not any("anbima" in handler or "b3" in handler for handler in handlers)
         assert name not in SITE_SLICES
@@ -290,11 +315,13 @@ def test_releasing_the_new_marts_changes_no_other_file(con, tmp_path, registry):
     before = _publish(con, tmp_path / "before", registry)
     _create_bond_days(con)
     _create_decisions(con)
+    _create_curve_terms(con)
     after = _publish(con, tmp_path / "after", registry)
 
     assert {mart["name"] for mart in after["marts"]} - {mart["name"] for mart in before["marts"]} == {
         BOND_DAY_MART,
         DECISION_MART,
+        CURVE_TERM_MART,
     }
     for entry in before["marts"]:
         assert _entry(after, entry["name"]) == entry

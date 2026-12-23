@@ -79,6 +79,7 @@ ROW_LAYOUTS: dict[str, RowLayout] = {
     "mart_yield_curve_by_day": RowLayout("date, bond_key", TREASURY_ROW_GROUP_SIZE),
     "mart_treasury_flow_daily": RowLayout("bond_key, date", TREASURY_ROW_GROUP_SIZE),
     "mart_treasury_bond_daily": RowLayout("trade_date, bond_key", TREASURY_ROW_GROUP_SIZE),
+    "mart_treasury_curve_terms": RowLayout("trade_date, term_years", TREASURY_ROW_GROUP_SIZE),
     "mart_copom_decisions": RowLayout("meeting_date", TREASURY_ROW_GROUP_SIZE),
 }
 
@@ -120,7 +121,6 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
 # Taking the `mart_rate_futures_*` pair out of this set publishes no row: their B3 input keeps them private.
 UNRELEASED_MARTS = frozenset(
     {
-        "mart_treasury_curve_terms",
         "mart_rate_futures_curve_terms",
         "mart_rate_futures_daily",
     }
