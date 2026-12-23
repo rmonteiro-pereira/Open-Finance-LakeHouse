@@ -1,13 +1,15 @@
 // The interest rate curves of each source, for the curve page. Every read names one immutable release.
 import { cacheLife } from "next/cache";
-import { connection } from "next/server";
 import type { InstrumentDay } from "../cruzeiro/domain/curve-history";
-import { chosenPoint, openingPages, openingSource, pointsOfEveryDay, type PageDays } from "../cruzeiro/domain/curve-query";
+import { chosenPoint, openingPages, openingSource, pointsOfEveryDay } from "../cruzeiro/domain/curve-query";
 import { SLOPE_NAMES, slopeOn, type SlopeName } from "../cruzeiro/domain/curve-slope";
 import { CURVE_NAMES, CURVE_SOURCES, curveOnDays, type CurveDay, type CurveName, type CurveSource } from "../cruzeiro/domain/rate-curve";
 import { CURVE_TABLES, type DatedTerm } from "../cruzeiro/domain/rate-curve-rows";
+import type { PageDays } from "../cruzeiro/domain/rate-page-query";
 import { getCopomDecisionsAt } from "./copom-decisions";
-import { getLatestManifestPath, readPublishedTable } from "./snapshot";
+import { FAILED_READ_LIFE, readOrNull } from "./failed-read";
+import { preparedOrLatestPath, preparedReleasePath } from "./release-path";
+import { readPublishedTable } from "./snapshot";
 import { getTreasuryHistoryAt, treasuryHistory } from "./treasury-prices";
 
 /** The published days of a source, the slopes of its curve on each of them, and on how many the real curve is missing. */
@@ -16,39 +18,17 @@ export type CurveRelease = { days: string[]; slopes: Record<SlopeName, (number |
 export type CurveSourceRelease = CurveRelease & { hasFailed: boolean };
 const NO_DAYS: CurveRelease = { days: [], slopes: { "1-2": [], "2-5": [], "5-10": [] }, daysWithoutReal: 0 };
 
-/**
- * How long a failed read is kept, in seconds. A lasting bad row is then read and logged once in ten minutes and not at each request.
- * The entry also expires after that time. With the day of the `snapshot` profile, a page with few visitors would go on showing a failure that had passed.
- */
-const FAILED_READ_LIFE = { stale: 30, revalidate: 600, expire: 600 };
+type FailedCurveRead = { manifestPath: string; source?: CurveSource; part: "release" | "day" | "history" | "decisions"; key?: string };
 
-type FailedRead = { manifestPath: string; source?: CurveSource; part: "release" | "day" | "history" | "decisions"; key?: string };
-
-function logFailedRead({ source, ...read }: FailedRead, error: unknown): void {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(JSON.stringify({ level: "error", source: "snapshot", event: "curve_source_unavailable", curveSource: source, ...read, error: message }));
-}
-
-/**
- * Read a table, or log the failure and give null. A cached function has to call it inside itself:
- * in production, an error that leaves a cached function loses its message. Only the read belongs in here, so that a mistake in a calculation still shows.
- */
-async function readOrNull<Value>(read: () => Promise<Value>, about: FailedRead): Promise<Value | null> {
-  try {
-    return await read();
-  } catch (error) {
-    logFailedRead(about, error);
-    return null;
-  }
+/** Read a table, or log which one failed and give null. The decisions belong to no source. */
+function readCurveOrNull<Value>(read: () => Promise<Value>, { source, ...about }: FailedCurveRead): Promise<Value | null> {
+  return readOrNull(read, { event: "curve_source_unavailable", curveSource: source, ...about });
 }
 
 async function currentCurvePath(): Promise<string> {
   "use cache";
   cacheLife("snapshot");
-  const path = await getLatestManifestPath();
-  // An error keeps the previous release in its place while the cache still has it.
-  if (!(await prepareRelease(path))) throw new Error(`The curve page of ${path} could not be read.`);
-  return path;
+  return preparedReleasePath(prepareRelease);
 }
 
 /**
@@ -85,7 +65,7 @@ function openingKeys(pages: PageDays[], known: Map<string, CurveDay>, curve: Cur
 
 /** Read the Copom decisions, which the page draws in both sources, and say whether they could be read. */
 async function prepareDecisions(manifestPath: string): Promise<boolean> {
-  const decisions = await readOrNull(() => getCopomDecisionsAt(manifestPath), { manifestPath, part: "decisions" });
+  const decisions = await readCurveOrNull(() => getCopomDecisionsAt(manifestPath), { manifestPath, part: "decisions" });
   return decisions !== null;
 }
 
@@ -114,14 +94,7 @@ async function prepareRelease(manifestPath: string): Promise<boolean> {
  * The warm-up visits the page when the server starts, and then at intervals, so that a new release is noticed and read without a visitor.
  */
 export async function getCurveReleasePath(): Promise<string> {
-  await connection();
-  try {
-    return await currentCurvePath();
-  } catch {
-    // The error arrives only when the cache has no previous release to give, as after a restart. What failed is already in the log.
-    // The page then opens on the latest release, and shows what it can of it.
-    return getLatestManifestPath();
-  }
+  return preparedOrLatestPath(currentCurvePath);
 }
 
 /** The days and slopes of every source. One that cannot be read counts as empty, so that a bad row in one never takes the other off the page. */
@@ -143,7 +116,7 @@ function termsByDay(terms: DatedTerm[]): CurveDay[] {
 export async function getCurveReleaseAt(manifestPath: string, source: CurveSource): Promise<CurveSourceRelease> {
   "use cache";
   cacheLife("max");
-  const terms = await readOrNull(() => readPublishedTable(manifestPath, CURVE_TABLES[source].terms), { manifestPath, source, part: "release" });
+  const terms = await readCurveOrNull(() => readPublishedTable(manifestPath, CURVE_TABLES[source].terms), { manifestPath, source, part: "release" });
   if (terms === null) {
     cacheLife(FAILED_READ_LIFE);
     return { ...NO_DAYS, hasFailed: true };
@@ -161,7 +134,7 @@ export async function getCurveDayAt(manifestPath: string, source: CurveSource, d
   const tables = CURVE_TABLES[source];
   const filter = { column: "trade_date", value: new Date(day) } as const;
   const readTables = () => Promise.all([readPublishedTable(manifestPath, tables.terms, filter), readPublishedTable(manifestPath, tables.instruments, filter)]);
-  const rows = await readOrNull(readTables, { manifestPath, source, part: "day", key: day });
+  const rows = await readCurveOrNull(readTables, { manifestPath, source, part: "day", key: day });
   if (rows === null) {
     cacheLife(FAILED_READ_LIFE);
     return null;
@@ -178,7 +151,7 @@ export async function getCurveDayAt(manifestPath: string, source: CurveSource, d
 export async function getCurveHistoryAt(manifestPath: string, source: CurveSource, curve: CurveName, key: string): Promise<InstrumentDay[] | null> {
   if (source !== "tesouro" || curve === "implied") return getInstrumentHistoryAt(manifestPath, source, key);
   // This entry is cached elsewhere, so in production its error arrives without a message. Next logs the original beside it.
-  const packed = await readOrNull(() => getTreasuryHistoryAt(manifestPath, key), { manifestPath, source, part: "history", key });
+  const packed = await readCurveOrNull(() => getTreasuryHistoryAt(manifestPath, key), { manifestPath, source, part: "history", key });
   if (packed === null) return null;
   return treasuryHistory(packed, key).quotes.flatMap(({ date, yield: rate }): InstrumentDay[] => (rate === null ? [] : [[date, rate, null, null]]));
 }
@@ -188,7 +161,7 @@ async function getInstrumentHistoryAt(manifestPath: string, source: CurveSource,
   "use cache";
   cacheLife("max");
   const { instruments, keyColumn } = CURVE_TABLES[source];
-  const rows = await readOrNull(() => readPublishedTable(manifestPath, instruments, { column: keyColumn, value: key }), { manifestPath, source, part: "history", key });
+  const rows = await readCurveOrNull(() => readPublishedTable(manifestPath, instruments, { column: keyColumn, value: key }), { manifestPath, source, part: "history", key });
   if (rows === null) {
     cacheLife(FAILED_READ_LIFE);
     return null;

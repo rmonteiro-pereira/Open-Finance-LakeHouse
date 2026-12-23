@@ -215,3 +215,16 @@ export function comparedDays(day: string, distances: number[], pinned: string[],
   const earlier = distances.flatMap((distance) => publishedDayBefore(day, distance, publishedDays) ?? []);
   return [...new Set([day, ...earlier, ...pinned])].slice(0, MAX_COMPARED_DAYS);
 }
+
+/** The days compared on the chart of a page, and every day that the page has to read. */
+export type PageDays = { compared: string[]; all: string[] };
+
+/**
+ * The days of a page. `chart` has what the reader compares there, or is null when the chart shows one day. `otherDistances` are the calendar days back
+ * that the rest of the page compares with. The preparation of a release and the page both come here, so that a visitor finds what was prepared.
+ */
+export function pageDays(day: string, chart: { distances: string[]; pinned: string[] } | null, otherDistances: number[], publishedDays: string[]): PageDays {
+  const compared = chart ? comparedDays(day, chart.distances.map(Number), chart.pinned, publishedDays) : [day];
+  const earlier = otherDistances.flatMap((distance) => publishedDayBefore(day, distance, publishedDays) ?? []);
+  return { compared, all: [...new Set([...compared, ...earlier])] };
+}
