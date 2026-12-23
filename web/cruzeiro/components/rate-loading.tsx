@@ -49,15 +49,15 @@ export function LoadingControls({ id, children }: { id?: string; children: React
   );
 }
 
-/** The day control inside `LoadingControls`. */
-export function LoadingDay() {
+/** The day control inside `LoadingControls`. A page that shows it in two places gives the second another id, as `DayControl` does. */
+export function LoadingDay({ id = "day" }: { id?: string }) {
   return (
     <div className="control">
       <span>
         <LoadingText>Dia</LoadingText>
       </span>
       <LoadingButton>←</LoadingButton>
-      <input id="day" type="text" disabled />
+      <input id={id} type="text" disabled />
       <LoadingButton>→</LoadingButton>
       <LoadingButton>Último dia</LoadingButton>
     </div>
