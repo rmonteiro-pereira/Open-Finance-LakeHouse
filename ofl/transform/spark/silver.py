@@ -32,7 +32,14 @@ _DAILY_RESERVES_SGS_ID = 13621
 
 
 def _reserves_snapshot_complete(frame: DataFrame, series: Series) -> bool:
-    """Accept only a nonempty, fully landed daily reserves snapshot."""
+    """Accept only a nonempty daily reserves table whose newest load landed in full.
+
+    Older loads may still hold days that the source did not send again, because bronze keeps them. Each row must come
+    from a complete daily snapshot, but only the newest load can match its own row count.
+
+    A snapshot that brings a stored day without its value is refused here as a whole. Bronze keeps the stored row in
+    place of the empty one, so the newest load has fewer rows than it announced, and silver stays as it was.
+    """
     from pyspark.sql import functions as F  # noqa: PLC0415 - Spark is an optional runtime.
 
     required = {"sgs_id", "snapshot_complete", "snapshot_rows"}
@@ -42,22 +49,22 @@ def _reserves_snapshot_complete(frame: DataFrame, series: Series) -> bool:
         or not required <= set(frame.columns)
     ):
         return False
-    rows = frame.count()
-    if not rows:
+    newest_load = frame.orderBy(F.col("ingested_at").desc()).select("load_id", "snapshot_rows").first()
+    if newest_load is None:
         return False
     valid = (
         (F.col("series_id") == series.key)
         & (F.col("source") == "bacen_sgs")
         & (F.col("sgs_id") == _DAILY_RESERVES_SGS_ID)
         & F.col("snapshot_complete")
-        & (F.col("snapshot_rows") == rows)
         & F.col("date").isNotNull()
         & F.col("value").isNotNull()
         & F.col("load_id").isNotNull()
     )
     if frame.filter(~F.coalesce(valid, F.lit(False))).limit(1).count():
         return False
-    return frame.select("load_id").distinct().count() == 1
+    landed_rows = frame.filter(F.col("load_id") == newest_load.load_id).count()
+    return landed_rows == newest_load.snapshot_rows
 
 
 def _read_bronze_observations(spark: "SparkSession", reg: Registry) -> "DataFrame | None":
