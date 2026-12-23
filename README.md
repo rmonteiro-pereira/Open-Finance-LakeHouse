@@ -911,8 +911,10 @@ The parts that make this behave like a system rather than a set of scripts:
   compared with B3's trading days (`ofl/b3_trading_days.py`), and each must have DI1, DAP and CPM. The gauge
   `ofl_missing_trading_days` counts what lacks, with the first and last dates beside it as
   `ofl_missing_trading_days_first_timestamp_seconds` and `..._last_timestamp_seconds`. The alert service needs
-  the rule `max by (series) (ofl_missing_trading_days) > 0`. The labels never change while a gap lasts, so one
-  gap is one alert, and it clears by itself once the days are stored. The task stays green. A day is due only
+  the rule `max by (series) (ofl_missing_trading_days) > 0`. All open gaps of a series share that one alert,
+  which clears by itself once every missing day is stored or listed as absent at B3. A gap that grows while an
+  older one is open needs one more notice: the sender decides it, by keeping the largest count already
+  announced. The task stays green. A day is due only
   after the next session has ended, because B3 does not say when its files come out. Nothing is loaded again
   by itself: the log line `b3_missing_days` gives the command, such as
   `OFL_B3_WINDOW=2026-10-19..2026-12-02 ofl ingest --series b3_deriv_quotes`. A day that B3's own file lacks

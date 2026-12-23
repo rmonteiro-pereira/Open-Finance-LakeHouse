@@ -4,6 +4,10 @@
 # alert for each missing one. A day listed here raises none. Add a day only after opening B3's file for it: a day
 # that was merely not collected is loaded again with OFL_B3_WINDOW instead.
 #
+# A holiday created by a new law: ofl/business_calendar.py does not know it yet, so the day would alert. List it
+# here for each B3 file, without a contract_group and with the law as the reason. Take the entry out in the change
+# that corrects the calendar: from then on it is not a trading day, and this file is refused while it lists one.
+#
 #   file           : the B3 file name, as in `file:` of the series in registry.yml
 #   contract_group : how the symbols of the missing contracts start; leave it out when B3 gave no file that day
 #   reason         : what was seen, and the cause when it is known

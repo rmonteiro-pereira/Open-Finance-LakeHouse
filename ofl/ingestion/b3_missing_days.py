@@ -58,9 +58,11 @@ def find_missing_days(
     absences: list[KnownAbsence],
 ) -> list[MissingDay]:
     """Compare the stored ``date`` and ``symbol`` pairs with the expected days, leaving out the known absences."""
-    stored_days = set(stored["date"].to_list())
+    stored_days = set(stored["date"].unique().to_list())
     days_of_group = {
-        group: set(stored.filter(pl.col("symbol").str.starts_with(group))["date"].to_list())
+        group: set(
+            stored.filter(pl.col("symbol").str.starts_with(group))["date"].unique().to_list()
+        )
         for group in contract_groups
     }
     known = {(day, absence.contract_group) for absence in absences for day in absence.days}
