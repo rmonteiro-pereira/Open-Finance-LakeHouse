@@ -1,6 +1,7 @@
 import { field, type Query } from "./query";
+import type { HistoryPeriod } from "./rate-history";
 import { parseChoice, ratePageQuery, requestedList, type DaySelection, type RatePageQuery } from "./rate-page-query";
-import { BOND_PERIODS, type BondPeriod } from "./treasury-bond-history";
+import { BOND_PERIODS } from "./treasury-bond-history";
 import { bondType, BOND_TYPES, type BondType, type TreasuryBond } from "./treasury-bonds";
 import { COMPARISON_DISTANCES, type ComparisonDistance } from "./treasury-changes";
 import { defaultBond, type DayBond } from "./treasury-day";
@@ -10,11 +11,11 @@ export const MAX_COMPARED_BONDS = 4;
 /** The chosen bond takes one of the places. */
 export const MAX_OTHER_BONDS = MAX_COMPARED_BONDS - 1;
 
-const PERIODS = Object.keys(BOND_PERIODS) as BondPeriod[];
+const PERIODS = Object.keys(BOND_PERIODS) as HistoryPeriod[];
 const DISTANCES = COMPARISON_DISTANCES.map(([days]) => days);
 
 /** The choices of the bonds page that do not depend on the quotes of the day. */
-export type BondsChoices = { type: BondType; distance: ComparisonDistance; period: BondPeriod };
+export type BondsChoices = { type: BondType; distance: ComparisonDistance; period: HistoryPeriod };
 
 /** Read the choices in the address, each with the value the page opens with when it is absent or unknown. */
 export function readBondsChoices(query: Query): BondsChoices {

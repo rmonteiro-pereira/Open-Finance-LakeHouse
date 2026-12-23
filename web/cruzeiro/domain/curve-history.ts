@@ -1,12 +1,12 @@
-import { basisPointChange, basisPointText, dateLabel, rateText, shiftDays } from "./numbers";
+import { basisPointText, shiftDays } from "./numbers";
 import type { CurveName, CurveSource } from "./rate-curve";
+import { historySummaryItems, RATE_SUMMARY_TEXTS, type DailyValues, type HistoryPeriod, type SummaryItem, type SummaryTexts } from "./rate-history";
 
 /** The periods of the history of one maturity, in calendar days. */
-export const CURVE_PERIODS = { "1M": 30, "3M": 91, "6M": 182, "1A": 365, "2A": 730, "5A": 1826 } as const;
-export type CurvePeriod = keyof typeof CURVE_PERIODS;
+export const CURVE_PERIODS = { "1M": 30, "3M": 91, "6M": 182, "1A": 365, "2A": 730, "5A": 1826 } as const satisfies Record<HistoryPeriod, number>;
 
 /** The history of B3's futures is short, so its page does not offer the longest periods. */
-export const PERIODS_BY_SOURCE: Record<CurveSource, CurvePeriod[]> = {
+export const PERIODS_BY_SOURCE: Record<CurveSource, HistoryPeriod[]> = {
   di: ["1M", "3M", "6M", "1A"],
   tesouro: ["1M", "3M", "6M", "1A", "2A", "5A"],
 };
@@ -17,13 +17,11 @@ const SLOPE_HISTORY_DAYS = CURVE_PERIODS["5A"];
 /** One bond or contract on a day it was quoted, with the implied inflation at its maturity and the contracts traded. */
 export type InstrumentDay = [day: string, rate: number, impliedInflation: number | null, contracts: number | null];
 
-/** One value for each published day. Null is a day without data, which the chart leaves as a gap. */
-export type DailyValues = { days: string[]; values: (number | null)[] };
 /** The history of one maturity, with the contracts traded on each day when its rate is that of a contract. */
 export type DailyRates = DailyValues & { contracts?: (number | null)[] };
 
 /** The quotes of one instrument on every published day of a period that ends on a day. */
-export function maturityHistory(quotes: InstrumentDay[], curve: CurveName, publishedDays: string[], day: string, period: CurvePeriod): DailyRates {
+export function maturityHistory(quotes: InstrumentDay[], curve: CurveName, publishedDays: string[], day: string, period: HistoryPeriod): DailyRates {
   const firstDay = shiftDays(day, -CURVE_PERIODS[period]);
   const days = publishedDays.filter((published) => published >= firstDay && published <= day);
   const quoteByDay = new Map(quotes.map((quote) => [quote[0], quote]));
@@ -44,27 +42,10 @@ export function slopeHistory(publishedDays: string[], slopes: (number | null)[],
   return { days: publishedDays.slice(start, end), values: slopes.slice(start, end) };
 }
 
-/** One number of the line above a history chart of the curve. */
-export type CurveSummaryItem = { label: string; value: string; date?: string };
+// Slopes are already in basis points, so their change is a plain subtraction. Four decimals clear its binary noise.
+const SLOPE_SUMMARY_TEXTS: SummaryTexts = { written: basisPointText, change: (last, first) => basisPointText(Number((last - first).toFixed(4))) };
 
-/** How each kind of history writes a value and the change between two of them. */
-const SUMMARY_TEXTS = {
-  rate: { written: rateText, change: (last: number, first: number) => basisPointText(basisPointChange(last, first)) },
-  // Slopes are already in basis points, so their change is a plain subtraction. Four decimals clear its binary noise.
-  slope: { written: basisPointText, change: (last: number, first: number) => basisPointText(Number((last - first).toFixed(4))) },
-};
-
-/** The last, lowest and highest value and the change across the period, or nothing when no day has a value. */
-export function curveSummary({ days, values }: DailyValues, kind: keyof typeof SUMMARY_TEXTS): CurveSummaryItem[] {
-  const known = values.filter((value) => value !== null);
-  if (!known.length) return [];
-  const { written, change } = SUMMARY_TEXTS[kind];
-  const last = known[known.length - 1];
-  const lastDay = days[values.findLastIndex((value) => value !== null)];
-  return [
-    { label: "Última", value: written(last), date: dateLabel(lastDay) },
-    { label: "Menor", value: written(Math.min(...known)) },
-    { label: "Maior", value: written(Math.max(...known)) },
-    { label: "Variação", value: change(last, known[0]) },
-  ];
+/** The numbers above a history chart of the curve. The last one carries its day, because the page can be on a day without a value. */
+export function curveSummary(history: DailyValues, kind: "rate" | "slope"): SummaryItem[] {
+  return historySummaryItems(history, kind === "rate" ? RATE_SUMMARY_TEXTS : SLOPE_SUMMARY_TEXTS, { datesLastValue: true });
 }

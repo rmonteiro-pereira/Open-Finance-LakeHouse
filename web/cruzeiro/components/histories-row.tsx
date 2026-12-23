@@ -6,6 +6,7 @@ import { stepPoints, type ForwardStep } from "../domain/forward-steps";
 import { contractsNote } from "../domain/futures-contracts";
 import { rateText, shortDateLabel } from "../domain/numbers";
 import { CURVE_NAMES, type CurveName } from "../domain/rate-curve";
+import { dailyPoints, hasValues } from "../domain/rate-history";
 import { Chart } from "./chart";
 import type { ChartAnnotations, ChartLine, SiteColor } from "./chart-settings";
 import { useHistoryPlotHeights } from "./curve-card-heights";
@@ -13,7 +14,6 @@ import { curveChartMeasures, curveDateAxis } from "./curve-chart-measures";
 import { EmptyPlot } from "./empty-plot";
 import { LineSwatch } from "./line-swatch";
 import { MAIN_LINE_WIDTH, rateLineStyle } from "./rate-line-styles";
-import { dailyPoints } from "./slope-row";
 
 const DATE_AXIS = curveDateAxis(22);
 
@@ -44,7 +44,7 @@ function MaturityChart({ history, height, emptyReason }: { history: MaturityHist
     return { endLabels: { placement: "none" }, tooltipLines };
   }, [history, lines]);
   const measures = useMemo(() => curveChartMeasures(height, { top: 15, right: 12, bottom: 30, left: 52 }), [height]);
-  if (!history.values.some((value) => value !== null)) return <EmptyPlot reason={emptyReason} />;
+  if (!hasValues(history.values)) return <EmptyPlot reason={emptyReason} />;
   return <Chart title="Taxa do vencimento por dia" lines={lines} annotations={annotations} measures={measures} dateAxis={DATE_AXIS} legend={false} minusSign />;
 }
 

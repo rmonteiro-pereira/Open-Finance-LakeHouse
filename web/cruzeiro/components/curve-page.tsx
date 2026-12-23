@@ -18,11 +18,11 @@ import { CalculationNotes } from "./calculation-notes";
 import { CurveControls } from "./curve-controls";
 import { CurveDays } from "./curve-days";
 import { CurveNumbers } from "./curve-numbers";
-import { CurveSummary } from "./curve-summary";
 import { CurveTermsTable } from "./curve-terms-table";
 import { DayNotice, DayState, EmptyDay } from "./day-control";
 import { FuturesContracts } from "./futures-contracts";
 import { HistoriesRow } from "./histories-row";
+import { HistorySummary } from "./history-summary";
 import { MaturityChoice } from "./maturity-choice";
 import { RateScreen } from "./rate-screen";
 import { RateText } from "./rate-text";
@@ -33,6 +33,8 @@ import { UrlState } from "./url-controls";
 
 /** The comparison that the opening sentence and the forward rates use when the reader turned every one off. */
 const FALLBACK_DISTANCE: ComparisonDistance = "30";
+
+const NO_HISTORY = "Sem dado neste intervalo.";
 
 /** The chosen day with everything that its results are made of. */
 type CurveResults = {
@@ -82,7 +84,7 @@ function Slopes({ release, choices, day, dayBefore, decisions }: CurveResults & 
   return (
     <SlopeRow
       slopesCard={<SlopesCard chosen={choices.slope} day={day.day} columns={columns} firstDay={release.days[0]} />}
-      summary={<CurveSummary items={curveSummary(history, "slope")} />}
+      summary={<HistorySummary items={curveSummary(history, "slope")} emptyText={NO_HISTORY} />}
       history={history}
       isLongHistory={choices.source === "tesouro"}
       decisions={decisionMarks(decisions, history.days[0], day.day)}
@@ -102,7 +104,7 @@ async function Histories({ releasePath, release, choices, day, dayBefore, chosen
   const historyHeader = (
     <>
       <MaturityChoice curve={curve} points={curvePoints(day)[curve]} chosen={chosen} period={period} periods={PERIODS_BY_SOURCE[source]} />
-      <CurveSummary items={curveSummary(history, "rate")} />
+      <HistorySummary items={curveSummary(history, "rate")} emptyText={NO_HISTORY} />
     </>
   );
   return (

@@ -1,7 +1,8 @@
-import { PERIODS_BY_SOURCE, type CurvePeriod } from "./curve-history";
+import { PERIODS_BY_SOURCE } from "./curve-history";
 import { SLOPE_NAMES, type SlopeName } from "./curve-slope";
 import type { Query } from "./query";
 import { CURVE_NAMES, CURVE_SOURCES, type CurveName, type CurvePoint, type CurveSource } from "./rate-curve";
+import type { HistoryPeriod } from "./rate-history";
 import { parseChoice, parseChoiceList, ratePageQuery, requestedList, type DaySelection, type RatePageQuery } from "./rate-page-query";
 import { COMPARISON_DISTANCES, type ComparisonDistance } from "./treasury-changes";
 
@@ -20,7 +21,7 @@ export type CurveChoices = {
   view: CurveView;
   /** Calendar days back to each day compared, in the order they were turned on. */
   distances: ComparisonDistance[];
-  period: CurvePeriod;
+  period: HistoryPeriod;
   slope: SlopeName;
   /** The curve of the comparison between days and of the history of one maturity. */
   curve: CurveName;
