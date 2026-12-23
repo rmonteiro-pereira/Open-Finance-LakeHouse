@@ -157,7 +157,7 @@ export type AxisPosition = { key: string; name?: string; axisText?: string };
 
 /**
  * Places at equal distances, in this order. The points of the lines, the range and the day mark give the `key` of a place where they would give a date.
- * Every line needs a point at each named place, with NaN where it has no value. Dots, decisions and cycle marks need real dates and have no place on this axis.
+ * A place without a point has no value: the line has a gap there and the tooltip says so. Dots, decisions and cycle marks need real dates, and a chart with both is an error.
  */
 export type NamedPositions = AxisText & { kind: "positions"; positions: AxisPosition[] };
 

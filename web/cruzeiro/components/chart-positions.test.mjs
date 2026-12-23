@@ -8,7 +8,8 @@ const meetings = Array.from({ length: 12 }, (_, index) => ({ key: `R${index + 1}
 const positions = [{ key: "R7/2026" }, { key: "R8/2026" }, { key: "hoje" }, ...meetings];
 const dateAxis = { kind: "positions", positions, size: 9, below: 21, spacing: 46, phoneSpacing: 48 };
 const line = { unit: "percent", stepped: true, hideEndDot: true };
-const expected = meetings.map(({ key }, index) => [key, index === 3 ? NaN : 15 - index / 4]);
+/** The fourth meeting has no answer. */
+const expected = meetings.map(({ key }, index) => [key, 15 - index / 4]).filter((_, index) => index !== 3);
 const focus = { ...line, key: "focus", name: "Focus", points: [["hoje", 15], ...expected] };
 const decidedPoints = [
   ["R7/2026", 14.5],
@@ -59,6 +60,20 @@ test("the axis writes as many names as fit, with more space between them on a ph
   const phone = written(332).map((text) => text.attributes.x);
   expect(phone.length).toBeLessThan(12);
   phone.slice(1).forEach((x, index) => expect(x - phone[index]).toBeGreaterThanOrEqual(48));
+});
+
+test("a line has a gap at a place without a point, whatever the order of the points", () => {
+  const strokes = (points) => shapes(drawingOf({ lines: [{ ...focus, points }] }), "path").map((path) => path.attributes.d);
+  const [path] = strokes(focus.points);
+  expect(path.match(/M/g).length).toBe(2);
+  expect(strokes([...focus.points].reverse())).toEqual([path]);
+});
+
+test("marks that need real dates are an error on this axis", () => {
+  const mark = { date: "2027-01-01", value: 15, title: "", detail: "" };
+  const dots = [{ key: "a", date: "hoje", value: 15, name: "Hoje" }];
+  const changes = [{ marks: [mark] }, { lines: [{ ...focus, dots }] }, { annotations: { decisions: { marks: [], below: 2 } } }];
+  changes.forEach((change) => expect(() => drawingOf(change)).toThrow("need real dates"));
 });
 
 test("a point at a place that the axis does not have is an error that names it", () => {

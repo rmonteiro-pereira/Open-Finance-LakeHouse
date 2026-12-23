@@ -1,4 +1,5 @@
-import type { AxisPosition, ChoosePosition, SeriesChartSettings } from "./chart-settings";
+import type { Point } from "../domain/numbers";
+import type { AxisPosition, ChoosePosition, SeriesChartSettings, ValueRange } from "./chart-settings";
 
 const DAY = 86_400_000;
 
@@ -7,25 +8,49 @@ export function positionDay(index: number): string {
   return new Date(index * DAY).toISOString().slice(0, 10);
 }
 
-function dayByKey(positions: AxisPosition[]): (key: string) => string {
-  const days = new Map(positions.map(({ key }, index) => [key, positionDay(index)]));
-  return (key) => {
-    const day = days.get(key);
-    if (day === undefined) throw new Error(`The axis of this chart has no position "${key}"`);
-    return day;
-  };
+/** Every key has to be a place of the axis, because a value at an unknown place would vanish without a word. */
+function requirePlaces(keys: string[], positions: AxisPosition[]) {
+  const unknown = keys.find((key) => !positions.some((position) => position.key === key));
+  if (unknown !== undefined) throw new Error(`The axis of this chart has no position "${unknown}"`);
+}
+
+/** One point for each place, in the order of the axis. A place without a value has NaN, so that no line runs over it and no tooltip repeats the value before it. */
+function pointsAtEveryPlace(points: Point[], positions: AxisPosition[]): Point[] {
+  requirePlaces(
+    points.map(([key]) => key),
+    positions,
+  );
+  const values = new Map(points);
+  return positions.map(({ key }, index) => [positionDay(index), values.get(key) ?? NaN]);
+}
+
+function rangeAtEveryPlace({ points, stepped }: ValueRange, positions: AxisPosition[]): ValueRange {
+  const edge = (side: 1 | 2) =>
+    pointsAtEveryPlace(
+      points.map((point) => [point[0], point[side]]),
+      positions,
+    );
+  const highest = edge(2);
+  return { stepped, points: edge(1).map(([day, low], index) => [day, low, highest[index][1]]) };
 }
 
 /** Exchange the keys of a chart with named positions for the days that stand for them. Other charts stay as they are. */
 export function placeOnPositions(settings: SeriesChartSettings): SeriesChartSettings {
-  const { dateAxis, annotations } = settings;
+  const { dateAxis, lines, marks, annotations = {} } = settings;
   if (typeof dateAxis === "string" || dateAxis.kind !== "positions") return settings;
-  const dayOf = dayByKey(dateAxis.positions);
-  const lines = settings.lines.map((line) => ({ ...line, points: line.points.map(([key, value]) => [dayOf(key), value] as const) }));
-  const dayMark = annotations?.dayMark && { ...annotations.dayMark, date: dayOf(annotations.dayMark.date) };
-  const range = annotations?.valueRange;
-  const valueRange = range && { ...range, points: range.points.map(([key, low, high]) => [dayOf(key), low, high] as const) };
-  return { ...settings, lines, annotations: { ...annotations, dayMark, valueRange }, dateDomain: [positionDay(0), positionDay(dateAxis.positions.length - 1)] };
+  const { positions } = dateAxis;
+  if (marks.length || annotations.decisions || lines.some((line) => line.dots?.length)) {
+    throw new Error("Dots, decisions and cycle marks need real dates, and this chart has named positions");
+  }
+  const { dayMark, valueRange } = annotations;
+  if (dayMark) requirePlaces([dayMark.date], positions);
+  const placedAnnotations = {
+    ...annotations,
+    dayMark: dayMark && { ...dayMark, date: positionDay(positions.findIndex(({ key }) => key === dayMark.date)) },
+    valueRange: valueRange && rangeAtEveryPlace(valueRange, positions),
+  };
+  const placedLines = lines.map((line) => ({ ...line, points: pointsAtEveryPlace(line.points, positions) }));
+  return { ...settings, lines: placedLines, annotations: placedAnnotations, dateDomain: [positionDay(0), positionDay(positions.length - 1)] };
 }
 
 type PositionChoice = {
