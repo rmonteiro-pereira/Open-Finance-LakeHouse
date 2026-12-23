@@ -70,6 +70,8 @@ expect(opening.html).toContain('href="/renda-fixa/LTN%3A2028-01-01"');
 expect(opening.html).not.toContain('id="bond-cards"');
 expect(charts).toHaveLength(3);
 expect(charts[1].annotations.decisions.marks).toHaveLength(1);
+expect(charts[2].annotations.toldDecisions).toEqual(charts[1].annotations.decisions.marks);
+expect(opening.text).toContain("Decisões do Copom: sem dado antes de 17/12/2026.");
 expect(charts[1].annotations.tooltipLines).toEqual(charts[2].annotations.tooltipLines);
 expect(opening.html).not.toMatch(/anbima|snapshot|parquet/i);
 
@@ -81,6 +83,8 @@ expect(four.text).toContain("Máximo de quatro títulos. Tire um para acrescenta
 expect(four.html.match(/Tirar Prefixado/g)).toHaveLength(3);
 expect(charts[1].lines.map(({ name }) => name)).toEqual(["Prefixado 2032", "Prefixado 2028", "Prefixado 2029", "Prefixado 2031"]);
 expect(charts[1].legend).toBe(false);
+expect(four.html).toMatch(/<button type="button" id="add" aria-disabled="true" aria-describedby="limit">/);
+expect(four.html).not.toMatch(/<table(?![^>]*aria-labelledby)/);
 
 const single = await open({ type: "igpm" });
 expect(single.html).toContain('class="title-market single"');
@@ -111,4 +115,6 @@ hasNewMarts = false;
 const older = await open();
 expect(older.text).toContain("Dias úteis até esta data: sem dado.");
 expect(charts[1].annotations.decisions.marks).toEqual([]);
+expect(older.text).toContain("Decisões do Copom: sem dado.");
+expect(older.html).not.toContain('class="decision-key"');
 expect((await open({ type: "selic" })).text).toContain("Selic meta: sem dado de decisão anterior neste arquivo.");

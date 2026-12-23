@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { decisionMarks, isCopomDecisionMart, parseCopomDecisions, selicTargetSentence } from "./copom-decisions";
+import { decisionCoverageNote, decisionMarks, isCopomDecisionMart, parseCopomDecisions, selicTargetSentence } from "./copom-decisions";
 
 const decisions = parseCopomDecisions([
   { effective_date: new Date("2026-12-10"), selic_target: 13.75, previous_target: 13.75, in_force_since: new Date("2026-09-17") },
@@ -25,6 +25,12 @@ test("a chart marks the decisions between its dates on their first day in force"
   ]);
   expect(decisionMarks(decisions, "2026-09-18", "2026-12-09")).toEqual([]);
   expect(decisionMarks(decisions, "2020-01-01", "2020-12-31")).toEqual([]);
+});
+
+test("a chart that starts before the first known decision says so, and is silent when none is missing", () => {
+  expect(decisionCoverageNote(decisions, "2020-02-05")).toBe("Decisões do Copom: sem dado antes de 06/02/2020.");
+  expect(decisionCoverageNote(decisions, "2020-02-06")).toBe("");
+  expect(decisionCoverageNote([], "2026-01-01")).toBe("Decisões do Copom: sem dado.");
 });
 
 test("the decisions are read only from the open table of the central bank's target", () => {

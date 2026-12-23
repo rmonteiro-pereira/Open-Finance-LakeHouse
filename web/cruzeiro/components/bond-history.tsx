@@ -1,5 +1,5 @@
 import { getTreasuryHistoryAt, treasuryHistory } from "../../server/treasury-prices";
-import { decisionMarks, type CopomDecision } from "../domain/copom-decisions";
+import { decisionCoverageNote, decisionMarks, type CopomDecision } from "../domain/copom-decisions";
 import { bondDisplayName, type TreasuryBond } from "../domain/treasury-bonds";
 import {
   BOND_PERIODS,
@@ -64,6 +64,7 @@ export async function BondHistory({ releasePath, day, quoteDays, period, chosen,
   const histories = await Promise.all(keys.map(async (key) => quotesBetween(await readQuotes(releasePath, key), firstDay, day)));
   const compared: ComparedBond[] = keys.map((key, index) => ({ key, name: names[index], ...comparedBondSummary(histories[index]) }));
   const choices = sameTypeBonds.filter((bond) => bond.isQuoted && !keys.includes(bond.key)).map(({ key, name }): [string, string] => [key, name]);
+  const history = historyWindow(histories, quoteDays, firstDay, day);
   const rateHeader = (
     <>
       <h2>História da taxa</h2>
@@ -94,8 +95,9 @@ export async function BondHistory({ releasePath, day, quoteDays, period, chosen,
       </div>
       <BondHistoryCharts
         names={names}
-        history={historyWindow(histories, quoteDays, firstDay, day)}
-        decisions={decisionMarks(decisions, firstDay, day)}
+        history={history}
+        decisions={decisionMarks(decisions, history.days[0], day)}
+        decisionNote={decisionCoverageNote(decisions, history.days[0])}
         rateHeader={rateHeader}
         priceHeader={priceHeader}
         priceNote={priceNote(chosen)}

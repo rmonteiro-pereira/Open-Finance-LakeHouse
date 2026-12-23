@@ -9,6 +9,7 @@ import { Chart, DecisionKey } from "./chart";
 import type { ChartAnnotations, ChartLine, DecisionMark, TooltipLine } from "./chart-settings";
 import { createSharedMarker } from "./chart-shared-marker";
 import { RATE_DATE_AXIS, rateChartMeasures } from "./rate-chart-measures";
+import { RateText } from "./rate-text";
 
 /** The room for the names of the compared bonds, right of the plot. */
 const NAMES_GUTTER = 124;
@@ -19,6 +20,8 @@ type BondHistoryChartsProps = {
   names: string[];
   history: HistoryWindow;
   decisions: DecisionMark[];
+  /** Which decisions are not known, or an empty text. A period without any decision is told apart from one without data by this note. */
+  decisionNote: string;
   rateHeader: ReactNode;
   priceHeader: ReactNode;
   priceNote: string;
@@ -48,7 +51,7 @@ function readings(rates: ChartLine[], [price]: ChartLine[]): TooltipLine[] {
 }
 
 /** The rate and the price in two charts that read the same date together. */
-export function BondHistoryCharts({ names, history, decisions, rateHeader, priceHeader, priceNote }: BondHistoryChartsProps) {
+export function BondHistoryCharts({ names, history, decisions, decisionNote, rateHeader, priceHeader, priceNote }: BondHistoryChartsProps) {
   const rateCard = useRef<HTMLElement>(null);
   const priceCard = useRef<HTMLElement>(null);
   const [sharedMarker] = useState(createSharedMarker);
@@ -65,7 +68,7 @@ export function BondHistoryCharts({ names, history, decisions, rateHeader, price
     (): ChartAnnotations => ({ endLabels: { placement: isComparing ? "column" : "none" }, decisions: { marks: decisions, below: 30, detailFirst: true }, tooltipLines: chart.tooltipLines }),
     [isComparing, decisions, chart],
   );
-  const priceAnnotations = useMemo((): ChartAnnotations => ({ endLabels: { placement: "none" }, tooltipLines: chart.tooltipLines }), [chart]);
+  const priceAnnotations = useMemo((): ChartAnnotations => ({ endLabels: { placement: "none" }, toldDecisions: decisions, tooltipLines: chart.tooltipLines }), [decisions, chart]);
   const rateMeasures = useMemo(() => rateChartMeasures(isComparing ? 420 : 340, { top: 20, right: isComparing ? NAMES_GUTTER : PLAIN_GUTTER, bottom: 74, left: 54 }), [isComparing]);
   const priceMeasures = useMemo(() => rateChartMeasures(priceHeight, { top: 20, right: PLAIN_GUTTER, bottom: 36, left: 76 }), [priceHeight]);
   const shared = { dateDomain: chart.dateDomain, dateAxis: RATE_DATE_AXIS, sharedMarker, legend: false, minusSign: true };
@@ -77,7 +80,12 @@ export function BondHistoryCharts({ names, history, decisions, rateHeader, price
         {rateHeader}
         {hasRates ? <Chart title="Taxa de venda por dia" lines={chart.rates} annotations={rateAnnotations} measures={rateMeasures} {...shared} /> : missing}
         <p className="meta">Taxa de venda em % ao ano cotada em cada dia; não é rendimento passado. Espaços na linha são dias sem cotação.</p>
-        {hasRates && <DecisionKey />}
+        {hasRates && (decisions.length > 0 || !decisionNote) && <DecisionKey />}
+        {hasRates && decisionNote && (
+          <p className="meta">
+            <RateText>{decisionNote}</RateText>
+          </p>
+        )}
       </section>
       <section className="card" ref={priceCard}>
         {priceHeader}

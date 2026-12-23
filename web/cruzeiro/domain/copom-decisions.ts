@@ -35,6 +35,13 @@ export function selicTargetSentence(decisions: CopomDecision[], day: string): st
   return `Selic meta: ${rateText(decision.selic_target)}${since}, objetivo do Copom para a taxa básica.`;
 }
 
+/** What a chart that starts on a day does not know about the decisions, or an empty text when it knows all of them. */
+export function decisionCoverageNote(decisions: CopomDecision[], firstDay: string): string {
+  const [first] = decisions;
+  if (!first) return "Decisões do Copom: sem dado.";
+  return firstDay < first.effective_date ? `Decisões do Copom: sem dado antes de ${dateLabel(first.effective_date)}.` : "";
+}
+
 /** The decisions that came into force between two days, as a chart marks them. One without the rate before it has no change to show. */
 export function decisionMarks(decisions: CopomDecision[], firstDay: string, lastDay: string): DecisionMark[] {
   return decisions.flatMap(({ effective_date, selic_target, previous_target }) => {
