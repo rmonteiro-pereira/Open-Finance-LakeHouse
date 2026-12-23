@@ -32,6 +32,17 @@ test("a line takes its own colour, dash and width, and leaves a gap where a valu
   expect(path.attributes.d).not.toContain("NaN");
 });
 
+test("a dot that echoes the choice is as large as the chosen one, which stays the only one chosen", () => {
+  const dot = (key, date, changes) => ({ key, date, value: 1, name: key, ...changes });
+  const dotted = { ...line, dotRadius: 3, hideEndDot: true, dots: [dot("a", "2025-01-01"), dot("b", "2025-01-11"), dot("c", "2025-01-31", { echoesChoice: true })] };
+  const radii = shapes(drawingOf([dotted], { chosenDot: "a", endLabels: { placement: "none" } }), "circle").map(({ attributes }) => [attributes["data-dot"], attributes.r]);
+  expect(radii).toEqual([
+    ["a", 6],
+    ["b", 3],
+    ["c", 6],
+  ]);
+});
+
 test("a missing value reads as missing in the tooltip", () => {
   const { inspector } = drawingOf([line]);
   expect(inspector.describe(2)[1].text).toBe("Taxa inventada: sem dado");

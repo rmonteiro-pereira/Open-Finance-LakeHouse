@@ -3,7 +3,7 @@
 import { BOND_TYPES, BOND_TYPE_NAMES } from "../domain/treasury-bonds";
 import { BOND_PERIODS } from "../domain/treasury-bond-history";
 import { COMPARISON_DISTANCES } from "../domain/treasury-changes";
-import { LoadingControls, LoadingDay, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
+import { LoadingControls, LoadingDay, LoadingNote, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
 import { RateScreen } from "./rate-screen";
 
 /** The sample texts set the size of each bar. None of their digits reaches the page. */
@@ -71,14 +71,6 @@ function LoadingHeading({ children }: { children: string }) {
     <h2>
       <LoadingText>{children}</LoadingText>
     </h2>
-  );
-}
-
-function LoadingNote({ children }: { children: string }) {
-  return (
-    <p className="meta">
-      <LoadingText>{children}</LoadingText>
-    </p>
   );
 }
 

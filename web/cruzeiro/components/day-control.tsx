@@ -96,10 +96,13 @@ function DayArrow({ step, name, children }: { step: -1 | 1; name: string; childr
 export function DayControl({
   fieldName,
   placeholder,
+  id = "day",
 }: {
   /** Names the date field for a screen reader, for example "Dia da curva". */
   fieldName: string;
   placeholder?: string;
+  /** The id of the date field. A page that has the control in two places, of which one is hidden, gives the second another one. */
+  id?: string;
 }) {
   const { selection, dayField, type, readTyped, goTo } = useDayState();
   function readOnEnter(event: KeyboardEvent<HTMLInputElement>) {
@@ -112,7 +115,7 @@ export function DayControl({
         ←
       </DayArrow>
       <input
-        id="day"
+        id={id}
         type="text"
         inputMode="numeric"
         autoComplete="off"
@@ -128,7 +131,7 @@ export function DayControl({
       <DayArrow step={1} name="Dia seguinte">
         →
       </DayArrow>
-      <button type="button" id="last" onClick={() => goTo(selection.last)}>
+      <button type="button" id={id === "day" ? "last" : `${id}-last`} onClick={() => goTo(selection.last)}>
         Último dia
       </button>
     </div>

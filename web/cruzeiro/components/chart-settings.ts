@@ -17,6 +17,8 @@ export type ChartDot = {
   hollow?: boolean;
   /** An earlier value, joined to the dot by a stem that ends in a tick. */
   earlier?: number;
+  /** Drawn as large as the chosen dot: the same choice on another line of the chart. */
+  echoesChoice?: boolean;
   /** What the tooltip says about the dot, one text per line, in place of its name and value. The stem shows the earlier value; add it here when the tooltip should say it too. */
   details?: string[];
 };

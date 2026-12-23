@@ -198,7 +198,7 @@ export function drawDots(svg: Shape, dots: PlacedDot[], chosenDot?: string) {
       shape("circle", {
         cx: x,
         cy: y,
-        r: dot.key === chosenDot ? CHOSEN_DOT_RADIUS : radius,
+        r: dot.key === chosenDot || dot.echoesChoice ? CHOSEN_DOT_RADIUS : radius,
         fill: dot.hollow ? "var(--d-surface)" : line.color,
         stroke: line.color,
         "stroke-width": radius < 4 ? 1 : 2,

@@ -11,6 +11,15 @@ export function LoadingText({ children }: { children: string }) {
   );
 }
 
+/** A small line of text while it loads. */
+export function LoadingNote({ children }: { children: string }) {
+  return (
+    <p className="meta">
+      <LoadingText>{children}</LoadingText>
+    </p>
+  );
+}
+
 /** A grey block with the height of a chart, which may differ on the phone. */
 export function LoadingPlot({ height, phoneHeight = height }: { height: number; phoneHeight?: number }) {
   const style = { "--loading-plot-height": `${height}px`, "--loading-plot-phone-height": `${phoneHeight}px` } as CSSProperties;

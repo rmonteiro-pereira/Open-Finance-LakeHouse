@@ -10,9 +10,9 @@ const RATE_PAGES: { page: RatePage; label: string; href: string }[] = [
   { page: "titulos", label: "Títulos", href: "/renda-fixa/titulos" },
 ];
 
-/** The class that carries the styles of one page only. The curve page has none in the approved styles. */
+/** The class that carries the styles of one page only. */
 const PAGE_CLASSES: Record<RatePage, string> = {
-  curva: "curve-screen",
+  curva: "curve-screen curve-page",
   copom: "curve-screen copom-screen",
   titulos: "curve-screen titles-screen",
 };
