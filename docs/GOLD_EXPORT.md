@@ -5,25 +5,30 @@ local DuckDB database plus one parquet file per mart. It is a **read-only** cons
 of the lakehouse: it does not build the marts, and it never writes to the bucket.
 
 > TL;DR — `python tools/export_gold_duckdb.py` → `../_artifacts/ofl_gold.duckdb`
-> with the 12 `mart_*` tables inside. The artifact lives **outside the repo** and is
+> with 15 of the 17 `mart_*` tables inside. The artifact lives **outside the repo** and is
 > never committed.
 
 The artifact holds the private-tier marts too, including `mart_bond_secondary_daily` (BCB trades whose
 licence is still being checked), so it must not be shared or uploaded.
 
+The curves of B3's futures, `mart_rate_futures_curve_terms` and `mart_rate_futures_daily`, are for the screen only and stay
+out unless `--marts` names them. An artifact that holds them must not reach the agent or a browser.
+
 ---
 
 ## 1. What it does
 
-For each mart in `ofl.transform.gold.runner.MODELS` it runs
+For each mart in `ofl.transform.gold.runner.MODELS`, except those two, it runs
 `delta_scan('s3://<bucket>/gold/<mart>')` and materializes the result as a local
 table, then writes the same rows to a parquet sibling:
 
 ```
 _artifacts/
-├── ofl_gold.duckdb          # all marts as tables
+├── ofl_gold.duckdb          # the exported marts as tables
 ├── mart_bond_secondary_daily.parquet
 ├── mart_copom_decisions.parquet
+├── mart_di_curve_points.parquet
+├── mart_di_curve_slope.parquet
 ├── mart_equity_daily.parquet
 ├── mart_futures_curve.parquet
 ├── mart_fx.parquet
@@ -94,7 +99,7 @@ Useful flags:
 | Flag | Effect |
 |---|---|
 | `--out-dir PATH` | where to write (default: `<repo parent>/_artifacts`) |
-| `--marts mart_fx mart_yield_curve` | export a subset |
+| `--marts mart_fx mart_yield_curve` | export only these; the only way to export the `mart_rate_futures_*` pair |
 | `--no-parquet` | DuckDB file only |
 | `--strict` | exit non-zero if any requested mart is missing |
 

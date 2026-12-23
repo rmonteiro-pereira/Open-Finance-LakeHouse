@@ -73,6 +73,7 @@ holidays known on each trade date, and those rules already live in tested Python
 runner registers the result before the models run, so the marts remain SQL files with post-build checks, and no mart reads
 another because of it. The calculation starts on 2021-09-13 and took about 4 seconds of one CPU for 1,315 trade dates. If it cannot be done,
 the two marts that read it are left out with the alert of a failed check, and the rest of the build goes on.
+`ofl/rate_futures_curve.py` does the same for B3's DI1 and DAP futures, from `fact_derivatives_quote`.
 
 This is the shape both lanes already converged on — SQL files plus a thin runner, batch and
 streaming — and keeping one shape is worth more here than any framework's ecosystem.

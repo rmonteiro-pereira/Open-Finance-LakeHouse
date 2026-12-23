@@ -9,7 +9,15 @@ from pyarrow import parquet
 
 from ofl.attribution import attribution
 from ofl.cruzeiro.snapshot_contract import Manifest
-from ofl.publish import MART_INPUTS, UNRELEASED_MARTS, LocalTarget, PublishError, mart_tier, publish
+from ofl.publish import (
+    MART_INPUTS,
+    SITE_SLICES,
+    UNRELEASED_MARTS,
+    LocalTarget,
+    PublishError,
+    mart_tier,
+    publish,
+)
 from ofl.registry import load_registry
 from ofl.transform.gold.runner import MODELS
 
@@ -76,6 +84,26 @@ def test_a_snapshot_never_names_an_unreleased_mart_although_its_licence_is_open(
     assert [path for path in written if "mart_copom_decisions" in path.name] == []
     texts = [path.read_text() for path in written if path.suffix == ".json"]
     assert texts and not any("mart_copom_decisions" in text for text in texts)
+
+
+def test_the_curves_of_b3_futures_never_reach_a_snapshot(con, tmp_path, registry, monkeypatch):
+    futures_marts = ("mart_rate_futures_curve_terms", "mart_rate_futures_daily")
+    assert set(futures_marts) <= UNRELEASED_MARTS
+    for mart in futures_marts:
+        assert mart_tier(mart, registry) == "private"
+        assert mart not in SITE_SLICES
+        con.execute(f"CREATE TABLE {mart} AS SELECT DATE '2026-03-02' AS trade_date, 77.125 AS rate")
+    _publish(con, tmp_path / "unnamed", registry, run_id="r1")
+    # Naming them one day must still publish no row, because their source is private.
+    monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
+    manifest = _publish(con, tmp_path / "named", registry, run_id="r1")
+
+    for mart in futures_marts:
+        assert {"name": mart, "reason": "private"} in manifest["skipped"]
+        assert mart not in {entry["name"] for entry in manifest["marts"]}
+        assert list(tmp_path.rglob(f"{mart}*")) == []
+    texts = [path.read_text() for path in (tmp_path / "unnamed").rglob("*.json")]
+    assert texts and not any("rate_futures" in text for text in texts)
 
 
 def test_tiers_come_from_the_source_and_the_most_restrictive_wins(registry):

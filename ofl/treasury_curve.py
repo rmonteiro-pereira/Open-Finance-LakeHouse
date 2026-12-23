@@ -17,15 +17,18 @@ from dataclasses import dataclass
 from datetime import date
 from itertools import groupby
 from operator import attrgetter, itemgetter
-from typing import Any, Literal, NamedTuple
+from typing import Any, NamedTuple
 
 import polars as pl
 
 from ofl.bond_identity import bond_key, family_of_tesouro_product
-from ofl.business_calendar import add_business_days, business_days_between
+from ofl.business_calendar import business_days_between
 from ofl.interest_rate_curve import (
-    BUSINESS_DAYS_A_YEAR,
+    TERM_DAY_SCHEMA,
+    CurveName,
+    TermDay,
     Vertex,
+    fixed_terms,
     forward_rates,
     implied_inflation,
     implied_inflation_at,
@@ -35,8 +38,6 @@ from ofl.interest_rate_curve import (
 # Tesouro Direto prices give back the business days counted from the trade date only from this day on. Up to the
 # Friday before, they count one day less, so the terms used here would not be the ones behind the published rates.
 FIRST_TRADE_DATE = date(2021, 9, 13)
-
-FIXED_TERMS_IN_YEARS = (1, 2, 3, 4, 5, 7, 10)
 
 # The price of a bond about to mature moves its annual rate too much for it to be part of a curve.
 MINIMUM_CALENDAR_DAYS = 30
@@ -49,8 +50,6 @@ class CurveBonds:
     zero_coupon: str
     with_coupons: str
 
-
-CurveName = Literal["nominal", "real"]
 
 CURVE_BONDS: dict[CurveName, CurveBonds] = {
     "nominal": CurveBonds(zero_coupon="LTN", with_coupons="NTN-F"),
@@ -73,7 +72,7 @@ class BondQuote(NamedTuple):
 class BondDay(NamedTuple):
     """One bond on one trade date.
 
-    ``curve`` names the curve the bond is drawn on. ``implied_inflation`` is at the maturity of the bond, and
+    ``drawn_on_curve`` names the curve the bond is drawn on. ``implied_inflation`` is at the maturity of the bond, and
     ``forward_rate`` runs to it from the previous maturity of a fixed-rate bond without coupons, or from the
     trade date. Each is None when the bond has no such value.
     """
@@ -83,21 +82,10 @@ class BondDay(NamedTuple):
     maturity: date
     business_days: int
     rate: float
-    curve: CurveName | None
+    drawn_on_curve: CurveName | None
     implied_inflation: float | None
     forward_rate: float | None
     first_quote_date: date
-
-
-class TermDay(NamedTuple):
-    """The rates at one fixed term on one trade date, each None when no two bonds enclose the term."""
-
-    trade_date: date
-    term_years: int
-    term_date: date
-    nominal_rate: float | None
-    real_rate: float | None
-    implied_inflation: float | None
 
 
 class TreasuryCurveTables(NamedTuple):
@@ -111,19 +99,10 @@ _BOND_DAY_SCHEMA = {
     "maturity": pl.Date,
     "business_days": pl.Int32,
     "rate": pl.Float64,
-    "curve": pl.String,
+    "drawn_on_curve": pl.String,
     "implied_inflation": pl.Float64,
     "forward_rate": pl.Float64,
     "first_quote_date": pl.Date,
-}
-
-_TERM_DAY_SCHEMA = {
-    "trade_date": pl.Date,
-    "term_years": pl.Int32,
-    "term_date": pl.Date,
-    "nominal_rate": pl.Float64,
-    "real_rate": pl.Float64,
-    "implied_inflation": pl.Float64,
 }
 
 
@@ -185,16 +164,7 @@ class DayCurves:
     def terms(self, trade_date: date) -> Iterator[TermDay]:
         nominal_curve = self.vertices(CURVE_BONDS["nominal"].zero_coupon)
         real_curve = self.vertices(CURVE_BONDS["real"].zero_coupon)
-        for years in FIXED_TERMS_IN_YEARS:
-            days = years * BUSINESS_DAYS_A_YEAR
-            yield TermDay(
-                trade_date=trade_date,
-                term_years=years,
-                term_date=add_business_days(trade_date, days, known_on=trade_date),
-                nominal_rate=rate_at(nominal_curve, days),
-                real_rate=rate_at(real_curve, days),
-                implied_inflation=implied_inflation_at(nominal_curve, real_curve, days),
-            )
+        return fixed_terms(trade_date, nominal_curve, real_curve)
 
 
 def treasury_curve_tables(quotes: pl.DataFrame) -> TreasuryCurveTables:
@@ -217,7 +187,7 @@ def treasury_curve_tables(quotes: pl.DataFrame) -> TreasuryCurveTables:
             raise ValueError(f"no Tesouro curve can be computed for {trade_date}: {error}") from error
     return TreasuryCurveTables(
         pl.DataFrame(bond_days, schema=_BOND_DAY_SCHEMA, orient="row"),
-        pl.DataFrame(term_days, schema=_TERM_DAY_SCHEMA, orient="row"),
+        pl.DataFrame(term_days, schema=TERM_DAY_SCHEMA, orient="row"),
     )
 
 
@@ -252,7 +222,7 @@ def _bond_days(bonds: Sequence[BondQuote], curves: DayCurves) -> Iterator[BondDa
             maturity=bond.maturity,
             business_days=bond.business_days,
             rate=bond.rate,
-            curve=drawn_on.get(key),
+            drawn_on_curve=drawn_on.get(key),
             implied_inflation=implied.get(key),
             forward_rate=forwards.get(key),
             first_quote_date=bond.first_quote_date,

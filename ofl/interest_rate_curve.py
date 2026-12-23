@@ -12,15 +12,20 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_left
-from collections.abc import Sequence, Set
+from collections.abc import Iterator, Sequence, Set
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal, NamedTuple
 
-from ofl.business_calendar import business_days_between
+import polars as pl
+
+from ofl.business_calendar import add_business_days, business_days_between
 from ofl.futures_contract import RateFuture, contract_month
 
 BUSINESS_DAYS_A_YEAR = 252
+
+FIXED_TERMS_IN_YEARS = (1, 2, 3, 4, 5, 7, 10)
 
 JANUARY = 1
 
@@ -67,6 +72,30 @@ class FuturesQuote:
     expiry: date
     rate: float
     contracts_traded: int
+
+
+CurveName = Literal["nominal", "real"]
+
+
+class TermDay(NamedTuple):
+    """The rates at one fixed term on one trade date, each None when no two vertices enclose the term."""
+
+    trade_date: date
+    term_years: int
+    term_date: date
+    nominal_rate: float | None
+    real_rate: float | None
+    implied_inflation: float | None
+
+
+TERM_DAY_SCHEMA = {
+    "trade_date": pl.Date,
+    "term_years": pl.Int32,
+    "term_date": pl.Date,
+    "nominal_rate": pl.Float64,
+    "real_rate": pl.Float64,
+    "implied_inflation": pl.Float64,
+}
 
 
 def forward_rate(near: Vertex, far: Vertex) -> float:
@@ -116,6 +145,22 @@ def implied_inflation_at(
     if nominal_rate is None or real_rate is None:
         return None
     return implied_inflation(nominal_rate, real_rate)
+
+
+def fixed_terms(
+    trade_date: date, nominal_curve: Sequence[Vertex], real_curve: Sequence[Vertex]
+) -> Iterator[TermDay]:
+    """The rates of both curves at every fixed term, on terms that end on the calendar known on the trade date."""
+    for years in FIXED_TERMS_IN_YEARS:
+        days = years * BUSINESS_DAYS_A_YEAR
+        yield TermDay(
+            trade_date=trade_date,
+            term_years=years,
+            term_date=add_business_days(trade_date, days, known_on=trade_date),
+            nominal_rate=rate_at(nominal_curve, days),
+            real_rate=rate_at(real_curve, days),
+            implied_inflation=implied_inflation_at(nominal_curve, real_curve, days),
+        )
 
 
 def curve_quotes(
