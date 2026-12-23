@@ -175,6 +175,18 @@ test("a period that starts before the page counts only the days drawn, and says 
   expect(historyStartNote({ firstQuoteDate: "2022-02-01" }, firstDay, days[0])).toBe("Este título tem dados desde 01/02/2022; a linha começa nesse dia.");
 });
 
+test("a period that starts on a weekend is not missing data, and one with more than seven days without data is", () => {
+  const samePeriod = "Taxas de venda dos títulos escolhidos, no mesmo período.";
+  const pageStart = "Os dados desta página começam em 20/12/2021; a linha começa nesse dia.";
+  const sunday = periodFirstDay("2026-12-18", "5A");
+  expect(sunday).toBe("2021-12-19");
+  for (const firstQuoteDate of ["2015-01-02", "2021-12-20", null]) {
+    expect(historyStartNote({ firstQuoteDate }, sunday, "2021-12-20")).toBe(samePeriod);
+    expect(historyStartNote({ firstQuoteDate }, "2021-12-13", "2021-12-20")).toBe(samePeriod);
+    expect(historyStartNote({ firstQuoteDate }, "2021-12-12", "2021-12-20")).toBe(pageStart);
+  }
+});
+
 test("the price note follows the type and the coupons", () => {
   const [bond] = fixedRate;
   expect(priceNote({ ...bond, hasCoupon: false })).toBe("Quando a taxa sobe, o preço cai. O gráfico acompanha apenas o preço cotado.");
