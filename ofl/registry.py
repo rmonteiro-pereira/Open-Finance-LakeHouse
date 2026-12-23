@@ -6,6 +6,7 @@ Airflow DAG generation, and the silver ``dim_series`` dimension all read from he
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -96,6 +97,20 @@ def _default_path() -> str:
 #: Repo root (parent of the ``ofl`` package) — used to resolve a relative
 #: registry path independently of the process CWD.
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def sources_dir() -> Path:
+    """Folder holding the source lists.
+
+    In a checkout, and in the research image (which installs the project editable from
+    ``/app``), it is ``sources/`` next to the package. The batch images install the
+    package into site-packages while the lists stay in ``/app/sources``, which is where
+    ``OFL_REGISTRY`` points; so that variable's folder wins when it is set.
+    """
+    registry = os.getenv("OFL_REGISTRY")
+    if registry:
+        return Path(registry).resolve().parent
+    return _REPO_ROOT / "sources"
 
 
 @lru_cache
