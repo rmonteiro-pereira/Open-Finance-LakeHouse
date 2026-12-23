@@ -12,6 +12,8 @@ export type Inspector = {
   dots?: { x: number; y: number }[];
   name: string;
   describe: (index: number) => TooltipText[];
+  /** The value to show for a place in the drawing. Without it, the nearest one is shown. */
+  stopAt?: (x: number) => number;
   /** The date of each value, when the chart is read along its dates. */
   dates?: string[];
 };
@@ -35,6 +37,7 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
   tip.hidden = true;
   plot.append(tip);
   const positions = Array.from({ length: config.count }, (_, index) => config.x(index));
+  const stopAt = config.stopAt ?? ((x: number) => nearestPointIndex(positions, x));
   let selected = config.count - 1;
   plot.tabIndex = 0;
   plot.setAttribute("role", "group");
@@ -76,7 +79,7 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
       showAt(nearestDotIndex(config.dots, pointerX, pointerY));
       return;
     }
-    showAt(nearestPointIndex(positions, pointerX));
+    showAt(stopAt(pointerX));
   });
   svg.addEventListener("pointerleave", hide);
   plot.onfocus = () => showAt(selected);
@@ -88,9 +91,9 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     showAt(selected + moves[event.key]);
   };
   return {
-    showAt: (x: number) => showAt(nearestPointIndex(positions, x)),
+    showAt: (x: number) => showAt(stopAt(x)),
     hide,
-    stopAt: (clientX: number) => nearestPointIndex(positions, drawingX(clientX)),
+    stopAt: (clientX: number) => stopAt(drawingX(clientX)),
     selectedStop: () => selected,
   };
 }

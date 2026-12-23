@@ -14,6 +14,20 @@ function sampleOf(part) {
   });
 }
 
+test("a readout that says which value belongs to a place is asked, and the nearest value is shown otherwise", () => {
+  const shownAt = (clientX, stopAt) =>
+    onTestPage(() => {
+      const plot = new PageElement("div", 400);
+      const svg = new PageElement("svg", 400);
+      const config = { width: 400, top: 0, bottom: 100, x: (index) => [100, 210][index], count: 2, name: "Taxas", describe: (index) => [{ text: `Valor ${index}` }], stopAt };
+      chartInspector(plot, svg, config);
+      svg.listeners.pointermove({ clientX, clientY: 0 });
+      return plot.children[0].children[0].textContent;
+    });
+  expect(shownAt(190)).toBe("Valor 1");
+  expect(shownAt(190, (x) => (x < 200 ? 0 : 1))).toBe("Valor 0");
+});
+
 test("a line with its own width or dash shows a sample of itself, and the others a dot", () => {
   const solid = sampleOf({ color: "var(--d-c1)", width: 2.8 });
   expect(solid.tag).toBe("svg");

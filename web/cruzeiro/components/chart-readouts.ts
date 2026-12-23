@@ -4,7 +4,7 @@ import type { Inspector, TooltipText } from "./chart-inspector";
 import type { DrawnParts, Geometry, RenderLine } from "./chart-rendering";
 
 /** Where the tooltip of a chart stops, and what it says there. */
-type Readout = Pick<Inspector, "x" | "count" | "describe" | "dates">;
+type Readout = Pick<Inspector, "x" | "count" | "describe" | "dates" | "stopAt">;
 
 /** A place of the tooltip on the horizontal axis, and the text it starts with there. */
 export type AxisStop = { date: string; name: string };
@@ -59,12 +59,17 @@ function dotReadout({ dots, readLines, options }: DrawnParts): Readout {
   return { x: (index) => stops[index], count: stops.length, describe };
 }
 
-/** The tooltip stops in the middle of each step and says between which dates its value holds. */
+/** The tooltip stops in the middle of each step and says between which dates its value holds. A step answers for all of its width, because the middle of a short neighbour can be nearer. */
 function stepReadout(line: RenderLine, { xDate }: Geometry): Readout {
   const steps = lineSteps(line);
   return {
     x: (index) => (xDate(steps[index].start) + xDate(steps[index].end)) / 2,
     count: steps.length,
+    stopAt: (x) =>
+      Math.max(
+        0,
+        steps.findLastIndex(({ start }) => xDate(start) <= x),
+      ),
     describe: (index) => {
       const { start, end, value } = steps[index];
       const title = { text: `${dateLabel(start)} a ${dateLabel(end)}`, strong: true };

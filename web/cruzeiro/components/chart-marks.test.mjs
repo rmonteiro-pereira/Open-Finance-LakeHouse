@@ -261,6 +261,13 @@ test("the tooltip of a chart with written steps stops at each step, also at thos
   expect(inspector.x(0)).toBeGreaterThan(left);
 });
 
+test("a long step answers for all of its width, also beside the middle of a short one", () => {
+  const { inspector, left, right } = drawingOf([forward, target], stepLook);
+  const boundary = left + ((Date.parse("2028-01-01") - Date.parse("2027-01-01")) / (Date.parse("2030-02-01") - Date.parse("2027-01-01"))) * (right - left);
+  expect(inspector.x(1) - boundary).toBeLessThan(boundary - inspector.x(0));
+  expect([boundary - 1, boundary + 1, left - 20, right + 20].map(inspector.stopAt)).toEqual([0, 1, 0, 3]);
+});
+
 test("a range on dates joins its values with straight edges, leaves a gap where one is missing and widens the scale", () => {
   const points = [
     ["2025-01-01", 1, 4],
