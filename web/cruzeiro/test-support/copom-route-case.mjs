@@ -311,6 +311,12 @@ const withoutSurvey = await open();
 expect(withoutSurvey.text).toContain("O Focus não está disponível agora. DI futuro e opções da B3 de 20/12/2030.");
 expect(withoutSurvey.text).toContain("as opções dão 70,0% de chance");
 
+// Chances of the eves that could not be read leave the rest of the page, and the table does not say that the options had none.
+currentRelease = { ...release, eves: EVES.map((eve) => ({ ...eve, chance: null, chanceMissing: "not_available" })), hasFailed: true };
+const withoutEveChances = await open();
+expect(withoutEveChances.text).toContain("11/12/30: A chance da véspera não está disponível agora.");
+expect(withoutEveChances.text).toContain("as opções dão 70,0% de chance");
+
 currentRelease = { ...openRelease, decisions: [] };
 const withoutDecisions = await open();
 expect(withoutDecisions.text).toContain("As decisões do Copom não têm dado para este dia.");

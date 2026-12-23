@@ -27,6 +27,11 @@ export type CopomRelease = {
   eves: DecisionEve[];
   /** Whether a table could not be read, which is not the same as a release that does not carry it. */
   hasFailed: boolean;
+  /**
+   * Whether the tables that the page cannot open without could be read, when the release carries them. Without the estimates the page would quietly
+   * go back to the days of the surveys. Without the decisions it has no Selic in force, from which every expected change is counted.
+   */
+  canOpen: boolean;
 };
 
 /*
@@ -83,6 +88,7 @@ export async function getCopomReleaseAt(manifestPath: string): Promise<CopomRele
     ),
     eves: days.length ? decisionEves(decisions ?? [], surveyRows, chances ?? [], days[0]) : [],
     hasFailed,
+    canOpen: outlooks !== null && decisions !== null,
   };
 }
 

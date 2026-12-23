@@ -119,23 +119,39 @@ try {
   expect(await visitTwice()).toEqual({ first: path, second: path });
   expect(requests).toEqual([]);
 
-  // A failure that only takes a note off the page does not hold the release back.
-  const withoutGap = publish({ broken: ["effective Selic"] });
-  expect(await visitTwice()).toEqual({ first: path, second: withoutGap });
-  expect(logged.map(({ table }) => table)).toEqual(["effective Selic"]);
-
-  // Without something that the page opens with, the release is refused, and the previous one stays. The other tables are read all the same.
-  for (const broken of [...EVERY_TABLE, "decisions", `prices ${LAST_DAY}`, "meetings 2029-12-20", "meetings R8/2031"]) {
+  // A part that the page can open without does not hold newer rates back. The failure is logged, and the other parts are read all the same.
+  let previous = path;
+  for (const broken of ["eves", "effective Selic", "survey", "prices", `prices ${LAST_DAY}`, "meetings 2029-12-20", "meetings R8/2031"]) {
     logged.length = 0;
-    publish({ broken: [broken] });
-    expect(await visitTwice()).toEqual({ first: withoutGap, second: withoutGap });
+    const withoutPart = publish({ broken: [broken] });
+    expect(await visitTwice()).toEqual({ first: previous, second: withoutPart });
     expect(logged.length).toBeGreaterThan(0);
-    expect(requests).toContain("decisions");
+    expect(requests).toContain("prices");
+    // The page has a sentence for this reason, and does not say that the eve had no option.
+    const [eve] = (await getCopomReleaseAt(withoutPart)).eves;
+    if (broken === "eves") expect(eve).toMatchObject({ target: 10, chance: null, chanceMissing: "not_available" });
+    previous = withoutPart;
+  }
+
+  // Without something that the page cannot open without, the release is refused, and the previous one stays.
+  const focusOnly = ["survey"];
+  for (const { broken, tables } of [
+    { broken: "meetings" },
+    { broken: `meetings ${LAST_DAY}` },
+    { broken: "decisions" },
+    { broken: "survey", tables: focusOnly },
+    { broken: "survey 2029-12-14", tables: focusOnly },
+    { broken: "decisions", tables: focusOnly },
+  ]) {
+    logged.length = 0;
+    publish({ broken: [broken], tables });
+    expect(await visitTwice()).toEqual({ first: previous, second: previous });
+    expect(logged.length).toBeGreaterThan(0);
   }
 
   // Tables that the release does not carry cost nothing and are no failure.
-  const focusAlone = publish({ tables: ["survey"] });
-  expect(await visitTwice()).toEqual({ first: withoutGap, second: focusAlone });
+  const focusAlone = publish({ tables: focusOnly });
+  expect(await visitTwice()).toEqual({ first: previous, second: focusAlone });
   expect(requests).toEqual(["survey", "decisions"]);
   const withoutExpectations = publish({ tables: [] });
   expect(await visitTwice()).toEqual({ first: focusAlone, second: withoutExpectations });

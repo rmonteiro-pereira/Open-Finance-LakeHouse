@@ -24,29 +24,32 @@ function openingMeetings(shown: CopomDay): string[] {
   return [...new Set(opening.flatMap((meeting) => meeting?.key ?? []))];
 }
 
-/** Read the last day, the days of every comparison and the two histories, and say whether all of them could be read. A read that failed does not stop the others. */
+/** Whether the source that gives the days of the page could be read on this one: B3's estimates when the release carries them, otherwise Focus. */
+function hasOpeningSource({ outlooks, forecasts }: CopomDay, isFromB3: boolean): boolean {
+  return (isFromB3 ? outlooks : forecasts).length > 0;
+}
+
+/** Read the last day, the days of every comparison and the two histories, and say whether the page can open on the last day. A read that failed does not stop the others. */
 async function readOpening(manifestPath: string, release: CopomRelease): Promise<boolean> {
   const sources = copomSources(release);
   const read: CopomDay[] = [];
   for (const day of openingDays(release.days)) read.push(await getCopomDayAt(manifestPath, day, surveyPublishedBy(release.surveys, day)?.day ?? null, sources));
-  let isComplete = read.every(({ hasFailed }) => !hasFailed);
-  for (const meeting of openingMeetings(read[0])) {
-    const { unavailable } = await getMeetingRecordAt(manifestPath, meeting, sources);
-    if ((sources.focus && unavailable.focus) || (sources.b3 && unavailable.b3)) isComplete = false;
-  }
-  return isComplete;
+  const [lastDay] = read;
+  for (const meeting of openingMeetings(lastDay)) await getMeetingRecordAt(manifestPath, meeting, sources);
+  return hasOpeningSource(lastDay, sources.b3);
 }
 
 /**
- * Read what the page opens with, and say whether the release can take the place of the previous one: every table on the opening page has to be readable.
+ * Read what the page opens with, and say whether the release can take the place of the previous one. Newer rates matter more than a complete page,
+ * so only what the page cannot open without holds a release back. Any other part that could not be read is logged, and the page says that it is not available.
  * There is one read at a time, because visitors share the turns of the requests to the store and must not find several of these before theirs.
  * A table that the release does not carry costs nothing, and a release without any is still a good one.
  */
 async function prepareCopomPage(manifestPath: string): Promise<boolean> {
   const release = await getCopomReleaseAt(manifestPath);
   if (!release.days.length) return !release.hasFailed;
-  // Only a note names the effective Selic, beside the estimates from B3's futures, so its failure does not hold the release back.
+  // Only a note names the effective Selic, beside the estimates from B3's futures.
   if (release.tradeDays.length) await getEffectiveSelicAt(manifestPath, release.days[0]);
-  const isComplete = await readOpening(manifestPath, release);
-  return isComplete && !release.hasFailed;
+  const hasLastDay = await readOpening(manifestPath, release);
+  return release.canOpen && hasLastDay;
 }
