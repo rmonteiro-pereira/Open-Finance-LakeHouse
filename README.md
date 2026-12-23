@@ -166,7 +166,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `tesouro_flows` | 2 | Tesouro Transparente buybacks ("Recompras") and sales ("Vendas"), summed by bond product, maturity and day; no investor-level field is kept (ODbL) |
 | `bacen_demab` | 1 | BCB Demab secondary-market trades of federal bonds, one monthly ZIP, from 2003-01. Private: the licence is waiting for a check, so it is collected and modelled but never published |
 | `b3` | 1 | Ibovespa index levels |
-| `b3_cotahist` | 1 | Official B3 COTAHIST annual files (15-ticker blue-chip watchlist, 2024–2025) |
+| `b3_cotahist` | 1 | Official B3 COTAHIST annual files (15-ticker blue-chip watchlist): the current year and the two before it, collected again each day. Older stored years are kept. In January the new year's file may be missing until a week after the first session |
 | `ibge` | 1 | IBGE PNAD Contínua unemployment |
 
 ### Silver star schema

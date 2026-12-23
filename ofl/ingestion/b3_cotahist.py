@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import io
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 
 import polars as pl
 import requests
@@ -32,6 +32,10 @@ log = get_logger(__name__)
 BASE_URL = "https://bvmf.bmfbovespa.com.br/InstDados/SerHist"
 # Bare scripted requests are sometimes 403'd — send a browser-like UA.
 _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; ofl-lakehouse/1.0)"}
+
+_NOT_FOUND = 404
+_SATURDAY = 5
+_NEW_YEAR_MARGIN = timedelta(days=7)
 
 _FINAL_COLS = [
     "symbol",
@@ -79,8 +83,30 @@ def _file_names(extra: dict) -> list[str]:
     return [f"COTAHIST_D{day}.ZIP"]
 
 
-def _download(name: str) -> bytes:
+def _first_session(year: int) -> date:
+    """B3's first session of the year: 2 January, or the Monday after it when that is a weekend."""
+    day = date(year, 1, 2)
+    while day.weekday() >= _SATURDAY:
+        day += timedelta(days=1)
+    return day
+
+
+def _file_not_due(today: date) -> str | None:
+    """The file of the current year while it may not exist yet, or None once it must.
+
+    It has nothing to hold before the first session. Nobody has recorded how soon after that B3 creates it, so a
+    week is allowed: a file that exists earlier is stored earlier, and only the failure waits.
+    """
+    if today < _first_session(today.year) + _NEW_YEAR_MARGIN:
+        return f"COTAHIST_A{today.year}.ZIP"
+    return None
+
+
+def _download(name: str, *, may_be_missing: bool = False) -> bytes | None:
+    """Fetch one file and return its text, or None for a missing file (404) that is not due yet."""
     resp = requests.get(f"{BASE_URL}/{name}", headers=_HEADERS, timeout=180)
+    if resp.status_code == _NOT_FOUND and may_be_missing:
+        return None
     resp.raise_for_status()
     with zipfile.ZipFile(io.BytesIO(resp.content)) as z:
         return z.read(z.namelist()[0])  # one .TXT per ZIP
@@ -143,12 +169,28 @@ def _select(df: pl.DataFrame, extra: dict) -> pl.DataFrame:
     return df.select(_FINAL_COLS)
 
 
+def _read_quotes(name: str, extra: dict, *, may_be_missing: bool) -> pl.DataFrame | None:
+    """The rows this series keeps of one file. Only they outlive the call: a full year is about 2 GiB in memory."""
+    raw = _download(name, may_be_missing=may_be_missing)
+    if raw is None:
+        log.warning("b3_cotahist_year_not_published", file=name)
+        return None
+    return _select(parse_cotahist(raw), extra)
+
+
+def _years_brought(df: pl.DataFrame) -> str:
+    """Delta predicate for the years that have rows in ``df``, so that no other stored year is replaced."""
+    years = df["date"].dt.year().unique().sort().to_list()
+    return " OR ".join(f"(date >= DATE '{y}-01-01' AND date <= DATE '{y}-12-31')" for y in years) or "false"
+
+
 def ingest_b3_cotahist(series: Series) -> dict:
     extra = series.extra
     names = _file_names(extra)
-    # Filter each file before concatenating: a full annual archive is ~2 GiB in memory,
-    # the filtered rows a few MiB, so the peak is one year however many are requested.
-    frames = [_select(parse_cotahist(_download(n)), extra) for n in names]
+    not_due = _file_not_due(date.today())
+    # Each file is filtered before the next one is read, so the memory peak is one year however many are requested.
+    quotes = [_read_quotes(name, extra, may_be_missing=name == not_due) for name in names]
+    frames = [frame for frame in quotes if frame is not None]
     df = pl.concat(frames, how="vertical_relaxed") if frames else pl.DataFrame(schema=_EMPTY)
     # A later malformed record must not erase a valid field from the same batch.
     df = df.with_columns(
@@ -156,8 +198,8 @@ def ingest_b3_cotahist(series: Series) -> dict:
     )
     df = df.unique(subset=["symbol", "date"], keep="last").sort("symbol", "date")
 
-    # Annual backfill replaces the table; a daily pull appends the new day.
+    # Annual files replace the years they bring, and older stored years stay; a daily pull appends the new day.
     annual = bool(extra.get("years")) or extra.get("years_back") is not None
     mode = "overwrite" if annual else "append"
-    log.info("b3_cotahist_fetched", series=series.key, files=len(names), rows=df.height, mode=mode)
-    return land_bronze(series, df, mode=mode)
+    log.info("b3_cotahist_fetched", series=series.key, files=len(frames), rows=df.height, mode=mode)
+    return land_bronze(series, df, mode=mode, predicate=_years_brought(df) if annual else None)
