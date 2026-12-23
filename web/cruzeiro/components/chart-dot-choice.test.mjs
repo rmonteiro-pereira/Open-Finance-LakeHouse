@@ -16,7 +16,7 @@ const line = {
 const dots = line.points.map(([date, value]) => ({ key: date, date, value, name: `Prefixada ${date.slice(0, 4)}` }));
 
 function draw(plot, chosenDot, onChooseDot, looks = {}) {
-  drawSeriesChart(plot, chartSettings({ title: "Taxas", lines: [{ ...line, dots, ...looks }], annotations: { chosenDot } }), onChooseDot);
+  drawSeriesChart(plot, chartSettings({ title: "Taxas", lines: [{ ...line, dots, ...looks }], annotations: { chosenDot } }), { onChooseDot });
   const [svg, tip] = plot.children;
   return { svg, tip, options: svg.querySelectorAll("[data-dot]") };
 }

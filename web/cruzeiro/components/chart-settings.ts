@@ -23,6 +23,12 @@ export type ChartDot = {
 /** Receives the key of the dot that a person chose. */
 export type ChooseDot = (key: string) => void;
 
+/** Receives the key of the place on the axis that a person chose. */
+export type ChoosePosition = (key: string) => void;
+
+/** What a person can do with a chart besides reading it. */
+export type ChartInteractions = { onChooseDot?: ChooseDot; onChoosePosition?: ChoosePosition };
+
 /** How a line looks. What is left out keeps the look every chart has. */
 export type LineLook = {
   color?: SiteColor;
@@ -103,17 +109,28 @@ export type ChartAnnotations = {
  */
 export type ValueScale = "snug" | "halfPoint";
 
-/** As many dates of the chart as fit. `below` is the distance of their text to the plot, and `spacing` the least distance between two of them. */
-export type SpacedDates = {
-  kind: "spaced";
+/** The text under a plot. `below` is its distance to the plot, and `spacing` the least distance between two of its names. Names that do not fit are left out. */
+type AxisText = {
   size: number;
   below: number;
   spacing: number;
-  /** A date this near the right end of the plot is written to its left. Without it every date is centred. */
+  /** Replaces `spacing` in a phone window. */
+  phoneSpacing?: number;
+  /** A name this near the right end of the plot is written to its left. Without it every name is centred. */
   endSpace?: number;
-  /** Write only the first date of each month. */
-  monthly?: boolean;
 };
+
+/** As many dates of the chart as fit. `monthly` writes only the first date of each month. */
+export type SpacedDates = AxisText & { kind: "spaced"; monthly?: boolean };
+
+/** One place on an axis without dates, such as a Copom meeting. A place without a `name` only holds values of the lines: the tooltip does not stop there and nobody can choose it. */
+export type AxisPosition = { key: string; name?: string; axisText?: string };
+
+/**
+ * Places at equal distances, in this order. The points of the lines and the day mark give the `key` of a place where they would give a date.
+ * Every line needs a point at each named place, with NaN where it has no value. Dots, decisions and cycle marks need real dates and have no place on this axis.
+ */
+export type NamedPositions = AxisText & { kind: "positions"; positions: AxisPosition[] };
 
 /** The space between the plot and each side of the drawing. */
 export type ChartMargins = {

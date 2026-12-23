@@ -1,14 +1,15 @@
 import type { Point } from "../domain/numbers";
-import type { ChartMeasures, CycleMark, SiteColor, SpacedDates } from "./chart-settings";
+import type { ChartMeasures, CycleMark, NamedPositions, SiteColor, SpacedDates } from "./chart-settings";
 import { axisTickIndexes, DATE_LABEL_SPACING_PX, type ThinnedFrom } from "../domain/chart-line";
+import { positionDay } from "./chart-positions";
 import { labelShape, shape, type Shape } from "./chart-shapes";
 import { monthText, type RenderLine, type Geometry } from "./chart-rendering";
 import { number } from "../domain/numbers";
 import { lineEnd, showsEndDot } from "./chart-marks";
 
 type CalendarAxis = "observations" | "calendar" | "years";
-/** Which dates the horizontal axis names. */
-export type DateAxis = CalendarAxis | SpacedDates;
+/** What the horizontal axis names. */
+export type DateAxis = CalendarAxis | SpacedDates | NamedPositions;
 type DateTick = { date: string; text: string };
 const END_LABEL_LINE_HEIGHT = 18;
 
@@ -172,24 +173,28 @@ function isNewMonth(date: string, index: number, dates: string[]): boolean {
   return index === 0 || date.slice(0, 7) !== dates[index - 1].slice(0, 7);
 }
 
-/** Write as many of the dates as fit, from the first one on, each centred under its place in the plot. */
-function drawSpacedDates(svg: Shape, dates: string[], { size, below, spacing, endSpace, monthly }: SpacedDates, { xDate, right, bottom }: DateGeometry & { right: number }) {
+/** Write as many of the names as fit, from the first one on, each centred under its place in the plot. */
+function drawSpacedNames(svg: Shape, ticks: DateTick[], { size, below, spacing, endSpace }: SpacedDates | NamedPositions, { xDate, right, bottom }: DateGeometry & { right: number }) {
   let previousX = -Infinity;
-  const candidates = monthly ? dates.filter(isNewMonth) : dates;
-  candidates.forEach((date) => {
+  ticks.forEach(({ date, text }) => {
     const x = xDate(date);
     if (x - previousX < spacing) return;
     previousX = x;
     const nearEnd = endSpace !== undefined && x > right - endSpace;
-    svg.children.push(labelShape(x, bottom + below, monthText(date), { anchor: nearEnd ? "end" : "middle", size }));
+    svg.children.push(labelShape(x, bottom + below, text, { anchor: nearEnd ? "end" : "middle", size }));
   });
 }
+
+/** A named place, and the day that stands for it in the drawing. */
+export type NamedPosition = { key: string; name: string; date: string };
 
 /** Everything a chart needs to know about its horizontal axis. */
 export type HorizontalAxis = {
   xDate: Geometry["xDate"];
   /** Height for further rows of dates, besides the one that every axis has. */
   extraHeight: number;
+  /** The places that an axis without dates names, in order. */
+  positions?: NamedPosition[];
   /** Write the dates under a plot that ends at `bottom`. */
   draw: (svg: Shape, bottom: number) => void;
 };
@@ -223,11 +228,26 @@ function calendarAxis(mode: CalendarAxis, { dates, range, tickDates = dates, thi
   return { xDate, extraHeight: (rows - 1) * 16, draw: (svg, bottom) => drawDateAxis(svg, ticks, { xDate, bottom }, rows) };
 }
 
+function spacedTicks({ monthly }: SpacedDates, dates: string[]): DateTick[] {
+  const named = monthly ? dates.filter(isNewMonth) : dates;
+  return named.map((date) => ({ date, text: monthText(date) }));
+}
+
+function positionTicks({ positions }: NamedPositions): DateTick[] {
+  return positions.flatMap(({ axisText }, index) => (axisText === undefined ? [] : [{ date: positionDay(index), text: axisText }]));
+}
+
+function namedPositions({ positions }: NamedPositions): NamedPosition[] {
+  return positions.flatMap(({ key, name }, index) => (name === undefined ? [] : [{ key, name, date: positionDay(index) }]));
+}
+
 /** The horizontal axis that a chart asks for. */
 export function horizontalAxis(setting: DateAxis = "observations", axisDates: AxisDates, sides: Sides): HorizontalAxis {
   if (typeof setting === "string") return calendarAxis(setting, axisDates, sides);
   const xDate = datePosition(axisDates.range, sides);
-  return { xDate, extraHeight: 0, draw: (svg, bottom) => drawSpacedDates(svg, axisDates.dates, setting, { xDate, right: sides.right, bottom }) };
+  const ticks = setting.kind === "positions" ? positionTicks(setting) : spacedTicks(setting, axisDates.dates);
+  const positions = setting.kind === "positions" ? namedPositions(setting) : undefined;
+  return { xDate, extraHeight: 0, positions, draw: (svg, bottom) => drawSpacedNames(svg, ticks, setting, { xDate, right: sides.right, bottom }) };
 }
 
 /** Approved chart geometry and axis placement. */

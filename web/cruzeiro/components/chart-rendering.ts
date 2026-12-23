@@ -1,9 +1,9 @@
 import type { Point } from "../domain/numbers";
-import { axisTickDigits, formatValue, number, withMinusSign } from "../domain/numbers";
-import { lineColor, windowMeasures, type ChartAnnotations, type ChartMargins, type ChartMeasures, type ChooseDot, type CycleMark, type LineLook, type SeriesChartSettings } from "./chart-settings";
+import { axisTickDigits, formatValue, number, dateLabel, withMinusSign } from "../domain/numbers";
+import { lineColor, windowMeasures, type ChartAnnotations, type ChartInteractions, type ChartMargins, type ChartMeasures, type CycleMark, type LineLook, type SeriesChartSettings } from "./chart-settings";
 import { nearestDotIndex, nearestPointIndex, type ThinnedFrom } from "../domain/chart-line";
 import { labelShape, shape, type LabelSettings, type Shape } from "./chart-shapes";
-import { chartScale, horizontalAxis, drawValueAxis, clipRowsToDomain, drawEndLabels, drawCycleMarks, type DateAxis } from "./chart-axes";
+import { chartScale, horizontalAxis, drawValueAxis, clipRowsToDomain, drawEndLabels, drawCycleMarks, type DateAxis, type NamedPosition } from "./chart-axes";
 import {
   chartDates,
   drawBand,
@@ -23,6 +23,7 @@ import {
   type PlacedDot,
 } from "./chart-marks";
 import { chartReadout } from "./chart-readouts";
+import { makePositionsChoosable, placeOnPositions } from "./chart-positions";
 import { focusedDot, makeDotsChoosable } from "./chart-dot-choice";
 import { drawPlacedEndLabels, endLabelRoom, endLabelTexts, type EndLabel } from "./chart-end-labels";
 
@@ -75,8 +76,8 @@ export type Inspector = {
   name: string;
   describe: (index: number) => TooltipText[];
 };
-/** A described line chart, the left and right ends of its axes, its dots, and what its tooltip needs. */
-export type LineDrawing = { svg: Shape; left: number; right: number; dots: PlacedDot[]; inspector: Inspector };
+/** A described line chart, the left and right ends of its axes, its dots, the named places of its axis, and what its tooltip needs. */
+export type LineDrawing = { svg: Shape; left: number; right: number; dots: PlacedDot[]; positions?: NamedPosition[]; inspector: Inspector };
 /** Below this plot width the chart drops the names at the end of its lines. */
 export const PHONE_PLOT_WIDTH = 500;
 /** Below this window width the tall charts are lower. */
@@ -150,9 +151,13 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     tip.hidden = true;
     cross.setAttribute("visibility", "hidden");
   }
+  function drawingX(clientX: number): number {
+    const box = svg.getBoundingClientRect();
+    return ((clientX - box.left) / box.width) * config.width;
+  }
   svg.addEventListener("pointermove", (event) => {
     const box = svg.getBoundingClientRect();
-    const pointerX = ((event.clientX - box.left) / box.width) * config.width;
+    const pointerX = drawingX(event.clientX);
     if (config.dots) {
       const pointerY = ((event.clientY - box.top) / box.width) * config.width;
       showAt(nearestDotIndex(config.dots, pointerX, pointerY));
@@ -169,7 +174,12 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     event.preventDefault();
     showAt(selected + moves[event.key]);
   };
-  return { showAt: (x: number) => showAt(nearestPointIndex(positions, x)), hide };
+  return {
+    showAt: (x: number) => showAt(nearestPointIndex(positions, x)),
+    hide,
+    stopAt: (clientX: number) => nearestPointIndex(positions, drawingX(clientX)),
+    selectedStop: () => selected,
+  };
 }
 /** Room above the plot for the texts that stand there. */
 function topSpace({ marks, annotations }: DrawOptions): number {
@@ -287,11 +297,13 @@ export function lineDrawing(width: number, lines: RenderLine[], options: DrawOpt
   drawMarksUnderLines(svg, parts);
   drawLines(svg, parts);
   drawMarksOverLines(svg, parts, { placedLabels: placedLabels?.labels ?? [], defaultEndLabels });
-  return { svg, left, right, dots, inspector: { width, top: measures.pointerTop ?? top, bottom, name, ...chartReadout(parts, dates) } };
+  const { positions } = dateAxis;
+  const stops = positions ?? dates.map((date) => ({ date, name: dateLabel(date) }));
+  return { svg, left, right, dots, positions, inspector: { width, top: measures.pointerTop ?? top, bottom, name, ...chartReadout(parts, stops) } };
 }
 
-/** Draw a line chart at the plot's own width and let people inspect its values. With `onChooseDot`, they can also choose a dot. */
-export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOptions = {}, onChooseDot?: ChooseDot) {
+/** Draw a line chart at the plot's own width and let people inspect its values. The interactions let them also choose a dot or a place on the axis. */
+export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOptions = {}, { onChooseDot, onChoosePosition }: ChartInteractions = {}) {
   const drawing = lineDrawing(plot.clientWidth, lines, options);
   if (!drawing) {
     plot.textContent = "Não há valores neste período. Escolha outro período.";
@@ -300,15 +312,25 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
   const focusedKey = onChooseDot ? focusedDot(plot) : null;
   const svg = svgElement(drawing.svg) as SVGSVGElement;
   plot.replaceChildren(svg);
-  const readout = chartInspector(plot, svg, drawing.inspector);
-  if (!onChooseDot) return;
+  const { showAt, hide, stopAt, selectedStop } = chartInspector(plot, svg, drawing.inspector);
   const { name, width } = drawing.inspector;
-  makeDotsChoosable(plot, svg, { chartName: name, width, dots: drawing.dots, chosenDot: options.annotations?.chosenDot, onChooseDot, ...readout }, focusedKey);
+  if (onChoosePosition && drawing.positions) {
+    makePositionsChoosable(plot, svg, { chartName: name, keys: drawing.positions.map(({ key }) => key), stopAt, selectedStop, onChoosePosition });
+  }
+  if (!onChooseDot) return;
+  makeDotsChoosable(plot, svg, { chartName: name, width, dots: drawing.dots, chosenDot: options.annotations?.chosenDot, onChooseDot, showAt, hide }, focusedKey);
+}
+
+/** A phone window can need more space between the names of an axis. */
+function windowAxis(axis: DateAxis, phoneWindow: boolean): DateAxis {
+  if (typeof axis === "string" || !phoneWindow) return axis;
+  return { ...axis, spacing: axis.phoneSpacing ?? axis.spacing };
 }
 
 /** Set up the approved lines, axes and labels of a series chart. */
 export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boolean): { lines: RenderLine[]; options: DrawOptions } {
-  const { lines, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, minusSign, annotations } = settings;
+  const { lines, dateDomain, annotations } = placeOnPositions(settings);
+  const { band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, endLabelGap, unavailableLabel, minusSign } = settings;
   const { height, margins: { left: ownLeft, ...margins } = {}, ...measures } = windowMeasures(settings, phoneWindow);
   const signed = (text: string) => (minusSign ? withMinusSign(text) : text);
   const shortNames: Record<string, string> = {
@@ -352,7 +374,7 @@ export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boo
   const options: DrawOptions = {
     height,
     left: ownLeft ?? left,
-    dateAxis,
+    dateAxis: windowAxis(dateAxis, phoneWindow),
     dateDomain,
     endLabelGap,
     unavailableLabel,
@@ -369,7 +391,7 @@ export function seriesChartInput(settings: SeriesChartSettings, phoneWindow: boo
 }
 
 /** Draw a series chart once the plot has a visible width. */
-export function drawSeriesChart(host: HTMLElement, settings: SeriesChartSettings, onChooseDot?: ChooseDot) {
+export function drawSeriesChart(host: HTMLElement, settings: SeriesChartSettings, interactions: ChartInteractions = {}) {
   const { lines, options } = seriesChartInput(settings, window.innerWidth < PHONE_WINDOW_WIDTH);
-  drawLine(host, lines, options, onChooseDot);
+  drawLine(host, lines, options, interactions);
 }

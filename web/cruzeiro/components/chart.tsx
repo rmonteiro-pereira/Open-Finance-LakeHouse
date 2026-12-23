@@ -2,7 +2,7 @@
 
 import { useCallback, useId, useState, type CSSProperties } from "react";
 import { ChartPlot, useVisiblePlot } from "./chart-plot";
-import { CHANGE_BARS_HEIGHT, chartSettings, isHistoryChart, lineColor, windowMeasures, type ChangeBarsSettings, type ChartLine, type ChooseDot, type SeriesChartProps } from "./chart-settings";
+import { CHANGE_BARS_HEIGHT, chartSettings, isHistoryChart, lineColor, windowMeasures, type ChangeBarsSettings, type ChartInteractions, type ChartLine, type SeriesChartProps } from "./chart-settings";
 import { shiftMonths, type Point } from "../domain/numbers";
 
 /** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
@@ -30,8 +30,8 @@ function reservedHeights({ title, compact, bars, measures, phoneMeasures }: Seri
   return plotHeights(windowMeasures(settings, false).height, windowMeasures(settings, true).height);
 }
 
-/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. `onChooseDot` lets people choose a dot, and `annotations.chosenDot` shows the choice. */
-export function Chart({ firstDrawing, onChooseDot, ...props }: SeriesChartProps & { firstDrawing?: string; onChooseDot?: ChooseDot }) {
+/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. `onChooseDot` lets people choose a dot, and `annotations.chosenDot` shows the choice. `onChoosePosition` lets them choose a named place of the axis. */
+export function Chart({ firstDrawing, onChooseDot, onChoosePosition, ...props }: SeriesChartProps & ChartInteractions & { firstDrawing?: string }) {
   const {
     lines,
     title,
@@ -80,7 +80,7 @@ export function Chart({ firstDrawing, onChooseDot, ...props }: SeriesChartProps 
       measures,
       phoneMeasures,
     });
-    return (host: HTMLDivElement) => drawSeriesChart(host, settings, onChooseDot);
+    return (host: HTMLDivElement) => drawSeriesChart(host, settings, { onChooseDot, onChoosePosition });
   }, [
     title,
     lines,
@@ -101,6 +101,7 @@ export function Chart({ firstDrawing, onChooseDot, ...props }: SeriesChartProps 
     measures,
     phoneMeasures,
     onChooseDot,
+    onChoosePosition,
   ]);
   return (
     <>
