@@ -118,8 +118,9 @@ def copom_expectation_tables(
 ) -> CopomExpectationTables:
     """The tables of every trade date from ``FIRST_TRADE_DATE`` on, for the SQL marts.
 
-    A trade date is one with a futures settlement or a Copom option. Without options the day keeps its DI estimate,
-    and its chances carry the reason. Raises ``ValueError`` with the date when a rate the estimate needs is missing.
+    The rows given start on that date. A trade date is one with a DI1 settlement or a Copom option. Without options the
+    day keeps its DI estimate, and its chances carry the reason. Raises ``ValueError`` when the whole period has no
+    DI1, and, with the date, when a rate the estimate needs is missing.
     """
     selic = _SelicHistory(
         calendars,
@@ -127,6 +128,8 @@ def copom_expectation_tables(
         dict(effective_rates.select("date", "value").iter_rows()),
     )
     futures_by_day = _futures_by_day(settlements)
+    if not futures_by_day:
+        raise ValueError(f"no DI1 settlement since {FIRST_TRADE_DATE}")
     options_by_day = _options_by_day(options)
     paths: list[SelicPath] = []
     chances: list[DecisionChances] = []
@@ -143,16 +146,13 @@ def copom_expectation_tables(
 
 
 def _futures_by_day(settlements: pl.DataFrame) -> dict[date, list[FuturesQuote]]:
-    """The DI1 contracts of each trade date. A date with other contracts only has an empty list."""
     by_day: dict[date, list[FuturesQuote]] = {}
     columns = settlements.select("trade_date", "symbol", "rate", "contracts_traded")
     for trade_date, symbol, rate, contracts_traded in columns.iter_rows():
-        if trade_date < FIRST_TRADE_DATE:
-            continue
-        quotes = by_day.setdefault(trade_date, [])
         expiry = di_expiry(symbol)
         if expiry is not None:
-            quotes.append(FuturesQuote(symbol, expiry, rate, contracts_traded))
+            quote = FuturesQuote(symbol, expiry, rate, contracts_traded)
+            by_day.setdefault(trade_date, []).append(quote)
     return by_day
 
 
@@ -160,9 +160,8 @@ def _options_by_day(options: pl.DataFrame) -> dict[date, list[OptionQuote]]:
     by_day: dict[date, list[OptionQuote]] = {}
     columns = options.select("trade_date", "symbol", "reference_price", "contracts_traded")
     for trade_date, symbol, reference_price, contracts_traded in columns.iter_rows():
-        if trade_date >= FIRST_TRADE_DATE:
-            quote = OptionQuote(symbol, reference_price, contracts_traded)
-            by_day.setdefault(trade_date, []).append(quote)
+        quote = OptionQuote(symbol, reference_price, contracts_traded)
+        by_day.setdefault(trade_date, []).append(quote)
     return by_day
 
 

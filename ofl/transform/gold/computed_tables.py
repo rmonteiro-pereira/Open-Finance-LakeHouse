@@ -127,16 +127,13 @@ RATE_FUTURES_SETTLEMENTS = """
 
 
 def register_rate_futures_curves(con: duckdb.DuckDBPyConnection) -> None:
-    """Expose the DI1 and DAP curves as ``rate_futures_day`` and ``rate_futures_curve_term``.
-
-    The Copom estimate reads ``rate_futures_day``, so a failure here leaves its marts out too.
-    """
+    """Expose the DI1 and DAP curves as ``rate_futures_day`` and ``rate_futures_curve_term``."""
     _register_calculation(
         con,
         name="rate_futures_curves",
         inputs={"settlements": RATE_FUTURES_SETTLEMENTS},
         compute=_rate_futures_by_table,
-        marts=(*RATE_FUTURES_MARTS, *COPOM_EXPECTATION_MARTS),
+        marts=RATE_FUTURES_MARTS,
     )
 
 
@@ -150,7 +147,15 @@ def _rate_futures_by_table(frames: Mapping[str, pl.DataFrame]) -> dict[str, pl.D
 
 # The decisions come from the SQL of their own mart, which no computed table can read because models run later.
 COPOM_EXPECTATION_INPUTS = {
-    "settlements": "SELECT trade_date, symbol, rate, contracts_traded FROM rate_futures_day",
+    "settlements": f"""
+        SELECT
+            date AS trade_date,
+            symbol,
+            settlement_rate AS rate,
+            CAST(coalesce(contracts, 0) AS BIGINT) AS contracts_traded
+        FROM fact_derivatives_quote
+        WHERE symbol LIKE 'DI1%' AND settlement_rate IS NOT NULL AND date >= DATE '{FIRST_TRADE_DATE}'
+    """,
     "options": f"""
         SELECT
             date AS trade_date,
@@ -169,7 +174,8 @@ COPOM_EXPECTATION_INPUTS = {
 def register_copom_expectations(con: duckdb.DuckDBPyConnection) -> None:
     """Expose ``copom_meeting_day``, ``copom_option_price`` and ``copom_decision_eve``.
 
-    It runs after ``register_rate_futures_curves`` and ``register_copom_meetings``, whose tables it reads.
+    The DI1 contracts are read from silver and not from ``rate_futures_day``, so a mistake in the DAP contracts,
+    which the Copom estimate does not use, cannot leave these marts out.
     """
     _register_calculation(
         con,

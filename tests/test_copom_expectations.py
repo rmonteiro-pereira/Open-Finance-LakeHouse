@@ -13,7 +13,7 @@ from ofl.copom_path import SelicLevel, estimate_selic_path
 from ofl.futures_contract import di_expiry
 from ofl.interest_rate_curve import FuturesQuote
 from ofl.platform import metrics
-from ofl.transform.gold import computed_tables, runner
+from ofl.transform.gold import runner
 from ofl.transform.gold.computed_tables import COPOM_EXPECTATION_MARTS, RATE_FUTURES_MARTS
 from ofl.transform.gold.runner import _check_sql
 
@@ -171,7 +171,6 @@ def test_a_period_without_options_keeps_the_estimate(monkeypatch, pushed):
         (MEETINGS_CHECK, MEETINGS, "SELECT * REPLACE (NULL::VARCHAR AS chance_missing) FROM {mart}", "chance_and_reason_disagree"),
         (MEETINGS_CHECK, MEETINGS, "SELECT * REPLACE (3.01 AS largest_fit_error) FROM {mart}", "fit_error_above_3_basis_points"),
         (MEETINGS_CHECK, "copom_option_price", "SELECT * REPLACE (-0.1 AS price) FROM {mart}", "price_is_not_a_chance"),
-        (MEETINGS_CHECK, MEETINGS, "SELECT * FROM {mart} LIMIT 0", "no_trade_date"),
         (PRICES_CHECK, PRICES, "SELECT * FROM {mart} UNION ALL SELECT * FROM {mart}", "repeated_change"),
         (PRICES_CHECK, PRICES, "SELECT * REPLACE (price + 50 AS price) FROM {mart}", "price_is_not_a_chance"),
         (PRICES_CHECK, PRICES, "SELECT * REPLACE (price - 1 AS price) FROM {mart}", "price_is_not_a_chance"),
@@ -198,11 +197,11 @@ OPTION_ABOVE_100 = [*FUTURES_ROWS, (EVE, "CPMM26C099750", None, 100.5, 1)]
     ("silver", "withheld"),
     [
         (_silver(OPTION_ABOVE_100), {MEETINGS, PRICES, EVES}),
-        (_silver(OPTION_ROWS), {MEETINGS, EVES}),
+        (_silver(OPTION_ROWS), {MEETINGS, PRICES, EVES}),
         # The decision in force since 18 June is not in the target series.
         (_silver(observations=_observations(MEETING_DAY)), {MEETINGS, PRICES, EVES}),
     ],
-    ids=["price above 100", "no futures", "missing target"],
+    ids=["price above 100", "no DI1", "missing target"],
 )
 def test_a_failure_keeps_the_stored_version_and_raises_the_alert(monkeypatch, tmp_path, pushed, silver, withheld):
     monkeypatch.setattr(runner, "gold_uri", lambda name: str(tmp_path / name))
@@ -216,12 +215,10 @@ def test_a_failure_keeps_the_stored_version_and_raises_the_alert(monkeypatch, tm
     assert {DeltaTable(str(tmp_path / mart)).version() for mart in withheld} == {0}
 
 
-def test_curves_that_cannot_be_computed_leave_these_marts_out_with_their_alert(monkeypatch, pushed):
-    def fail(settlements):
-        raise ValueError("invented failure")
-
-    monkeypatch.setattr(computed_tables, "rate_futures_tables", fail)
-    _, built = _run_gold(monkeypatch, _silver())
-    assert built & {*RATE_FUTURES_MARTS, *COPOM_EXPECTATION_MARTS} == set()
-    assert "mart_copom_decisions" in built
-    assert _alerts(pushed) == set(COPOM_EXPECTATION_MARTS)
+def test_a_mistake_in_the_dap_contracts_does_not_reach_these_marts(monkeypatch, pushed):
+    # A real rate of -100% leaves nothing to divide by when the implied inflation is computed.
+    total_loss = [(EVE, "DAPK28", -100.0, None, 1.0), (EVE, "DI1F37", 11.0, None, 1.0)]
+    _, built = _run_gold(monkeypatch, _silver([*FUTURES_ROWS, *OPTION_ROWS, *total_loss]))
+    assert built & set(RATE_FUTURES_MARTS) == set()
+    assert set(COPOM_EXPECTATION_MARTS) <= built
+    assert _alerts(pushed) == set()

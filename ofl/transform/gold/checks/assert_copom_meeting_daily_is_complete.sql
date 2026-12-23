@@ -11,7 +11,13 @@ WITH expected AS (
             WHEN year(meetings.meeting_date) <= year(days.trade_date) OR meetings.calendar_published <= days.trade_date
             THEN meetings.meeting_date
         END AS meeting_date
-    FROM (SELECT DISTINCT trade_date FROM rate_futures_day WHERE trade_date >= DATE '2025-12-19') AS days
+    FROM (
+        SELECT DISTINCT date AS trade_date
+        FROM fact_derivatives_quote
+        WHERE settlement_rate IS NOT NULL
+          AND regexp_full_match(symbol, 'DI1[FGHJKMNQUVXZ][0-9]{2}')
+          AND date >= DATE '2025-12-19'
+    ) AS days
     JOIN dim_copom_meeting AS meetings ON meetings.effective_date > days.trade_date
 ),
 failures AS (
@@ -42,9 +48,6 @@ failures AS (
     SELECT trade_date, meeting, 'price_is_not_a_chance' AS failure_reason
     FROM copom_option_price
     WHERE price NOT BETWEEN 0 AND 100
-    UNION ALL
-    SELECT NULL AS trade_date, NULL AS meeting, 'no_trade_date' AS failure_reason
-    WHERE NOT EXISTS (SELECT * FROM mart_copom_meeting_daily)
 )
 SELECT *
 FROM failures

@@ -91,15 +91,9 @@ CHECKS: dict[str, list[str]] = {
         "assert_rate_futures_are_b3_settlements",
         "assert_rate_futures_daily_has_one_row_per_contract_and_day",
     ],
-    "mart_copom_meeting_daily": [
-        "assert_rate_futures_are_b3_settlements",
-        "assert_copom_meeting_daily_is_complete",
-    ],
+    "mart_copom_meeting_daily": ["assert_copom_meeting_daily_is_complete"],
     "mart_copom_option_prices": ["assert_copom_option_prices_are_chances"],
-    "mart_copom_decision_eve": [
-        "assert_rate_futures_are_b3_settlements",
-        "assert_copom_decision_eves_are_complete",
-    ],
+    "mart_copom_decision_eve": ["assert_copom_decision_eves_are_complete"],
 }
 
 # Marts whose failed check holds back only themselves: the stored version stays, the alert metric
