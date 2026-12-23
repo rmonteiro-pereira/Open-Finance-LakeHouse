@@ -19,6 +19,7 @@ from typing import NamedTuple
 
 import polars as pl
 
+from ofl.business_calendar import business_days_between
 from ofl.copom_calendar import FIRST_TRADE_DATE, CopomMeeting, YearCalendar
 from ofl.copom_decision_eve import Decision, SurveyForecast, decision_eves
 from ofl.copom_options import DecisionChances, OptionQuote, decision_chances
@@ -28,6 +29,9 @@ from ofl.interest_rate_curve import FuturesQuote
 
 # The target of a new decision may reach the series a day or two late. After that, something is wrong with the source.
 MAXIMUM_TRADE_DATES_WITHOUT_TARGET = 2
+
+# The effective rate normally is one business day old. The gap to the target is not trusted when it is much older.
+MAXIMUM_EFFECTIVE_RATE_AGE = 5
 
 
 class CopomExpectationTables(NamedTuple):
@@ -103,13 +107,18 @@ class _SelicHistory:
     def known_on(self, trade_date: date) -> SelicLevel | None:
         """The target in force, less the last gap between target and effective rate already published.
 
-        None while the target in force is not published.
+        None while the target in force is not published. Raises ValueError when the effective rate is too old.
         """
         target = self.target_on(trade_date)
         published = [day for day in self._effective_days if day < trade_date]
         if not published:
             raise ValueError(f"no effective Selic rate was published before {trade_date}")
         last_day = published[-1]
+        age = business_days_between(last_day, trade_date, known_on=trade_date)
+        if age > MAXIMUM_EFFECTIVE_RATE_AGE:
+            raise ValueError(
+                f"the effective Selic rate of {last_day} is {age} business days old on {trade_date}"
+            )
         earlier_target = self.target_on(last_day)
         if target is None or earlier_target is None:
             return None

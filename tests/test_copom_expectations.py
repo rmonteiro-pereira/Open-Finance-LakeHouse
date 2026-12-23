@@ -53,11 +53,11 @@ SURVEYS = [
 ]
 
 
-def _observations(last_target_day: date = date(2026, 8, 5)) -> pl.DataFrame:
+def _observations(last_target_day: date = date(2026, 8, 5), last_effective_day: date = date(2026, 8, 5)) -> pl.DataFrame:
     """The target falls from 12.00 to 11.75 on 18 June, and the effective rate moves away from it by 0.05 that day."""
     days = pl.date_range(date(2025, 12, 1), date(2026, 8, 5), eager=True)
     targets = [("selic_meta", day, 12.0 if day < IN_FORCE else 11.75) for day in days if day <= last_target_day]
-    effective = [("over", day, 11.9 if day < IN_FORCE else 11.6) for day in days]
+    effective = [("over", day, 11.9 if day < IN_FORCE else 11.6) for day in days if day <= last_effective_day]
     return pl.DataFrame([*targets, *effective], schema=["series_id", "date", "value"], orient="row")
 
 
@@ -176,6 +176,11 @@ def test_a_day_with_a_poor_fit_has_no_rate_and_holds_nothing_back(monkeypatch, p
     assert eve == (None, "poor_fit", 70.5)
 
 
+def test_an_effective_rate_of_five_business_days_ago_is_still_used(monkeypatch):
+    _, built = _run_gold(monkeypatch, _silver(observations=_observations(last_effective_day=EVE)))
+    assert set(COPOM_EXPECTATION_MARTS) <= built
+
+
 def test_the_first_two_dates_of_a_decision_may_lack_its_target_and_keep_their_chances(monkeypatch, pushed):
     connection, built = _run_gold(monkeypatch, _silver(observations=_observations(MEETING_DAY)))
     assert set(COPOM_EXPECTATION_MARTS) <= built
@@ -242,8 +247,10 @@ OPTION_ABOVE_100 = [*FUTURES_ROWS, (EVE, "CPMM26C099750", None, 100.5, 1)]
         # The decision in force since 18 June is not in the target series on the third trade date.
         (_silver([*FUTURES_ROWS, *OPTION_ROWS, *THIRD_DATE_IN_FORCE], _observations(MEETING_DAY)), {MEETINGS, PRICES, EVES}),
         (_silver(observations=HOLE_IN_THE_TARGET), {MEETINGS, PRICES, EVES}),
+        # Six business days before 23 June.
+        (_silver(observations=_observations(last_effective_day=TWO_DAYS_BEFORE)), {MEETINGS, PRICES, EVES}),
     ],
-    ids=["price above 100", "no DI1", "extraordinary decision", "target missing for three dates", "hole in the target"],
+    ids=["price above 100", "no DI1", "extraordinary decision", "target missing for three dates", "hole in the target", "old effective rate"],
 )
 def test_a_failure_keeps_the_stored_version_and_raises_the_alert(monkeypatch, tmp_path, pushed, silver, withheld):
     monkeypatch.setattr(runner, "gold_uri", lambda name: str(tmp_path / name))

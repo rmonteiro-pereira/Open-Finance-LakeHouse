@@ -246,7 +246,7 @@ Three more private marts say what B3's DI futures and Copom options expected of 
 Selic estimated after the meeting, the largest error of the fit, and the chances to cut, keep and raise. `mart_copom_option_prices`
 has the price of each change, and `mart_copom_decision_eve` what was known on the last day before each past decision. An empty rate
 or chance has its reason beside it. The option prices are kept as published, so the chances of a meeting may not add up to 100. The
-estimate needs the Selic target (`selic_meta`) and the effective rate (`over`), and the eves need the Focus survey per meeting.
+estimate needs the Selic target (`selic_meta`) and an effective rate (`over`) at most five business days old, and the eves need the Focus survey per meeting.
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
