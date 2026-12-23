@@ -88,7 +88,7 @@ export function defaultBond(bonds: DayBond[]): DayBond | null {
 /** What the list of every bond says about one of them. The browser receives only this. */
 export type ListedBond = Pick<DayBond, "key" | "name" | "code" | "maturity" | "isQuoted" | "rate" | "buyRate" | "price">;
 /** The bonds of one type under its name. */
-export type BondGroup = { name: string; bonds: ListedBond[] };
+export type BondGroup = { type: BondType; name: string; bonds: ListedBond[] };
 
 function listedBond({ key, name, code, maturity, isQuoted, rate, buyRate, price }: DayBond): ListedBond {
   return { key, name, code, maturity, isQuoted, rate, buyRate, price };
@@ -99,7 +99,7 @@ export function bondColumns(bonds: DayBond[]): [BondGroup[], BondGroup[]] {
   const columns: [BondGroup[], BondGroup[]] = [[], []];
   let count = 0;
   for (const type of BOND_TYPES) {
-    const group = { name: BOND_TYPE_NAMES[type], bonds: bonds.filter((bond) => bond.type === type).map(listedBond) };
+    const group = { type, name: BOND_TYPE_NAMES[type], bonds: bonds.filter((bond) => bond.type === type).map(listedBond) };
     if (!group.bonds.length) continue;
     columns[count < bonds.length / 2 ? 0 : 1].push(group);
     count += group.bonds.length;

@@ -8,3 +8,9 @@
 .titles-screen .plot:has(> svg[data-decision-text="signs"]) ~ .decision-key [data-key="signs"] {
   display: inline;
 }
+
+/* The button to add a bond stays reachable when no other fits, and looks like a control that is off. */
+.titles-screen #add[aria-disabled="true"] {
+  opacity: 0.65;
+  cursor: default;
+}

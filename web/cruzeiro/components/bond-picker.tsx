@@ -6,6 +6,9 @@ import { MAX_COMPARED_BONDS, MAX_OTHER_BONDS } from "../domain/treasury-bonds-qu
 import { Choice } from "./choice";
 import { useUrlField } from "./url-controls";
 
+const ADD_BUTTON_ID = "add";
+const LIMIT_NOTE_ID = "limit";
+
 /** Adds one more bond of the same type to the chart of rates, and says why when no other fits. */
 export function BondPicker({ choices, comparedCount }: { choices: [key: string, name: string][]; comparedCount: number }) {
   const update = useUrlField();
@@ -14,25 +17,33 @@ export function BondPicker({ choices, comparedCount }: { choices: [key: string, 
   const [key, name] = choices.find(([choice]) => choice === pickedKey) ?? choices[0] ?? ["", "sem outro título"];
   const isFull = comparedCount >= MAX_COMPARED_BONDS;
   const isUnavailable = isFull || !choices.length;
+  function addPicked() {
+    if (!isUnavailable) update("others", (requested) => listWith(requested, "others", key, MAX_OTHER_BONDS));
+  }
   return (
     <div className="control" id="history-comparison">
       <div>Comparar com outro título</div>
       <Choice label="Comparar com outro título" value={key} options={choices} onChange={setPickedKey} triggerText={name} disabled={isUnavailable} />
-      <button type="button" id="add" disabled={isUnavailable} onClick={() => update("others", (requested) => listWith(requested, "others", key, MAX_OTHER_BONDS))}>
+      {/* The button stays reachable when nothing fits, so that adding the last bond does not drop the keyboard focus. */}
+      <button type="button" id={ADD_BUTTON_ID} aria-disabled={isUnavailable || undefined} aria-describedby={LIMIT_NOTE_ID} onClick={addPicked}>
         Adicionar
       </button>
-      <span className="meta" id="limit" role="status">
+      <span className="meta" id={LIMIT_NOTE_ID} role="status">
         {isFull ? "Máximo de quatro títulos. Tire um para acrescentar outro." : "Até quatro títulos do mesmo tipo."}
       </span>
     </div>
   );
 }
 
-/** Takes one bond out of the chart of rates. */
+/** Takes one bond out of the chart of rates. Its card goes away with this button, so the focus moves to the picker, where the bond can be added again. */
 export function RemoveBondButton({ bondKey, name }: { bondKey: string; name: string }) {
   const update = useUrlField();
+  function removeBond() {
+    update("others", (requested) => listWithout(requested, "others", bondKey));
+    document.getElementById(ADD_BUTTON_ID)?.focus({ preventScroll: true });
+  }
   return (
-    <button type="button" aria-label={`Tirar ${name}`} onClick={() => update("others", (requested) => listWithout(requested, "others", bondKey))}>
+    <button type="button" aria-label={`Tirar ${name}`} onClick={removeBond}>
       Tirar
     </button>
   );

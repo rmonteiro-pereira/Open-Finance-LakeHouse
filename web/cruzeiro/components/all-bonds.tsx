@@ -6,11 +6,16 @@ import { treasuryBondPath } from "../domain/treasury-bonds";
 import type { BondGroup, ListedBond } from "../domain/treasury-day";
 import { RateText } from "./rate-text";
 
+/*
+ * On a narrow screen the rows are laid out as a grid, and a browser may then stop treating the elements as a table.
+ * The roles say it again for people who hear the page.
+ */
+
 /** The whole row opens the page of the bond, through the link of its name. */
 function BondRow({ bond, isChosen }: { bond: ListedBond; isChosen: boolean }) {
   return (
-    <tr data-bond={bond.key} data-selected={isChosen || undefined}>
-      <td>
+    <tr role="row" data-bond={bond.key} data-selected={isChosen || undefined}>
+      <td role="rowheader">
         <Link prefetch={false} href={treasuryBondPath(bond.key)}>
           <span>{bond.name}</span>
           {bond.code && <span className="bond-code"> · {bond.code}</span>}
@@ -21,38 +26,45 @@ function BondRow({ bond, isChosen }: { bond: ListedBond; isChosen: boolean }) {
       </td>
       {bond.isQuoted ? (
         <>
-          <td>{rateText(bond.buyRate)}</td>
-          <td>{rateText(bond.rate)}</td>
-          <td>{number(bond.price)}</td>
+          <td role="cell">{rateText(bond.buyRate)}</td>
+          <td role="cell">{rateText(bond.rate)}</td>
+          <td role="cell">{number(bond.price)}</td>
         </>
       ) : (
-        <td colSpan={3}>sem cotação</td>
+        <td role="cell" colSpan={3} aria-colspan={3}>
+          sem cotação
+        </td>
       )}
     </tr>
   );
 }
 
 function BondGroupTable({ group, chosenKey }: { group: BondGroup; chosenKey?: string }) {
+  const headingId = `all-bonds-${group.type}`;
   return (
     <section>
-      <h3>{group.name}</h3>
-      <table className="title-grid contracts complete">
-        <thead>
-          <tr>
-            <th>
+      <h3 id={headingId}>{group.name}</h3>
+      <table className="title-grid contracts complete" role="table" aria-labelledby={headingId}>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">
               Título
               <br />
               data
             </th>
-            <th>Compra</th>
-            <th>Venda</th>
-            <th>
+            <th scope="col" role="columnheader">
+              Compra
+            </th>
+            <th scope="col" role="columnheader">
+              Venda
+            </th>
+            <th scope="col" role="columnheader">
               Preço de venda <br />
               R$
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {group.bonds.map((bond) => (
             <BondRow key={bond.key} bond={bond} isChosen={bond.key === chosenKey} />
           ))}
@@ -76,7 +88,7 @@ export function AllBonds({ columns, count, chosenKey }: { columns: BondGroup[][]
         {columns.map((groups, index) => (
           <div key={index}>
             {groups.map((group) => (
-              <BondGroupTable key={group.name} group={group} chosenKey={chosenKey} />
+              <BondGroupTable key={group.type} group={group} chosenKey={chosenKey} />
             ))}
           </div>
         ))}

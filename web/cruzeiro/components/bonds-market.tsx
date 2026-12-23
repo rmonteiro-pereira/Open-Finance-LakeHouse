@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { dateLabel, number, priceText, rateText, signedPoints } from "../domain/numbers";
 import { field } from "../domain/query";
 import type { BondChange } from "../domain/treasury-changes";
@@ -24,20 +24,6 @@ function maturityDot({ key, name, maturity, hasCoupon, rate, buyRate, price, ear
   if (rate === null) return [];
   const details = [`Vencimento: ${dateLabel(maturity)}`, `Venda: ${rateText(rate)} · Compra: ${rateText(buyRate)}`, `Preço: ${priceText(price)}`];
   return [{ key, date: maturity, value: rate, name, hollow: hasCoupon, earlier: earlierRate ?? undefined, details }];
-}
-
-/** The key of the dot whose place is nearest to the pointer, which is also the one that the tooltip of the chart reads. */
-function dotUnder({ currentTarget, clientX }: PointerEvent<HTMLElement>): string | null {
-  let nearest: string | null = null;
-  let shortest = Infinity;
-  currentTarget.querySelectorAll("[data-dot]").forEach((dot) => {
-    const { left, width } = dot.getBoundingClientRect();
-    const distance = Math.abs(left + width / 2 - clientX);
-    if (distance >= shortest) return;
-    shortest = distance;
-    nearest = dot.getAttribute("data-dot");
-  });
-  return nearest;
 }
 
 function KeyMark({ text, children }: { text: string; children: ReactNode }) {
@@ -89,12 +75,11 @@ function MaturityCard({ bonds, chosenKey, earlierDay, tableCard, onPoint, onChoo
     (): ChartMeasures => ({ ...rateChartMeasures(height, { top: 38, right: 20, bottom: 48, left: 46 }), mediumHeight: STACKED_PLOT_HEIGHT }),
     [height],
   );
-  const pointFocused = (event: FocusEvent<HTMLElement>) => onPoint(event.target.getAttribute("data-dot"));
   return (
     <section className="card" id="maturity-card" ref={card}>
       <h2>Taxa por vencimento</h2>
       <MaturityKey earlierDay={earlierDay} />
-      <div id="maturity-plot" onPointerMove={(event) => onPoint(dotUnder(event))} onPointerLeave={() => onPoint(null)} onFocus={pointFocused} onBlur={() => onPoint(null)}>
+      <div id="maturity-plot">
         <Chart
           title="Taxa por vencimento"
           lines={lines}
@@ -104,6 +89,7 @@ function MaturityCard({ bonds, chosenKey, earlierDay, tableCard, onPoint, onChoo
           dateAxis={RATE_DATE_AXIS}
           minusSign
           onChooseDot={onChoose}
+          onPointDot={onPoint}
         />
       </div>
       <p className="meta">Taxas de venda em % ao ano. Escolha um ponto ou uma linha da tabela.</p>
@@ -130,16 +116,16 @@ type RateTableProps = { bonds: BondChange[]; chosenKey?: string; pointedKey: str
 /** The bonds of one type. The whole row chooses its bond, through the button of its name. */
 function RateTable({ bonds, chosenKey, pointedKey, onChoose }: RateTableProps) {
   return (
-    <table className="title-grid grid">
+    <table className="title-grid grid" aria-labelledby="title-table-heading">
       <caption>Taxas em % ao ano. Variação da venda em pontos-base.</caption>
       <thead>
         <tr>
-          <th>Título / vencimento</th>
-          <th>Compra</th>
-          <th>
+          <th scope="col">Título / vencimento</th>
+          <th scope="col">Compra</th>
+          <th scope="col">
             Venda<small>Variação</small>
           </th>
-          <th>
+          <th scope="col">
             Preço de venda <br />
             R$
           </th>
@@ -148,7 +134,7 @@ function RateTable({ bonds, chosenKey, pointedKey, onChoose }: RateTableProps) {
       <tbody>
         {bonds.map((bond) => (
           <tr key={bond.key} data-bond={bond.key} data-selected={bond.key === chosenKey || undefined} className={bond.key === pointedKey ? "pointed" : undefined}>
-            <td>
+            <td role="rowheader">
               <button type="button" aria-pressed={bond.key === chosenKey} onClick={() => onChoose(bond.key)}>
                 {bond.name}
               </button>
@@ -189,7 +175,7 @@ export function BondsMarket({ bonds, chosenKey, earlierDay, reasons }: BondsMark
     <div className={hasChart ? "title-market" : "title-market single"}>
       {hasChart && <MaturityCard bonds={quoted} chosenKey={chosenKey} earlierDay={earlierDay} tableCard={tableCard} onPoint={setPointedKey} onChoose={choose} />}
       <section className="card" id="title-table-card" ref={tableCard}>
-        <h2>Quanto paga cada título</h2>
+        <h2 id="title-table-heading">Quanto paga cada título</h2>
         <div id="title-table">
           {bonds.length ? (
             <RateTable bonds={bonds} chosenKey={chosenKey} pointedKey={pointedKey} onChoose={choose} />
