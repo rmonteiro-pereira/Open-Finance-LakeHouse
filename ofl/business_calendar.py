@@ -7,8 +7,9 @@ City and state holidays are left out because they do not move a market date.
 Counts include the first day and exclude the last, as B3 and the Tesouro price their contracts and bonds.
 
 A holiday created by law changes the count of every contract that crosses it, but only from the day after the
-law is published. ``known_on`` asks for the calendar the market used on that date, which is what turns an old
-rate into its old price. Without it, functions use the calendar of today.
+law is published. ``known_on`` asks for the calendar the market used on that date. Counting days requires it:
+an old rate gives back its old price only with the trade date as ``known_on``. The questions about a single day
+use the calendar of today without it.
 """
 
 from __future__ import annotations
@@ -72,11 +73,11 @@ def bank_holidays_as_known(year: int, known_on: date | None) -> frozenset[date]:
     return holidays - {date(year, 11, 20)}
 
 
-def is_business_day(day: date, known_on: date | None = None) -> bool:
+def is_business_day(day: date, *, known_on: date | None = None) -> bool:
     return day.weekday() < _SATURDAY and day not in bank_holidays_as_known(day.year, known_on)
 
 
-def business_days_between(start: date, end: date, known_on: date | None = None) -> int:
+def business_days_between(start: date, end: date, *, known_on: date) -> int:
     """Business days from ``start``, included, to ``end``, excluded."""
     if end < start:
         raise ValueError(f"the period ends on {end}, before its start on {start}")
@@ -88,17 +89,17 @@ def business_days_between(start: date, end: date, known_on: date | None = None) 
     return weekdays - sum(start <= day < end and day.weekday() < _SATURDAY for day in holidays)
 
 
-def business_day_on_or_after(day: date, known_on: date | None = None) -> date:
-    while not is_business_day(day, known_on):
+def business_day_on_or_after(day: date, *, known_on: date | None = None) -> date:
+    while not is_business_day(day, known_on=known_on):
         day += timedelta(days=1)
     return day
 
 
-def add_business_days(start: date, count: int, known_on: date | None = None) -> date:
+def add_business_days(start: date, count: int, *, known_on: date) -> date:
     """The business day ``count`` business days after ``start``.
 
     A ``start`` on which banks are closed counts from the next business day. The date of a fixed term of N years
-    is ``add_business_days(trade_date, N * 252)``.
+    is ``add_business_days(trade_date, N * 252, known_on=trade_date)``.
     """
     if count < 0:
         raise ValueError(f"cannot add {count} business days")
@@ -107,8 +108,8 @@ def add_business_days(start: date, count: int, known_on: date | None = None) -> 
     while missing:
         # A period never has more business days than days, so this step cannot go past the target.
         day += timedelta(days=missing)
-        missing = count - business_days_between(start, day, known_on)
-    return business_day_on_or_after(day, known_on)
+        missing = count - business_days_between(start, day, known_on=known_on)
+    return business_day_on_or_after(day, known_on=known_on)
 
 
 def first_business_day(year: int, month: int) -> date:
