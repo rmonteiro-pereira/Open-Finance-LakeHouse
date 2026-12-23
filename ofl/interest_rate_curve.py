@@ -4,32 +4,51 @@ Rates are in percent a year, compounded over 252 business days, and terms are wh
 sequence of vertices from the shortest term to the longest. Between two vertices the forward rate is constant
 (flat-forward). Nothing is extrapolated: a term before the first vertex or after the last has no rate.
 
-The functions do not count days. Take the term of a vertex from ``business_days_between`` with ``known_on`` set to
-the trade date: a rate gives back its published price only with the holidays the market knew on that day.
+The term of a vertex counts the holidays the market knew on the trade date, because a rate gives back its published
+price only with them.
 """
 
 from __future__ import annotations
 
 import math
 from bisect import bisect_left
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
+from ofl.business_calendar import business_days_between
+from ofl.futures_contract import RateFuture, contract_month
+
 BUSINESS_DAYS_A_YEAR = 252
 
-# Shortest time to expiry of a contract in a curve, in calendar days.
-MINIMUM_CALENDAR_DAYS = {"DI1": 30, "DAP": 365}
-
-# Contracts traded in the day from which a contract is shown on its own.
-MINIMUM_CONTRACTS_TRADED = {"DI1": 10_000, "DAP": 1_000}
-
-# January, April, July and October.
-QUARTERLY_MONTH_LETTERS = "FJNV"
+JANUARY = 1
 
 # Rates computed from others carry binary noise far below this step, and it must not decide which way a half goes.
 _BASIS_POINT_NOISE = Decimal("0.000001")
+
+
+@dataclass(frozen=True)
+class CurveRule:
+    """Which contracts of a product form its curve, and which of those are shown one by one."""
+
+    minimum_calendar_days: int
+    minimum_contracts_traded: int
+    shown_months: frozenset[int]
+
+
+CURVE_RULES: dict[RateFuture, CurveRule] = {
+    "DI1": CurveRule(
+        minimum_calendar_days=30,
+        minimum_contracts_traded=10_000,
+        shown_months=frozenset({1, 4, 7, 10}),
+    ),
+    "DAP": CurveRule(
+        minimum_calendar_days=365,
+        minimum_contracts_traded=1_000,
+        shown_months=frozenset(range(1, 13)),
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -100,42 +119,58 @@ def implied_inflation_at(
 
 
 def curve_quotes(
-    quotes: Sequence[FuturesQuote], product: str, trade_date: date
+    quotes: Sequence[FuturesQuote], product: RateFuture, trade_date: date
 ) -> list[FuturesQuote]:
     """The contracts of ``product`` that form its curve, by expiry: all with the minimum term, traded or not.
 
     B3 publishes a settlement rate for contracts without trades too, and the curve interpolates through them.
     """
-    shortest = MINIMUM_CALENDAR_DAYS[product]
+    shortest = CURVE_RULES[product].minimum_calendar_days
     long_enough = (
         quote
         for quote in quotes
-        if quote.symbol.startswith(product) and (quote.expiry - trade_date).days >= shortest
+        if contract_month(quote.symbol, product) is not None
+        and (quote.expiry - trade_date).days >= shortest
     )
     return sorted(long_enough, key=lambda quote: quote.expiry)
 
 
+def curve_vertices(
+    quotes: Sequence[FuturesQuote], product: RateFuture, trade_date: date
+) -> list[Vertex]:
+    """The curve of ``product`` on a trade date, from its shortest term to its longest."""
+    return [
+        Vertex(business_days_between(trade_date, quote.expiry, known_on=trade_date), quote.rate)
+        for quote in curve_quotes(quotes, product, trade_date)
+    ]
+
+
 def liquid_quotes(
-    quotes: Sequence[FuturesQuote], product: str, trade_date: date
+    quotes: Sequence[FuturesQuote], product: RateFuture, trade_date: date
 ) -> list[FuturesQuote]:
     """The contracts of the curve that traded enough to be shown one by one; for DI1, only the quarterly ones."""
+    rule = CURVE_RULES[product]
     return [
         quote
         for quote in curve_quotes(quotes, product, trade_date)
-        if quote.contracts_traded >= MINIMUM_CONTRACTS_TRADED[product]
-        and (product != "DI1" or _month_letter(quote) in QUARTERLY_MONTH_LETTERS)
+        if quote.contracts_traded >= rule.minimum_contracts_traded
+        and _expires_in(quote, product, rule.shown_months)
     ]
 
 
 def january_di_quotes(quotes: Sequence[FuturesQuote], trade_date: date) -> list[FuturesQuote]:
     """The liquid DI1 contracts of January, between which the forward rates of the curve are read."""
     return [
-        quote for quote in liquid_quotes(quotes, "DI1", trade_date) if _month_letter(quote) == "F"
+        quote
+        for quote in liquid_quotes(quotes, "DI1", trade_date)
+        if _expires_in(quote, "DI1", {JANUARY})
     ]
 
 
-def basis_point_change(rate: float | Decimal, earlier_rate: float | Decimal) -> Decimal:
+def basis_point_change(rate: float, earlier_rate: float) -> Decimal:
     """The change between two rates in basis points, on the decimal digits of the source.
+
+    It is rounded to a millionth of a basis point, which clears the binary noise of rates computed from others.
 
     Subtracting binary floats can leave a half point slightly short, and it then rounds the wrong way.
     """
@@ -148,8 +183,9 @@ def whole_basis_points(change: Decimal) -> int:
     return int(change.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
-def _month_letter(quote: FuturesQuote) -> str:
-    return quote.symbol[3]
+def _expires_in(quote: FuturesQuote, product: RateFuture, months: Set[int]) -> bool:
+    year_and_month = contract_month(quote.symbol, product)
+    return year_and_month is not None and year_and_month[1] in months
 
 
 def _log_growth(vertex: Vertex) -> float:

@@ -10,6 +10,7 @@ from ofl.interest_rate_curve import (
     Vertex,
     basis_point_change,
     curve_quotes,
+    curve_vertices,
     forward_rate,
     forward_rates,
     implied_inflation,
@@ -103,6 +104,22 @@ def test_the_curve_keeps_every_contract_with_the_minimum_term_by_expiry():
     assert symbols(curve_quotes(quotes, "DAP", TRADE_DATE)) == ["DAPH31"]
 
 
+def test_the_vertices_count_the_days_known_on_the_trade_date():
+    # From Monday 18 November 2024 to Monday 23 December there are five weeks, one of them with the 20 November holiday.
+    contracts = [
+        FuturesQuote("DI1Z24", date(2024, 12, 23), 12.0, 0),
+        FuturesQuote("DI1X24", date(2024, 11, 18), 11.0, 0),
+    ]
+    before_the_law = date(2023, 12, 22)
+    days_between_expiries = []
+    for trade_date in (before_the_law, date(2023, 12, 26)):
+        near, far = curve_vertices(contracts, "DI1", trade_date)
+        assert [near.rate, far.rate] == [11.0, 12.0]
+        days_between_expiries.append(far.business_days - near.business_days)
+    assert days_between_expiries == [25, 24]
+    assert curve_vertices([], "DI1", before_the_law) == []
+
+
 def test_liquid_di_contracts_are_quarterly_with_ten_thousand_traded():
     quotes = [
         quote("DI1F31", date(2031, 1, 2), 10_000),
@@ -146,7 +163,6 @@ def test_a_day_without_trades_has_a_curve_and_no_liquid_contract():
         (1.005, 1.0, "0.5", 1),  # as binary floats, 0.49999999999998934
         (10.104, 11.34, "-123.6", -124),
         (10.106, 11.34, "-123.4", -123),
-        (Decimal("10.105"), Decimal("11.34"), "-123.5", -124),
         (10.0, 10.0, "0", 0),
         (10.00499999999999, 10.0, "0.5", 1),  # noise of a computed rate
     ],

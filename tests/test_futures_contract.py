@@ -4,7 +4,13 @@ from datetime import date
 
 import pytest
 
-from ofl.futures_contract import MONTH_LETTERS, dap_expiry, di_expiry, di_expiry_table
+from ofl.futures_contract import (
+    MONTH_LETTERS,
+    contract_month,
+    dap_expiry,
+    di_expiry,
+    di_expiry_table,
+)
 
 
 @pytest.mark.parametrize(
@@ -44,6 +50,12 @@ def test_a_malformed_or_foreign_code_has_no_expiry(symbol):
 )
 def test_a_dap_contract_expires_on_the_15th_or_the_next_business_day(symbol, expiry):
     assert dap_expiry(symbol) == expiry
+
+
+def test_the_code_gives_the_year_and_month_of_its_own_product_only():
+    assert contract_month("DI1V31", "DI1") == (2031, 10)
+    assert contract_month("DAPF27", "DAP") == (2027, 1)
+    assert contract_month("DAPF27", "DI1") is None
 
 
 def test_each_product_has_its_own_rule():
