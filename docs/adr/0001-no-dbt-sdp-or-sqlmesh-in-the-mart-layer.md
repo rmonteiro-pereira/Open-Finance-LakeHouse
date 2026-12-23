@@ -63,7 +63,8 @@ returns violating rows, run against the same open DuckDB connection that just bu
 the pod that built it. A returned row fails the gold task, pushes a data-quality metric through
 the existing `ofl/platform/metrics.py` path, and withholds the `gold/marts` asset — the same
 control the Pandera contract already applies at ingest (`ofl/ingestion/landing.py`), applied at
-the other end of the pipeline.
+the other end of the pipeline. Marts listed in `SELF_WITHHELD_MARTS` (`ofl/transform/gold/runner.py`)
+are the exception: the metric is pushed and only that mart is withheld, so the rest is still published.
 
 This is the shape both lanes already converged on — SQL files plus a thin runner, batch and
 streaming — and keeping one shape is worth more here than any framework's ecosystem.
