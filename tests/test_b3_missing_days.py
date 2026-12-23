@@ -368,6 +368,21 @@ def test_a_refused_run_that_stored_a_day_never_clears_the_failure(
     assert pushed[QUOTES]["ofl_ingest_failed"][1] == 0
 
 
+def test_loading_old_days_does_not_make_the_series_look_stale(portal, bronze, pushed, monkeypatch):
+    def newest_date():
+        epoch = pushed[QUOTES]["ofl_series_last_success_timestamp_seconds"][1]
+        return datetime.fromtimestamp(epoch, UTC).date()
+
+    portal.files = {day: quote_file(day) for day in (FRIDAY, WEDNESDAY)}
+    collect()
+    assert newest_date() == WEDNESDAY
+
+    monkeypatch.setenv("OFL_B3_WINDOW", f"{FRIDAY}..{FRIDAY}")
+    collect()
+    assert bronze() == [FRIDAY, WEDNESDAY]
+    assert newest_date() == WEDNESDAY
+
+
 def test_the_registry_checks_both_histories_and_asks_only_the_quotes_for_contract_groups():
     b3_series = load_registry().by_handler("b3_arquivos")
     groups = {s.key: s.extra.get("contract_groups") for s in b3_series if "history_from" in s.extra}

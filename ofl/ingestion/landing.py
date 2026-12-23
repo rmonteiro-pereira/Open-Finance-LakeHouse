@@ -19,18 +19,23 @@ from ofl.registry import Series
 log = get_logger(__name__)
 
 
-def _last_obs_epoch(df: pl.DataFrame) -> float | None:
-    """Latest observation *data* date as UTC epoch seconds (for freshness alerts).
+def _newest_stored_epoch(series: Series, landed: pl.DataFrame, *, whole_table: bool) -> float | None:
+    """Latest observation *data* date of the table, as UTC epoch seconds (for freshness alerts).
+
+    ``landed`` holds the newest date only when it replaced the ``whole_table``. A load of old days must not make
+    the series look stale, so the table is read again from the newest landed date on.
 
     Freshness is asserted on the data date, not the run wall-clock, so weekends,
     holidays and monthly quiet periods on slow series don't read as "stale".
     """
-    if "date" not in df.columns:
+    if "date" not in landed.columns:
         return None
-    d = df.select(pl.col("date").max()).item()
-    if d is None:
+    newest = landed["date"].max()
+    if newest is None:
         return None
-    return datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp()
+    if not whole_table:
+        newest = read_bronze(series, ["date"], since=newest)["date"].max()
+    return datetime(newest.year, newest.month, newest.day, tzinfo=timezone.utc).timestamp()
 
 
 def read_bronze(series: Series, columns: list[str], *, since: date | None = None) -> pl.DataFrame | None:
@@ -106,5 +111,7 @@ def land_bronze(
     # Healthy run: refresh per-series freshness (data date) and clear gauges.
     from ofl.platform.metrics import record_ingest_success
 
-    record_ingest_success(series, last_obs_epoch=_last_obs_epoch(enriched), run_failed=run_failed)
+    whole_table = mode == "overwrite" and predicate is None
+    last_obs_epoch = _newest_stored_epoch(series, enriched, whole_table=whole_table)
+    record_ingest_success(series, last_obs_epoch=last_obs_epoch, run_failed=run_failed)
     return {"series": series.key, "rows": enriched.height, "load_id": load_id, "uri": uri}
