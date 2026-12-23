@@ -81,12 +81,17 @@ def _push(series_key: str, body: str) -> None:
         log.warning("pushgateway_push_failed", series=series_key, error=str(exc))
 
 
-def record_ingest_success(series: Series, *, last_obs_epoch: float | None) -> None:
-    """Mark the series healthy: refresh freshness, clear failure/dq gauges."""
+def record_ingest_success(series: Series, *, last_obs_epoch: float | None, run_failed: bool = False) -> None:
+    """Mark the landed data healthy: refresh freshness, clear failure/dq gauges.
+
+    A run that landed some days but ends as a failure passes ``run_failed``, and the failure gauge is left as it
+    is. Clearing it and raising it again would look like a new alert on every such run.
+    """
     labels = _labels(series)
     body = _line("ofl_dq_passed", 1, labels)
     body += _line("ofl_dq_failed", 0, labels)
-    body += _line("ofl_ingest_failed", 0, labels)
+    if not run_failed:
+        body += _line("ofl_ingest_failed", 0, labels)
     if last_obs_epoch is not None:
         body += _line("ofl_series_last_success_timestamp_seconds", last_obs_epoch, labels)
         if series.freshness_limit_seconds is not None:

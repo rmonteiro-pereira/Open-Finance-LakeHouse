@@ -47,7 +47,12 @@ def read_bronze(series: Series, columns: list[str], *, since: date | None = None
 
 
 def land_bronze(
-    series: Series, df: pl.DataFrame, *, mode: str = "overwrite", predicate: str | None = None
+    series: Series,
+    df: pl.DataFrame,
+    *,
+    mode: str = "overwrite",
+    predicate: str | None = None,
+    run_failed: bool = False,
 ) -> dict:
     """Land ``df`` to the bronze Delta table for ``series`` with lineage columns.
 
@@ -55,6 +60,7 @@ def land_bronze(
     series each run (small data); switch to ``append`` + watermark for sources
     that support incremental pulls. With ``mode="overwrite"``, ``predicate``
     restricts replacement to matching rows using the Delta SQL predicate.
+    ``run_failed`` says that the run fails after landing what it has, so its failure alert must stay.
     """
     from deltalake import write_deltalake  # heavy; only needed when actually writing
 
@@ -100,5 +106,5 @@ def land_bronze(
     # Healthy run: refresh per-series freshness (data date) and clear gauges.
     from ofl.platform.metrics import record_ingest_success
 
-    record_ingest_success(series, last_obs_epoch=_last_obs_epoch(enriched))
+    record_ingest_success(series, last_obs_epoch=_last_obs_epoch(enriched), run_failed=run_failed)
     return {"series": series.key, "rows": enriched.height, "load_id": load_id, "uri": uri}

@@ -339,15 +339,15 @@ def _collect_days(series: Series, file_name: str, dates: list[date]) -> _Collect
     return collected
 
 
-def _land_history(series: Series, df: pl.DataFrame, *, is_backfill: bool) -> dict:
+def _land_history(series: Series, df: pl.DataFrame, *, is_backfill: bool, run_failed: bool) -> dict:
     """Store the futures of the days that arrived. A back-fill replaces those days and no other."""
     df = df.filter(pl.col("segment").is_in(series.extra.get("segments", _DEFAULT_SEGMENTS)))
     if not is_backfill:
-        return land_bronze(series, df, mode="append")
+        return land_bronze(series, df, mode="append", run_failed=run_failed)
     returned_dates = df.get_column("date").drop_nulls().unique().sort().to_list()
     date_literals = ", ".join(f"DATE '{day.isoformat()}'" for day in returned_dates)
     predicate = f"date IN ({date_literals})" if returned_dates else "false"
-    return land_bronze(series, df, mode="overwrite", predicate=predicate)
+    return land_bronze(series, df, mode="overwrite", predicate=predicate, run_failed=run_failed)
 
 
 def ingest_b3_arquivos(series: Series) -> dict:
@@ -388,7 +388,7 @@ def ingest_b3_arquivos(series: Series) -> dict:
         if instruments:
             result = land_bronze(series, df, mode="overwrite")
         else:
-            result = _land_history(series, df, is_backfill=is_backfill)
+            result = _land_history(series, df, is_backfill=is_backfill, run_failed=collected.failure is not None)
     else:
         log.warning("b3_arquivos_no_files", series=series.key, file=file_name, dates=len(dates))
 

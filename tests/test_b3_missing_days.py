@@ -334,6 +334,39 @@ def test_a_refused_run_still_checks_the_days(portal, bronze, pushed):
     assert missing_gauge(pushed)[1] == 1
 
 
+@pytest.mark.parametrize("window", [None, f"{TUESDAY}..{THURSDAY}"], ids=["daily", "back-fill"])
+def test_a_refused_run_that_stored_a_day_never_clears_the_failure(
+    portal, bronze, pushed, monkeypatch, window
+):
+    if window:
+        monkeypatch.setenv("OFL_B3_WINDOW", window)
+    metrics.record_ingest_failure(load_registry().series[QUOTES], reason="AirflowException")
+    raised = pushed[QUOTES]["ofl_ingest_failed"]
+    portal.files = {TUESDAY: quote_file(TUESDAY)}
+    portal.token_status = {WEDNESDAY: 403}
+    cleared = []
+    push = metrics._push
+
+    def watching_push(group, body):
+        push(group, body)
+        cleared.append(pushed[group]["ofl_ingest_failed"] != raised)
+
+    monkeypatch.setattr(metrics, "_push", watching_push)
+    with pytest.raises(B3RefusedError):
+        collect()
+    assert cleared
+    assert not any(cleared)
+    # The stored day still counts for how fresh the series is.
+    tuesday_epoch = 1_797_292_800
+    assert pushed[QUOTES]["ofl_series_last_success_timestamp_seconds"][1] == tuesday_epoch
+
+    # The next run that B3 serves clears it.
+    monkeypatch.delenv("OFL_B3_WINDOW", raising=False)
+    portal.token_status = {}
+    collect()
+    assert pushed[QUOTES]["ofl_ingest_failed"][1] == 0
+
+
 def test_without_a_floor_the_check_starts_at_the_first_stored_day(portal, bronze, pushed):
     portal.files = {FRIDAY: quote_file(FRIDAY), TUESDAY: quote_file(TUESDAY)}
     collect(lookback_days=5, history_from=None)
