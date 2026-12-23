@@ -119,6 +119,8 @@ export type ChartAnnotations = {
   /** Least distance in pixels between dots, for dots that share a date or nearly do. */
   dotSpacing?: number;
   chosenDot?: string;
+  /** The key of the chosen place of an axis with named positions. It is told to people who hear the chart, and the page shows it. */
+  chosenPosition?: string;
   decisions?: DecisionSettings;
   stepValues?: StepValues;
   valueRange?: ValueRange;

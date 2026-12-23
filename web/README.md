@@ -185,7 +185,25 @@ CSS selects the Cruzeiro catalog and stock layouts at first paint. Catalog trend
 - `scale: "snug"` ends at the steps around the values, and `"halfPoint"` uses half-point steps. `scaleValues` lists values the scale has to reach, such as 0 and 100.
 - `dateAxis` can be `{ kind: "spaced", size, below, spacing }`, which writes as many dates as fit. `monthly` keeps the first date of each month, and `endSpace` keeps the last date inside the drawing.
 - `dateAxis` can also be `{ kind: "positions", positions, size, below, spacing }`, for places at equal distances such as Copom meetings. Each place has a `key`, which the points of the lines and the `dayMark` use in place of a date. Its `name` starts the tooltip and its `axisText` is written on the axis; a place without a `name` only holds values. Where a line has no point, it has a gap and the tooltip says "sem dado". `phoneSpacing` replaces `spacing` in a phone window.
-- `onChoosePosition` is a property of `Chart`, for browser components. A click anywhere in the drawing chooses the nearest named place. The arrows read the places, and Enter or the space bar chooses the one in the tooltip.
+- `onChoosePosition` is a property of `Chart`, for browser components. It works like `onChooseDot` on the named places, with the choice in `annotations.chosenPosition`. A click anywhere in the drawing chooses the nearest place. The chart tells the choice to people who hear it, and the page shows it.
+
+```tsx
+<Chart
+  title="Selic por reunião"
+  lines={[{ key: "focus", name: "Focus", unit: "percent", stepped: true, points: [["today", 15], ["R1/2027", 14.75]] }]}
+  dateAxis={{
+    kind: "positions",
+    positions: [{ key: "today" }, { key: "R1/2027", name: "27/01/2027", axisText: "jan/27" }],
+    size: 9,
+    below: 21,
+    spacing: 46,
+    phoneSpacing: 48,
+  }}
+  annotations={{ chosenPosition: meeting, dayMark: { date: "today", text: "21/12/2026" } }}
+  onChoosePosition={setMeeting}
+/>
+```
+
 - `sharedMarker` links charts that show the same dates, such as the rate and the price of a bond. Create one with `createSharedMarker()` (`chart-shared-marker.ts`), keep it in the state of the page and give it to each chart. Reading a date in one chart marks the same date in the others.
 - `minusSign` writes negative numbers with "−" on the axis and in the values.
 

@@ -1,4 +1,7 @@
 import type { Point } from "../domain/numbers";
+import { makeChoosable } from "./chart-choice";
+import { node } from "./chart-elements";
+import type { Inspector } from "./chart-inspector";
 import type { AxisPosition, ChoosePosition, SeriesChartSettings, ValueRange } from "./chart-settings";
 
 const DAY = 86_400_000;
@@ -54,29 +57,38 @@ export function placeOnPositions(settings: SeriesChartSettings): SeriesChartSett
 }
 
 type PositionChoice = {
-  /** What the chart shows, for its accessible name. */
-  chartName: string;
-  /** The key of each stop of the tooltip. */
+  /** The key of each named place, in the order in which the tooltip stops at them. */
   keys: string[];
+  /** Where the places are and what the tooltip says there. */
+  inspector: Inspector;
+  /** The two sides of the plot. */
+  left: number;
+  right: number;
+  chosenPosition?: string;
+  onChoosePosition: ChoosePosition;
   /** The stop nearest to a horizontal place in the window. */
   stopAt: (clientX: number) => number;
-  /** The stop that the tooltip shows, or would show first. */
-  selectedStop: () => number;
-  onChoosePosition: ChoosePosition;
+  /** Show and hide the values at a horizontal position. */
+  showAt: (x: number) => void;
+  hide: () => void;
 };
 
-/** A click anywhere in the drawing chooses the nearest place. With the keyboard the arrows move the tooltip, and Enter or the space bar chooses the place it shows. */
-export function makePositionsChoosable(plot: HTMLElement, svg: SVGSVGElement, { chartName, keys, stopAt, selectedStop, onChoosePosition }: PositionChoice) {
-  const readWithArrows = plot.onkeydown;
-  function pressKey(event: KeyboardEvent) {
-    if (event.key !== "Enter" && event.key !== " ") {
-      readWithArrows?.call(plot, event);
-      return;
-    }
-    event.preventDefault();
-    onChoosePosition(keys[selectedStop()]);
-  }
-  svg.addEventListener("click", (event) => onChoosePosition(keys[stopAt(event.clientX)]));
-  plot.onkeydown = pressKey;
-  plot.setAttribute("aria-label", `${chartName}. Use as setas para consultar os valores e Enter para escolher.`);
+/** Let people choose one of the named places. Each has a transparent column over the plot, and a click anywhere else in the drawing chooses the nearest place. */
+export function makePositionsChoosable(plot: HTMLElement, svg: SVGSVGElement, choice: PositionChoice, focusedKey: string | null) {
+  const { keys, inspector, left, right, chosenPosition, onChoosePosition, stopAt, showAt, hide } = choice;
+  const { x, top, bottom, name, describe } = inspector;
+  const halfColumn = (keys.length > 1 ? x(1) - x(0) : right - left) / 2;
+  const options = keys.map((key, index) => {
+    const start = Math.max(left, x(index) - halfColumn);
+    const end = Math.min(right, x(index) + halfColumn);
+    const element = node("rect", { x: start, y: top, width: end - start, height: bottom - top, fill: "transparent", "data-position": key });
+    svg.append(element);
+    const spoken = describe(index)
+      .map(({ text }) => text)
+      .join(", ");
+    return { key, element, spoken, x: x(index) };
+  });
+  const groupName = `${name}. Use as setas para percorrer as posições e Enter para escolher uma.`;
+  const optionNear = (event: MouseEvent) => keys[stopAt(event.clientX)];
+  makeChoosable(plot, svg, { options, chosenKey: chosenPosition, groupName, optionNear, onChoose: onChoosePosition, showAt, hide }, focusedKey);
 }

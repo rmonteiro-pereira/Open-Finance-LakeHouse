@@ -294,6 +294,15 @@ button.select {
   stroke-width: 5;
 }
 
+/* A named place of the axis that can be chosen. Its column is transparent, so only the one with the focus has an outline. */
+.plot [data-position]:focus {
+  outline: none;
+}
+.plot [data-position]:focus-visible {
+  stroke: var(--d-accent);
+  stroke-width: 2;
+}
+
 .series-layout > .titlebar {
   grid-column: 1 / -1;
 }

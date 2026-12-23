@@ -120,47 +120,66 @@ function crosses(next, x, y, place) {
   return next !== undefined && Math.abs(next[1] - y) < 1e-6 && Math.min(x, next[0]) < place && Math.max(x, next[0]) > place;
 }
 
-function drawn(onChoosePosition) {
-  const plot = new PageElement("div", 400);
-  drawSeriesChart(plot, chartSettings(chart), { onChoosePosition });
+function drawn(onChoosePosition, chosenPosition, plot = new PageElement("div", 400)) {
+  drawSeriesChart(plot, chartSettings({ ...chart, annotations: { ...annotations, chosenPosition } }), { onChoosePosition });
   const [svg, tip] = plot.children;
-  return { plot, svg, tip };
+  return { plot, svg, tip, options: svg.querySelectorAll("[data-position]") };
 }
 
-function press(plot, key) {
-  plot.onkeydown({ key, preventDefault() {} });
+function press(option, key) {
+  option.listeners.keydown({ key, preventDefault() {}, stopPropagation() {} });
 }
 
-test("a click anywhere chooses the nearest named place", () => {
-  onTestPage(() => {
-    const chosen = [];
-    const { svg } = drawn((key) => chosen.push(key));
-    svg.listeners.click({ clientX: 0 });
-    svg.listeners.click({ clientX: 400 });
-    expect(chosen).toEqual(["R1/2027", "R12/2027"]);
-  }, 390);
+function chartTest(name, run) {
+  test(name, () => onTestPage(run, 390));
+}
+
+chartTest("the named places are one group of options over the whole plot, and the chosen one is the tab stop", () => {
+  const { plot, svg, options } = drawn(() => {}, "R5/2027");
+  expect(svg.attributes.role).toBe("radiogroup");
+  expect(plot.tabIndex).toBe(-1);
+  expect(options.map((option) => option.attributes["data-position"])).toEqual(meetings.map(({ key }) => key));
+  expect(options.filter((option) => option.attributes["aria-checked"] === "true").map((option) => option.attributes["data-position"])).toEqual(["R5/2027"]);
+  expect(options.map((option) => option.attributes.tabindex).indexOf("0")).toBe(4);
+  expect(options[3].attributes["aria-label"]).toBe("Reunião 4, Focus: sem dado");
+  options.slice(1).forEach((option, index) => {
+    const before = options[index].attributes;
+    expect(Number(option.attributes.x)).toBeCloseTo(Number(before.x) + Number(before.width), 6);
+  });
 });
 
-test("the arrows read the places, and Enter or the space bar chooses the one that is read", () => {
-  onTestPage(() => {
-    const chosen = [];
-    const { plot, tip } = drawn((key) => chosen.push(key));
-    press(plot, "Home");
-    press(plot, "ArrowRight");
-    expect(tip.children[0].textContent).toBe("Reunião 2");
-    expect(chosen).toEqual([]);
-    press(plot, "Enter");
-    press(plot, "End");
-    press(plot, " ");
-    expect(chosen).toEqual(["R2/2027", "R12/2027"]);
-    expect(plot.attributes["aria-label"]).toContain("Enter para escolher");
-  }, 390);
+chartTest("a click on a place chooses it, and a click beside every place chooses the nearest", () => {
+  const chosen = [];
+  const { svg, options } = drawn((key) => chosen.push(key));
+  svg.listeners.click({ target: options[6], clientX: 0 });
+  svg.listeners.click({ target: svg, clientX: 0 });
+  svg.listeners.click({ target: svg, clientX: 400 });
+  expect(chosen).toEqual(["R7/2027", "R1/2027", "R12/2027"]);
 });
 
-test("without a choice, a click does nothing and the name of the chart does not offer one", () => {
-  onTestPage(() => {
-    const { plot, svg } = drawn();
-    expect(svg.listeners.click).toBeUndefined();
-    expect(plot.attributes["aria-label"]).not.toContain("escolher");
-  }, 390);
+chartTest("the arrows read the places, and Enter or the space bar chooses the one with the focus", () => {
+  const chosen = [];
+  const { tip, options } = drawn((key) => chosen.push(key), "R1/2027");
+  press(options[0], "ArrowRight");
+  expect(document.activeElement).toBe(options[1]);
+  expect(tip.children[0].textContent).toBe("Reunião 2");
+  expect(chosen).toEqual([]);
+  press(options[1], "Enter");
+  press(options[1], "End");
+  press(options[11], " ");
+  expect(chosen).toEqual(["R2/2027", "R12/2027"]);
+});
+
+chartTest("the focus stays on the same place when the chart is drawn again", () => {
+  const { plot, options } = drawn(() => {}, "R1/2027");
+  options[7].focus();
+  const again = drawn(() => {}, "R8/2027", plot);
+  expect(document.activeElement).toBe(again.options[7]);
+});
+
+chartTest("without a choice there are no options, and the plot is read with the arrows as in every other chart", () => {
+  const { plot, svg, options } = drawn();
+  expect(options).toEqual([]);
+  expect(svg.listeners.click).toBeUndefined();
+  expect(plot.tabIndex).toBe(0);
 });

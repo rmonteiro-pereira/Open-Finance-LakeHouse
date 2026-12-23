@@ -13,6 +13,7 @@ import {
   type ValueRange,
 } from "./chart-settings";
 import type { ThinnedFrom } from "../domain/chart-line";
+import { focusedOption } from "./chart-choice";
 import { node, svgElement } from "./chart-elements";
 import { chartInspector, type Inspector } from "./chart-inspector";
 import { shape, type Shape } from "./chart-shapes";
@@ -40,7 +41,7 @@ import {
 import { chartReadout, type ReadLine } from "./chart-readouts";
 import { makePositionsChoosable, placeOnPositions } from "./chart-positions";
 import { markerFollower, type SharedMarker } from "./chart-shared-marker";
-import { focusedDot, makeDotsChoosable } from "./chart-dot-choice";
+import { makeDotsChoosable } from "./chart-dot-choice";
 import { drawPlacedEndLabels, endLabelRoom, endLabelTexts, type EndLabel } from "./chart-end-labels";
 
 /** One line in the approved SVG renderer. */
@@ -244,18 +245,20 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
     plot.textContent = "Não há valores neste período. Escolha outro período.";
     return undefined;
   }
-  const focusedKey = onChooseDot ? focusedDot(plot) : null;
+  const focusedKey = focusedOption(plot);
   const svg = svgElement(drawing.svg) as SVGSVGElement;
   plot.replaceChildren(svg);
-  const { showAt, hide, stopAt, selectedStop } = chartInspector(plot, svg, drawing.inspector, (index) => {
+  const { showAt, hide, stopAt } = chartInspector(plot, svg, drawing.inspector, (index) => {
     const { dates } = drawing.inspector;
     if (dates) sharedMarker?.show(plot, index === null ? null : dates[index]);
   });
-  const { name, width } = drawing.inspector;
-  if (onChoosePosition && drawing.positions) {
-    makePositionsChoosable(plot, svg, { chartName: name, keys: drawing.positions.map(({ key }) => key), stopAt, selectedStop, onChoosePosition });
+  const { inspector, left, right, dots, positions } = drawing;
+  const { chosenDot, chosenPosition } = options.annotations ?? {};
+  if (onChoosePosition && positions) {
+    const keys = positions.map(({ key }) => key);
+    makePositionsChoosable(plot, svg, { keys, inspector, left, right, chosenPosition, onChoosePosition, stopAt, showAt, hide }, focusedKey);
   }
-  if (onChooseDot) makeDotsChoosable(plot, svg, { chartName: name, width, dots: drawing.dots, chosenDot: options.annotations?.chosenDot, onChooseDot, showAt, hide }, focusedKey);
+  if (onChooseDot) makeDotsChoosable(plot, svg, { chartName: inspector.name, width: inspector.width, dots, chosenDot, onChooseDot, showAt, hide }, focusedKey);
   return sharedMarker && followOtherCharts(plot, svg, drawing.inspector, sharedMarker);
 }
 

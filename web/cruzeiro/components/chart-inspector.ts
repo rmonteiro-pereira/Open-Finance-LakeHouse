@@ -94,6 +94,5 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     showAt: (x: number) => showAt(stopAt(x)),
     hide,
     stopAt: (clientX: number) => stopAt(drawingX(clientX)),
-    selectedStop: () => selected,
   };
 }
