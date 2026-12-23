@@ -70,7 +70,7 @@ const CACHED_FUNCTION = /^(export )?async function (\w+)(\([^\n]*\{\n {2}"use ca
 plugin({
   name: "kept-reads",
   setup(build) {
-    build.onLoad({ filter: /\/web\/server\/(rate-curve|copom-decisions|treasury-prices)\.ts$/ }, ({ path }) => {
+    build.onLoad({ filter: /\/web\/server\/(rate-curve|copom-decisions|copom-expectations|copom-release|treasury-prices)\.ts$/ }, ({ path }) => {
       const contents = readFileSync(path, "utf8").replace(CACHED_FUNCTION, (_match, exported = "", name, rest) => {
         const wrapper = `${exported}function ${name}(...inputs: any[]): any {\n  return (globalThis as any).__keptReads("${name}", inputs, ${name}Read);\n}`;
         return `${wrapper}\nasync function ${name}Read${rest}`;

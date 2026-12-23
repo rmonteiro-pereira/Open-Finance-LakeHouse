@@ -105,10 +105,10 @@ function keepLast<Value>(limit: number) {
 /** A larger file is read in ranges, so that the kept ones never take much memory. */
 const LARGEST_KEPT_BYTES = 2_000_000;
 /**
- * The rate pages read up to eight small files of a release, about 0.8 MB of compressed bytes, and two releases are in use around a publication.
- * With the size limit above, the kept files never pass 32 MB.
+ * The rate pages read up to nine small files of a release, about 0.8 MB of compressed bytes, and two releases are in use around a publication.
+ * With the size limit above, the kept files never pass 36 MB.
  */
-const KEPT_SMALL_FILES = 16;
+const KEPT_SMALL_FILES = 18;
 const createReleaseFiles = () => ({
   releaseManifests: keepLast<Manifest>(4),
   fileFooters: keepLast<FileMetaData>(16),

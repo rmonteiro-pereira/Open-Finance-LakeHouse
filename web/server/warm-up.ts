@@ -9,13 +9,14 @@ type WarmState = { ready: boolean };
 // The instrumentation hook and the route handlers are bundled apart, so the flag lives on globalThis to be shared.
 const state: WarmState = ((globalThis as { __cruzeiroWarm?: WarmState }).__cruzeiroWarm ??= { ready: false });
 
-// One page per cached read: the catalog (home), the observations (series), the prices (stock list), the treasury summary, the curves.
+// One page per cached read: the catalog (home), the observations (series), the prices (stock list), the treasury summary, the curves, the expectations for the Copom.
 const TREASURY_PATH = "/renda-fixa";
 const CURVE_PATH = "/renda-fixa/curva";
-const WARM_PATHS = ["/", "/series", "/acoes", TREASURY_PATH, CURVE_PATH];
+const COPOM_PATH = "/renda-fixa/copom";
+const WARM_PATHS = ["/", "/series", "/acoes", TREASURY_PATH, CURVE_PATH, COPOM_PATH];
 // A visit is what makes a page look for a new release, and the page then prepares it in the background. These pages have old days
 // and histories that a visitor would wait for. The interval is a little over the ten minutes for which the address of a release is kept.
-const WATCHED_PATHS = [TREASURY_PATH, CURVE_PATH];
+const WATCHED_PATHS = [TREASURY_PATH, CURVE_PATH, COPOM_PATH];
 const WATCH_INTERVAL_MS = 11 * 60_000;
 const LISTEN_POLL_MS = 250;
 const LISTEN_GIVE_UP_MS = 60_000;
