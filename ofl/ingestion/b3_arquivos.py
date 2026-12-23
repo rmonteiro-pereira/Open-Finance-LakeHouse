@@ -53,6 +53,7 @@ _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; ofl-lakehouse/1.0)"}
 # single-stock options (EQUITY CALL/PUT) are excluded by default — they multiply
 # the row count ~25x; add them to a series' `segments` list to opt in.
 _DEFAULT_SEGMENTS = ["FINANCIAL", "AGRIBUSINESS"]
+_INSTRUMENTS_FILE = "InstrumentsConsolidated"
 
 
 # --------------------------------------------------------------------------- io
@@ -292,8 +293,9 @@ def _resolve_window(extra: dict, *, allow_env: bool = True) -> tuple[list[date],
 # ----------------------------------------------------------------- handler ---
 @dataclass
 class _CollectedDays:
-    """What a run brought: a frame per day that arrived, and the error that must fail it at the end."""
+    """What a run brought: how many days it asked for, a frame per day that arrived, and the error that must fail it at the end."""
 
+    asked: int
     frames: list[pl.DataFrame]
     failure: Exception | None = None
 
@@ -311,7 +313,7 @@ def _collect_day(file_name: str, day: date) -> pl.DataFrame:
 
 def _collect_days(series: Series, file_name: str, dates: list[date]) -> _CollectedDays:
     """Ask for each day in turn, logging why a day brought nothing. A refusal ends the walk."""
-    collected = _CollectedDays(frames=[])
+    collected = _CollectedDays(asked=len(dates), frames=[])
     last_day_due = last_day_with_a_file_due(date.today())
     unanswered = 0
     for day in dates:
@@ -350,6 +352,32 @@ def _land_history(series: Series, df: pl.DataFrame, *, is_backfill: bool, run_fa
     return land_bronze(series, df, mode="overwrite", predicate=predicate, run_failed=run_failed)
 
 
+def _store_and_check(series: Series, collected: _CollectedDays, *, is_backfill: bool) -> dict:
+    """Store the days that arrived, then compare what is stored with B3's trading days."""
+    result = {"series": series.key, "skipped": True, "reason": "no_files"}
+    if collected.frames:
+        # Grain hygiene: one row per (symbol, date), latest wins within the run.
+        df = pl.concat(collected.frames, how="vertical_relaxed")
+        df = df.unique(subset=["symbol", "date"], keep="last").sort("symbol", "date")
+        log.info(
+            "b3_arquivos_fetched",
+            series=series.key,
+            file=series.extra["file"],
+            dates=collected.asked,
+            files=len(collected.frames),
+            rows=df.height,
+            backfill=is_backfill,
+        )
+        if series.extra["file"] == _INSTRUMENTS_FILE:
+            result = land_bronze(series, df, mode="overwrite")
+        else:
+            result = _land_history(series, df, is_backfill=is_backfill, run_failed=collected.failure is not None)
+    else:
+        log.warning("b3_arquivos_no_files", series=series.key, file=series.extra["file"], dates=collected.asked)
+    report_missing_days(series, date.today())
+    return result
+
+
 def ingest_b3_arquivos(series: Series) -> dict:
     """Collect the days of one B3 file, store those that arrived, and only then fail when B3 refused the run."""
     extra = series.extra
@@ -357,7 +385,7 @@ def ingest_b3_arquivos(series: Series) -> dict:
 
     # The instrument file is a dimension: only the latest snapshot is meaningful, so it looks back a few
     # weekdays (today's file may not be out yet) and never walks the range of a back-fill.
-    instruments = file_name == "InstrumentsConsolidated"
+    instruments = file_name == _INSTRUMENTS_FILE
     if instruments:
         lookback = {"lookback_days": extra.get("lookback_days", 3)}
         dates, is_backfill = _resolve_window(lookback, allow_env=False)
@@ -370,29 +398,13 @@ def ingest_b3_arquivos(series: Series) -> dict:
     if instruments and collected.failure:
         # The days that did arrive may be older than the stored snapshot, which they would replace.
         raise collected.failure
-
-    result = {"series": series.key, "skipped": True, "reason": "no_files"}
-    if collected.frames:
-        # Grain hygiene: one row per (symbol, date), latest wins within the run.
-        df = pl.concat(collected.frames, how="vertical_relaxed")
-        df = df.unique(subset=["symbol", "date"], keep="last").sort("symbol", "date")
-        log.info(
-            "b3_arquivos_fetched",
-            series=series.key,
-            file=file_name,
-            dates=len(dates),
-            files=len(collected.frames),
-            rows=df.height,
-            backfill=is_backfill,
-        )
-        if instruments:
-            result = land_bronze(series, df, mode="overwrite")
-        else:
-            result = _land_history(series, df, is_backfill=is_backfill, run_failed=collected.failure is not None)
-    else:
-        log.warning("b3_arquivos_no_files", series=series.key, file=file_name, dates=len(dates))
-
-    report_missing_days(series, date.today())
+    try:
+        result = _store_and_check(series, collected, is_backfill=is_backfill)
+    except Exception:
+        if collected.failure is None:
+            raise
+        # The refusal came first, and it is what keeps `ofl ingest` from asking B3 again.
+        log.exception("b3_store_or_check_failed", series=series.key)
     if collected.failure:
         raise collected.failure
     return result

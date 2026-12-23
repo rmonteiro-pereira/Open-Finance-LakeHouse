@@ -195,6 +195,24 @@ def test_a_refusal_stops_the_run_and_fails_it_after_storing_what_arrived(
     assert portal.asked.count(WEDNESDAY) == tries
 
 
+@pytest.mark.parametrize("step", ["land_bronze", "report_missing_days"])
+def test_a_second_error_never_hides_the_refusal(portal, bronze, monkeypatch, step):
+    def fail(*_args, **_options):
+        raise OSError("the store is away")
+
+    monkeypatch.setattr(b3_arquivos, step, fail)
+    portal.files = {TUESDAY: quote_file(TUESDAY)}
+    portal.token_status = {WEDNESDAY: 403}
+    with capture_logs() as logs, pytest.raises(B3RefusedError):
+        collect()
+    assert "b3_store_or_check_failed" in {entry["event"] for entry in logs}
+
+    # Without a refusal, the error is the failure.
+    portal.token_status = {}
+    with pytest.raises(OSError, match="the store is away"):
+        collect()
+
+
 def test_the_request_limit_also_leaves_the_days_that_arrived_stored(portal, bronze, monkeypatch):
     portal.files = {day: quote_file(day) for day in (TUESDAY, WEDNESDAY, THURSDAY)}
     limits = RequestLimits(hosts={"arquivos.b3.com.br": HostRequestLimit(per_run=3)})
