@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { MAX_COMPARED_BONDS, othersWith, othersWithout } from "../domain/treasury-bonds-query";
+import { listWith, listWithout } from "../domain/rate-page-query";
+import { MAX_COMPARED_BONDS, MAX_OTHER_BONDS } from "../domain/treasury-bonds-query";
 import { Choice } from "./choice";
 import { useUrlField } from "./url-controls";
 
@@ -17,7 +18,7 @@ export function BondPicker({ choices, comparedCount }: { choices: [key: string, 
     <div className="control" id="history-comparison">
       <div>Comparar com outro título</div>
       <Choice label="Comparar com outro título" value={key} options={choices} onChange={setPickedKey} triggerText={name} disabled={isUnavailable} />
-      <button type="button" id="add" disabled={isUnavailable} onClick={() => update("others", (requested) => othersWith(requested, key))}>
+      <button type="button" id="add" disabled={isUnavailable} onClick={() => update("others", (requested) => listWith(requested, "others", key, MAX_OTHER_BONDS))}>
         Adicionar
       </button>
       <span className="meta" id="limit" role="status">
@@ -31,7 +32,7 @@ export function BondPicker({ choices, comparedCount }: { choices: [key: string, 
 export function RemoveBondButton({ bondKey, name }: { bondKey: string; name: string }) {
   const update = useUrlField();
   return (
-    <button type="button" aria-label={`Tirar ${name}`} onClick={() => update("others", (requested) => othersWithout(requested, bondKey))}>
+    <button type="button" aria-label={`Tirar ${name}`} onClick={() => update("others", (requested) => listWithout(requested, "others", bondKey))}>
       Tirar
     </button>
   );

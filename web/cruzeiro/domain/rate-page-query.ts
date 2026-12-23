@@ -166,7 +166,8 @@ function choiceListValue(choices: readonly string[]): string {
   return choices.join(",") || NO_CHOICES;
 }
 
-function requestedList(query: Query, name: string): string[] {
+/** The values of a list field in their order, before any of them is checked. */
+export function requestedList(query: Query, name: string): string[] {
   const address = field(query, name);
   return address && address !== NO_CHOICES ? address.split(",") : [];
 }
@@ -177,16 +178,16 @@ export function toggledChoice(query: Query, name: string, choice: string): strin
   return choiceListValue(choices.includes(choice) ? choices.filter((value) => value !== choice) : [...choices, choice]);
 }
 
-/** The `pinned` value with one more day, or null when it is already there or no other day fits. */
-export function pinnedWith(query: Query, day: string): string | null {
-  const pinned = requestedList(query, "pinned");
-  return pinned.includes(day) || pinned.length >= MAX_COMPARED_DAYS ? null : [...pinned, day].join(",");
+/** A list field with one more value, such as a pinned day or a compared bond, or null when it is already there or no other fits. */
+export function listWith(query: Query, name: string, value: string, limit: number): string | null {
+  const values = requestedList(query, name);
+  return values.includes(value) || values.length >= limit ? null : [...values, value].join(",");
 }
 
-/** The `pinned` value without one day, or null when it is already out. */
-export function pinnedWithout(query: Query, day: string): string | null {
-  const pinned = requestedList(query, "pinned");
-  return pinned.includes(day) ? pinned.filter((value) => value !== day).join(",") : null;
+/** A list field without one value, or null when it is already out. An empty list leaves the address. */
+export function listWithout(query: Query, name: string, value: string): string | null {
+  const values = requestedList(query, name);
+  return values.includes(value) ? values.filter((other) => other !== value).join(",") : null;
 }
 
 /** Read the days kept on the chart. A day without published data is dropped. */

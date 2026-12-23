@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { HISTORY_POINT_CAP } from "./chart-line";
 import { selectDay } from "./rate-page-query";
 import { bondType } from "./treasury-bonds";
-import { bondsPageQuery, chosenBond, comparedBonds, othersWith, othersWithout, readBondsChoices } from "./treasury-bonds-query";
+import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices } from "./treasury-bonds-query";
 import { BOND_PERIODS, comparedBondSummary, historyStartNote, historySummary, historyWindow, periodFirstDay, priceNote } from "./treasury-bond-history";
 import { bondChanges, missingValueReasons, openingSentence } from "./treasury-changes";
 import { bondColumns, defaultBond, treasuryDay, unknownProducts, unquotedBond } from "./treasury-day";
@@ -107,21 +107,12 @@ test("compared bonds are of the same type, quoted, different from the chosen one
   expect(comparedBonds({ others: "LFT:2031-03-01" }, unquotedBond(reserve), release)).toEqual([]);
 });
 
-test("adding and removing a bond build on the last request, and the fourth is the last that fits", () => {
-  expect(othersWith({ others: "none" }, "a")).toBe("a");
-  expect(othersWith({ others: "a" }, "a")).toBeNull();
-  expect(othersWith({ others: "a,b" }, "c")).toBe("a,b,c");
-  expect(othersWith({ others: "a,b,c" }, "d")).toBeNull();
-  expect(othersWithout({ others: "a,b" }, "a")).toBe("b");
-  expect(othersWithout({ others: "a" }, "a")).toBe("none");
-  expect(othersWithout({}, "a")).toBeNull();
-});
-
 test("the canonical address holds every choice, and no bond before the first day", () => {
   const choices = readBondsChoices({});
   const chosen = fixedRate[0];
   const last = selectDay({}, ["2026-12-17", "2026-12-18"]);
-  expect(bondsPageQuery(last, choices, chosen, [])).toEqual({ type: "prefixado", distance: "30", period: "1A", bond: chosen.key, others: "none" });
+  expect(bondsPageQuery(last, choices, chosen, [])).toEqual({ type: "prefixado", distance: "30", period: "1A", bond: chosen.key });
+  expect(bondsPageQuery(last, choices, chosen, release.slice(1, 3)).others).toBe("LTN:2028-01-01,NTN-F:2032-01-01");
   const early = selectDay({ day: "2020-01-01" }, ["2026-12-17", "2026-12-18"]);
   expect(bondsPageQuery(early, choices, null, [])).toEqual({ type: "prefixado", distance: "30", period: "1A", day: "2020-01-01" });
 });

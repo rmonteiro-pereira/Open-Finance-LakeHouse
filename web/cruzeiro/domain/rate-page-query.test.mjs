@@ -10,8 +10,8 @@ import {
   parseChoice,
   parseChoiceList,
   parsePinnedDays,
-  pinnedWith,
-  pinnedWithout,
+  listWith,
+  listWithout,
   publishedDayBefore,
   ratePageQuery,
   readTypedDay,
@@ -147,14 +147,18 @@ test("toggling adds a choice at the end, removes it, and records that all are of
   expect(toggledChoice({ compare: "none" }, "compare", "7")).toBe("7");
 });
 
-test("a day is pinned once and up to five, and taking it out never puts it back", () => {
-  expect(pinnedWith({}, "2025-12-22")).toBe("2025-12-22");
-  expect(pinnedWith({ pinned: "2025-12-19" }, "2025-12-22")).toBe("2025-12-19,2025-12-22");
-  expect(pinnedWith({ pinned: "2025-12-22" }, "2025-12-22")).toBeNull();
-  expect(pinnedWith({ pinned: "a,b,c,d,e" }, "2025-12-22")).toBeNull();
-  expect(pinnedWithout({ pinned: "2025-12-19,2025-12-22" }, "2025-12-22")).toBe("2025-12-19");
-  expect(pinnedWithout({ pinned: "2025-12-22" }, "2025-12-22")).toBe("");
-  expect(pinnedWithout({}, "2025-12-22")).toBeNull();
+test("a value enters a list once and up to the limit, and taking it out never puts it back", () => {
+  const withDay = (pinned) => listWith({ pinned }, "pinned", "2025-12-22", 5);
+  expect(withDay(undefined)).toBe("2025-12-22");
+  expect(withDay("none")).toBe("2025-12-22");
+  expect(withDay("2025-12-19")).toBe("2025-12-19,2025-12-22");
+  expect(withDay("2025-12-22")).toBeNull();
+  expect(withDay("a,b,c,d")).toBe("a,b,c,d,2025-12-22");
+  expect(withDay("a,b,c,d,e")).toBeNull();
+  const withoutDay = (pinned) => listWithout({ pinned }, "pinned", "2025-12-22");
+  expect(withoutDay("2025-12-19,2025-12-22")).toBe("2025-12-19");
+  expect(withoutDay("2025-12-22")).toBe("");
+  expect(withoutDay(undefined)).toBeNull();
 });
 
 test("the canonical address leaves out the last day and no pins, and writes every choice", () => {
