@@ -25,6 +25,17 @@ function collectButtons(node, found) {
   else collectButtons(node.props.children, found);
 }
 
+/** The keys of the buttons of a control. A button whose key changes is made again, and the one in use then loses the keyboard focus. */
+export function buttonKeys(Control, props) {
+  const buttons = [];
+  function ReadControl() {
+    collectButtons(createElement(Control, props), buttons);
+    return null;
+  }
+  renderAtAddress(createElement(ReadControl));
+  return buttons.map(({ key }) => key);
+}
+
 /** Click a button on a page where every id exists. The page is there only during the click, because the server renderer runs without one. */
 function clickOnPage(button, focused) {
   const page = globalThis.document;
