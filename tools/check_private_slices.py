@@ -6,9 +6,10 @@ ADDRESS is what anyone can open, up to and without `/snapshots`. RUN_ID is a sna
 The check only reads: it asks for the first bytes of a few files and prints no content.
 
 An answer of "not found" is not a refusal by itself, because a file that was not uploaded yet gives it too.
-So each private file has to answer in another way than a name that nobody protects and that does not exist,
+So each private file has to answer in another way than names that nobody protects and that do not exist,
 while an open file of the same snapshot is served. The private files do not have to exist, so the check can
-run before the first publication that carries them.
+run before the first publication that carries them. A proxy that lets only listed files through refuses the names
+that do not exist too, so this check cannot prove it.
 """
 
 import argparse
@@ -17,11 +18,13 @@ import re
 import sys
 from dataclasses import dataclass
 from urllib.error import HTTPError
+from urllib.parse import unquote
 from urllib.request import Request, urlopen
 
 from ofl.publish import SCREEN_ONLY_SLICES
 
-NEVER_PUBLISHED = "mart_never_published"
+NEVER_PUBLISHED = ("mart_never_published", "mart_never_published_again")
+CHANGING_ANSWERS = "this address answers missing files differently each time, so nothing can be proved"
 PARQUET_START = b"PAR1"
 TIMEOUT_SECONDS = 30
 LARGEST_ERROR_BYTES = 4096
@@ -59,7 +62,7 @@ def _error_text(body: bytes, name: str) -> str:
     """The error code of an object store, or the text of the page without the name that was asked for."""
     text = body.decode("utf-8", "replace")
     code = re.search(r"<Code>(.*?)</Code>", text)
-    return code.group(1) if code else text.replace(name, "")
+    return code.group(1) if code else text.replace(name, "").replace(unquote(name), "")
 
 
 def ask(marts_url: str, name: str) -> Answer:
@@ -97,7 +100,10 @@ def private_file_problem(name: str, answer: Answer, missing: Answer) -> str | No
     if answer.is_passing_failure:
         return f"{name}: status {answer.status} is a failure of the moment and not a refusal"
     if answer == missing:
-        return f"{name}: answers {answer.status} like a file that does not exist, which proves nothing"
+        return (
+            f"{name}: answers {answer.status} like a file that does not exist, which proves nothing: "
+            "make the proxy refuse this name with an answer of its own, before the store"
+        )
     return None
 
 
@@ -106,10 +112,17 @@ def spellings(name: str) -> tuple[str, str]:
     return name, name.replace("_", "%5F")
 
 
+def missing_answers(marts_url: str) -> list[Answer]:
+    """The answers about two names that nobody published, each in both spellings."""
+    return [ask(marts_url, spelling) for name in NEVER_PUBLISHED for spelling in spellings(name)]
+
+
 def problems(address: str, run_id: str) -> list[str]:
     """Everything that keeps the address from being proved safe. An empty list is the proof."""
     marts_url = f"{address}/snapshots/{run_id}/marts"
-    missing = ask(marts_url, NEVER_PUBLISHED)
+    missing, *others = missing_answers(marts_url)
+    if any(other != missing for other in others):
+        return [CHANGING_ANSWERS]
     if missing.is_served or missing.is_passing_failure:
         return [f"a name that does not exist answers {missing.status}, so no answer means anything"]
     private = [
@@ -117,7 +130,13 @@ def problems(address: str, run_id: str) -> list[str]:
         for name in SCREEN_ONLY_SLICES
         for spelling in spellings(name)
     ]
-    found = [open_file_problem(address, run_id), *private]
+    # An answer that follows the clock can be the same at first and differ from the private ones only for being older.
+    has_changed = any(later != missing for later in missing_answers(marts_url))
+    found = [
+        CHANGING_ANSWERS if has_changed else None,
+        open_file_problem(address, run_id),
+        *private,
+    ]
     return [problem for problem in found if problem]
 
 
