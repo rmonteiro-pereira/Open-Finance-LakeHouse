@@ -413,9 +413,18 @@ QUOTES_AROUND_THE_REGISTER = [
     (LISTED_LATER_DAY, "DOLZ27", 5000.0),
 ]
 
+UNREADABLE_REGISTER = """
+    CREATE VIEW dim_instrument AS
+    SELECT symbol, error('register file is gone')::VARCHAR AS asset, date AS expiration_date
+    FROM fact_open_interest
+"""
 
-def _run_gold_with_register(monkeypatch, register: dict[str, date]) -> duckdb.DuckDBPyConnection:
-    """Run the whole gold build on invented quotes and return the connection that holds the marts."""
+
+def _run_gold_with_register(monkeypatch, register: dict[str, date] | None) -> duckdb.DuckDBPyConnection:
+    """Run the whole gold build on invented quotes and return the connection that holds the marts.
+
+    With no ``register``, ``dim_instrument`` exists but fails when it is read.
+    """
     dates, symbols, rates = zip(*QUOTES_AROUND_THE_REGISTER, strict=True)
     unused = pl.lit(None, dtype=pl.Float64)
     quotes = pl.DataFrame({"date": dates, "symbol": symbols, "settlement_rate": rates}).with_columns(
@@ -431,15 +440,18 @@ def _run_gold_with_register(monkeypatch, register: dict[str, date]) -> duckdb.Du
         pl.lit(100.0).alias("open_interest"),
         pl.lit(0.0).alias("open_interest_var"),
     )
-    instruments = pl.DataFrame({"symbol": list(register), "expiration_date": list(register.values())}).with_columns(
-        pl.lit("DI1").alias("asset"),
-        pl.lit(1.0).alias("contract_multiplier"),
-        pl.lit("BRL").alias("trading_ccy"),
-    )
 
     def register_invented_silver(con):
         con.register("fact_derivatives_quote", quotes.to_arrow())
         con.register("fact_open_interest", open_interest.to_arrow())
+        if register is None:
+            con.execute(UNREADABLE_REGISTER)
+            return
+        instruments = pl.DataFrame({"symbol": list(register), "expiration_date": list(register.values())}).with_columns(
+            pl.lit("DI1").alias("asset"),
+            pl.lit(1.0).alias("contract_multiplier"),
+            pl.lit("BRL").alias("trading_ccy"),
+        )
         con.register("dim_instrument", instruments.to_arrow())
 
     connection = duckdb.connect()
@@ -487,6 +499,17 @@ def test_the_register_wins_over_the_rule_and_the_difference_is_logged(monkeypatc
             "sample": [{"symbol": "DI1F27", "registered_expiry": registered_expiry, "computed_expiry": date(2027, 1, 4)}],
         }
     ]
+
+
+def test_an_unreadable_register_does_not_stop_the_other_marts(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(runner.log, "warning", lambda event, **fields: warnings.append((event, fields)))
+    con = _run_gold_with_register(monkeypatch, None)
+
+    skipped = [fields["error"] for event, fields in warnings if event == "di_expiry_comparison_skipped"]
+    assert len(skipped) == 1
+    assert "register file is gone" in skipped[0]
+    assert con.execute("SELECT count(*) FROM mart_open_interest").fetchone() == (3,)
 
 
 def test_a_register_that_agrees_with_the_rule_logs_no_difference(monkeypatch):

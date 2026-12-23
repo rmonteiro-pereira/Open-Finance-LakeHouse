@@ -161,6 +161,20 @@ def register_bond_families(con: "duckdb.DuckDBPyConnection") -> None:
     con.register("dim_bond_family", bond_family_table().to_arrow())
 
 
+DI_EXPIRY_DISAGREEMENTS = """
+    SELECT
+        registered.symbol,
+        registered.expiration_date AS registered_expiry,
+        computed.expiration_date AS computed_expiry
+    FROM dim_instrument registered
+    LEFT JOIN dim_di_expiry computed USING (symbol)
+    WHERE registered.asset = 'DI1'
+      AND registered.expiration_date IS NOT NULL
+      AND registered.expiration_date IS DISTINCT FROM computed.expiration_date
+    ORDER BY registered.symbol
+"""
+
+
 def register_di_expiries(con: duckdb.DuckDBPyConnection) -> None:
     """Expose the expiry of every DI1 contract code as ``dim_di_expiry``."""
     con.register("dim_di_expiry", di_expiry_table().to_arrow())
@@ -169,25 +183,17 @@ def register_di_expiries(con: duckdb.DuckDBPyConnection) -> None:
 def warn_of_di_expiry_disagreements(con: duckdb.DuckDBPyConnection) -> None:
     """Log every DI1 contract whose registered expiry differs from the one computed from its code.
 
-    The marts use the registered date, which is B3's own, so a difference does not stop the build.
-    It means the rule or the holiday calendar is wrong, and then so are the contracts missing from the register.
+    A difference means the rule or the holiday calendar is wrong, and then so are the contracts missing from the register.
+    This is not one of the ``CHECKS`` because those withhold the mart, and here the register's date, which the marts use, is still good.
+    A register that cannot be read skips the comparison and leaves the build running.
     """
-    if not con.execute("SELECT 1 FROM duckdb_views() WHERE view_name = 'dim_instrument'").fetchone():
+    import duckdb
+
+    try:
+        disagreements = con.execute(DI_EXPIRY_DISAGREEMENTS).to_arrow_table()
+    except duckdb.Error as exc:
+        log.warning("di_expiry_comparison_skipped", error=str(exc))
         return
-    disagreements = con.execute(
-        """
-        SELECT
-            registered.symbol,
-            registered.expiration_date AS registered_expiry,
-            computed.expiration_date AS computed_expiry
-        FROM dim_instrument registered
-        LEFT JOIN dim_di_expiry computed USING (symbol)
-        WHERE registered.asset = 'DI1'
-          AND registered.expiration_date IS NOT NULL
-          AND registered.expiration_date IS DISTINCT FROM computed.expiration_date
-        ORDER BY registered.symbol
-        """
-    ).to_arrow_table()
     if disagreements.num_rows:
         log.warning(
             "di_expiry_disagrees_with_register",

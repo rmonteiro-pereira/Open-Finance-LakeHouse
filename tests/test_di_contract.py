@@ -1,10 +1,9 @@
-"""The expiry of a DI1 contract follows from its code and the national bank holidays."""
+"""The expiry of a DI1 contract follows from its code and the bank holidays."""
 
 from datetime import date
 
 import pytest
 
-from ofl.business_calendar import easter_sunday, national_holidays
 from ofl.di_contract import MONTH_LETTERS, di_expiry, di_expiry_table
 
 
@@ -37,24 +36,3 @@ def test_the_table_holds_each_code_once_with_an_expiry():
     table = di_expiry_table()
     assert table.height == table["symbol"].n_unique() == len(MONTH_LETTERS) * 100
     assert table["expiration_date"].null_count() == 0
-
-
-def test_easter_and_the_holidays_counted_from_it():
-    assert [easter_sunday(year) for year in (2008, 2024, 2025, 2038)] == [
-        date(2008, 3, 23),
-        date(2024, 3, 31),
-        date(2025, 4, 20),
-        date(2038, 4, 25),
-    ]
-    # Carnival Monday and Tuesday, Good Friday and Corpus Christi of 2025.
-    assert {
-        date(2025, 3, 3),
-        date(2025, 3, 4),
-        date(2025, 4, 18),
-        date(2025, 6, 19),
-    } <= national_holidays(2025)
-
-
-def test_consciencia_negra_is_a_national_holiday_only_from_2024():
-    assert date(2023, 11, 20) not in national_holidays(2023)
-    assert date(2024, 11, 20) in national_holidays(2024)

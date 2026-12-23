@@ -1,6 +1,6 @@
 """Brazilian business days, as the financial market counts them.
 
-The holidays are the national ones on which banks close: fixed dates plus the days counted from Easter.
+Bank holidays are the days on which banks close across the country: fixed dates plus the days counted from Easter.
 Carnival Monday and Tuesday and Corpus Christi are not national holidays by law, but banks close on them.
 City and state holidays are left out because they do not move a market date.
 """
@@ -45,7 +45,7 @@ def easter_sunday(year: int) -> date:
 
 
 @cache
-def national_holidays(year: int) -> frozenset[date]:
+def bank_holidays(year: int) -> frozenset[date]:
     """The days of ``year`` on which banks close across the country, weekends included when a holiday falls on one."""
     easter = easter_sunday(year)
     holidays = {date(year, month, day) for month, day in FIXED_HOLIDAYS}
@@ -56,7 +56,7 @@ def national_holidays(year: int) -> frozenset[date]:
 
 
 def is_business_day(day: date) -> bool:
-    return day.weekday() < _SATURDAY and day not in national_holidays(day.year)
+    return day.weekday() < _SATURDAY and day not in bank_holidays(day.year)
 
 
 def first_business_day(year: int, month: int) -> date:
