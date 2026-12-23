@@ -74,6 +74,13 @@ export type DecisionSettings = {
   detailFirst?: boolean;
 };
 
+/**
+ * Write the values of one stepped line on its steps, where they fit without touching another line. `line` and `reference` are keys of lines.
+ * A value lower than the `reference` line is written under its step, and every other one over it.
+ * The tooltip of the chart then stops once per step and reads only that line, so it still has the values that did not fit.
+ */
+export type StepValues = { line: string; reference?: string };
+
 /** Optional marks. A chart without them is drawn exactly as before they existed. */
 export type ChartAnnotations = {
   endLabels?: EndLabelSettings;
@@ -85,6 +92,7 @@ export type ChartAnnotations = {
   dotSpacing?: number;
   chosenDot?: string;
   decisions?: DecisionSettings;
+  stepValues?: StepValues;
 };
 
 /**

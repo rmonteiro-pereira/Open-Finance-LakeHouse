@@ -206,6 +206,61 @@ test("the tooltip says the decision of its date, before or after the values", ()
   expect(told({ detailFirst: true }, 1)).toEqual(["11/01/2025", "Copom: −25 pontos-base", "Taxa inventada: -2,00%"]);
 });
 
+const forward = {
+  ...line,
+  key: "a-termo",
+  name: "A termo",
+  stepped: true,
+  points: [
+    ["2027-01-01", 14],
+    ["2028-01-01", 12],
+    ["2028-02-01", 13],
+    ["2029-02-01", 16],
+    ["2030-02-01", 16],
+  ],
+};
+const target = {
+  ...line,
+  key: "meta",
+  name: "Selic meta",
+  points: [
+    ["2027-01-01", 15],
+    ["2030-02-01", 15],
+  ],
+};
+const stepLook = { stepValues: { line: "a-termo", reference: "meta" }, endLabels: { placement: "none" } };
+
+function stepTexts(drawing) {
+  return shapes(drawing, "text", { "font-size": 10.5 });
+}
+
+test("the value of each step is written on it, under it when lower than the reference, and left out when it does not fit", () => {
+  const drawing = drawingOf([forward, target], stepLook);
+  const path = shapes(drawing, "path", { stroke: "var(--d-c1)" })[0].attributes.d;
+  const [firstY] = path.match(/M[\d.]+ ([\d.]+)/).slice(1).map(Number);
+  const heights = [firstY, ...[...path.matchAll(/V([\d.]+)/g)].map((match) => Number(match[1]))];
+  const texts = stepTexts(drawing);
+  expect(texts.map((text) => text.text)).toEqual(["14,00%", "13,00%", "16,00%"]);
+  expect(texts.map((text) => text.attributes.y)).toEqual([heights[0] + 19, heights[2] + 19, heights[3] - 9]);
+  expect(stepTexts(drawingOf([forward], { ...stepLook, stepValues: { line: "a-termo" } })).map((text) => text.attributes.y < heights[0])).toContain(true);
+});
+
+test("a value that another line would cross is not written", () => {
+  const points = [
+    ["2027-01-01", 13.8],
+    ["2028-01-01", 13.8],
+  ];
+  const earlier = { ...forward, key: "antes", name: "Antes", points };
+  expect(stepTexts(drawingOf([forward, earlier, target], stepLook)).map((text) => text.text)).toEqual(["13,00%", "16,00%"]);
+});
+
+test("the tooltip of a chart with written steps stops at each step, also at those without a text", () => {
+  const { inspector, left } = drawingOf([forward, target], stepLook);
+  expect(inspector.count).toBe(4);
+  expect(inspector.describe(1).map((part) => part.text)).toEqual(["01/01/2028 a 01/02/2028", "12,00%"]);
+  expect(inspector.x(0)).toBeGreaterThan(left);
+});
+
 test("the server's first drawing has every mark", () => {
   const annotations = { shadeBelowZero: true, dayMark: { date: "2025-01-11", text: "11/01/2025" }, chosenDot: "x", decisions, endLabels: { placement: "column" } };
   const dots = [{ key: "x", date: "2025-01-11", value: -2, name: "Ponto", hollow: true, earlier: 1 }];

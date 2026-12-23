@@ -1,6 +1,6 @@
 import { dateLabel } from "../domain/numbers";
-import { dotReadout, hasValue } from "./chart-marks";
-import type { DrawnParts, Inspector, TooltipText } from "./chart-rendering";
+import { dotReadout, hasValue, lineSteps } from "./chart-marks";
+import type { DrawnParts, Geometry, Inspector, RenderLine, TooltipText } from "./chart-rendering";
 
 /** Where the tooltip of a chart stops, and what it says there. */
 type Readout = Pick<Inspector, "x" | "count" | "describe">;
@@ -23,7 +23,23 @@ function dateReadout({ lines, frame, options }: DrawnParts, dates: string[]): Re
   return { x: (index) => frame.xDate(dates[index]), count: dates.length, describe };
 }
 
-/** A chart with dots is read at its dots, and every other one at its dates. */
+/** The tooltip stops in the middle of each step and says between which dates its value holds. */
+function stepReadout(line: RenderLine, { xDate }: Geometry): Readout {
+  const steps = lineSteps(line);
+  return {
+    x: (index) => (xDate(steps[index].start) + xDate(steps[index].end)) / 2,
+    count: steps.length,
+    describe: (index) => {
+      const { start, end, value } = steps[index];
+      const title = { text: `${dateLabel(start)} a ${dateLabel(end)}`, strong: true };
+      return [title, { text: (line.precise ?? line.format)(value), color: line.color, dash: line.dash }];
+    },
+  };
+}
+
+/** A chart with dots is read at its dots, one with written steps at its steps, and every other one at its dates. */
 export function chartReadout(parts: DrawnParts, dates: string[]): Readout {
-  return parts.dots.length ? dotReadout(parts.dots) : dateReadout(parts, dates);
+  if (parts.dots.length) return dotReadout(parts.dots);
+  const stepped = parts.lines.find((line) => line.key === parts.options.annotations?.stepValues?.line);
+  return stepped && lineSteps(stepped).length ? stepReadout(stepped, parts.frame) : dateReadout(parts, dates);
 }

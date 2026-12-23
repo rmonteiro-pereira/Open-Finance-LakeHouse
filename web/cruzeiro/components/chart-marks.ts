@@ -1,6 +1,6 @@
 import { dateLabel, signedPoints, type Point } from "../domain/numbers";
 import { labelShape, shape, textWidth, type Shape } from "./chart-shapes";
-import type { ChartAnnotations, ChartDot, DecisionSettings } from "./chart-settings";
+import type { ChartAnnotations, ChartDot, DecisionSettings, StepValues } from "./chart-settings";
 import type { Geometry, Inspector, RenderLine, TooltipText } from "./chart-rendering";
 
 export type Segment = { x1: number; y1: number; x2: number; y2: number };
@@ -187,6 +187,43 @@ export function drawDayMark(svg: Shape, { date, text }: { date: string; text: st
   const textX = Math.max(halfText + 2, Math.min(width - halfText - 2, x));
   svg.children.push(shape("line", { x1: x, x2: x, y1: top, y2: bottom, stroke: "var(--d-neutral)", "stroke-dasharray": "3 4" }));
   svg.children.push(labelShape(textX, top - 12, text, { anchor: "middle", size }));
+}
+
+/** One step of a stepped line: a value and the dates between which it holds. */
+export type Step = { start: string; end: string; value: number };
+
+/** The steps of a line. The last observation only closes the last step. */
+export function lineSteps({ rows }: RenderLine): Step[] {
+  return rows.slice(1).flatMap(([end], index) => {
+    const [start, value] = rows[index];
+    return Number.isFinite(value) ? [{ start, end, value }] : [];
+  });
+}
+
+const STEP_VALUE_SIZE = 10.5;
+
+/** Write the value of each step in the middle of it. A value without room, or that another line would cross, is left to the tooltip. */
+export function drawStepValues(svg: Shape, lines: RenderLine[], settings: StepValues, geometry: Geometry) {
+  const stepped = lines.find((line) => line.key === settings.line);
+  if (!stepped) return;
+  const { xDate, y, bottom } = geometry;
+  const reference = lines.find((line) => line.key === settings.reference);
+  const levels = lines
+    .filter((line) => line !== stepped && !line.hideStroke)
+    .flatMap((line) => lineSegments(line, geometry))
+    .filter(({ y1, y2 }) => y1 === y2);
+  lineSteps(stepped).forEach(({ start, end, value }) => {
+    const text = stepped.format(value);
+    const width = text.length * 6.4;
+    if (xDate(end) - xDate(start) < width + 8) return;
+    const middle = (xDate(start) + xDate(end)) / 2;
+    const isUnder = reference !== undefined && value < valueAtDate(reference.rows, start, reference.stepped);
+    const baseline = y(value) + (isUnder ? 19 : -9);
+    if (baseline < 23 || baseline > bottom - 7) return;
+    const isCrossed = levels.some(({ x1, x2, y1 }) => x2 > middle - width / 2 && x1 < middle + width / 2 && y1 >= baseline - 14 && y1 <= baseline + 6);
+    if (isCrossed) return;
+    svg.children.push(labelShape(middle, baseline, text, { anchor: "middle", size: STEP_VALUE_SIZE, strong: true, halo: true }));
+  });
 }
 
 /** Below this distance between two decisions their changes would touch, so each shows only its sign. */

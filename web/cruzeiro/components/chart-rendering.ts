@@ -4,7 +4,24 @@ import { lineColor, windowMeasures, type ChartAnnotations, type ChartMargins, ty
 import { nearestDotIndex, nearestPointIndex, type ThinnedFrom } from "../domain/chart-line";
 import { labelShape, shape, type LabelSettings, type Shape } from "./chart-shapes";
 import { chartScale, horizontalAxis, drawValueAxis, clipRowsToDomain, drawEndLabels, drawCycleMarks, type DateAxis } from "./chart-axes";
-import { chartDates, drawBand, drawBelowZero, drawDayMark, drawDecisions, drawDots, drawStems, hasContent, hasValue, lineEnd, linePath, ownStroke, placeDots, showsEndDot, type PlacedDot } from "./chart-marks";
+import {
+  chartDates,
+  drawBand,
+  drawBelowZero,
+  drawDayMark,
+  drawDecisions,
+  drawDots,
+  drawStems,
+  drawStepValues,
+  hasContent,
+  hasValue,
+  lineEnd,
+  linePath,
+  ownStroke,
+  placeDots,
+  showsEndDot,
+  type PlacedDot,
+} from "./chart-marks";
 import { chartReadout } from "./chart-readouts";
 import { focusedDot, makeDotsChoosable } from "./chart-dot-choice";
 import { drawPlacedEndLabels, endLabelRoom, endLabelTexts, type EndLabel } from "./chart-end-labels";
@@ -222,13 +239,14 @@ function drawMarksUnderLines(svg: Shape, { lines, dots, frame, options }: DrawnP
 type EndNames = { placedLabels: EndLabel[]; defaultEndLabels: boolean };
 
 function drawMarksOverLines(svg: Shape, { lines, dots, frame, options }: DrawnParts, { placedLabels, defaultEndLabels }: EndNames) {
-  const { dayMark, endLabels, decisions } = options.annotations ?? {};
+  const { dayMark, endLabels, decisions, stepValues } = options.annotations ?? {};
   if (dayMark?.overLines) drawDayMark(svg, dayMark, frame.width, frame);
   if (defaultEndLabels) drawEndLabels(svg, lines, frame, options.endLabelGap);
   if (endLabels) drawPlacedEndLabels(svg, frame, { settings: endLabels, labels: placedLabels, lines, dots });
   const markedLine = lines.find((line) => line.rows.length);
   if (markedLine) drawCycleMarks(svg, options.marks || [], markedLine, frame);
   if (decisions) drawDecisions(svg, decisions, frame);
+  if (stepValues) drawStepValues(svg, lines, stepValues, frame);
 }
 
 /** Describe a line chart at one width without touching the page. The server draws its first version from this, and the browser every later one. */
