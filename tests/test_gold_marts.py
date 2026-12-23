@@ -636,8 +636,10 @@ def test_a_failed_copom_check_withholds_only_its_own_mart(con, tmp_path, monkeyp
     models = ["mart_copom_decisions", "mart_fx"]
     assert set(execute_models(con, models=models, skip_on_error=True)) == set(models)
     good_rows = DeltaTable(str(tmp_path / "mart_copom_decisions")).to_pyarrow_table()
-    assert not pushed
+    healthy = 'ofl_dq_failed{cadence="on_build",domain="gold",source="gold"} 0'
+    assert healthy in pushed["mart_copom_decisions"]
 
+    complete_series = con.execute("SELECT * FROM fact_observation").to_arrow_table()
     _drop_the_target_of_one_decision(con)
     assert set(execute_models(con, models=models, skip_on_error=True)) == {"mart_fx"}
 
@@ -648,6 +650,11 @@ def test_a_failed_copom_check_withholds_only_its_own_mart(con, tmp_path, monkeyp
     assert DeltaTable(str(tmp_path / "mart_fx")).version() == 1
     assert list(pushed) == ["mart_copom_decisions"]
     assert 'ofl_dq_failed{cadence="on_build",check="assert_copom_decisions_are_complete"' in pushed["mart_copom_decisions"]
+
+    # The alert clears itself once the mart is good again.
+    con.register("fact_observation", complete_series)
+    execute_models(con, models=models, skip_on_error=True)
+    assert healthy in pushed["mart_copom_decisions"]
 
 
 def test_a_mart_that_reads_a_withheld_one_is_skipped_too(con, monkeypatch):

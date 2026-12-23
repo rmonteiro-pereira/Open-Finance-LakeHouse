@@ -40,6 +40,7 @@ log = get_logger(__name__)
 
 _JOB = "ofl_ingest"
 _ENV = "OFL_PUSHGATEWAY_URL"
+_GOLD_LABELS = {"source": "gold", "domain": "gold", "cadence": "on_build"}
 
 
 def _labels(series: Series) -> dict[str, str]:
@@ -98,8 +99,7 @@ def record_gold_check_failure(mart: str, *, check: str, violations: int) -> None
     The gold task fails too, unless the mart is in ``SELF_WITHHELD_MARTS``: then this
     metric is the only alert.
 
-    A later good build does not reset it: no gold code sends a zero, so the gauge stays
-    at 1 until the group is deleted from the Pushgateway.
+    :func:`record_gold_checks_passed` clears it on the next build that passes.
 
     Marts aren't registry series, so the labels are fixed rather than derived;
     the Pushgateway group key is the mart name — one group per gold table, just
@@ -107,10 +107,22 @@ def record_gold_check_failure(mart: str, *, check: str, violations: int) -> None
     ``mart_*``). Reuses the ``ofl_dq_*`` metric family so the same Alertmanager
     routes fire for a gold breach as for a bronze one.
     """
-    labels = {"source": "gold", "domain": "gold", "cadence": "on_build", "check": check}
+    labels = {**_GOLD_LABELS, "check": check}
     body = _line("ofl_dq_failed", 1, labels)
-    body += _line("ofl_dq_passed", 0, {k: v for k, v in labels.items() if k != "check"})
+    body += _line("ofl_dq_passed", 0, _GOLD_LABELS)
     body += _line("ofl_dq_rows_failed", violations, labels)
+    _push(mart, body)
+
+
+def record_gold_checks_passed(mart: str) -> None:
+    """Mark the mart healthy, clearing the gauges of an earlier violation.
+
+    A push replaces every value of the same metric name in the mart's group, so the
+    failed gauge goes to zero whichever check had raised it.
+    """
+    body = _line("ofl_dq_passed", 1, _GOLD_LABELS)
+    body += _line("ofl_dq_failed", 0, _GOLD_LABELS)
+    body += _line("ofl_dq_rows_failed", 0, _GOLD_LABELS)
     _push(mart, body)
 
 
