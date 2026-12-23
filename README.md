@@ -861,7 +861,9 @@ The parts that make this behave like a system rather than a set of scripts:
   that mart, whose last good version stays, and the rest of the run and the publication go on. The
   metrics of a mart clear on its next build that passes.
 - **Per-series observability.** Ingest pods push `ofl_series_last_success_timestamp_seconds` (the
-  latest landed *data* date, not wall-clock), plus DQ and failure gauges, keyed by
+  latest landed *data* date, not wall-clock) with `ofl_series_freshness_limit_seconds` (how old it
+  may be: `freshness_sla` of the series, or the budget of its frequency in `ofl/registry.py`), plus DQ
+  and failure gauges, keyed by
   `{series, source, domain, cadence}` — the same series key joins Prometheus, OpenMetadata and the
   OpenLineage job name. Alerts fire per series, only after retries are exhausted.
 - **Resilient extractors.** The BACEN SGS lane walks the API's forced 10-year windows and dedups the

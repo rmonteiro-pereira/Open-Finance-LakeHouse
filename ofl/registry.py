@@ -7,17 +7,31 @@ Airflow DAG generation, and the silver ``dim_series`` dimension all read from he
 from __future__ import annotations
 
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 _DEFAULT_REGISTRY = "sources/registry.yml"
 
 #: Redistribution tiers, least to most restrictive. See ``ofl.publish``.
 REDISTRIBUTION_TIERS = ("open", "derived", "private")
+
+SECONDS_PER_UNIT = {"h": 3_600, "d": 86_400}
+
+#: How old the newest data date may be before the series counts as late, when it sets no budget of its own.
+#: A date marks the start of its period, and slower series come out weeks after the period ends. The daily budget
+#: covers a holiday next to a weekend: after 23 December the next session can be the 28th, collected on the 29th.
+FRESHNESS_BY_FREQUENCY = {
+    "daily": "7d",
+    "weekly": "14d",
+    "monthly": "115d",
+    "quarterly": "200d",
+    "annual": "800d",
+}
 
 
 class Series(BaseModel):
@@ -40,10 +54,8 @@ class Series(BaseModel):
     max_value: float | None = None
     start_date: str | None = None  # ISO floor for the backfill walk (resolved from handler default)
     status: str = "active"  # active | planned | paused (kept in the registry, not collected)
-    # Optional per-series freshness budget (e.g. "40d", "72h") for the staleness
-    # alert. When unset, the alert rule falls back to a threshold keyed off
-    # `frequency` (daily/monthly/...). Irregular release-calendar series
-    # (divida_pib, reservas_internacionais, anbima, focus_*) should set this.
+    # Optional freshness budget (e.g. "40d", "72h") for the staleness alert, for a series
+    # whose releases do not fit the budget of its `frequency` in FRESHNESS_BY_FREQUENCY.
     freshness_sla: str | None = None
     # open | derived | private: what the public snapshot may carry. Resolved from the
     # handler default; a source nobody classified is private.
@@ -53,6 +65,19 @@ class Series(BaseModel):
     @property
     def is_active(self) -> bool:
         return self.status == "active"
+
+    @field_validator("freshness_sla")
+    @classmethod
+    def _check_freshness_budget(cls, budget: str | None) -> str | None:
+        if budget is not None and not re.fullmatch(r"[1-9]\d*[hd]", budget):
+            raise ValueError(f"freshness_sla must be hours or days, such as '72h' or '10d', not {budget!r}")
+        return budget
+
+    @property
+    def freshness_limit_seconds(self) -> int | None:
+        """How old the newest data date may be, or None for a frequency nobody gave a budget."""
+        budget = self.freshness_sla or FRESHNESS_BY_FREQUENCY.get(self.frequency)
+        return int(budget[:-1]) * SECONDS_PER_UNIT[budget[-1]] if budget else None
 
 
 class Registry(BaseModel):

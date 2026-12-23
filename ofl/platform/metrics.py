@@ -16,6 +16,7 @@ series key is the universal join across Prometheus, OpenMetadata (bronze/{series
 table) and the OpenLineage job name:
 
     ofl_series_last_success_timestamp_seconds   latest landed *data* date (not wall-clock)
+    ofl_series_freshness_limit_seconds          how old that date may be (from the registry)
     ofl_dq_passed / ofl_dq_failed               1/0 — last contract verdict for the series
     ofl_ingest_failed                           1/0 — last run failed after retries
 
@@ -23,6 +24,11 @@ The grouping key is just ``series`` (one Pushgateway group per series). Pushes u
 POST so same-named metrics are replaced while the others in the group survive — a
 later success POST resets the failure/dq gauges to 0 without clobbering the
 freshness timestamp.
+
+The date and its limit travel together, so one alert rule serves every series. The gateway
+keeps a group until someone deletes it: delete the group of a series that is retired or
+paused, or it goes stale and alerts for ever. A series that never succeeded has no date, so
+only ``ofl_ingest_failed`` can tell of it.
 """
 
 from __future__ import annotations
@@ -80,6 +86,8 @@ def record_ingest_success(series: Series, *, last_obs_epoch: float | None) -> No
     body += _line("ofl_ingest_failed", 0, labels)
     if last_obs_epoch is not None:
         body += _line("ofl_series_last_success_timestamp_seconds", last_obs_epoch, labels)
+        if series.freshness_limit_seconds is not None:
+            body += _line("ofl_series_freshness_limit_seconds", series.freshness_limit_seconds, labels)
     _push(series.key, body)
 
 
