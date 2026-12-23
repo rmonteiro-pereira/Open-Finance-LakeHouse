@@ -1,6 +1,7 @@
 """Extract the approved shell, catalog and series styles without changing declarations.
 
 Usage: python port_styles.py MOCK_DIRECTORY [--public-only]
+       python port_styles.py APPROVED_RATE_CURVE_HTML --rate-pages
 Requires tinycss2. Run only when deliberately updating the frozen presentation.
 """
 
@@ -13,6 +14,8 @@ import tinycss2
 
 SELECTORS = Path(__file__).parent / "approved-style-selectors.json"
 ALLOWED = set(json.loads(SELECTORS.read_text()))
+RATE_PAGE_SELECTORS = Path(__file__).parent / "rate-page-style-selectors.json"
+RATE_PAGE_SCOPE = ".curve-screen"
 
 
 def select_rules(content: str) -> str:
@@ -123,8 +126,53 @@ def matching_rules(content: str, pattern: str) -> str:
     return "\n".join(selected) + "\n"
 
 
+def scoped_selectors(prelude: str, allowed: set[str]) -> list[str]:
+    """Keep the shared selectors of one rule and limit each to the rate pages.
+
+    `:where()` adds no specificity, so the approved cascade keeps its result.
+    """
+    selectors = [" ".join(selector.split()) for selector in prelude.split(",")]
+    kept = [selector for selector in selectors if selector in allowed]
+    return [
+        selector
+        if selector.startswith(RATE_PAGE_SCOPE)
+        else f":where({RATE_PAGE_SCOPE}) {selector}"
+        for selector in kept
+    ]
+
+
+def shared_rate_rules(content: str, allowed: set[str]) -> str:
+    """Select the rules that at least two rate pages use, in their approved order."""
+    selected = []
+    for rule in tinycss2.parse_stylesheet(content, skip_comments=True, skip_whitespace=True):
+        if rule.type == "qualified-rule":
+            selectors = scoped_selectors(tinycss2.serialize(rule.prelude), allowed)
+            if selectors:
+                body = tinycss2.serialize(rule.content)
+                selected.append(",\n".join(selectors) + " {" + body + "}")
+        elif rule.type == "at-rule" and rule.lower_at_keyword == "keyframes":
+            selected.append(tinycss2.serialize([rule]))
+        elif rule.type == "at-rule" and rule.lower_at_keyword == "media":
+            nested = shared_rate_rules(tinycss2.serialize(rule.content), allowed)
+            if nested.strip():
+                selected.append("@media" + tinycss2.serialize(rule.prelude) + "{\n" + nested + "}")
+    return "\n".join(selected) + "\n"
+
+
+def rate_page_styles(approved_page: Path) -> None:
+    """Extract the styles of the shared rate page parts from the approved curve page."""
+    css = re.search(r"<style>(.*?)</style>", approved_page.read_text(), re.DOTALL)[1]
+    # The approved page carries the whole site cascade first; its own rules start at the scope.
+    own_rules = css[css.index(f"{RATE_PAGE_SCOPE} {{") :]
+    allowed = set(json.loads(RATE_PAGE_SELECTORS.read_text()))
+    directory = Path(__file__).resolve().parents[1] / "app"
+    (directory / "reference-rate-pages.css").write_text(shared_rate_rules(own_rules, allowed))
+
+
 if __name__ == "__main__":
-    if "--public-only" in sys.argv:
+    if "--rate-pages" in sys.argv:
+        rate_page_styles(Path(sys.argv[1]))
+    elif "--public-only" in sys.argv:
         public_screen_styles(Path(sys.argv[1]))
     else:
         port_styles(Path(sys.argv[1]))
