@@ -91,7 +91,9 @@ def fetch_sgs(
 
     while end >= floor:
         start = _with_year(end, max(floor.year, end.year - window_years + 1))
-        if start < floor or (require_complete and start.year == floor.year):
+        if start.year == floor.year:
+            # The last window reaches the floor at once. A window of one day here would walk the year day by
+            # day and stop at the first weekend, losing the start of the series.
             start = floor
         status, payload = _get_window(series_id, start, end)
 

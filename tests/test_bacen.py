@@ -94,6 +94,24 @@ def test_walk_stops_after_inception(monkeypatch):
     assert len(stub.calls) == 2
 
 
+def test_walk_reads_the_first_year_in_one_window(monkeypatch):
+    """The walk used to ask for the floor's year one day at a time and stop at the first weekend."""
+    windows = []
+
+    def business_days_only(_series_id, start, end):
+        windows.append((start, end))
+        days = pl.date_range(start, end, eager=True)
+        rows = [(day.strftime("%d/%m/%Y"), "1.0") for day in days if day.isoweekday() <= 5]
+        return ("ok", _payload(rows)) if rows else ("empty", None)
+
+    monkeypatch.setattr(bacen, "_get_window", business_days_only)
+    out = fetch_sgs(1, end=date(2026, 12, 23), since=date(1994, 7, 1))
+
+    assert out["date"].min() == date(1994, 7, 1)
+    assert windows[-1][0] == date(1994, 7, 1)
+    assert len(windows) == 4
+
+
 def test_walk_returns_empty_frame_when_no_data(monkeypatch):
     monkeypatch.setattr(bacen, "_get_window", _WindowStub([]))
     out = fetch_sgs(1, end=date(2024, 6, 30), since=date(2023, 1, 1))
