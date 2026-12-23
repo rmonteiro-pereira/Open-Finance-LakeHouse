@@ -1,6 +1,6 @@
-import { dateLabel, type Point } from "../domain/numbers";
+import { dateLabel, signedPoints, type Point } from "../domain/numbers";
 import { labelShape, shape, textWidth, type Shape } from "./chart-shapes";
-import type { ChartAnnotations, ChartDot } from "./chart-settings";
+import type { ChartAnnotations, ChartDot, DecisionSettings } from "./chart-settings";
 import type { Geometry, Inspector, RenderLine, TooltipText } from "./chart-rendering";
 
 export type Segment = { x1: number; y1: number; x2: number; y2: number };
@@ -187,6 +187,27 @@ export function drawDayMark(svg: Shape, { date, text }: { date: string; text: st
   const textX = Math.max(halfText + 2, Math.min(width - halfText - 2, x));
   svg.children.push(shape("line", { x1: x, x2: x, y1: top, y2: bottom, stroke: "var(--d-neutral)", "stroke-dasharray": "3 4" }));
   svg.children.push(labelShape(textX, top - 12, text, { anchor: "middle", size }));
+}
+
+/** Below this distance between two decisions their changes would touch, so each shows only its sign. */
+const DECISION_NUMBER_SPACE = 38;
+
+function decisionSign(change: number): string {
+  if (change === 0) return "–";
+  return change > 0 ? "▲" : "▼";
+}
+
+/** Mark each decision under the plot, with its change in basis points where all of them fit. */
+export function drawDecisions(svg: Shape, { marks, below }: DecisionSettings, { xDate, left, right, bottom }: Geometry) {
+  const placed = marks.map(({ date, change }) => ({ change, x: xDate(date) })).filter(({ x }) => x >= left - 0.5 && x <= right + 0.5);
+  const signsOnly = placed.some(({ x }, index) => index > 0 && x - placed[index - 1].x < DECISION_NUMBER_SPACE);
+  const top = bottom + below;
+  svg.attributes["data-decision-text"] = signsOnly ? "signs" : "numbers";
+  placed.forEach(({ change, x }) => {
+    svg.children.push(shape("line", { x1: x, x2: x, y1: top, y2: top + 6, stroke: "var(--d-neutral)" }));
+    const text = signsOnly ? decisionSign(change) : signedPoints(change);
+    svg.children.push(labelShape(x, top + 20, text, { anchor: "middle", size: signsOnly ? 8 : 10, strong: true, halo: true }));
+  });
 }
 
 /** The tooltip stops at each dot. Dots of several lines at one date share a stop. */

@@ -1,10 +1,11 @@
 import type { Point } from "../domain/numbers";
-import { axisTickDigits, formatValue, number, dateLabel, withMinusSign } from "../domain/numbers";
+import { axisTickDigits, formatValue, number, withMinusSign } from "../domain/numbers";
 import { lineColor, windowMeasures, type ChartAnnotations, type ChartMargins, type ChartMeasures, type ChooseDot, type CycleMark, type LineLook, type SeriesChartSettings } from "./chart-settings";
 import { nearestDotIndex, nearestPointIndex, type ThinnedFrom } from "../domain/chart-line";
 import { labelShape, shape, type LabelSettings, type Shape } from "./chart-shapes";
 import { chartScale, horizontalAxis, drawValueAxis, clipRowsToDomain, drawEndLabels, drawCycleMarks, type DateAxis } from "./chart-axes";
-import { chartDates, dotReadout, drawBand, drawBelowZero, drawDayMark, drawDots, drawStems, hasContent, hasValue, lineEnd, linePath, ownStroke, placeDots, showsEndDot, type PlacedDot } from "./chart-marks";
+import { chartDates, drawBand, drawBelowZero, drawDayMark, drawDecisions, drawDots, drawStems, hasContent, hasValue, lineEnd, linePath, ownStroke, placeDots, showsEndDot, type PlacedDot } from "./chart-marks";
+import { chartReadout } from "./chart-readouts";
 import { focusedDot, makeDotsChoosable } from "./chart-dot-choice";
 import { drawPlacedEndLabels, endLabelRoom, endLabelTexts, type EndLabel } from "./chart-end-labels";
 
@@ -196,7 +197,7 @@ function drawLineWithDots(svg: Shape, geometry: Geometry, { line, dots, color, s
 }
 
 /** What a drawing is made of, once every position is known. */
-type DrawnParts = { lines: RenderLine[]; dots: PlacedDot[]; frame: Geometry & { width: number; height: number }; options: DrawOptions };
+export type DrawnParts = { lines: RenderLine[]; dots: PlacedDot[]; frame: Geometry & { width: number; height: number }; options: DrawOptions };
 
 /** Every line, each over its own dots. */
 function drawLines(svg: Shape, { lines, dots, frame, options: { focus, annotations, measures } }: DrawnParts) {
@@ -207,24 +208,6 @@ function drawLines(svg: Shape, { lines, dots, frame, options: { focus, annotatio
     const lineDots = dots.filter((dot) => dot.line === line);
     drawLineWithDots(svg, frame, { line, dots: lineDots, color, strokeWidth: focused ? 2.5 : 1.75, chosenDot: annotations?.chosenDot });
   });
-}
-
-/** The tooltip stops at each date and reads every line there. */
-function dateReadout(lines: RenderLine[], dates: string[], xDate: Geometry["xDate"], unavailableLabel = "sem dado"): Pick<Inspector, "x" | "count" | "describe"> {
-  const readLines = lines.filter((line) => !line.hideInTooltip);
-  return {
-    x: (index) => xDate(dates[index]),
-    count: dates.length,
-    describe: (index) => {
-      const date = dates[index];
-      const values = readLines.map((line) => {
-        const row = line.rows.findLast((row) => row[0] <= date);
-        const value = row && hasValue(row) ? (line.precise || line.format)(row[1]) : unavailableLabel;
-        return { text: line.name + ": " + value, color: line.color, dash: line.dash };
-      });
-      return [{ text: dateLabel(date), strong: true }, ...values];
-    },
-  };
 }
 
 function drawMarksUnderLines(svg: Shape, { lines, dots, frame, options }: DrawnParts) {
@@ -239,12 +222,13 @@ function drawMarksUnderLines(svg: Shape, { lines, dots, frame, options }: DrawnP
 type EndNames = { placedLabels: EndLabel[]; defaultEndLabels: boolean };
 
 function drawMarksOverLines(svg: Shape, { lines, dots, frame, options }: DrawnParts, { placedLabels, defaultEndLabels }: EndNames) {
-  const { dayMark, endLabels } = options.annotations ?? {};
+  const { dayMark, endLabels, decisions } = options.annotations ?? {};
   if (dayMark?.overLines) drawDayMark(svg, dayMark, frame.width, frame);
   if (defaultEndLabels) drawEndLabels(svg, lines, frame, options.endLabelGap);
   if (endLabels) drawPlacedEndLabels(svg, frame, { settings: endLabels, labels: placedLabels, lines, dots });
   const markedLine = lines.find((line) => line.rows.length);
   if (markedLine) drawCycleMarks(svg, options.marks || [], markedLine, frame);
+  if (decisions) drawDecisions(svg, decisions, frame);
 }
 
 /** Describe a line chart at one width without touching the page. The server draws its first version from this, and the browser every later one. */
@@ -285,8 +269,7 @@ export function lineDrawing(width: number, lines: RenderLine[], options: DrawOpt
   drawMarksUnderLines(svg, parts);
   drawLines(svg, parts);
   drawMarksOverLines(svg, parts, { placedLabels: placedLabels?.labels ?? [], defaultEndLabels });
-  const readout = dots.length ? dotReadout(dots) : dateReadout(lines, dates, dateAxis.xDate, options.unavailableLabel);
-  return { svg, left, right, dots, inspector: { width, top: measures.pointerTop ?? top, bottom, name, ...readout } };
+  return { svg, left, right, dots, inspector: { width, top: measures.pointerTop ?? top, bottom, name, ...chartReadout(parts, dates) } };
 }
 
 /** Draw a line chart at the plot's own width and let people inspect its values. With `onChooseDot`, they can also choose a dot. */

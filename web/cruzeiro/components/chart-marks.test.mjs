@@ -176,13 +176,43 @@ test("the text of the chosen day stays inside the drawing at both ends", () => {
   expect(shapes(drawingOf([line], { dayMark: { date: "2026-01-01", text: "01/01/2026" } }), "line", { "stroke-dasharray": "3 4" })).toEqual([]);
 });
 
+const decisions = {
+  below: 2,
+  marks: [
+    { date: "2024-12-11", change: 100, detail: "Fora do gráfico" },
+    { date: "2025-01-11", change: -25, detail: "Copom: −25 pontos-base" },
+    { date: "2025-02-10", change: 0, detail: "Copom: manteve" },
+  ],
+};
+
+function decisionTexts(drawing) {
+  return shapes(drawing, "text", { y: drawing.inspector.bottom + 22 }).filter((text) => text.attributes["font-weight"] === 600);
+}
+
+test("decisions show their change under the plot, and only a sign where the changes would touch", () => {
+  const wide = drawingOf([line], { decisions });
+  expect(decisionTexts(wide).map((text) => text.text)).toEqual(["−25", "0"]);
+  expect(wide.svg.attributes["data-decision-text"]).toBe("numbers");
+  const near = [...decisions.marks, { date: "2025-02-08", change: 50, detail: "" }].sort((first, second) => first.date.localeCompare(second.date));
+  const crowded = drawingOf([line], { decisions: { ...decisions, marks: near } }, 332);
+  expect(decisionTexts(crowded).map((text) => text.text)).toEqual(["▼", "▲", "–"]);
+  expect(crowded.svg.attributes["data-decision-text"]).toBe("signs");
+});
+
+test("the tooltip says the decision of its date, before or after the values", () => {
+  const told = (settings, index) => drawingOf([line], { decisions: { ...decisions, ...settings } }).inspector.describe(index).map((part) => part.text);
+  expect(told({}, 0)).toEqual(["01/01/2025", "Taxa inventada: 2,00%"]);
+  expect(told({}, 1)).toEqual(["11/01/2025", "Taxa inventada: -2,00%", "Copom: −25 pontos-base"]);
+  expect(told({ detailFirst: true }, 1)).toEqual(["11/01/2025", "Copom: −25 pontos-base", "Taxa inventada: -2,00%"]);
+});
+
 test("the server's first drawing has every mark", () => {
-  const annotations = { shadeBelowZero: true, dayMark: { date: "2025-01-11", text: "11/01/2025" }, chosenDot: "x", endLabels: { placement: "column" } };
+  const annotations = { shadeBelowZero: true, dayMark: { date: "2025-01-11", text: "11/01/2025" }, chosenDot: "x", decisions, endLabels: { placement: "column" } };
   const dots = [{ key: "x", date: "2025-01-11", value: -2, name: "Ponto", hollow: true, earlier: 1 }];
   const html = firstSeriesDrawing({ title: "Histórico inventado", lines: [{ ...line, dash: "8 4", dots }], annotations }, 841);
   for (const size of ["phone", "wide"]) {
     const version = html.split(`data-size="${size}"`)[1].split("data-size=")[0];
-    for (const mark of ['stroke-dasharray="8 4"', 'fill-opacity="0.24"', 'data-dot="x"', ">11/01/2025<", 'paint-order="stroke"', 'stroke="var(--d-muted)"']) expect(version).toContain(mark);
+    for (const mark of ['stroke-dasharray="8 4"', 'fill-opacity="0.24"', 'data-dot="x"', ">11/01/2025<", ">−25<", 'paint-order="stroke"', 'stroke="var(--d-muted)"']) expect(version).toContain(mark);
     expect(version).not.toContain("NaN");
   }
 });

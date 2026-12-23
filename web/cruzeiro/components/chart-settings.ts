@@ -60,6 +60,20 @@ export type EndLabelPlacement = "column" | "atEnds" | "aboveBelow" | "chosenDot"
 /** `gutter` is the space right of the plot, unless `measures.margins.right` sets it. `keys` draws a sample of the line beside its name instead of a connector. */
 export type EndLabelSettings = { placement: EndLabelPlacement; gutter?: number; keys?: boolean };
 
+/** A decision on the Selic target. `change` is in basis points, and `detail` is what the tooltip says on that date. */
+export type DecisionMark = { date: string; change: number; detail: string };
+
+/**
+ * Decisions marked at the foot of the chart, `below` pixels under the plot. The bottom margin has to leave room for them.
+ * Marks near each other show only a sign: ▲ for a rise, ▼ for a cut and – for no change. The drawing says which text it has in `data-decision-text`, "signs" or "numbers", so that the page can show the right key.
+ */
+export type DecisionSettings = {
+  marks: DecisionMark[];
+  below: number;
+  /** The tooltip says the decision before the values, and not after them. */
+  detailFirst?: boolean;
+};
+
 /** Optional marks. A chart without them is drawn exactly as before they existed. */
 export type ChartAnnotations = {
   endLabels?: EndLabelSettings;
@@ -70,6 +84,7 @@ export type ChartAnnotations = {
   /** Least distance in pixels between dots, for dots that share a date or nearly do. */
   dotSpacing?: number;
   chosenDot?: string;
+  decisions?: DecisionSettings;
 };
 
 /**
