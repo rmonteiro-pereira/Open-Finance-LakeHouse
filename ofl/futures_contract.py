@@ -56,6 +56,11 @@ def dap_expiry(symbol: str) -> date | None:
     return business_day_on_or_after(date(*year_and_month, _DAP_EXPIRY_DAY))
 
 
+def rate_future_expiry(symbol: str) -> date | None:
+    """The expiry of a DI1 or DAP contract, or None when ``symbol`` is the code of neither."""
+    return di_expiry(symbol) or dap_expiry(symbol)
+
+
 def di_expiry_table() -> pl.DataFrame:
     """Every possible DI1 code (2000 to 2099) with its expiry, for the SQL marts to join."""
     symbols = [f"DI1{letter}{year:02d}" for year in range(100) for letter in MONTH_LETTERS]

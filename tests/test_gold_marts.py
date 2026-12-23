@@ -10,16 +10,19 @@ import pytest
 from ofl.ingestion.bacen_demab import parse_negotiations
 from ofl.ingestion.tesouro_flows import BUYBACK, SALE, parse_flow
 from ofl.platform import metrics
-from ofl.transform.gold import runner
+from ofl.transform.gold import computed_tables, runner
+from ofl.transform.gold.computed_tables import (
+    register_bond_families,
+    register_copom_meetings,
+    register_di_expiries,
+    register_rate_futures_curves,
+    register_treasury_curves,
+)
 from ofl.transform.gold.runner import (
     GoldCheckError,
     _check_sql,
     _model_sql,
     execute_models,
-    register_bond_families,
-    register_copom_meetings,
-    register_di_expiries,
-    register_treasury_curves,
 )
 
 FIXED_INCOME_FIXTURES = Path(__file__).parent / "fixtures" / "fixed_income"
@@ -122,6 +125,7 @@ def con():
     c.register("fact_security_price", sec.to_arrow())
     c.register("fact_open_interest", oi.to_arrow())
     c.register("fact_derivatives_quote", dq.to_arrow())
+    register_rate_futures_curves(c)
     c.register("dim_instrument", inst.to_arrow())
     register_di_expiries(c)
     return c
@@ -151,6 +155,8 @@ def test_all_marts_execute(con):
         "mart_copom_decisions",
         "mart_treasury_curve_terms",
         "mart_treasury_bond_daily",
+        "mart_rate_futures_curve_terms",
+        "mart_rate_futures_daily",
     }
     assert all(v > 0 for v in counts.values())
 
@@ -499,7 +505,7 @@ def test_the_gold_build_keeps_di_contracts_missing_from_the_register(monkeypatch
 
 def test_the_register_wins_over_the_rule_and_the_difference_is_logged(monkeypatch):
     warnings = []
-    monkeypatch.setattr(runner.log, "warning", lambda event, **fields: warnings.append((event, fields)))
+    monkeypatch.setattr(computed_tables.log, "warning", lambda event, **fields: warnings.append((event, fields)))
     registered_expiry = date(2027, 1, 5)
     con = _run_gold_with_register(monkeypatch, REGISTER | {"DI1F27": registered_expiry})
 
@@ -519,7 +525,7 @@ def test_the_register_wins_over_the_rule_and_the_difference_is_logged(monkeypatc
 
 def test_an_unreadable_register_does_not_stop_the_other_marts(monkeypatch):
     warnings = []
-    monkeypatch.setattr(runner.log, "warning", lambda event, **fields: warnings.append((event, fields)))
+    monkeypatch.setattr(computed_tables.log, "warning", lambda event, **fields: warnings.append((event, fields)))
     con = _run_gold_with_register(monkeypatch, None)
 
     skipped = [fields["error"] for event, fields in warnings if event == "di_expiry_comparison_skipped"]
@@ -530,7 +536,7 @@ def test_an_unreadable_register_does_not_stop_the_other_marts(monkeypatch):
 
 def test_a_register_that_agrees_with_the_rule_logs_no_difference(monkeypatch):
     warnings = []
-    monkeypatch.setattr(runner.log, "warning", lambda event, **fields: warnings.append(event))
+    monkeypatch.setattr(computed_tables.log, "warning", lambda event, **fields: warnings.append(event))
     _run_gold_with_register(monkeypatch, REGISTER)
     assert "di_expiry_disagrees_with_register" not in warnings
 
