@@ -110,7 +110,7 @@ scope/licence enforcement, pinned snapshot reads and cursor-bound paging for bot
 API and MCP. `ofl/attribution.py` owns the source and reuse terms of each series, shared by these
 queries and by `ofl/publish.py` for the public catalog, manifest entries and embedded Parquet credit.
 `ofl/bond_identity.py` owns the `bond_key` (bond family and maturity) that joins Tesouro Direto quotes, Tesouro flows and BCB secondary-market trades. Its shared product map normalizes the quote name `Tesouro Renda+ Aposentadoria Extra` to the existing flow family `Tesouro RendA+`; source names remain in quote `bond` and flow `bond_type`. Gold registers this map as `dim_bond_family`, so rebuilding gold and publishing on midgard repairs existing RendA+ joins without rebuilding silver.
-`ofl/futures_contract.py` owns the expiry of a DI1 futures contract, read from its code. Gold registers it as `dim_di_expiry` for the contracts missing from `dim_instrument`. `ofl/business_calendar.py` owns the bank holidays and business days it counts with.
+`ofl/futures_contract.py` owns the expiry of a DI1 or DAP futures contract, read from its code. Gold registers the DI1 dates as `dim_di_expiry` for the contracts missing from `dim_instrument`. `ofl/business_calendar.py` owns the bank holidays, the count of business days and the date a number of business days away, with the calendar of today or the one the market knew on a past date.
 The pinned snapshot retains its public catalog URL so download credits remain accessible without API scopes.
 The files themselves may come from another address (`snapshot_read_url`), because the public one does not serve the B3 stock prices.
 Publication filters runs before retention when `OFL_PUBLISH_FIRST_RUN` is set, preserving hidden objects.
