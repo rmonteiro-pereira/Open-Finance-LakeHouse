@@ -10,6 +10,8 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import polars as pl
+
 from ofl.bond_identity import bond_family_table
 from ofl.copom_calendar import FIRST_TRADE_DATE, copom_meeting_table, load_copom_calendars
 from ofl.copom_expectations import copom_expectation_tables
@@ -20,7 +22,6 @@ from ofl.treasury_curve import treasury_curve_tables
 
 if TYPE_CHECKING:
     import duckdb
-    import polars as pl
 
 log = get_logger(__name__)
 
@@ -170,6 +171,16 @@ COPOM_EXPECTATION_INPUTS = {
     "surveys": "SELECT date, published_date, meeting, median FROM fact_copom_expectation",
 }
 
+# Only the eves use Focus. Without it their own check withholds them, and the other two marts are still built.
+NO_SURVEYS = pl.DataFrame(
+    schema={
+        "date": pl.Date,
+        "published_date": pl.Date,
+        "meeting": pl.String,
+        "median": pl.Float64,
+    }
+)
+
 
 def register_copom_expectations(con: duckdb.DuckDBPyConnection) -> None:
     """Expose ``copom_meeting_day``, ``copom_option_price`` and ``copom_decision_eve``.
@@ -181,6 +192,7 @@ def register_copom_expectations(con: duckdb.DuckDBPyConnection) -> None:
         con,
         name="copom_expectations",
         inputs=COPOM_EXPECTATION_INPUTS,
+        optional={"surveys": NO_SURVEYS},
         compute=_copom_expectations_by_table,
         marts=COPOM_EXPECTATION_MARTS,
     )
@@ -202,12 +214,14 @@ def _register_calculation(
     inputs: Mapping[str, str],
     compute: Callable[[Mapping[str, pl.DataFrame]], dict[str, pl.DataFrame]],
     marts: tuple[str, ...],
+    optional: Mapping[str, pl.DataFrame] | None = None,
 ) -> None:
     """Run the query of each input, compute tables from the results and expose each table under its name.
 
     Only the interest rate pages use these tables, so a failure here leaves out ``marts`` and not the whole build.
     Without the table of an input there is no upstream yet, which logs ``<name>_skipped``. Any other error, in the read or in
     the calculation, logs ``<name>_failed`` and raises the alert of a failed check, ``<name>_can_be_computed``.
+    ``optional`` gives the rows to use for an input whose table does not exist, which logs ``<name>_input_missing``.
 
     Calculations run before every check. A failed check withholds its own mart but leaves the computed table in place,
     so each mart built on ``rate_futures_day`` must list the check of the settlements in its own ``CHECKS`` entry.
@@ -217,7 +231,7 @@ def _register_calculation(
     from ofl.platform.metrics import record_gold_check_failure
 
     try:
-        tables = compute({key: con.execute(query).pl() for key, query in inputs.items()})
+        tables = compute(_read_inputs(con, name, inputs, optional or {}))
     except duckdb.CatalogException as exc:
         log.warning(f"{name}_skipped", error=str(exc))
         return
@@ -229,3 +243,24 @@ def _register_calculation(
         return
     for table, rows in tables.items():
         con.register(table, rows.to_arrow())
+
+
+def _read_inputs(
+    con: duckdb.DuckDBPyConnection,
+    name: str,
+    inputs: Mapping[str, str],
+    optional: Mapping[str, pl.DataFrame],
+) -> dict[str, pl.DataFrame]:
+    """The rows of each input. A table that does not exist is an error unless the input is ``optional``."""
+    import duckdb
+
+    frames: dict[str, pl.DataFrame] = {}
+    for key, query in inputs.items():
+        try:
+            frames[key] = con.execute(query).pl()
+        except duckdb.CatalogException as exc:
+            if key not in optional:
+                raise
+            log.warning(f"{name}_input_missing", input=key, error=str(exc))
+            frames[key] = optional[key]
+    return frames

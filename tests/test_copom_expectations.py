@@ -13,7 +13,7 @@ from ofl.copom_path import MAXIMUM_FIT_ERROR, SelicLevel, estimate_selic_path
 from ofl.futures_contract import di_expiry
 from ofl.interest_rate_curve import FuturesQuote
 from ofl.platform import metrics
-from ofl.transform.gold import runner
+from ofl.transform.gold import computed_tables, runner
 from ofl.transform.gold.computed_tables import COPOM_EXPECTATION_MARTS, RATE_FUTURES_MARTS
 from ofl.transform.gold.runner import _check_sql
 
@@ -46,6 +46,9 @@ FUTURES_ROWS = [(day, symbol, rate, None, traded) for day in [BEFORE_THE_FIRST_D
 OPTION_ROWS = [(day, symbol, None, price, traded) for day, symbol, price, traded in OPTIONS]
 
 SURVEYS = [
+    (date(2026, 1, 16), date(2026, 1, 19), "R1/2026", 12.0),
+    (date(2026, 3, 6), date(2026, 3, 9), "R2/2026", 12.0),
+    (date(2026, 4, 17), date(2026, 4, 20), "R3/2026", 12.0),
     (date(2026, 5, 29), date(2026, 6, 1), "R4/2026", 12.0),
     (date(2026, 6, 5), date(2026, 6, 8), "R4/2026", 11.75),
     # Collected before the meeting and published on its day.
@@ -150,7 +153,7 @@ def test_the_eve_points_to_the_last_day_and_survey_before_the_meeting(gold):
     assert list(eves) == ["R1/2026", "R2/2026", "R3/2026", "R4/2026"]
     [estimate] = _meeting(gold, EVE, "R4/2026", "di_rate")
     assert eves["R4/2026"] == (EVE, date(2026, 6, 5), estimate, None, 70.5, None)
-    assert eves["R1/2026"] == (None, None, None, "no_trade_date_before", None, "no_trade_date_before")
+    assert eves["R1/2026"] == (None, date(2026, 1, 16), None, "no_trade_date_before", None, "no_trade_date_before")
 
 
 def test_a_period_without_options_keeps_the_estimate(monkeypatch, pushed):
@@ -174,6 +177,18 @@ def test_a_day_with_a_poor_fit_has_no_rate_and_holds_nothing_back(monkeypatch, p
     assert _meeting(connection, TWO_DAYS_BEFORE, "R4/2026", "di_missing") == (None,)
     eve = connection.execute(f"SELECT di_rate, di_missing, chance FROM {EVES} WHERE meeting = 'R4/2026'").fetchone()
     assert eve == (None, "poor_fit", 70.5)
+
+
+def test_without_focus_only_the_eves_are_left_out(monkeypatch, pushed):
+    events = []
+    monkeypatch.setattr(computed_tables.log, "warning", lambda event, **fields: events.append((event, fields.get("input"))))
+    silver = _silver()
+    del silver["fact_copom_expectation"]
+    connection, built = _run_gold(monkeypatch, silver)
+    assert set(COPOM_EXPECTATION_MARTS) - built == {EVES}
+    assert ("copom_expectations_input_missing", "surveys") in events
+    assert _alerts(pushed) == {EVES}
+    assert _meeting(connection, EVE, "R4/2026", "di_missing, total") == (None, 101.5)
 
 
 def test_an_effective_rate_of_five_business_days_ago_is_still_used(monkeypatch):
@@ -211,6 +226,7 @@ def test_the_first_two_dates_of_a_decision_may_lack_its_target_and_keep_their_ch
         (EVES_CHECK, EVES, "SELECT * FROM {mart} UNION ALL SELECT * FROM {mart}", "repeated_decision"),
         (EVES_CHECK, EVES, "SELECT * REPLACE (DATE '2026-06-17' AS trade_date) FROM {mart}", "not_before_the_meeting"),
         (EVES_CHECK, EVES, "SELECT * REPLACE (DATE '2026-06-17' AS survey_date) FROM {mart}", "not_before_the_meeting"),
+        (EVES_CHECK, EVES, "SELECT * REPLACE (NULL::DATE AS survey_date) FROM {mart}", "no_survey"),
         (EVES_CHECK, EVES, "SELECT * REPLACE (NULL::DOUBLE AS di_rate) FROM {mart}", "rate_and_reason_disagree"),
         (EVES_CHECK, EVES, "SELECT * REPLACE (NULL::DOUBLE AS chance) FROM {mart}", "chance_and_reason_disagree"),
         (EVES_CHECK, EVES, "SELECT * REPLACE (chance + 50 AS chance) FROM {mart}", "price_is_not_a_chance"),

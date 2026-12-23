@@ -1,4 +1,5 @@
 -- Every decision taken since the first trade date must have one row, from a day before the meeting, with a value or a reason.
+-- Focus covers every one of them, so a row without its survey means that the source is missing or has lost days.
 --
 -- `copom_meeting_day` is read instead of its mart, which a failed check of its own may have withheld.
 WITH decided AS (
@@ -20,6 +21,7 @@ failures AS (
     SELECT
         meeting,
         CASE
+            WHEN survey_date IS NULL THEN 'no_survey'
             WHEN trade_date >= meeting_date THEN 'not_before_the_meeting'
             WHEN survey_date >= meeting_date THEN 'not_before_the_meeting'
             WHEN (di_rate IS NULL) = (di_missing IS NULL) THEN 'rate_and_reason_disagree'
