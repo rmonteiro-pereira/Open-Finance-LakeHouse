@@ -216,8 +216,10 @@ than five months ahead. The mart is not in the public snapshot yet (`UNRELEASED_
 
 `fact_copom_expectation` keeps the Focus survey's median, minimum, maximum, mean, deviation and number of answers per survey day and
 meeting (`R1/2027`), from 2025-11-17. The central bank computes them daily but publishes them on the first business day of the next
-week, so filter on `published_date` to show what was known on a given day. Each run reads the whole period again, because revised or
-late rows are not marked; a row the central bank withdraws stays in silver.
+week. `published_date` is that scheduled day, not a date read from the source: filter on it to leave out surveys that were not public
+yet on a given day. The values are the latest revision, so a revised one may differ from what was public that day. Each run reads the
+whole period again, because revised or late rows are not marked; a row the central bank withdraws stays in silver. The series
+(`focus_selic_por_reuniao`) is not in the public snapshot or its catalog yet (`UNRELEASED_SERIES` in [`ofl/publish.py`](ofl/publish.py)).
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).

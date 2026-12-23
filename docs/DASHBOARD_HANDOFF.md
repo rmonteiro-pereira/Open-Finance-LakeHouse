@@ -140,7 +140,7 @@ Build custom views from these. Grain and columns:
 
 ### `fact_copom_expectation` — Selic expected after each Copom meeting (Focus survey)
 `date DATE, meeting STRING, median DOUBLE, minimum DOUBLE, maximum DOUBLE, mean DOUBLE, std_dev DOUBLE, respondents BIGINT, published_date DATE, source STRING, ingested_at TIMESTAMP, load_id STRING`
-- Grain: `(date, meeting)`. `date` is the survey day and `meeting` the survey's name for the meeting, `R1/2027` for the first of 2027 (same name in `mart_copom_decisions`). Only surveys with `published_date` up to day X were public on day X. `published_date` follows the central bank's weekly rule; it is not read from the source.
+- Grain: `(date, meeting)`. `date` is the survey day and `meeting` the survey's name for the meeting, `R1/2027` for the first of 2027 (same name in `mart_copom_decisions`). `published_date` is the scheduled publication date, the first business day of the week after the survey; it is not read from the source. Use only surveys with `published_date` up to day X to show day X. The values are the latest revision, so a revised one may differ from what was public that day. The series is not in the public snapshot or its catalog yet.
 
 ### `fact_security_price` — daily OHLCV (equities, ETFs, indices, FX, commodities)
 `symbol STRING, date DATE, open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE, volume DOUBLE, source STRING, ingested_at TIMESTAMP, load_id STRING`

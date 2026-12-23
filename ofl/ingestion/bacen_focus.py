@@ -27,7 +27,7 @@ from urllib.parse import quote, urlencode
 import polars as pl
 import requests
 
-from ofl.business_calendar import business_day_from
+from ofl.business_calendar import business_day_on_or_after
 from ofl.ingestion.landing import land_bronze
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
@@ -63,11 +63,12 @@ def _odata_filter(extra: dict, since: str | None = None) -> str:
     return " and ".join(parts)
 
 
-def fetch_focus(extra: dict, since: str | None = None) -> list[dict]:
+def fetch_focus(extra: dict, since: str | None = None, order_by: str = "Data") -> list[dict]:
     """Page through one Focus OData resource for a single indicator.
 
     ``requests`` percent-encodes the OData params (so non-ASCII indicators like
     ``Câmbio`` are handled). Pages in 10k blocks until a short page ends it.
+    ``order_by`` must tell every row apart when a day has several, or a row could move between pages.
     """
     url = f"{FOCUS_BASE}/{extra['resource']}"
     rows: list[dict] = []
@@ -75,7 +76,7 @@ def fetch_focus(extra: dict, since: str | None = None) -> list[dict]:
     while True:
         params = {
             "$format": "json",
-            "$orderby": "Data",
+            "$orderby": order_by,
             "$top": str(_PAGE),
             "$skip": str(skip),
             "$filter": _odata_filter(extra, since),
@@ -92,13 +93,14 @@ def fetch_focus(extra: dict, since: str | None = None) -> list[dict]:
 
 
 def survey_publication_date(survey_day: date) -> date:
-    """The day the statistics of ``survey_day`` became public: the first business day of the following week.
+    """The day the statistics of ``survey_day`` are scheduled to be published: the first business day of the next week.
 
     The central bank computes them daily but publishes them once a week, so a view of day X may only use
-    surveys whose publication date is X or earlier.
+    surveys whose publication date is X or earlier. The date comes from that schedule, not from the source.
+    The values kept are the latest revision, so a revised one may differ from what was public that day.
     """
     next_monday = survey_day + timedelta(days=_DAYS_A_WEEK - survey_day.weekday())
-    return business_day_from(next_monday)
+    return business_day_on_or_after(next_monday)
 
 
 def parse_meeting_expectations(rows: list[dict]) -> pl.DataFrame:
@@ -127,7 +129,7 @@ def _ingest_meeting_expectations(series: Series) -> dict:
     The central bank revises days and adds rows late without saying which, so any shorter overlap could miss one.
     A year is about 4,000 rows, less than half of one page, so reading everything again costs one request.
     """
-    rows = fetch_focus(series.extra, since=series.start_date)
+    rows = fetch_focus(series.extra, since=series.start_date, order_by="Data,Reuniao")
     if not rows:
         # Landing an empty frame would replace the good copy in bronze.
         raise RuntimeError(f"{series.key}: the survey returned no rows since {series.start_date}")

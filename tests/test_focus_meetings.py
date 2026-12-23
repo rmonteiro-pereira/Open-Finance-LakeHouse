@@ -73,8 +73,12 @@ def test_the_whole_history_is_read_again_with_the_thirty_day_base(collect):
     _, urls = collect(SAMPLE)
     assert len(urls) == 1
     assert urlparse(urls[0]).path.endswith("/ExpectativasMercadoSelic")
-    odata_filter = parse_qs(urlparse(urls[0]).query)["$filter"][0]
-    assert odata_filter == "Indicador eq 'Selic' and baseCalculo eq 0 and Data ge '2025-11-17'"
+    query = parse_qs(urlparse(urls[0]).query)
+    # A day has sixteen meetings, so the day alone would not keep the pages stable.
+    assert query["$orderby"] == ["Data,Reuniao"]
+    assert (
+        query["$filter"][0] == "Indicador eq 'Selic' and baseCalculo eq 0 and Data ge '2025-11-17'"
+    )
 
 
 @pytest.mark.parametrize(

@@ -6,7 +6,7 @@ import pytest
 
 from ofl.business_calendar import (
     bank_holidays,
-    business_day_from,
+    business_day_on_or_after,
     easter_sunday,
     first_business_day,
     is_business_day,
@@ -64,6 +64,6 @@ def test_the_first_business_day_skips_weekends_and_holidays(year, month, expecte
 
 
 def test_a_business_day_counts_from_itself_and_a_holiday_from_the_next_one():
-    assert business_day_from(date(2026, 12, 21)) == date(2026, 12, 21)
+    assert business_day_on_or_after(date(2026, 12, 21)) == date(2026, 12, 21)
     # Carnival Monday and Tuesday.
-    assert business_day_from(date(2026, 2, 16)) == date(2026, 2, 18)
+    assert business_day_on_or_after(date(2026, 2, 16)) == date(2026, 2, 18)
