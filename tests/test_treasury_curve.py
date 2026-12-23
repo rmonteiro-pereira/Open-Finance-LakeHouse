@@ -8,10 +8,11 @@ import pytest
 from deltalake import DeltaTable
 
 from ofl.business_calendar import business_days_between
+from ofl.interest_rate_curve import FIXED_TERMS_IN_YEARS
 from ofl.platform import metrics
 from ofl.transform.gold import computed_tables, runner
 from ofl.transform.gold.runner import _check_sql
-from ofl.treasury_curve import FIXED_TERMS_IN_YEARS, TreasuryCurveTables, treasury_curve_tables
+from ofl.treasury_curve import TreasuryCurveTables, treasury_curve_tables
 
 TERMS = "mart_treasury_curve_terms"
 BONDS = "mart_treasury_bond_daily"
