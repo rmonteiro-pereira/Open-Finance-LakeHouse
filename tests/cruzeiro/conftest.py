@@ -153,7 +153,13 @@ def owner(store):
 
 
 @pytest.fixture
-def published(tmp_path):
+def extra_tables():
+    """SQL of more tables to publish. A test module that needs them has a fixture with this name."""
+    return ()
+
+
+@pytest.fixture
+def published(tmp_path, extra_tables):
     registry = load_registry("sources/registry.yml")
     with duckdb.connect(config={"threads": 1}) as connection:
         connection.execute(
@@ -197,6 +203,8 @@ def published(tmp_path):
                 ("igp_m", date(2024, 1, 1), 99.0),
             ],
         )
+        for statement in extra_tables:
+            connection.execute(statement)
         manifest = publish(
             connection,
             LocalTarget(tmp_path),
