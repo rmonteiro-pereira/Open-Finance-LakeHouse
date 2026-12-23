@@ -13,8 +13,11 @@ const LONGEST_CLOSED_GAP_IN_DAYS = 7;
 
 type Quote = Pick<TreasuryQuote, "date" | "yield" | "sell_price">;
 
-/** What both charts draw: the trade dates of the period and, for each bond, one value per date. Null is a day without a quote. */
-export type HistoryWindow = { days: string[]; rates: (number | null)[][]; prices: (number | null)[] };
+/**
+ * What both charts draw: the trade dates of the period and, for each bond, one value per date. Null is a day without a quote.
+ * A bond whose history could not be read has null in place of its values, so the others keep their place and their colour.
+ */
+export type HistoryWindow = { days: string[]; rates: ((number | null)[] | null)[]; prices: (number | null)[] };
 
 /** The first calendar day of a period that ends on a day. It may have no quote. */
 export function periodFirstDay(day: string, period: HistoryPeriod): string {
@@ -27,12 +30,12 @@ export function quotesBetween(quotes: Quote[], firstDay: string, lastDay: string
 }
 
 /** Line up the quotes of the bonds on the trade dates of the period. The prices are those of the first bond. */
-export function historyWindow(quotesByBond: Quote[][], quoteDays: string[], firstDay: string, lastDay: string): HistoryWindow {
+export function historyWindow(quotesByBond: (Quote[] | null)[], quoteDays: string[], firstDay: string, lastDay: string): HistoryWindow {
   const days = quoteDays.filter((day) => day >= firstDay && day <= lastDay);
-  const byDay = quotesByBond.map((quotes) => new Map(quotes.map((quote) => [quote.date, quote])));
+  const byDay = quotesByBond.map((quotes) => quotes && new Map(quotes.map((quote) => [quote.date, quote])));
   return {
     days,
-    rates: byDay.map((quotes) => days.map((day) => quotes.get(day)?.yield ?? null)),
+    rates: byDay.map((quotes) => quotes && days.map((day) => quotes.get(day)?.yield ?? null)),
     prices: days.map((day) => byDay[0]?.get(day)?.sell_price ?? null),
   };
 }
@@ -46,8 +49,9 @@ export function historySummary(quotes: Quote[], measure: "rate" | "price", first
   return historySummaryItems({ days, values }, measure === "rate" ? RATE_SUMMARY_TEXTS : PRICE_SUMMARY_TEXTS, { periodFirstDay: firstDay });
 }
 
-/** The last rate of a compared bond and how it moved in the period. */
-export function comparedBondSummary(quotes: Quote[]): { rate: string; note: string } {
+/** The last rate of a compared bond and how it moved in the period. Without quotes, because its history could not be read, it says so. */
+export function comparedBondSummary(quotes: Quote[] | null): { rate: string; note: string } {
+  if (!quotes) return { rate: "indisponível", note: "não foi possível ler agora a história deste título" };
   const first = quotes.find((quote) => quote.yield !== null);
   const last = quotes.findLast((quote) => quote.yield !== null);
   if (!first || !last) return { rate: "sem dado", note: "sem cotação no período" };

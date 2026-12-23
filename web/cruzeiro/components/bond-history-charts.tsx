@@ -27,16 +27,12 @@ type BondHistoryChartsProps = {
   priceNote: string;
 };
 
+/** One line for each bond whose history could be read, in the style of its place among all of them. */
 function rateLines(names: string[], { days, rates }: HistoryWindow): ChartLine[] {
-  return names.map((name, index) => ({
-    key: `bond_${index}`,
-    name,
-    unit: "percent",
-    points: dailyPoints({ days, values: rates[index] }),
-    ...BOND_LINE_STYLES[index].line,
-    sharp: true,
-    hideEndDot: true,
-  }));
+  return rates.flatMap((values, index): ChartLine[] => {
+    if (!values) return [];
+    return [{ key: `bond_${index}`, name: names[index], unit: "percent", points: dailyPoints({ days, values }), ...BOND_LINE_STYLES[index].line, sharp: true, hideEndDot: true }];
+  });
 }
 
 function priceLines({ days, prices }: HistoryWindow): ChartLine[] {
@@ -71,7 +67,7 @@ export function BondHistoryCharts({ names, history, decisions, decisionNote, rat
   const rateMeasures = useMemo(() => rateChartMeasures(isComparing ? 420 : 340, { top: 20, right: isComparing ? NAMES_GUTTER : PLAIN_GUTTER, bottom: 74, left: 54 }), [isComparing]);
   const priceMeasures = useMemo(() => rateChartMeasures(priceHeight, { top: 20, right: PLAIN_GUTTER, bottom: 36, left: 76 }), [priceHeight]);
   const shared = { dateDomain: chart.dateDomain, dateAxis: RATE_DATE_AXIS, sharedMarker, legend: false, minusSign: true };
-  const hasRates = history.rates.some(hasValues);
+  const hasRates = history.rates.some((values) => values !== null && hasValues(values));
   const missing = <div className="plot">sem dado: não há cotação no período.</div>;
   return (
     <div className="title-histories">

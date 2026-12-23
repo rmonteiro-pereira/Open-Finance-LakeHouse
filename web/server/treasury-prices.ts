@@ -74,6 +74,7 @@ export async function getTreasuryDayAt(manifestPath: string, day: string): Promi
 
 /** The history of one bond for the bonds page, or null when it could not be read. The cache entry is the one of the page of the bond, which shows an error instead. */
 export async function getBondHistoryOrNull(manifestPath: string, bondKey: string): Promise<BondHistoryRows | null> {
+  // This entry is cached elsewhere, so in production its error arrives without a message. Next logs the original beside it.
   const packed = await readBondsOrNull(() => getTreasuryHistoryAt(manifestPath, bondKey), { manifestPath, part: "history", key: bondKey });
   return packed === null ? null : treasuryHistory(packed, bondKey);
 }

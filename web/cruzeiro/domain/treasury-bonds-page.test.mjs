@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { HISTORY_POINT_CAP } from "./chart-line";
 import { selectDay } from "./rate-page-query";
 import { bondType } from "./treasury-bonds";
-import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices } from "./treasury-bonds-query";
+import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices, requestedBonds } from "./treasury-bonds-query";
 import { BOND_PERIODS, comparedBondSummary, historyStartNote, historySummary, historyWindow, periodFirstDay, priceNote, quotesBetween } from "./treasury-bond-history";
 import { bondChanges, missingValueReasons, openingSentence } from "./treasury-changes";
 import { bondColumns, defaultBond, treasuryDay, unknownProducts, unquotedBond } from "./treasury-day";
@@ -107,6 +107,18 @@ test("compared bonds are of the same type, quoted, different from the chosen one
   expect(comparedBonds({ others: "LFT:2031-03-01" }, unquotedBond(reserve), release)).toEqual([]);
 });
 
+test("the bonds of the address stay for the next day when they are in the release and of the chosen type", () => {
+  const keysOf = (query) => {
+    const { chosen, others } = requestedBonds(query, "prefixado", release);
+    return [chosen?.key, others.map(({ key }) => key)];
+  };
+  expect(keysOf({ bond: "NTN-F:2032-01-01", others: "NTN-F:2032-01-01,LTN:2028-01-01,LTN:1999-01-01" })).toEqual(["NTN-F:2032-01-01", ["LTN:2028-01-01"]]);
+  expect(keysOf({ bond: "LFT:2031-03-01", others: "LTN:2028-01-01" })).toEqual([undefined, ["LTN:2028-01-01"]]);
+  // A bond without quotes is not compared with others.
+  expect(keysOf({ bond: "LTN:2040-01-01", others: "LTN:2028-01-01" })).toEqual(["LTN:2040-01-01", []]);
+  expect(keysOf({})).toEqual([undefined, []]);
+});
+
 test("the canonical address holds every choice, and no bond before the first day", () => {
   const choices = readBondsChoices({});
   const chosen = fixedRate[0];
@@ -203,7 +215,10 @@ test("the longest period fits in the point cap of a history chart, so no quote i
 });
 
 test("the published days are those with a Tesouro quote, once each and in order", () => {
-  const columns = { date: [new Date("2026-12-18"), new Date("2026-12-17"), new Date("2026-12-18"), new Date("2026-12-16")], source: ["tesouro_direto", "tesouro_direto", "tesouro_direto", "excluded_source"] };
+  const columns = {
+    date: [new Date("2026-12-18"), new Date("2026-12-17"), new Date("2026-12-18"), new Date("2026-12-16")],
+    source: ["tesouro_direto", "tesouro_direto", "tesouro_direto", "excluded_source"],
+  };
   expect(treasuryQuoteDays(columns)).toEqual(["2026-12-17", "2026-12-18"]);
   expect(treasuryQuoteDays(columns, "2026-12-18")).toEqual(["2026-12-18"]);
 });

@@ -31,7 +31,7 @@ export function chosenBond(query: Query, bonds: DayBond[]): DayBond | null {
 }
 
 /** The bonds compared with the chosen one: quoted, of its type, and up to the limit. They stay while they have no quote on the day. */
-export function comparedBonds(query: Query, chosen: DayBond, releaseBonds: TreasuryBond[]): TreasuryBond[] {
+export function comparedBonds(query: Query, chosen: Pick<DayBond, "key" | "type" | "isQuoted">, releaseBonds: TreasuryBond[]): TreasuryBond[] {
   if (!chosen.isQuoted) return [];
   return [...new Set(requestedList(query, "others"))]
     .filter((key) => key !== chosen.key)
@@ -39,8 +39,18 @@ export function comparedBonds(query: Query, chosen: DayBond, releaseBonds: Treas
     .slice(0, MAX_OTHER_BONDS);
 }
 
+/**
+ * The bonds that the address asks for on a day whose quotes could not be read, so that the next day still has them.
+ * They are checked against the whole release, because the bonds of the day are not known.
+ */
+export function requestedBonds(query: Query, type: BondType, releaseBonds: TreasuryBond[]): { chosen: TreasuryBond | null; others: TreasuryBond[] } {
+  const chosen = releaseBonds.find((bond) => bond.key === field(query, "bond") && bondType(bond.name) === type) ?? null;
+  const main = { key: chosen?.key ?? "", type, isQuoted: chosen === null || chosen.quoteDate !== null };
+  return { chosen, others: comparedBonds(query, main, releaseBonds) };
+}
+
 /** The canonical address of the page. A field without a bond is left out. */
-export function bondsPageQuery(selection: DaySelection, choices: BondsChoices, chosen: DayBond | null, others: TreasuryBond[]): RatePageQuery {
+export function bondsPageQuery(selection: DaySelection, choices: BondsChoices, chosen: Pick<DayBond, "key"> | null, others: TreasuryBond[]): RatePageQuery {
   const bonds: Record<string, string | string[]> = {};
   if (chosen) bonds.bond = chosen.key;
   if (others.length) bonds.others = others.map(({ key }) => key);

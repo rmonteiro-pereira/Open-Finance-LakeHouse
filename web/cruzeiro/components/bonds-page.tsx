@@ -5,8 +5,8 @@ import { selicOnDay, selicTargetSentence, type CopomDecisions } from "../domain/
 import { dateLabel } from "../domain/numbers";
 import type { Query } from "../domain/query";
 import { closedDayNotice, COMPARISON_DISTANCES, publishedDayBefore, selectDay, shownDay, type DaySelection } from "../domain/rate-page-query";
-import { BOND_TYPES, BOND_TYPE_NAMES, type BondType } from "../domain/treasury-bonds";
-import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices, type BondsChoices } from "../domain/treasury-bonds-query";
+import { BOND_TYPES, BOND_TYPE_NAMES, type BondType, type TreasuryBond } from "../domain/treasury-bonds";
+import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices, requestedBonds, type BondsChoices } from "../domain/treasury-bonds-query";
 import { bondChanges, missingValueReasons, openingSentence } from "../domain/treasury-changes";
 import { bondColumns, bondsOfType, type DayBond } from "../domain/treasury-day";
 import { AllBonds } from "./all-bonds";
@@ -36,7 +36,13 @@ const CALCULATION_NOTES = [
   "Prazo em anos de 252 dias úteis, até a data de vencimento do arquivo. Dias úteis seguem os feriados nacionais do calendário da curva. No Educa+ e Renda+, o vencimento é a última parcela; não calculamos o início dos pagamentos.",
 ];
 
-type DayData = { read: { bonds: DayBond[]; earlierBonds: DayBond[] } | null; copom: CopomDecisions };
+type DayData = {
+  /** Null when one of the two days could not be read. */
+  read: { bonds: DayBond[]; earlierBonds: DayBond[]; hasUnreadBonds: boolean } | null;
+  copom: CopomDecisions;
+};
+
+const UNREAD_BONDS_NOTE = "Não foi possível ler agora os títulos que o Tesouro vende sem publicar taxa nem preço. Eles faltam nesta página.";
 
 function typeNote(type: BondType, copom: CopomDecisions, day: string): string {
   const target = type === "selic" ? ` ${selicTargetSentence(selicOnDay(copom, day))}` : "";
@@ -81,6 +87,8 @@ type BondsWithoutResultsProps = {
   choices: BondsChoices;
   earlierDay?: string;
   copom: CopomDecisions;
+  /** The bonds that stay in the address for the next day. A day before the first quote keeps none. */
+  requested?: { chosen: TreasuryBond | null; others: TreasuryBond[] };
   closing: string;
   reading: string;
   /** Takes the place of the results. */
@@ -88,9 +96,9 @@ type BondsWithoutResultsProps = {
 };
 
 /** A day that has nothing to show. The controls stay where they are on every other day, so the reader can choose another one and keeps the keyboard focus. */
-function BondsWithoutResults({ selection, choices, earlierDay, copom, closing, reading, empty }: BondsWithoutResultsProps) {
+function BondsWithoutResults({ selection, choices, earlierDay, copom, requested, closing, reading, empty }: BondsWithoutResultsProps) {
   return (
-    <UrlState query={bondsPageQuery(selection, choices, null, [])}>
+    <UrlState query={bondsPageQuery(selection, choices, requested?.chosen ?? null, requested?.others ?? [])}>
       <DayState selection={selection} notice="">
         <RateScreen current="titulos" closing={closing} reading={reading}>
           <BondsControls choices={choices} earlierDay={earlierDay} note={typeNote(choices.type, copom, shownDay(selection))} />
@@ -110,7 +118,7 @@ function BondsBeforeFirstDay({ selection, choices, copom }: { selection: DaySele
   );
 }
 
-/** Both days with their bonds. The bonds are null when a day or a history that they need could not be read. */
+/** Both days with their bonds. The bonds without quotes come from their histories, so the page can go on without them. */
 async function readDay(releasePath: string, day: string, earlierDay: string | undefined): Promise<DayData> {
   const release = await getTreasuryReleaseAt(releasePath);
   const [quoted, unquoted, earlierBonds, copom] = await Promise.all([
@@ -119,7 +127,7 @@ async function readDay(releasePath: string, day: string, earlierDay: string | un
     earlierDay ? getTreasuryDayAt(releasePath, earlierDay) : [],
     getCopomDecisionsAt(releasePath),
   ]);
-  const read = quoted && unquoted && earlierBonds && { bonds: [...quoted, ...unquoted], earlierBonds };
+  const read = quoted && earlierBonds && { bonds: [...quoted, ...(unquoted ?? [])], earlierBonds, hasUnreadBonds: unquoted === null };
   return { read, copom };
 }
 
@@ -137,12 +145,14 @@ export async function BondsPage({ releasePath, query }: { releasePath: string; q
   if (!read) {
     const closing = "Tesouro Direto: não foi possível ler as taxas agora.";
     const reading = "Tente de novo em alguns minutos, ou escolha outro dia ou outra comparação.";
-    return <BondsWithoutResults selection={selection} choices={choices} earlierDay={earlierDay} copom={copom} closing={closing} reading={reading} />;
+    const requested = requestedBonds(query, choices.type, release.bonds);
+    return <BondsWithoutResults selection={selection} choices={choices} earlierDay={earlierDay} copom={copom} requested={requested} closing={closing} reading={reading} />;
   }
-  const { bonds, earlierBonds } = read;
+  const { bonds, earlierBonds, hasUnreadBonds } = read;
   const shown = bondChanges(bondsOfType(bonds, choices.type), earlierBonds);
   const chosen = chosenBond(query, shown);
   const others = chosen ? comparedBonds(query, chosen, release.bonds) : [];
+  const reasons = [missingValueReasons(shown), hasUnreadBonds ? UNREAD_BONDS_NOTE : ""].filter(Boolean).join(" ");
   const sourceRange = `Cotações de ${dateLabel(first)} a ${dateLabel(last)}. Cada comparação mostra o último dia com dado até a data pedida. Sem interpolação ou extrapolação.`;
   return (
     <UrlState query={bondsPageQuery(selection, choices, chosen, others)}>
@@ -150,7 +160,7 @@ export async function BondsPage({ releasePath, query }: { releasePath: string; q
         <RateScreen current="titulos" closing={`Tesouro Direto: taxas e preços dos títulos públicos em ${dateLabel(day)}.`} reading={openingSentence(choices.type, shown, choices.distance)}>
           <BondsControls choices={choices} earlierDay={earlierDay} note={typeNote(choices.type, copom, day)} />
           <div id="title-results">
-            <BondsMarket bonds={shown} chosenKey={chosen?.key} earlierDay={earlierDay} reasons={missingValueReasons(shown)} />
+            <BondsMarket bonds={shown} chosenKey={chosen?.key} earlierDay={earlierDay} reasons={reasons} />
             {chosen && <BondSheet bond={chosen} />}
             {chosen?.isQuoted && (
               <BondHistory

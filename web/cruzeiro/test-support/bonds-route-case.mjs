@@ -51,6 +51,8 @@ mock.module("../../server/copom-decisions", () => ({ getCopomDecisionsAt: async 
 const route = (await import("../app/renda-fixa/titulos/page")).default;
 const { BondsPage } = await import("../components/bonds-page");
 const { BondHistory } = await import("../components/bond-history");
+const { DayControl, DayState } = await import("../components/day-control");
+const { addressesAfterClicks } = await import("./browser-address.mjs");
 
 /** Run the asynchronous components inside a tree, which the static renderer cannot wait for. */
 async function resolved(node) {
@@ -64,8 +66,9 @@ async function resolved(node) {
 }
 async function open(query = {}) {
   charts.length = 0;
-  const html = renderToStaticMarkup(await resolved(await route({ searchParams: Promise.resolve(query) })));
-  return { html, text: html.replace(/<[^>]+>/g, "") };
+  const page = await resolved(await route({ searchParams: Promise.resolve(query) }));
+  const html = renderToStaticMarkup(page);
+  return { page, html, text: html.replace(/<[^>]+>/g, "") };
 }
 
 const opening = await open();
@@ -137,9 +140,18 @@ expect(early.text).toContain("Sem dado em 04/01/2020. Os dados começam em 18/11
 expect(early.text).toContain("Ir para o primeiro dia");
 expect(early.html).not.toContain('id="title-results"');
 
-// A day that cannot be read keeps the controls, so that the reader can choose another one. So does a comparison or a bond without quotes that cannot be read.
-for (const failure of [{ days: ["2026-12-18"] }, { days: ["2026-11-18"] }, { unquoted: true }]) {
-  lost = { ...nothingLost, ...failure };
+/** The address asked for by a click on a page without results, which holds its canonical address and the state of its day. */
+function addressAfter(page, buttonName) {
+  const outermost = page.type(page.props);
+  const { selection } = outermost.props.children.props;
+  const wrap = (control) => createElement(DayState, { selection, notice: "" }, control);
+  const [address] = addressesAfterClicks(DayControl, { fieldName: "Dia dos títulos" }, [buttonName], { query: outermost.props.query, wrap });
+  return Object.fromEntries(new URLSearchParams(address.split("?")[1]));
+}
+
+// A day that cannot be read keeps the controls, so that the reader can choose another one. So does the day that it is compared with.
+for (const day of ["2026-12-18", "2026-11-18"]) {
+  lost = { ...nothingLost, days: [day] };
   const broken = await open({ type: "selic", distance: "30" });
   expect(broken.text).toContain("Tesouro Direto: não foi possível ler as taxas agora.");
   expect(broken.text).toContain("Tente de novo em alguns minutos, ou escolha outro dia ou outra comparação.");
@@ -150,12 +162,51 @@ for (const failure of [{ days: ["2026-12-18"] }, { days: ["2026-11-18"] }, { unq
   expect(broken.html).not.toContain('id="title-results"');
   expect(charts).toHaveLength(0);
 }
-// A history that cannot be read takes only its own charts.
+// The next day still has the bonds of the address, without those that the release does not carry.
+lost = { ...nothingLost, days: ["2026-12-17"] };
+const badDay = await open({ day: "2026-12-17", bond: "LTN:2032-01-01", others: "LTN:2028-01-01,LTN:1999-01-01" });
+expect(addressAfter(badDay.page, "Dia seguinte")).toMatchObject({ bond: "LTN:2032-01-01", others: "LTN:2028-01-01" });
+expect(addressAfter(badDay.page, "Dia seguinte")).not.toHaveProperty("day");
+
+// The bonds without quotes can be missing alone, on every type, and the page says so.
+lost = { ...nothingLost, unquoted: true };
+for (const type of ["prefixado", "selic"]) {
+  const withoutUnquoted = await open({ type });
+  expect(withoutUnquoted.text).toContain("Não foi possível ler agora os títulos que o Tesouro vende sem publicar taxa nem preço. Eles faltam nesta página.");
+  expect(withoutUnquoted.text).toContain("Todos os títulos do dia · 7");
+}
+
+/** The controls of the histories and the buttons that take a compared bond out. */
+function expectHistoryControls({ html }, comparedNames) {
+  expect(html).toContain('id="periods"');
+  // Before the cards and outside them in every state, so that a period button in use is not made again.
+  expect(html).toMatch(/<div class="controls" id="history-controls">.*<\/div><div class="title-histories">/);
+  expect(html).toContain('id="add"');
+  expect([...html.matchAll(/aria-label="Tirar ([^"]+)"/g)].map(([, name]) => name)).toEqual(comparedNames);
+}
+const unreadableNote = "não foi possível ler agora a história deste título";
+// A compared bond that cannot be read keeps its card and its button, and the others keep their lines and colours.
+const threeBonds = { bond: "LTN:2032-01-01", others: "LTN:2028-01-01,LTN:2029-01-01" };
+lost = nothingLost;
+await open(threeBonds);
+const [, usualRates] = charts;
 lost = { ...nothingLost, histories: ["LTN:2028-01-01"] };
-const withoutHistory = await open({ bond: "LTN:2032-01-01", others: "LTN:2028-01-01" });
-expect(withoutHistory.text).toContain("Não foi possível ler agora a história da taxa e do preço. Tente de novo em alguns minutos.");
-expect(withoutHistory.text).toContain("Todos os títulos do dia · 8");
-expect(withoutHistory.html).toContain('id="day"');
+const withoutCompared = await open(threeBonds);
+expectHistoryControls(withoutCompared, ["Prefixado 2028", "Prefixado 2029"]);
+expect(withoutCompared.text).toContain(`Prefixado 2028indisponível${unreadableNote}`);
+expect(withoutCompared.text.split(unreadableNote)).toHaveLength(2);
+expect(charts).toHaveLength(3);
+expect(charts[1].lines).toEqual([usualRates.lines[0], usualRates.lines[2]]);
+expect(charts[1].annotations.tooltipLines.map(({ name }) => name)).toEqual(["Prefixado 2032", "Preço de venda", "Prefixado 2029"]);
+
+// Without the history of the chosen bond, the message takes the place of the charts and everything else stays.
+lost = { ...nothingLost, histories: ["LTN:2032-01-01"] };
+const withoutChosen = await open(threeBonds);
+expectHistoryControls(withoutChosen, ["Prefixado 2028", "Prefixado 2029"]);
+expect(withoutChosen.text).toContain("Não foi possível ler agora a história da taxa deste título. Tente de novo em alguns minutos.");
+expect(withoutChosen.text).toContain("Não foi possível ler agora a história do preço deste título. Tente de novo em alguns minutos.");
+expect(withoutChosen.text).not.toContain("sem cotação no período");
+expect(withoutChosen.text).toContain("Todos os títulos do dia · 8");
 expect(charts).toHaveLength(1);
 lost = nothingLost;
 
