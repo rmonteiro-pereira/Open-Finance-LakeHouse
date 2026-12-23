@@ -91,8 +91,8 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
     "mart_copom_decisions": ("selic_meta",),
 }
 
-# Marts whose sources would allow publication but that no page of the site shows yet.
-# They stay private until the page that needs them is released.
+# Marts whose licence allows publication but that no page of the site shows yet.
+# The snapshot does not mention them at all, because the site also lists the marts a snapshot skipped.
 UNRELEASED_MARTS = frozenset({"mart_copom_decisions"})
 
 
@@ -247,9 +247,7 @@ def default_target() -> Target:
 
 
 def mart_tier(mart: str, registry: Registry) -> str:
-    """Most restrictive tier among the mart's inputs; undeclared, unknown or unreleased is private."""
-    if mart in UNRELEASED_MARTS:
-        return "private"
+    """Most restrictive tier among the mart's inputs; undeclared or unknown is private."""
     inputs = MART_INPUTS.get(mart)
     if not inputs or any(key not in registry.series for key in inputs):
         return "private"
@@ -408,6 +406,8 @@ def publish(
     with tempfile.TemporaryDirectory(prefix="ofl-publish-") as tmp:
         work = Path(tmp)
         for name in MODELS:
+            if name in UNRELEASED_MARTS:
+                continue
             tier = mart_tier(name, registry)
             # Site slices: see `_publish_site_slice`.
             if tier == "private" and name in SITE_SLICES:

@@ -14,7 +14,8 @@ from ofl.transform.gold.runner import GoldCheckError, execute_models, register_c
 REFERENCE = pl.read_csv(
     Path(__file__).parent / "fixtures" / "copom" / "decisions.csv", try_parse_dates=True
 )
-MINIMUM_DAYS_AHEAD = 183
+# The bank announced the 2027 calendar on 23 June 2026; five months leave time to add the next one.
+MINIMUM_DAYS_AHEAD = 153
 MEETINGS_A_YEAR = 8
 
 
@@ -31,21 +32,24 @@ def _daily_target(last_day: date) -> pl.DataFrame:
     return days.set_sorted("date").join_asof(levels, on="date")
 
 
-def _decisions(target: pl.DataFrame) -> pl.DataFrame:
+def _decisions(target: pl.DataFrame, unlisted_meeting: date | None = None) -> pl.DataFrame:
     connection = duckdb.connect()
     fact = target.with_columns(pl.lit("selic_meta").alias("series_id"))
     connection.register("fact_observation", fact.to_arrow())
     register_copom_meetings(connection)
+    if unlisted_meeting:
+        listed = copom_meeting_table().filter(pl.col("meeting_date") != unlisted_meeting)
+        connection.register("dim_copom_meeting", listed.to_arrow())
     execute_models(connection, write=False, models=["mart_copom_decisions"])
     return connection.execute("SELECT * FROM mart_copom_decisions ORDER BY meeting_date").pl()
 
 
-def test_the_calendar_reaches_at_least_six_months_ahead():
+def test_the_calendar_reaches_at_least_five_months_ahead():
     remedy = "add the next year to sources/copom_meetings.yml from the central bank's notice"
     assert _days_ahead(date.today()) >= MINIMUM_DAYS_AHEAD, remedy
 
 
-def test_the_six_month_rule_fails_once_the_last_calendar_is_half_used():
+def test_the_five_month_rule_fails_as_the_last_calendar_runs_out():
     last_meeting = load_copom_calendars()[-1].meetings[-1].date
     assert _days_ahead(last_meeting - timedelta(days=MINIMUM_DAYS_AHEAD)) >= MINIMUM_DAYS_AHEAD
     assert _days_ahead(last_meeting - timedelta(days=MINIMUM_DAYS_AHEAD - 1)) < MINIMUM_DAYS_AHEAD
@@ -124,3 +128,9 @@ def test_a_hole_in_the_target_series_withholds_the_mart(missing_day):
     target = _daily_target(date(2026, 12, 23)).filter(pl.col("date") != missing_day)
     with pytest.raises(GoldCheckError, match="assert_copom_decisions_are_complete"):
         _decisions(target)
+
+
+def test_a_rate_change_at_an_unlisted_meeting_withholds_the_mart():
+    target = _daily_target(date(2026, 12, 23))
+    with pytest.raises(GoldCheckError, match="assert_copom_decisions_are_complete"):
+        _decisions(target, unlisted_meeting=date(2026, 9, 16))

@@ -212,7 +212,7 @@ are not mapped, so those trades do not join any Tesouro Direto row. Rebuild the 
 Selic target, read from SGS 432 (`selic_meta`). `in_force_since` is the start of the current level, across meetings that kept it.
 The meeting dates are kept by hand in [`sources/copom_meetings.yml`](sources/copom_meetings.yml), with the day the central bank
 announced the 2027 calendar; add the next year when it is announced, or `tests/test_copom_calendar.py` fails once the list ends less
-than six months ahead. The mart is not in the public snapshot yet (`UNRELEASED_MARTS` in [`ofl/publish.py`](ofl/publish.py)).
+than five months ahead. The mart is not in the public snapshot yet (`UNRELEASED_MARTS` in [`ofl/publish.py`](ofl/publish.py)).
 
 `fact_copom_expectation` keeps the Focus survey's median, minimum, maximum, mean, deviation and number of answers per survey day and
 meeting (`R1/2027`), from 2025-11-17. The central bank computes them daily but publishes them on the first business day of the next

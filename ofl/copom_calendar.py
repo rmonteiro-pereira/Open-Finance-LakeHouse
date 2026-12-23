@@ -13,7 +13,7 @@ import polars as pl
 import yaml
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from ofl.documents.sources import sources_dir
+from ofl.registry import sources_dir
 
 
 class CopomMeeting(BaseModel):

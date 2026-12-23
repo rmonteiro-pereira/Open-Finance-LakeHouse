@@ -320,7 +320,7 @@ def test_seed_list_loads():
 
 
 def test_source_lists_follow_the_registry_folder_in_the_image(tmp_path, monkeypatch):
-    from ofl.documents.sources import sources_dir
+    from ofl.registry import sources_dir
 
     monkeypatch.setenv("OFL_REGISTRY", str(tmp_path / "registry.yml"))
     assert sources_dir() == tmp_path
