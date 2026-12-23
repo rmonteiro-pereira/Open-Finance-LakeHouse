@@ -201,16 +201,20 @@ def treasury_curve_tables(quotes: pl.DataFrame) -> TreasuryCurveTables:
     """Every bond and every fixed term of each trade date since ``FIRST_TRADE_DATE``, for the SQL marts.
 
     ``quotes`` has the columns ``date``, ``bond``, ``maturity`` and ``sell_rate`` of ``fact_treasury``, with the
-    rows of Tesouro Direto alone and all of their history.
+    rows of Tesouro Direto alone and all of their history. Raises ``ValueError`` with the trade date when the
+    quotes of a day cannot make a curve.
     """
     bond_days: list[BondDay] = []
     term_days: list[TermDay] = []
     rows = _quotes_with_identity(quotes).iter_rows(named=True)
     for trade_date, day_rows in groupby(rows, key=itemgetter("trade_date")):
-        bonds = [_bond_quote(row) for row in day_rows]
-        curves = DayCurves(bonds)
-        bond_days.extend(_bond_days(bonds, curves))
-        term_days.extend(curves.terms(trade_date))
+        try:
+            bonds = [_bond_quote(row) for row in day_rows]
+            curves = DayCurves(bonds)
+            bond_days.extend(_bond_days(bonds, curves))
+            term_days.extend(curves.terms(trade_date))
+        except (ValueError, ArithmeticError) as error:
+            raise ValueError(f"no Tesouro curve can be computed for {trade_date}: {error}") from error
     return TreasuryCurveTables(
         pl.DataFrame(bond_days, schema=_BOND_DAY_SCHEMA, orient="row"),
         pl.DataFrame(term_days, schema=_TERM_DAY_SCHEMA, orient="row"),

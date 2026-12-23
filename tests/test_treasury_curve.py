@@ -10,7 +10,7 @@ from ofl.business_calendar import business_days_between
 from ofl.platform import metrics
 from ofl.transform.gold import runner
 from ofl.transform.gold.runner import _check_sql
-from ofl.treasury_curve import FIXED_TERMS_IN_YEARS
+from ofl.treasury_curve import FIXED_TERMS_IN_YEARS, treasury_curve_tables
 
 TERMS = "mart_treasury_curve_terms"
 BONDS = "mart_treasury_bond_daily"
@@ -50,6 +50,15 @@ QUOTES = [
 ANBIMA_QUOTES = [
     (DAY, "100000", date(2031, 1, 1), 40.0),
     (DAY, FIXED, date(2029, 1, 1), 40.0),
+]
+
+
+# A real rate of -100% leaves nothing to divide by when the inflation is computed.
+TOTAL_LOSS_DAY = date(2026, 3, 4)
+TOTAL_LOSS_QUOTES = [
+    (TOTAL_LOSS_DAY, FIXED, date(2027, 1, 1), 13.0),
+    (TOTAL_LOSS_DAY, FIXED, date(2031, 1, 1), 14.0),
+    (TOTAL_LOSS_DAY, REAL, date(2028, 5, 15), -100.0),
 ]
 
 
@@ -216,14 +225,34 @@ def test_a_repeated_bond_fails_the_key_check(gold):
     assert len(gold.execute(_check_sql(KEY_CHECK)).fetchall()) == len(BONDS_OF_THE_DAY)
 
 
-def test_quotes_without_a_possible_curve_leave_out_only_the_two_marts(monkeypatch):
+def _raise_an_unexpected_error(quotes):
+    raise TypeError("an unexpected mistake")
+
+
+@pytest.mark.parametrize(
+    ("calculation", "cause"),
+    [(treasury_curve_tables, "ZeroDivisionError"), (_raise_an_unexpected_error, "TypeError")],
+)
+def test_a_failed_calculation_leaves_out_only_the_two_marts(monkeypatch, calculation, cause):
     pushed = {}
+    errors = []
     monkeypatch.setattr(metrics, "_push", lambda group, body: pushed.update({group: body}))
-    losing_everything = (DAY, FIXED, date(2033, 1, 1), -100.0)
-    _, built = _run_gold(monkeypatch, [*QUOTES, losing_everything])
+    monkeypatch.setattr(runner.log, "error", lambda event, **fields: errors.append((event, fields)))
+    monkeypatch.setattr(runner, "treasury_curve_tables", calculation)
+    _, built = _run_gold(monkeypatch, [*QUOTES, *TOTAL_LOSS_QUOTES])
     assert set(built) == {"mart_yield_curve"}
+    [(event, fields)] = errors
+    assert event == "treasury_curves_failed"
+    assert cause in fields["traceback"]
     assert set(pushed) == {TERMS, BONDS}
     assert all('ofl_dq_failed{cadence="on_build",check="treasury_curves_can_be_computed"' in body for body in pushed.values())
+
+
+def test_a_failed_calculation_names_the_trade_date():
+    quotes = _treasury_table(TOTAL_LOSS_QUOTES, "tesouro_direto")
+    with pytest.raises(ValueError, match="2026-03-04") as failure:
+        treasury_curve_tables(quotes)
+    assert isinstance(failure.value.__cause__, ZeroDivisionError)
 
 
 def test_anbima_rows_let_in_by_mistake_withhold_the_two_marts_and_not_the_others(monkeypatch):

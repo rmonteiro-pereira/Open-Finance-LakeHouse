@@ -127,6 +127,11 @@ def con():
     return c
 
 
+def test_marts_named_by_a_rule_of_the_runner_exist():
+    assert set(runner.CHECKS) <= set(runner.MODELS)
+    assert set(runner.SELF_WITHHELD_MARTS) <= set(runner.MODELS)
+
+
 def test_all_marts_execute(con):
     # Also exercises every post-build check on clean data: a violation would raise.
     counts = execute_models(con, write=False)
