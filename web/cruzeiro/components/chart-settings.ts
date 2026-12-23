@@ -103,7 +103,7 @@ export type ChartAnnotations = {
 
 /**
  * How the values set the scale.
- * "snug" ends at the first of about five steps outside the values. "halfPoint" uses steps of half a point, or of one point when the values are far apart.
+ * "snug" has about five steps and ends at the values, or at the next step when a value is between two. "halfPoint" uses steps of half a point, or of one point when the values are far apart.
  *
  * A named scale ignores the options of the padded scale that every other chart has. One of them is the start at zero of a chart led by `selic_meta`.
  */

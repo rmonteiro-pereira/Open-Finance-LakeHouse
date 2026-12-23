@@ -70,12 +70,21 @@ test("dates keep their least distance, and can be reduced to one per month", () 
   expect(dateTexts({ monthly: true })).toEqual(["jan/25", "fev/25", "mar/25"]);
 });
 
-test("a snug scale ends at the first step outside the values", () => {
+test("a snug scale ends at the first step that reaches the values, with every decimal of its steps", () => {
   const scaleOf = (values, scaleValues) =>
     valueTexts(drawingOf(chart({ lines: [{ ...line, points: values.map((value, index) => [`2025-01-0${index + 1}`, value]) }], measures: { ...measures, scaleValues } })));
   expect(scaleOf([14.1, 14.62])).toEqual(["14,0%", "14,2%", "14,4%", "14,6%", "14,8%"]);
-  expect(scaleOf([14.01, 14.12])).toEqual(["14,00%", "14,03%", "14,05%", "14,08%", "14,10%", "14,13%"]);
+  expect(scaleOf([14.01, 14.12])).toEqual(["14,000%", "14,025%", "14,050%", "14,075%", "14,100%", "14,125%"]);
+  expect(scaleOf([11, 22])).toEqual(["10,0%", "12,5%", "15,0%", "17,5%", "20,0%", "22,5%"]);
   expect(scaleOf([3, 48], [0, 100])).toEqual(["0%", "20%", "40%", "60%", "80%", "100%"]);
+});
+
+test("a value exactly on a step ends the axis there", () => {
+  const points = [
+    ["2025-01-01", 0.3],
+    ["2025-02-01", 0.7],
+  ];
+  expect(valueTexts(drawingOf(chart({ lines: [{ ...line, points }] })))).toEqual(["0,3%", "0,4%", "0,5%", "0,6%", "0,7%"]);
 });
 
 test("a half-point scale leaves room around the values and widens its steps for distant ones", () => {

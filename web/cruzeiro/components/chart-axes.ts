@@ -4,7 +4,7 @@ import { axisTickIndexes, DATE_LABEL_SPACING_PX, type ThinnedFrom } from "../dom
 import { positionDay } from "./chart-positions";
 import { labelShape, shape, type Shape } from "./chart-shapes";
 import { monthText, type RenderLine, type Geometry } from "./chart-rendering";
-import { number } from "../domain/numbers";
+import { axisTickDigits, number } from "../domain/numbers";
 import { lineEnd, showsEndDot } from "./chart-marks";
 
 type CalendarAxis = "observations" | "calendar" | "years";
@@ -45,20 +45,20 @@ export function niceScale(values: number[], options: ScaleOptions = {}) {
 /** The steps of a value axis and the decimal places of its numbers. */
 export type AxisScale = ReturnType<typeof niceScale>;
 
-/** About five steps that end at the first step outside the values, without room to spare. */
+/** About five steps, from the last one at or below the lowest value to the first one at or above the highest. */
 function snugScale(values: number[]): AxisScale {
   const low = Math.min(...values);
   const high = Math.max(...values);
   const rough = (high - low || 1) / 5;
   const magnitude = 10 ** Math.floor(Math.log10(rough));
   const step = [1, 2, 2.5, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= rough)!;
-  const ticks: number[] = [];
-  for (let tick = Math.floor(low / step) * step; tick < high + step; tick += step) ticks.push(Number(tick.toFixed(6)));
+  // Division leaves a tiny error, which must not add a step beyond a value that is exactly on one.
+  const tolerance = 1e-9;
+  const firstStep = Math.floor(low / step + tolerance);
   // Values that are all on one step still need a second one, or the axis would have no height.
-  if (ticks.length === 1) ticks.push(Number((ticks[0] + step).toFixed(6)));
-  const tenths = step >= 0.1 && Number.isInteger(step * 10);
-  const fraction = tenths ? 1 : 2;
-  return { minimum: ticks[0], maximum: ticks.at(-1)!, ticks, step, digits: step >= 1 ? 0 : fraction };
+  const lastStep = Math.max(firstStep + 1, Math.ceil(high / step - tolerance));
+  const ticks = Array.from({ length: lastStep - firstStep + 1 }, (_, index) => Number(((firstStep + index) * step).toPrecision(12)));
+  return { minimum: ticks[0], maximum: ticks.at(-1)!, ticks, step, digits: axisTickDigits(step) };
 }
 
 /** Steps of half a point, or of one point when the values are more than four points apart. It leaves room above and below the values. */
