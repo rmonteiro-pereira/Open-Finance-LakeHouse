@@ -35,6 +35,7 @@ export function parseCopomDecisions(rows: Record<string, unknown>[]): CopomDecis
 /** What a page says when the rate of a new decision has not reached the central bank's series yet. */
 export const TARGET_NOT_PUBLISHED = "A Selic meta em vigor neste dia ainda não estava publicada.";
 const NO_DECISION = "As decisões do Copom não têm dado para este dia.";
+const DECISIONS_UNAVAILABLE = "As decisões do Copom não estão disponíveis agora.";
 
 /**
  * The day of the first meeting already held whose rate is not known, or null. A decision enters its table only with its rate, so the
@@ -57,16 +58,26 @@ export function selicInForce(decisions: CopomDecision[], undecidedMeeting: strin
   return decision ? { decision, missingReason: null } : { decision: null, missingReason: NO_DECISION };
 }
 
-/** The Selic target in force on a day. A decision counts from its first day in force, not from the evening of the meeting. */
-export function selicTargetSentence(decisions: CopomDecision[], day: string): string {
-  const decision = decisions.findLast(({ effective_date }) => effective_date <= day);
-  if (!decision) return "Selic meta: sem dado de decisão anterior neste arquivo.";
+/** What a release says about the Copom: its decisions, or null when they could not be read, and the days of the meetings that the Focus survey names. */
+export type CopomDecisions = { decisions: CopomDecision[] | null; meetingDates: string[] };
+
+/** The decision in force on a day of a page that reads only the decisions and the meeting dates of a release. */
+export function selicOnDay({ decisions, meetingDates }: CopomDecisions, day: string): SelicInForce {
+  if (!decisions) return { decision: null, missingReason: DECISIONS_UNAVAILABLE };
+  return selicInForce(decisions, meetingWithoutRate(decisions, meetingDates, day), day);
+}
+
+/** The Selic target in force. A decision counts from its first day in force, not from the evening of the meeting. */
+export function selicTargetSentence({ decision, missingReason }: SelicInForce): string {
+  if (missingReason === NO_DECISION) return "Selic meta: sem dado de decisão anterior neste arquivo.";
+  if (!decision) return `Selic meta: sem dado. ${missingReason}`;
   const since = decision.in_force_since ? ` desde ${dateLabel(decision.in_force_since)}` : "";
   return `Selic meta: ${rateText(decision.selic_target)}${since}, objetivo do Copom para a taxa básica.`;
 }
 
-/** What a chart that starts on a day does not know about the decisions, or an empty text when it knows all of them. */
-export function decisionCoverageNote(decisions: CopomDecision[], firstDay: string): string {
+/** What a chart that starts on a day does not know about the decisions, or an empty text when it knows all of them. Null decisions could not be read. */
+export function decisionCoverageNote(decisions: CopomDecision[] | null, firstDay: string): string {
+  if (!decisions) return DECISIONS_UNAVAILABLE;
   const [first] = decisions;
   if (!first) return "Decisões do Copom: sem dado.";
   return firstDay < first.effective_date ? `Decisões do Copom: sem dado antes de ${dateLabel(first.effective_date)}.` : "";

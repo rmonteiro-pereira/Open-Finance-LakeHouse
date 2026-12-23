@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { getCopomDecisionsAt } from "../../server/copom-decisions";
 import { getCurveDayAt, getCurveHistoryAt, getCurveReleasesAt, type CurveRelease, type CurveSourceRelease } from "../../server/rate-curve";
-import { decisionCoverageNote, decisionMarks, selicTargetSentence, type CopomDecision } from "../domain/copom-decisions";
+import { decisionCoverageNote, decisionMarks, selicOnDay, selicTargetSentence, type CopomDecisions } from "../domain/copom-decisions";
 import { curveFigures, type CurveFigure } from "../domain/curve-figures";
 import { curveSummary, maturityHistory, PERIODS_BY_SOURCE, slopeHistory, type InstrumentDay } from "../domain/curve-history";
 import { calculationNotes } from "../domain/curve-notes";
@@ -123,7 +123,7 @@ function CurveBeforeFirstDay({ selection, choices, pinned }: { selection: DaySel
 }
 
 /** The table of slopes beside the history of the chosen one. */
-function Slopes({ release, choices, day, dayBefore, decisions }: CurveResults & { decisions: CopomDecision[] }) {
+function Slopes({ release, choices, day, dayBefore, copom }: CurveResults & { copom: CopomDecisions }) {
   const history = slopeHistory(release.days, release.slopes[choices.slope], day.day);
   const columns = [
     { title: dateLabel(day.day), day },
@@ -137,19 +137,19 @@ function Slopes({ release, choices, day, dayBefore, decisions }: CurveResults & 
       summary={<HistorySummary items={curveSummary(history, "slope")} emptyText={NO_HISTORY} />}
       history={history}
       isLongHistory={choices.source === "tesouro"}
-      decisions={decisionMarks(decisions, history.days[0], day.day)}
-      decisionNote={decisionCoverageNote(decisions, history.days[0])}
+      decisions={decisionMarks(copom.decisions ?? [], history.days[0], day.day)}
+      decisionNote={decisionCoverageNote(copom.decisions, history.days[0])}
       emptyReason={null}
     />
   );
 }
 
 /** The history of one bond beside the forward rates of the day. */
-function Histories({ release, choices, day, dayBefore, points, chosen, quotes, missingRealReason, decisions }: CurveResults & { decisions: CopomDecision[] }) {
+function Histories({ release, choices, day, dayBefore, points, chosen, quotes, missingRealReason, copom }: CurveResults & { copom: CopomDecisions }) {
   const { source, curve, period } = choices;
   const history = maturityHistory(quotes, curve, release.days, day.day, period);
   const earlier = dayBefore(Number(firstDistance(choices)));
-  const selicTarget = decisions.findLast(({ effective_date }) => effective_date <= day.day)?.selic_target ?? null;
+  const selic = selicOnDay(copom, day.day);
   const historyHeader = (
     <>
       <MaturityChoice curve={curve} points={points} chosen={chosen} period={period} periods={PERIODS_BY_SOURCE[source]} />
@@ -162,8 +162,8 @@ function Histories({ release, choices, day, dayBefore, points, chosen, quotes, m
       history={{ ...history, name: chosen ? shortMonthLabel(chosen.maturity) : "", curve }}
       emptyReason={curve === "nominal" ? null : missingRealReason}
       forwardCaption={`O juro embutido de um vencimento ao seguinte, em % ao ano.${SOURCE_TEXTS[source].forwardNote}`}
-      forwards={{ day: day.day, steps: forwardSteps(day), earlierDay: earlier?.day, earlierSteps: earlierForwardSteps(day, earlier), selicTarget }}
-      selicNote={<RateText>{selicTargetSentence(decisions, day.day)}</RateText>}
+      forwards={{ day: day.day, steps: forwardSteps(day), earlierDay: earlier?.day, earlierSteps: earlierForwardSteps(day, earlier), selicTarget: selic.decision?.selic_target ?? null }}
+      selicNote={<RateText>{selicTargetSentence(selic)}</RateText>}
     />
   );
 }
@@ -226,7 +226,7 @@ async function CurveDayPage({ releasePath, releases, choices, pinned, selection 
   const publishedBefore = (calendarDays: number) => publishedDayBefore(selection.day, calendarDays, release.days);
   const distance = firstDistance(choices);
   const names = curvePageDays(choices, selection.day, pinned, release.days);
-  const [days, decisions] = await Promise.all([readDays(releasePath, choices, names.all), getCopomDecisionsAt(releasePath)]);
+  const [days, copom] = await Promise.all([readDays(releasePath, choices, names.all), getCopomDecisionsAt(releasePath)]);
   if (!days) return <MissingSource choices={choices} hasFailed selection={selection} />;
   const day = days.get(selection.day)!;
   const dayBefore = (calendarDays: number) => days.get(publishedBefore(calendarDays) ?? "");
@@ -250,8 +250,8 @@ async function CurveDayPage({ releasePath, releases, choices, pinned, selection 
       figures={curveFigures({ shown: day, dayBefore: dayBefore(1), monthBefore: dayBefore(30) }, missingRealReason)}
       shown={choices.view === "three" ? threeCurvesView(results) : curveOnDaysView(results, compared, pinned)}
     >
-      <Slopes {...results} decisions={decisions} />
-      <Histories {...results} decisions={decisions} />
+      <Slopes {...results} copom={copom} />
+      <Histories {...results} copom={copom} />
       {choices.source === "di" && <FuturesContracts columns={contractColumns(day, dayBefore(1))} />}
       <CalculationNotes notes={calculationNotes(releases.di, releases.tesouro.days)} />
     </CurveFrame>

@@ -79,6 +79,7 @@ mock.module("hyparquet", () => ({
   },
   parquetReadObjects: async ({ columns }) => rowsOf(columns),
 }));
+const { getCopomDecisionsAt } = await import("../../server/copom-decisions");
 const { getCopomDayAt, getCopomReleaseAt, getEffectiveSelicAt, getMeetingRecordAt } = await import("../../server/copom-expectations");
 
 const survey = { name: "mart_copom_survey", path: "survey.parquet", bytes: 1, redistribution: "open", download: true, inputs: ["focus_selic_por_reuniao"] };
@@ -255,6 +256,24 @@ try {
   expect(await getEffectiveSelicAt(release, "2030-12-12")).toEqual([]);
   expect(failures()).toEqual([["copom_table_unavailable", "release", "effective Selic"]]);
   expect(lives).toEqual(["max", FAILED_READ_LIFE]);
+
+  // Curva and Títulos get the decisions and the meeting dates. Each table fails on its own, for ten minutes, and never as an error of the page.
+  startAgain();
+  const forOtherPages = publish(everyMart);
+  expect(await getCopomDecisionsAt(forOtherPages)).toMatchObject({ decisions: [{ meeting: "R8/2030" }], meetingDates: ["2030-12-11", "2031-01-29"] });
+  expect(await getCopomDecisionsAt(publish([]))).toEqual({ decisions: [], meetingDates: [] });
+  expect(lives).toEqual(["max", "max"]);
+  for (const [lost, about] of [
+    ["decisions", { decisions: null, meetingDates: ["2030-12-11", "2031-01-29"] }],
+    ["survey", { decisions: [{ meeting: "R8/2030" }], meetingDates: [] }],
+  ]) {
+    lostFiles.add(lost);
+    startAgain();
+    expect(await getCopomDecisionsAt(publish(everyMart))).toMatchObject(about);
+    expect(failures()).toEqual([["copom_table_unavailable", "decisions", lost]]);
+    expect(lives).toEqual(["max", FAILED_READ_LIFE]);
+    lostFiles.clear();
+  }
 
   // A release of which nothing can be read says so.
   const unreachable = publish([survey]);

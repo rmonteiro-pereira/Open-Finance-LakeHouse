@@ -23,7 +23,8 @@ type BondHistoryProps = {
   chosen: DayBond;
   others: TreasuryBond[];
   sameTypeBonds: DayBond[];
-  decisions: CopomDecision[];
+  /** Null when they could not be read. */
+  decisions: CopomDecision[] | null;
 };
 
 async function readQuotes(releasePath: string, key: string) {
@@ -73,7 +74,7 @@ export async function BondHistory({ releasePath, day, quoteDays, period, chosen,
       <BondHistoryCharts
         names={names}
         history={history}
-        decisions={decisionMarks(decisions, firstDrawnDay, day)}
+        decisions={decisionMarks(decisions ?? [], firstDrawnDay, day)}
         decisionNote={decisionCoverageNote(decisions, firstDrawnDay)}
         rateHeader={rateHeader}
         priceHeader={priceHeader}
