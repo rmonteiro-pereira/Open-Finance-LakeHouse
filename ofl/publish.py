@@ -25,7 +25,7 @@ that feed it (``MART_INPUTS``): ``private`` marts are never written (except a si
 offered for download. Raw observations are exported for ``open`` series only.
 
 **Site slices.** A private mart may release one source's rows and a fixed set of columns for the
-site to show (``SITE_SLICES``). The slice is uploaded so the site can read it, but the manifest
+site to show (``SITE_SLICES``), in more than one file when the site reads them in more than one order. The slice is uploaded so the site can read it, but the manifest
 lists it as ``derived`` with ``download: false``, so the API does not offer it as a download. The
 file itself can still be read by anyone who knows its path in the public bucket.
 Today this covers the daily B3 COTAHIST prices, which the owner publishes as non-commercial use.
@@ -73,9 +73,10 @@ class RowLayout(NamedTuple):
 
 
 # A bond page reads the whole history of one bond. The page of a day reads every bond of one trade date.
-# Marts without a layout keep the order and the groups that the writer gives them.
+# Files without a layout keep the order and the groups that the writer gives them.
 ROW_LAYOUTS: dict[str, RowLayout] = {
     "mart_yield_curve": RowLayout("bond_key, date", TREASURY_ROW_GROUP_SIZE),
+    "mart_yield_curve_by_day": RowLayout("date, bond_key", TREASURY_ROW_GROUP_SIZE),
     "mart_treasury_flow_daily": RowLayout("bond_key, date", TREASURY_ROW_GROUP_SIZE),
     "mart_treasury_bond_daily": RowLayout("trade_date, bond_key", TREASURY_ROW_GROUP_SIZE),
     "mart_copom_decisions": RowLayout("meeting_date", TREASURY_ROW_GROUP_SIZE),
@@ -129,29 +130,36 @@ UNRELEASED_MARTS = frozenset(
 class SiteSlice(NamedTuple):
     """The rows of one source and the columns the site may show from an otherwise private mart."""
 
+    mart: str
     source: str
     columns: tuple[str, ...]
 
 
 # Owner's decision of 16 Dec 2026: the Cruzeiro site shows B3's official daily prices as
 # non-commercial distribution. Yahoo rows and the computed columns of the mart stay private.
-SITE_SLICES: dict[str, SiteSlice] = {
-    "mart_yield_curve": SiteSlice(
-        source="tesouro_direto",
-        columns=(
-            "date",
-            "bond",
-            "maturity",
-            "years_to_maturity",
-            "yield",
-            "buy_rate",
-            "sell_price",
-            "bond_type",
-            "bond_key",
-            "source",
-        ),
+# The keys are the names of the published files. A slice that keeps the name of its mart came first.
+_TREASURY_QUOTES = SiteSlice(
+    mart="mart_yield_curve",
+    source="tesouro_direto",
+    columns=(
+        "date",
+        "bond",
+        "maturity",
+        "years_to_maturity",
+        "yield",
+        "buy_rate",
+        "sell_price",
+        "bond_type",
+        "bond_key",
+        "source",
     ),
+)
+SITE_SLICES: dict[str, SiteSlice] = {
+    "mart_yield_curve": _TREASURY_QUOTES,
+    # The same rows in the order of their days, so that one day is in one or two row groups.
+    "mart_yield_curve_by_day": _TREASURY_QUOTES,
     "mart_equity_daily": SiteSlice(
+        mart="mart_equity_daily",
         source="b3_cotahist",
         columns=("symbol", "date", "open", "high", "low", "close", "volume"),
     ),
@@ -354,7 +362,7 @@ def _publish_site_slice(
         log.warning("publish_site_slice_unknown_source", mart=name, source=site_slice.source)
         return None, "missing"
     columns = ", ".join(site_slice.columns)
-    select = f"SELECT {columns} FROM {relation('gold', name)} WHERE source = '{site_slice.source}'"
+    select = f"SELECT {columns} FROM {relation('gold', site_slice.mart)} WHERE source = '{site_slice.source}'"
     credits = _credits(registry, (site_slice.source,))
     try:
         info = _write_parquet(con, select, work / f"{name}.parquet", credits)
@@ -440,15 +448,22 @@ def publish(
                 continue
             tier = mart_tier(name, registry)
             # Site slices: see `_publish_site_slice`.
-            if tier == "private" and name in SITE_SLICES:
-                entry, reason = _publish_site_slice(
-                    con, relation=relation, registry=registry, name=name, work=work, base=base
-                )
-                if entry is None:
-                    skipped.append({"name": name, "reason": reason})
-                    continue
-                marts.append(entry)
-                uploads.append((entry["path"], work / f"{name}.parquet"))
+            slices = [key for key, item in SITE_SLICES.items() if item.mart == name]
+            if tier == "private" and slices:
+                for slice_name in slices:
+                    entry, reason = _publish_site_slice(
+                        con,
+                        relation=relation,
+                        registry=registry,
+                        name=slice_name,
+                        work=work,
+                        base=base,
+                    )
+                    if entry is None:
+                        skipped.append({"name": slice_name, "reason": reason})
+                        continue
+                    marts.append(entry)
+                    uploads.append((entry["path"], work / f"{slice_name}.parquet"))
                 continue
             if tier == "private":
                 skipped.append({"name": name, "reason": "private"})

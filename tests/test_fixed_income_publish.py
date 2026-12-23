@@ -300,3 +300,82 @@ def test_releasing_the_new_marts_changes_no_other_file(con, tmp_path, registry):
         assert _entry(after, entry["name"]) == entry
         old_file = tmp_path / "before" / entry["path"]
         assert (tmp_path / "after" / entry["path"]).read_bytes() == old_file.read_bytes()
+
+
+QUOTE_SLICE = "mart_yield_curve"
+DAY_SLICE = "mart_yield_curve_by_day"
+
+
+def _create_quotes(con, days=300, bonds=60):
+    """Quotes of two sources in no useful order. Only the rows of Tesouro Direto may leave."""
+    con.execute(f"""
+        CREATE OR REPLACE TABLE {QUOTE_SLICE} AS SELECT
+            DATE '2021-09-13' + day::INTEGER AS date,
+            'Tesouro Prefixado' AS bond,
+            make_date(2028 + bond::INTEGER, 1, 1) AS maturity,
+            2.5 AS years_to_maturity,
+            10 + bond / 100 AS yield, 10.1 AS buy_rate, 800.0 + day AS sell_price,
+            'prefixado' AS bond_type,
+            'LTN:' || (2028 + bond)::VARCHAR || '-01-01' AS bond_key,
+            source,
+            1 AS internal_column
+        FROM range({days}) days(day), range({bonds}) bonds(bond),
+            (VALUES ('tesouro_direto'), ('anbima')) sources(source)
+        ORDER BY day DESC, bond DESC
+    """)
+
+
+def test_the_day_slice_has_the_rows_of_the_quote_slice_by_day(con, tmp_path, registry):
+    _create_quotes(con)
+    manifest = _publish(con, tmp_path, registry)
+
+    by_bond, by_day = _entry(manifest, QUOTE_SLICE), _entry(manifest, DAY_SLICE)
+    described = ("redistribution", "download", "inputs", "attribution", "rows", "columns")
+    assert [by_day[name] for name in described] == [by_bond[name] for name in described]
+    assert (by_day["redistribution"], by_day["download"]) == ("derived", False)
+    path = str(tmp_path / by_day["path"])
+    rows = con.execute("SELECT * FROM read_parquet(?)", [path]).fetchall()
+    other = con.execute("SELECT * FROM read_parquet(?)", [str(tmp_path / by_bond["path"])])
+    assert sorted(rows) == sorted(other.fetchall())
+    order = con.execute("SELECT date, bond_key FROM read_parquet(?)", [path]).fetchall()
+    assert order == sorted(order)
+    groups = con.execute(
+        "SELECT stats_min, stats_max FROM parquet_metadata(?) WHERE path_in_schema = 'date'", [path]
+    ).fetchall()
+    assert len(groups) == 3
+    for day in {str(row[0]) for row in order}:
+        assert sum(low <= day <= high for low, high in groups) <= 2
+
+
+def _old_copy(con, select, layout, credits, path):
+    """The statement that wrote these files before the layouts had names."""
+    text = json.dumps(credits, ensure_ascii=False).replace("'", "''")
+    con.execute(
+        f"COPY ({select}) TO '{path.as_posix()}' "
+        f"(FORMAT PARQUET, COMPRESSION ZSTD, KV_METADATA {{attribution: '{text}'}}{layout})"
+    )
+    return path.read_bytes()
+
+
+def test_the_files_published_before_keep_every_byte(con, tmp_path, registry):
+    _create_quotes(con)
+    con.execute(
+        "CREATE TABLE mart_fx AS SELECT DATE '2026-12-15' AS date, 'usd_brl' AS series_id, 5.5 AS rate"
+    )
+    manifest = _publish(con, tmp_path, registry)
+
+    columns = (
+        "date, bond, maturity, years_to_maturity, yield, buy_rate, sell_price, bond_type, "
+        "bond_key, source"
+    )
+    quotes = f"SELECT {columns} FROM {QUOTE_SLICE} WHERE source = 'tesouro_direto'"
+    groups = ", ROW_GROUP_SIZE 8192"
+    statements = {
+        QUOTE_SLICE: (f"SELECT * FROM ({quotes}) ORDER BY bond_key, date", groups),
+        FLOW_MART: (f"SELECT * FROM (SELECT * FROM {FLOW_MART}) ORDER BY bond_key, date", groups),
+        "mart_fx": ("SELECT * FROM mart_fx", ""),
+    }
+    for name, (select, layout) in statements.items():
+        entry = _entry(manifest, name)
+        old = _old_copy(con, select, layout, entry["attribution"], tmp_path / f"{name}.parquet")
+        assert (tmp_path / entry["path"]).read_bytes() == old, name
