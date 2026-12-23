@@ -18,6 +18,9 @@ const quotes = [
 let historyReads = 0;
 mock.module("../../server/snapshot", () => ({
   readTreasurySummary: async () => ({ generatedAt: "2026-12-17", latestDate: "2026-12-16", quoteDays: ["2026-12-15", "2026-12-16"], quotes, flows: [], currentQuotes: quotes }),
+  readTreasuryDay: async () => {
+    throw new Error("list loaded a day");
+  },
   readTreasuryRelease: async () => {
     historyReads++;
     throw new Error("list loaded history");
