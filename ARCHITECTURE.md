@@ -14,7 +14,7 @@ requires a one-off full rebuild from bronze to remove stale rows.
 | `ofl/transform` | Spark silver conformance and DuckDB gold marts                 | Bronze, silver and gold Delta tables                                    |
 | `ofl/streaming` | Trade ingestion and event-time aggregation                     | Landing files and streaming Delta tables                                |
 | `ofl/quality`   | Data contracts                                                 | Typed lane inputs                                                       |
-| `ofl/platform`  | Storage, logging, metrics, lineage and Spark runtime           | Shared infrastructure                                                   |
+| `ofl/platform`  | Storage, counted HTTP requests, logging, metrics, lineage, Spark | Shared infrastructure                                                   |
 | `ofl/documents` | Document collection                                            | Document sources and archive storage                                    |
 | `ofl/research`  | Private research ingestion, querying and application services  | Separate research settings, credentials and database                    |
 | `ofl/cruzeiro`  | Public API, admission, keys, audit, rates and public snapshots | Dedicated PostgreSQL; column-scoped serving writes; no research imports |

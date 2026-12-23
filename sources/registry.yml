@@ -24,6 +24,26 @@
 # =============================================================================
 version: 1
 
+# Most requests one run may send to one host. The next one is refused and the source fails.
+# One run is one source collected once, or one `ofl letters` / `ofl news` command.
+# Retries, pages and redirects count. `backfill` applies only when the run asks for a back-fill.
+request_limits:
+  default: 10                 # a normal run sends 1 to 3 requests to a host without its own entry
+  letters_default: 40         # robots.txt and up to 17 listing pages, plus about 20 new letters; `--limit N` adds N
+  hosts:
+    # 4 windows of 10 years since 1994, each tried up to 3 times, is 12; one more window is 15.
+    api.bcb.gov.br: { daily: 15 }
+    # The yearly forecasts take about 4 pages of 10,000 rows (estimated); three times that.
+    olinda.bcb.gov.br: { daily: 12 }
+    # The news lane reads 5 feeds and robots.txt, which is 6; twice that.
+    www.bcb.gov.br: { daily: 12 }
+    # 2 monthly files a day; the history is 288 files in Dec 2026 and grows by 12 a year.
+    www4.bcb.gov.br: { daily: 6, backfill: 400 }
+    # 3 days, 2 requests each, up to 3 tries, is 18; the portal keeps about 262 weekdays, which is 524 requests.
+    arquivos.b3.com.br: { daily: 20, backfill: 800 }
+    # 3 yearly files a day; every year since 1986 is 41 files.
+    bvmf.bmfbovespa.com.br: { daily: 6, backfill: 60 }
+
 defaults:
   table_format: delta
   storage:

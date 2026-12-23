@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PositiveInt
 
 _DEFAULT_REGISTRY = "sources/registry.yml"
 
@@ -55,8 +55,36 @@ class Series(BaseModel):
         return self.status == "active"
 
 
+class HostRequestLimit(BaseModel):
+    """Most requests one run may send to a host; ``backfill`` applies to a run that asked for a back-fill."""
+
+    daily: PositiveInt
+    backfill: PositiveInt | None = None
+
+
+class RequestLimits(BaseModel):
+    """Request limits per host, with one default for a host that has no entry."""
+
+    default: PositiveInt = 10
+    letters_default: PositiveInt = 40
+    hosts: dict[str, HostRequestLimit] = Field(default_factory=dict)
+
+    def limit_for(self, host: str, *, backfill: bool = False) -> int:
+        limit = self.hosts.get(host)
+        if limit is None:
+            return self.default
+        if backfill and limit.backfill is not None:
+            return limit.backfill
+        return limit.daily
+
+    def for_letters(self, downloads_asked: int) -> RequestLimits:
+        """Limits of a letters run: listing pages take more requests, plus the downloads asked with ``--limit``."""
+        return self.model_copy(update={"default": self.letters_default + downloads_asked})
+
+
 class Registry(BaseModel):
     version: int
+    request_limits: RequestLimits = Field(default_factory=RequestLimits)
     defaults: dict[str, Any] = Field(default_factory=dict)
     series: dict[str, Series]
 
@@ -133,4 +161,9 @@ def load_registry(path: str | None = None) -> Registry:
             s.redistribution = defaults.get(s.handler, {}).get("redistribution", "private")
         if s.redistribution not in REDISTRIBUTION_TIERS:
             raise ValueError(f"{s.key}: unknown redistribution tier {s.redistribution!r}")
-    return Registry(version=raw["version"], defaults=defaults, series=series)
+    return Registry(
+        version=raw["version"],
+        request_limits=raw.get("request_limits", {}),
+        defaults=defaults,
+        series=series,
+    )
