@@ -13,6 +13,11 @@
 .curve-screen .loading-content input {
   visibility: visible;
 }
+/* A disabled control is drawn faded, which would also fade its bar. */
+.curve-screen .loading-content button,
+.curve-screen .loading-content input {
+  opacity: 1;
+}
 .curve-screen .loading-content input {
   background: var(--d-grid);
   border-color: transparent;
