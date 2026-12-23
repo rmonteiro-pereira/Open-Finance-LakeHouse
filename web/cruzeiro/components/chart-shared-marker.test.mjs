@@ -76,6 +76,32 @@ test("a chart that is drawn again goes on following, and one that is gone does n
   });
 });
 
+test("a chart that goes away while it is read takes its mark out of the others", () => {
+  onTestPage(() => {
+    const shared = createSharedMarker();
+    const rate = drawn(shared);
+    const price = drawn(shared);
+    press(rate.plot, "End");
+    rate.endLink();
+    expect(visibility(price.marker)).toBe("hidden");
+  });
+});
+
+test("the chart that is read hides the mark it had from another one, and keeps its own date when the other stops being read", () => {
+  onTestPage(() => {
+    const shared = createSharedMarker();
+    const rate = drawn(shared);
+    const price = drawn(shared);
+    press(rate.plot, "End");
+    expect(visibility(price.marker)).toBe("visible");
+    press(price.plot, "Home");
+    expect(visibility(price.marker)).toBe("hidden");
+    expect(Number(rate.marker.attributes.x1)).toBeCloseTo(placeOf(0), 6);
+    rate.plot.onblur();
+    expect(visibility(rate.marker)).toBe("visible");
+  });
+});
+
 test("a chart without a shared marker has no link to end and no further line", () => {
   onTestPage(() => {
     const { endLink, marker, pointerLine } = drawn(undefined);

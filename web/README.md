@@ -204,7 +204,7 @@ CSS selects the Cruzeiro catalog and stock layouts at first paint. Catalog trend
 />
 ```
 
-- `sharedMarker` links charts that show the same dates, such as the rate and the price of a bond. Create one with `createSharedMarker()` (`chart-shared-marker.ts`), keep it in the state of the page and give it to each chart. Reading a date in one chart marks the same date in the others.
+- `sharedMarker` links charts that show the same dates, such as the rate and the price of a bond. Create one with `const [marker] = useState(createSharedMarker)` (`chart-shared-marker.ts`) and give it to each chart: `<Chart sharedMarker={marker} … />`. Reading a date in one chart marks the same date in the others.
 - `minusSign` writes negative numbers with "−" on the axis and in the values.
 
 ```tsx

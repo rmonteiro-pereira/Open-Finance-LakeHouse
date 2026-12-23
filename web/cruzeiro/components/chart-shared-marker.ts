@@ -12,20 +12,28 @@ export type SharedMarker = {
 /** Create one for each group of charts and give it to all of them. */
 export function createSharedMarker(): SharedMarker {
   const followers = new Map<HTMLElement, FollowDate>();
-  return {
-    follow(plot, followDate) {
-      followers.set(plot, followDate);
-      return () => {
-        // The chart may have been drawn again, and its newer drawing goes on following.
-        if (followers.get(plot) === followDate) followers.delete(plot);
-      };
-    },
-    show(plot, date) {
-      followers.forEach((followDate, other) => {
-        if (other !== plot) followDate(date);
-      });
-    },
-  };
+  /** The chart that people read now. */
+  let reader: HTMLElement | null = null;
+
+  function show(plot: HTMLElement, date: string | null) {
+    // A chart that stops being read must not hide the date of another one that is read meanwhile.
+    if (date === null && reader !== plot) return;
+    reader = date === null ? null : plot;
+    // The chart that is read has its own line under the pointer.
+    followers.forEach((followDate, follower) => followDate(follower === plot ? null : date));
+  }
+
+  function follow(plot: HTMLElement, followDate: FollowDate) {
+    followers.set(plot, followDate);
+    return () => {
+      // The chart may have been drawn again, and its newer drawing goes on following.
+      if (followers.get(plot) !== followDate) return;
+      followers.delete(plot);
+      show(plot, null);
+    };
+  }
+
+  return { follow, show };
 }
 
 /** Move the marker of a drawing to a date read in another chart. It hides when this chart does not have the date. */
