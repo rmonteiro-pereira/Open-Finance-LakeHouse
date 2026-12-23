@@ -912,7 +912,7 @@ The parts that make this behave like a system rather than a set of scripts:
     landing reads the file, so an invalid entry, such as an unknown series, stops them all until it is corrected. The
     log line `withdrawn_days_still_sent` tells of a listed day that the source still sends, which stays stored, and
     `withdrawn_symbols_unknown` of a symbol that the series does not have. A series that only appends is not
-    changed. Silver merges and never deletes a day, except for the reserves, so a withdrawn day must also be deleted from the silver table. Gold
+    changed, and neither is a day older than the years that a series asks for: delete such a day by hand. Silver merges and never deletes a day, except for the reserves, so a withdrawn day must also be deleted from the silver table. Gold
     follows silver on its next build.
 - **Post-build checks at the other end.** Each gold mart's `checks/*.sql` run against the freshly
   computed result *before* it overwrites the published table — plain SELECTs returning violating

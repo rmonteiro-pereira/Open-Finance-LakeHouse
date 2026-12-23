@@ -9,6 +9,7 @@
 # Only a day that the source no longer sends can be withdrawn. While the source sends it, the day is stored as it
 # comes, and each run logs `withdrawn_days_still_sent`. A symbol that the series does not know is logged as
 # `withdrawn_symbols_unknown`. A series that only appends, such as b3_oi, is not changed by this file.
+# A series that asks for some years only, such as b3_cotahist, is changed in those years. Delete an older day by hand.
 # Silver and gold are not touched: see the README.
 #
 #   series : the key of the series in registry.yml
