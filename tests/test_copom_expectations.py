@@ -38,6 +38,7 @@ OPTIONS = [
     (EVE, "CPMM26C100000", 31.0, None),
     (EVE, "CPMM26C100250", 0.0, 2),
     (MEETING_DAY, "CPMM26C099750", 95.0, 1),
+    (IN_FORCE, "CPMQ26C100000", 88.0, 3),
     (CALENDAR_ANNOUNCED, "CPMQ26C100000", None, 7),
 ]
 QUOTE_SCHEMA = {"date": pl.Date, "symbol": pl.String, "settlement_rate": pl.Float64, "ref_price": pl.Float64, "contracts": pl.Float64}
@@ -175,6 +176,16 @@ def test_a_day_with_a_poor_fit_has_no_rate_and_holds_nothing_back(monkeypatch, p
     assert eve == (None, "poor_fit", 70.5)
 
 
+def test_the_first_two_dates_of_a_decision_may_lack_its_target_and_keep_their_chances(monkeypatch, pushed):
+    connection, built = _run_gold(monkeypatch, _silver(observations=_observations(MEETING_DAY)))
+    assert set(COPOM_EXPECTATION_MARTS) <= built
+    assert _alerts(pushed) == set()
+    columns = "di_rate, di_missing, largest_fit_error, keep, contracts_traded"
+    assert _meeting(connection, IN_FORCE, "R5/2026", columns) == (None, "target_not_published", None, 88.0, 3)
+    assert _meeting(connection, CALENDAR_ANNOUNCED, "R5/2026", columns) == (None, "target_not_published", None, None, 7)
+    assert _meeting(connection, MEETING_DAY, "R5/2026", "di_missing") == (None,)
+
+
 @pytest.mark.parametrize(
     ("check", "mart", "tampered", "reason"),
     [
@@ -217,6 +228,8 @@ def test_a_target_already_moved_on_a_holiday_is_not_an_unlisted_decision(gold):
 EXTRAORDINARY_DECISION = _observations().with_columns(
     pl.when((pl.col("series_id") == "selic_meta") & (pl.col("date") >= date(2026, 6, 22))).then(12.5).otherwise("value").alias("value")
 )
+THIRD_DATE_IN_FORCE = [(date(2026, 6, 24), "DI1F27", 11.6, None, 20_000.0)]
+HOLE_IN_THE_TARGET = _observations().filter(~((pl.col("series_id") == "selic_meta") & (pl.col("date") == date(2026, 4, 30))))
 OPTION_ABOVE_100 = [*FUTURES_ROWS, (EVE, "CPMM26C099750", None, 100.5, 1)]
 
 
@@ -226,10 +239,11 @@ OPTION_ABOVE_100 = [*FUTURES_ROWS, (EVE, "CPMM26C099750", None, 100.5, 1)]
         (_silver(OPTION_ABOVE_100), {MEETINGS, PRICES, EVES}),
         (_silver(OPTION_ROWS), {MEETINGS, PRICES, EVES}),
         (_silver(observations=EXTRAORDINARY_DECISION), {MEETINGS, EVES}),
-        # The decision in force since 18 June is not in the target series.
-        (_silver(observations=_observations(MEETING_DAY)), {MEETINGS, PRICES, EVES}),
+        # The decision in force since 18 June is not in the target series on the third trade date.
+        (_silver([*FUTURES_ROWS, *OPTION_ROWS, *THIRD_DATE_IN_FORCE], _observations(MEETING_DAY)), {MEETINGS, PRICES, EVES}),
+        (_silver(observations=HOLE_IN_THE_TARGET), {MEETINGS, PRICES, EVES}),
     ],
-    ids=["price above 100", "no DI1", "extraordinary decision", "missing target"],
+    ids=["price above 100", "no DI1", "extraordinary decision", "target missing for three dates", "hole in the target"],
 )
 def test_a_failure_keeps_the_stored_version_and_raises_the_alert(monkeypatch, tmp_path, pushed, silver, withheld):
     monkeypatch.setattr(runner, "gold_uri", lambda name: str(tmp_path / name))
@@ -238,7 +252,6 @@ def test_a_failure_keeps_the_stored_version_and_raises_the_alert(monkeypatch, tm
 
     _, built = _run_gold(monkeypatch, silver, write=True)
     assert set(COPOM_EXPECTATION_MARTS) - built == withheld
-    assert "mart_copom_decisions" in built
     assert _alerts(pushed) == withheld
     assert {DeltaTable(str(tmp_path / mart)).version() for mart in withheld} == {0}
 

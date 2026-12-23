@@ -43,6 +43,7 @@ MissingRate = Literal[
     "no_usable_contract",
     "past_last_contract",
     "poor_fit",
+    "target_not_published",
 ]
 
 
@@ -81,18 +82,20 @@ def estimate_selic_path(
     trade_date: date,
     quotes: Iterable[FuturesQuote],
     calendars: Sequence[YearCalendar],
-    selic: SelicLevel,
+    selic: SelicLevel | None,
 ) -> SelicPath:
     """The Selic after each meeting ahead, from the DI1 contracts of ``trade_date``.
 
     When one contract is missed by more than ``MAXIMUM_FIT_ERROR``, the day keeps its fits and has no rate.
+    ``selic`` is None while the target of the decision in force is not published, and the day then has no rate.
     """
     ahead = meetings_ahead(trade_date, calendars)
     starts = [each.meeting.effective_date for each in ahead if each.announced]
+    if selic is None:
+        return _path_without_rates(trade_date, ahead, "target_not_published")
     contracts = _usable_contracts(trade_date, quotes, calendars)
     if not contracts:
-        no_rates = tuple(_meeting_rate(each, None, "no_usable_contract") for each in ahead)
-        return SelicPath(trade_date, no_rates, ())
+        return _path_without_rates(trade_date, ahead, "no_usable_contract")
 
     shares = [_period_shares(trade_date, starts, contract.expiry) for contract in contracts]
     log_rates = _smoothest_log_rates(shares, contracts, selic.effective)
@@ -114,6 +117,12 @@ def estimate_selic_path(
         else:
             rates.append(_meeting_rate(each, estimated[position], None))
     return SelicPath(trade_date, tuple(rates), fits)
+
+
+def _path_without_rates(
+    trade_date: date, ahead: Sequence[MeetingAhead], missing: MissingRate
+) -> SelicPath:
+    return SelicPath(trade_date, tuple(_meeting_rate(each, None, missing) for each in ahead), ())
 
 
 def _usable_contracts(

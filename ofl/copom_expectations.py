@@ -26,6 +26,9 @@ from ofl.copom_path import SelicLevel, SelicPath, estimate_selic_path
 from ofl.futures_contract import di_expiry
 from ofl.interest_rate_curve import FuturesQuote
 
+# The target of a new decision may reach the series a day or two late. After that, something is wrong with the source.
+MAXIMUM_TRADE_DATES_WITHOUT_TARGET = 2
+
 
 class CopomExpectationTables(NamedTuple):
     meeting_days: pl.DataFrame
@@ -81,29 +84,36 @@ class _SelicHistory:
         self._effective_rates = effective_rates
         self._effective_days = sorted(effective_rates)
 
-    def target_on(self, day: date) -> float:
-        """The target of the last decision in force on ``day``.
+    def target_on(self, day: date) -> float | None:
+        """The target of the last decision in force on ``day``, or None when it is the newest one and has no rate yet.
 
-        Raises ValueError when that decision has no rate: an older target would be a wrong one that looks right.
+        Raises ValueError when a later decision already has a rate: then this one is a hole in the series.
         """
         position = bisect_right(self._meetings, day, key=attrgetter("effective_date"))
         if position == 0:
             raise ValueError(f"no Copom decision is in force on {day}")
         meeting = self._meetings[position - 1]
-        if meeting.date not in self._targets:
+        target = self._targets.get(meeting.date)
+        if target is None and max(self._targets, default=date.min) > meeting.date:
             raise ValueError(
                 f"the Selic target decided on {meeting.date} is missing, needed on {day}"
             )
-        return self._targets[meeting.date]
+        return target
 
-    def known_on(self, trade_date: date) -> SelicLevel:
-        """The target in force, less the last gap between target and effective rate already published."""
+    def known_on(self, trade_date: date) -> SelicLevel | None:
+        """The target in force, less the last gap between target and effective rate already published.
+
+        None while the target in force is not published.
+        """
+        target = self.target_on(trade_date)
         published = [day for day in self._effective_days if day < trade_date]
         if not published:
             raise ValueError(f"no effective Selic rate was published before {trade_date}")
         last_day = published[-1]
-        gap = self.target_on(last_day) - self._effective_rates[last_day]
-        target = self.target_on(trade_date)
+        earlier_target = self.target_on(last_day)
+        if target is None or earlier_target is None:
+            return None
+        gap = earlier_target - self._effective_rates[last_day]
         return SelicLevel(target=target, effective=target - gap)
 
 
@@ -119,8 +129,9 @@ def copom_expectation_tables(
     """The tables of every trade date from ``FIRST_TRADE_DATE`` on, for the SQL marts.
 
     The rows given start on that date. A trade date is one with a DI1 settlement or a Copom option. Without options the
-    day keeps its DI estimate, and its chances carry the reason. Raises ``ValueError`` when the whole period has no
-    DI1, and, with the date, when a rate the estimate needs is missing.
+    day keeps its DI estimate, and its chances carry the reason. The first two trade dates after a decision may lack its
+    target and keep their chances. Raises ``ValueError`` when the whole period has no DI1, and, with the date, when a
+    rate the estimate needs is missing.
     """
     selic = _SelicHistory(
         calendars,
@@ -133,8 +144,14 @@ def copom_expectation_tables(
     options_by_day = _options_by_day(options)
     paths: list[SelicPath] = []
     chances: list[DecisionChances] = []
+    dates_without_target = 0
     for trade_date in sorted(futures_by_day.keys() | options_by_day.keys()):
         level = selic.known_on(trade_date)
+        dates_without_target = dates_without_target + 1 if level is None else 0
+        if dates_without_target > MAXIMUM_TRADE_DATES_WITHOUT_TARGET:
+            raise ValueError(
+                f"the Selic target in force on {trade_date} is missing for {dates_without_target} trade dates"
+            )
         quotes = futures_by_day.get(trade_date, [])
         paths.append(estimate_selic_path(trade_date, quotes, calendars, level))
         chances.extend(decision_chances(trade_date, options_by_day.get(trade_date, []), calendars))
