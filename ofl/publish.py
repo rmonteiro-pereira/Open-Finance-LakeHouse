@@ -29,8 +29,9 @@ site to show (``SITE_SLICES``), in more than one file when the site reads them i
 lists it as ``derived`` with ``download: false``, so the API does not offer it as a download. The
 file itself can still be read by anyone who knows its path in the public bucket.
 Today this covers the Tesouro Direto quotes and the daily B3 COTAHIST prices, which the owner publishes as non-commercial
-use. The slices with the curves of B3's DI1 and DAP futures are ready and wait in ``UNRELEASED_MARTS``. The address that anyone
-can read must refuse the files with B3's data (``SCREEN_ONLY_SLICES``); ``tools/check_private_slices.py`` checks it.
+use. The slices with the curves of B3's DI1 and DAP futures, and those computed from B3's futures and options for the Copom page,
+are ready and wait in ``UNRELEASED_MARTS``. The address that anyone can read must refuse the files with B3's data
+(``SCREEN_ONLY_SLICES``); ``tools/check_private_slices.py`` checks it.
 
 The target is a bucket (``OFL_PUBLISH_BUCKET``, optional ``OFL_PUBLISH_PREFIX``). By default
 it lives on the lakehouse's own object store, served read-only by the deployment; set
@@ -83,6 +84,10 @@ ROW_LAYOUTS: dict[str, RowLayout] = {
     "mart_treasury_bond_daily": RowLayout("trade_date, bond_key", TREASURY_ROW_GROUP_SIZE),
     "mart_treasury_curve_terms": RowLayout("trade_date, term_years", TREASURY_ROW_GROUP_SIZE),
     "mart_copom_decisions": RowLayout("meeting_date", TREASURY_ROW_GROUP_SIZE),
+    "mart_copom_survey": RowLayout("survey_date, meeting", TREASURY_ROW_GROUP_SIZE),
+    "mart_copom_meeting_daily": RowLayout("trade_date, meeting", TREASURY_ROW_GROUP_SIZE),
+    "mart_copom_option_prices": RowLayout("trade_date, meeting, change", TREASURY_ROW_GROUP_SIZE),
+    "mart_copom_decision_eve": RowLayout("trade_date, meeting", TREASURY_ROW_GROUP_SIZE),
     "mart_rate_futures_curve_terms": RowLayout("trade_date, term_years", TREASURY_ROW_GROUP_SIZE),
     "mart_rate_futures_daily": RowLayout("trade_date, symbol", TREASURY_ROW_GROUP_SIZE),
 }
@@ -118,16 +123,23 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
     # The expiry comes from the contract code, so B3's register is not an input.
     "mart_rate_futures_curve_terms": ("b3_deriv_quotes",),
     "mart_rate_futures_daily": ("b3_deriv_quotes",),
+    "mart_copom_survey": ("focus_selic_por_reuniao",),
+    "mart_copom_meeting_daily": ("b3_deriv_quotes", "selic_meta", "over"),
+    "mart_copom_option_prices": ("b3_deriv_quotes",),
+    "mart_copom_decision_eve": ("b3_deriv_quotes", "selic_meta", "over", "focus_selic_por_reuniao"),
 }
 
 # Marts that no page of the site shows yet, whether their licence allows publication or not.
 # The snapshot does not mention them at all, because the site also lists the marts a snapshot skipped.
-# The `mart_rate_futures_*` pair leaves this set only after tools/check_private_slices.py has shown that the public
-# address refuses its two files: from then on the publisher uploads them.
+# A mart computed from B3's derivatives leaves this set only after tools/check_private_slices.py has shown that the public
+# address refuses its file: from then on the publisher uploads it.
 UNRELEASED_MARTS = frozenset(
     {
         "mart_rate_futures_curve_terms",
         "mart_rate_futures_daily",
+        "mart_copom_meeting_daily",
+        "mart_copom_option_prices",
+        "mart_copom_decision_eve",
     }
 )
 
@@ -138,8 +150,10 @@ class SiteSlice(NamedTuple):
     mart: str
     source: str
     columns: tuple[str, ...]
-    # False for a mart built from this source alone, which then has no column to tell its rows apart.
+    # False for a mart without a column to tell the rows of its sources apart. It may then be built only from this source and `open_inputs`.
     has_source_column: bool = True
+    # Open series that the mart also reads. They are credited beside the source.
+    open_inputs: tuple[str, ...] = ()
 
 
 # Owner's decision of 16 Dec 2026: the Cruzeiro site shows B3's official daily prices as
@@ -200,6 +214,39 @@ SITE_SLICES: dict[str, SiteSlice] = {
         ),
         has_source_column=False,
     ),
+    "mart_copom_meeting_daily": SiteSlice(
+        mart="mart_copom_meeting_daily",
+        source="b3_deriv_quotes",
+        columns=(
+            "trade_date",
+            "meeting",
+            "meeting_date",
+            "di_rate",
+            "di_missing",
+            "largest_fit_error",
+            "cut",
+            "keep",
+            "hike",
+            "total",
+            "contracts_traded",
+            "chance_missing",
+        ),
+        has_source_column=False,
+        open_inputs=("selic_meta", "over"),
+    ),
+    "mart_copom_option_prices": SiteSlice(
+        mart="mart_copom_option_prices",
+        source="b3_deriv_quotes",
+        columns=("trade_date", "meeting", "change", "price"),
+        has_source_column=False,
+    ),
+    "mart_copom_decision_eve": SiteSlice(
+        mart="mart_copom_decision_eve",
+        source="b3_deriv_quotes",
+        columns=("meeting", "trade_date", "chance", "chance_missing"),
+        has_source_column=False,
+        open_inputs=("selic_meta", "over", "focus_selic_por_reuniao"),
+    ),
 }
 
 # B3's data may be shown on the site and not redistributed, so the address that anyone can read must refuse these files.
@@ -207,7 +254,7 @@ _B3_SOURCES = ("b3_cotahist", "b3_deriv_quotes")
 SCREEN_ONLY_SLICES = tuple(name for name, item in SITE_SLICES.items() if item.source in _B3_SOURCES)
 
 # The column that says how recent a mart is, in order of preference.
-_DATE_COLUMNS = ("date", "trade_date", "month", "meeting_date")
+_DATE_COLUMNS = ("date", "trade_date", "month", "survey_date", "meeting_date")
 
 _IMMUTABLE = "public, max-age=31536000, immutable"
 _POINTER = "public, max-age=60"
@@ -384,6 +431,13 @@ def _write_parquet(con: duckdb.DuckDBPyConnection, select: str, path: Path, cred
     return info
 
 
+def _has_only_inputs(site_slice: SiteSlice, inputs: tuple[str, ...], registry: Registry) -> bool:
+    """Whether a mart is built from exactly these series, and all but the source of its slice are open."""
+    if set(MART_INPUTS[site_slice.mart]) != set(inputs):
+        return False
+    return all(registry.series[key].redistribution == "open" for key in site_slice.open_inputs)
+
+
 def _publish_site_slice(
     con: duckdb.DuckDBPyConnection,
     *,
@@ -399,10 +453,12 @@ def _publish_site_slice(
     publish: a missing source, rows that cannot be told apart by source or no rows only skip it.
     """
     site_slice = SITE_SLICES[name]
-    if site_slice.source not in registry.series:
-        log.warning("publish_site_slice_unknown_source", mart=name, source=site_slice.source)
+    inputs = (site_slice.source, *site_slice.open_inputs)
+    unknown = [key for key in inputs if key not in registry.series]
+    if unknown:
+        log.warning("publish_site_slice_unknown_source", mart=name, source=", ".join(unknown))
         return None, "missing"
-    if not site_slice.has_source_column and MART_INPUTS[site_slice.mart] != (site_slice.source,):
+    if not site_slice.has_source_column and not _has_only_inputs(site_slice, inputs, registry):
         # Without the column, the rows of a second source would leave with those of this one.
         log.error(
             "publish_site_slice_mixed_sources", mart=name, inputs=MART_INPUTS[site_slice.mart]
@@ -412,7 +468,7 @@ def _publish_site_slice(
     select = f"SELECT {columns} FROM {relation('gold', site_slice.mart)}"
     if site_slice.has_source_column:
         select += f" WHERE source = '{site_slice.source}'"
-    credits = _credits(registry, (site_slice.source,))
+    credits = _credits(registry, inputs)
     try:
         info = _write_parquet(con, select, work / f"{name}.parquet", credits)
     except Exception as exc:  # noqa: BLE001 - a mart that is not there is reported, not fatal
@@ -435,7 +491,7 @@ def _publish_site_slice(
             "download": False,
         }
         | info
-        | {"inputs": [site_slice.source], "attribution": credits}
+        | {"inputs": list(inputs), "attribution": credits}
     )
     return entry, None
 

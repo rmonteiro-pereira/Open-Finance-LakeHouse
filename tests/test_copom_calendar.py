@@ -7,7 +7,13 @@ import duckdb
 import polars as pl
 import pytest
 
-from ofl.copom_calendar import YearCalendar, copom_meeting_table, load_copom_calendars
+from ofl.copom_calendar import (
+    FIRST_TRADE_DATE,
+    YearCalendar,
+    copom_meeting_table,
+    load_copom_calendars,
+    meetings_ahead,
+)
 from ofl.platform import metrics
 from ofl.transform.gold.computed_tables import register_copom_meetings
 from ofl.transform.gold.runner import execute_models
@@ -157,3 +163,44 @@ def test_a_rate_change_at_an_unlisted_meeting_withholds_the_mart(failed_checks):
     connection = _connection(_daily_target(date(2026, 12, 23)), unlisted_meeting=date(2026, 9, 16))
     assert execute_models(connection, write=False, models=[MART]) == {}
     assert failed_checks == [(MART, CHECK)]
+
+
+def test_a_calendar_is_public_from_its_announcement_or_from_the_start_of_its_year():
+    calendars = {calendar.year: calendar for calendar in load_copom_calendars()}
+    assert not calendars[2027].is_public_on(date(2026, 6, 22))
+    assert calendars[2027].is_public_on(date(2026, 6, 23))
+    assert calendars[2026].is_public_on(date(2026, 1, 1))
+
+
+def test_a_later_year_without_a_recorded_announcement_is_not_guessed():
+    calendar = YearCalendar(year=2027, meetings=[{"date": "2027-01-27"}])
+    with pytest.raises(ValueError, match="no announcement date for the 2027 Copom calendar"):
+        calendar.is_public_on(date(2026, 12, 31))
+
+
+def test_every_calendar_the_pages_need_has_its_announcement_date():
+    later = [each for each in load_copom_calendars() if each.year > FIRST_TRADE_DATE.year]
+    assert later
+    assert [each.year for each in later if each.published is None] == []
+
+
+@pytest.mark.parametrize(
+    ("day", "next_meeting"),
+    [
+        (date(2025, 6, 17), "R4/2025"),
+        (date(2025, 6, 18), "R4/2025"),  # the decision comes out at night
+        (date(2025, 6, 19), "R4/2025"),  # announced, not in force before the holiday ends
+        (date(2025, 6, 20), "R5/2025"),
+    ],
+)
+def test_a_meeting_is_ahead_until_its_decision_is_in_force(day, next_meeting):
+    ahead = meetings_ahead(day, load_copom_calendars())
+    assert ahead[0].name == next_meeting
+    assert ahead[0].announced
+    assert not ahead[-1].announced
+
+
+def test_a_day_without_the_calendar_of_its_own_year_is_refused():
+    calendars = [each for each in load_copom_calendars() if each.year != FIRST_TRADE_DATE.year]
+    with pytest.raises(ValueError, match="no Copom calendar for 2025, asked on 2025-12-19"):
+        meetings_ahead(FIRST_TRADE_DATE, calendars)

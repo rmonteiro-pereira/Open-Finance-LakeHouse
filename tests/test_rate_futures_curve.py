@@ -73,7 +73,7 @@ _connect = duckdb.connect
 def _run_gold(monkeypatch, settlements, *, write: bool = False) -> tuple[duckdb.DuckDBPyConnection, dict[str, int]]:
     """Run the whole gold build with only the storage and the silver tables replaced."""
     schema = {"date": pl.Date, "symbol": pl.String, "settlement_rate": pl.Float64, "contracts": pl.Float64}
-    quotes = pl.DataFrame(settlements, schema=schema, orient="row")
+    quotes = pl.DataFrame(settlements, schema=schema, orient="row").with_columns(pl.lit(None, dtype=pl.Float64).alias("ref_price"))
     connection = _connect()
     monkeypatch.setattr(duckdb, "connect", lambda: connection)
     monkeypatch.setattr(runner, "configure_minio", lambda con: None)

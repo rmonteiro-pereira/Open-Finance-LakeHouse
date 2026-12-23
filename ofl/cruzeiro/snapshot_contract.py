@@ -165,6 +165,9 @@ _USAGE_KIND_BY_TABLE: dict[str, UsageKind] = {
     "mart_di_curve_slope": "juros",
     "mart_rate_futures_curve_terms": "juros",
     "mart_rate_futures_daily": "juros",
+    "mart_copom_meeting_daily": "juros",
+    "mart_copom_option_prices": "juros",
+    "mart_copom_decision_eve": "juros",
     "mart_yield_curve": "Tesouro",
     "mart_equity_daily": "ações",
 }

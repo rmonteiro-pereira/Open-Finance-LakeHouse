@@ -13,9 +13,11 @@ from ofl.config import get_settings
 from ofl.platform.io import delta_storage_options, gold_uri, silver_uri
 from ofl.platform.logging import get_logger
 from ofl.transform.gold.computed_tables import (
+    COPOM_EXPECTATION_MARTS,
     RATE_FUTURES_MARTS,
     TREASURY_CURVE_MARTS,
     register_bond_families,
+    register_copom_expectations,
     register_copom_meetings,
     register_di_expiries,
     register_rate_futures_curves,
@@ -37,7 +39,7 @@ CHECKS_DIR = Path(__file__).parent / "checks"
 # computed mart back into the connection under its own name, in list order — so
 # order matters only for that one edge. Most marts read `fact_observation`;
 # `mart_yield_curve` reads `fact_treasury`; the DI-curve marts read the
-# derivatives facts. The marts in `TREASURY_CURVE_MARTS` and `RATE_FUTURES_MARTS`
+# derivatives facts. The marts in `TREASURY_CURVE_MARTS`, `RATE_FUTURES_MARTS` and `COPOM_EXPECTATION_MARTS`
 # read tables that Python computes from silver before any model runs (see computed_tables.py).
 MODELS = [
     "mart_real_interest",
@@ -57,6 +59,10 @@ MODELS = [
     "mart_treasury_bond_daily",
     "mart_rate_futures_curve_terms",
     "mart_rate_futures_daily",
+    "mart_copom_survey",
+    "mart_copom_meeting_daily",
+    "mart_copom_option_prices",
+    "mart_copom_decision_eve",
 ]
 
 # Post-build data checks — the dbt-singular convention without dbt: each file in
@@ -86,13 +92,29 @@ CHECKS: dict[str, list[str]] = {
         "assert_rate_futures_are_b3_settlements",
         "assert_rate_futures_daily_has_one_row_per_contract_and_day",
     ],
+    "mart_copom_survey": ["assert_copom_survey_has_one_forecast_per_meeting"],
+    "mart_copom_meeting_daily": [
+        "assert_selic_target_follows_listed_decisions",
+        "assert_copom_meeting_daily_is_complete",
+    ],
+    "mart_copom_option_prices": ["assert_copom_option_prices_are_chances"],
+    "mart_copom_decision_eve": [
+        "assert_selic_target_follows_listed_decisions",
+        "assert_copom_decision_eves_are_complete",
+    ],
 }
 
 # Marts whose failed check holds back only themselves: the stored version stays, the alert metric
 # is sent, and the other marts are still built and published. They feed only the interest rate
 # pages, which can show the previous version, so a mistake in them must not stop the whole site.
 SELF_WITHHELD_MARTS = frozenset(
-    {"mart_copom_decisions", *TREASURY_CURVE_MARTS, *RATE_FUTURES_MARTS}
+    {
+        "mart_copom_decisions",
+        "mart_copom_survey",
+        *TREASURY_CURVE_MARTS,
+        *RATE_FUTURES_MARTS,
+        *COPOM_EXPECTATION_MARTS,
+    }
 )
 
 
@@ -113,6 +135,7 @@ _SILVER_TABLES = [
     "fact_security_price",
     "fact_open_interest",
     "fact_derivatives_quote",
+    "fact_copom_expectation",
     "dim_instrument",
 ]
 
@@ -280,4 +303,5 @@ def run_gold(write: bool = True) -> dict[str, int]:
     register_copom_meetings(con)
     register_treasury_curves(con)
     register_rate_futures_curves(con)
+    register_copom_expectations(con)
     return execute_models(con, write=write, skip_on_error=True)

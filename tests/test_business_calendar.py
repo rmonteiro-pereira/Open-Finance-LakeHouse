@@ -175,3 +175,9 @@ def test_a_fixed_term_of_ten_years_has_252_business_days_a_year():
 def test_a_negative_number_of_business_days_is_refused():
     with pytest.raises(ValueError, match="-1 business days"):
         add_business_days(date(2025, 3, 10), -1, known_on=date(2025, 3, 10))
+
+
+def test_a_business_day_counts_from_itself_and_a_holiday_from_the_next_one():
+    assert business_day_on_or_after(date(2026, 12, 21)) == date(2026, 12, 21)
+    # Carnival Monday and Tuesday.
+    assert business_day_on_or_after(date(2026, 2, 16)) == date(2026, 2, 18)

@@ -42,7 +42,7 @@ flowchart LR
     end
 
     subgraph SILVER["silver/ — conformed star schema"]
-        F["fact_observation · fact_treasury<br/>fact_treasury_flow · fact_bond_trade<br/>fact_security_price<br/>fact_open_interest · fact_derivatives_quote"]
+        F["fact_observation · fact_treasury<br/>fact_treasury_flow · fact_bond_trade<br/>fact_copom_expectation<br/>fact_security_price<br/>fact_open_interest · fact_derivatives_quote"]
         D["dim_series · dim_date · dim_instrument<br/>series_metrics"]
     end
 
@@ -139,13 +139,13 @@ Heavy deps are **extras**, so the core install stays light:
 
 ## Data coverage
 
-**54 registered series across 12 source handlers** (50 active; four ANBIMA series paused) — all driven from
+**55 registered series across 12 source handlers** (51 active; four ANBIMA series paused) — all driven from
 [`sources/registry.yml`](sources/registry.yml).
 
 | Domain | Series | What's in it |
 |---|---:|---|
 | `inflation` | 12 | IPCA, IPCA-15, INPC, IGP-M/DI/10, IPC-FIPE, 4 IPCA core measures, Focus 12m IPCA expectation |
-| `rates` | 9 | SELIC (over + Copom target), CDI (daily + annualized), TR, TLP, poupança, Focus end-of-year SELIC |
+| `rates` | 10 | SELIC (over + Copom target), CDI (daily + annualized), TR, TLP, poupança, Focus end-of-year SELIC and SELIC per Copom meeting |
 | `fiscal` | 8 | Gross (DBGG) & net (DLSP) debt/GDP, primary balance, international reserves, IBC-Br, IPEA GDP/debt series |
 | `market` | 11 | Tesouro Direto (every bond), Tesouro Direto buybacks and sales, BCB secondary-market bond trades, ANBIMA TPF + IMA-B / IMA-B 5 / IRF-M, Ibovespa, IBGE unemployment, global benchmarks (S&P 500, Nasdaq, VIX, US 10Y, DXY, Brent, EUR/USD, USD/MXN) |
 | `fx` | 4 | USD/BRL (PTAX buy & commercial), EUR/BRL, Focus end-of-year USD/BRL |
@@ -159,7 +159,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `bacen_sgs` | 30 | BACEN SGS open API (rates, inflation, FX, fiscal, credit) |
 | `anbima` | 4 | ANBIMA Feed API (OAuth) — paused because access is unavailable; excluded from collection, publication and freshness checks |
 | `yahoo` | 4 | Yahoo Finance (ETFs, commodities, currencies, global benchmarks) |
-| `bacen_focus` | 3 | BACEN Focus market-expectations survey (Olinda OData) |
+| `bacen_focus` | 4 | BACEN Focus market-expectations survey (Olinda OData) |
 | `ipea` | 3 | IPEAdata |
 | `b3_arquivos` | 3 | B3 public market-data portal (`arquivos.b3.com.br`) daily CSVs |
 | `tesouro_direto` | 1 | Tesouro Transparente CKAN dataset (indicative quotes, every bond) |
@@ -178,6 +178,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `fact_treasury` | `(bond, maturity, date)` | Tesouro Direto + ANBIMA TPF |
 | `fact_treasury_flow` | `(bond_key, date, flow)` | Tesouro Direto buybacks and sales |
 | `fact_bond_trade` | `(selic_code, maturity, date)` | BCB Demab secondary-market trades |
+| `fact_copom_expectation` | `(date, meeting)` | Focus survey: Selic expected after each Copom meeting |
 | `fact_open_interest` | `(symbol, date)` | B3 derivatives open positions |
 | `fact_derivatives_quote` | `(symbol, date)` | B3 consolidated trades + daily settlement |
 | `dim_series` · `dim_date` · `dim_instrument` | — | Registry-derived catalog, 1980–2035 calendar, B3 contract registry |
@@ -189,7 +190,8 @@ Heavy deps are **extras**, so the core install stays light:
 `mart_yield_curve` · `mart_treasury_flow_daily` · `mart_bond_secondary_daily` · `mart_equity_daily` · `mart_futures_curve` · `mart_open_interest` ·
 `mart_di_curve_points` · `mart_di_curve_slope` · `mart_copom_decisions` ·
 `mart_treasury_curve_terms` · `mart_treasury_bond_daily` ·
-`mart_rate_futures_curve_terms` · `mart_rate_futures_daily`
+`mart_rate_futures_curve_terms` · `mart_rate_futures_daily` · `mart_copom_survey` ·
+`mart_copom_meeting_daily` · `mart_copom_option_prices` · `mart_copom_decision_eve`
 
 The DI-curve pair resamples the DI1 futures strip onto a fixed tenor grid (6m–10y,
 bracketed linear interpolation, never extrapolated) and reads the curve's shape off it
@@ -214,7 +216,7 @@ are not mapped, so those trades do not join any Tesouro Direto row. Rebuild the 
 `mart_copom_decisions` has one row per Copom meeting since 2020: the meeting day, the first day the decision is in force and the
 Selic target, read from SGS 432 (`selic_meta`). `in_force_since` is the start of the current level, across meetings that kept it.
 The meeting dates are kept by hand in [`sources/copom_meetings.yml`](sources/copom_meetings.yml), with the day the central bank
-announced the 2027 calendar; add the next year when it is announced, or `tests/test_copom_calendar.py` fails once the list ends less
+announced the 2026 and 2027 calendars; add the next year, with that day, when it is announced, or `tests/test_copom_calendar.py` fails once the list ends less
 than five months ahead. The mart is an open file of the public snapshot.
 
 Two marts carry the Tesouro Direto curves of each trade date, on 252 business days and computed in
@@ -225,6 +227,15 @@ forward rate at its maturity, and the day it was first quoted. Both hold Tesouro
 2021-09-13: from that day the published prices count business days from the trade date, and before it one day less.
 Both are open files of the public snapshot, sorted by day.
 
+`fact_copom_expectation` keeps the Focus survey's median, minimum, maximum, mean, deviation and number of answers per survey day and
+meeting (`R1/2027`), from 2025-11-17. The central bank computes them daily but publishes them on the first business day of the next
+week. `published_date` is that scheduled day, not a date read from the source: filter on it to leave out surveys that were not public
+yet on a given day. The values are the latest revision, so a revised one may differ from what was public that day. Each run reads the
+whole period again, because revised or late rows are not marked; a row the central bank withdraws stays in silver.
+`mart_copom_survey` is the open file with these forecasts: survey day, `published_date`, meeting, its date once the calendar was
+public, median, range and number of answers. The series (`focus_selic_por_reuniao`) is in the public catalog without observations,
+because the export of single-value series cannot hold one forecast per meeting.
+
 Two private marts carry the same curves from B3's futures, computed in [`ofl/rate_futures_curve.py`](ofl/rate_futures_curve.py):
 nominal from DI1 and real from DAP. `mart_rate_futures_curve_terms` has the same columns as the Tesouro terms, and a day without
 DAP keeps its nominal rates with empty real ones. `mart_rate_futures_daily` has every contract with its expiry (read from its
@@ -233,10 +244,11 @@ forward rate. B3's terms keep both out of every download, the API and MCP. They 
 slices that are ready in [`ofl/publish.py`](ofl/publish.py) and **not published yet**: `UNRELEASED_MARTS` holds both back. New screens
 read these two and not `mart_di_curve_points`, which interpolates in a straight line over calendar days.
 
-Releasing them takes three steps, in this order, because from the last one on the files are in the bucket:
+Releasing these two, or the three Copom marts below, takes three steps, in this order, because from the last one on the files are in the bucket:
 
-1. The public address refuses `snapshots/<run>/marts/mart_rate_futures_curve_terms.parquet` and
-   `snapshots/<run>/marts/mart_rate_futures_daily.parquet`, as it does `mart_equity_daily.parquet`.
+1. The public address refuses, under `snapshots/<run>/marts/`, the files `mart_rate_futures_curve_terms.parquet`,
+   `mart_rate_futures_daily.parquet`, `mart_copom_meeting_daily.parquet`, `mart_copom_option_prices.parquet` and
+   `mart_copom_decision_eve.parquet`, as it does `mart_equity_daily.parquet`. The check below asks for all of them.
 2. `uv run python tools/check_private_slices.py ADDRESS RUN_ID` ends with `OK`. It asks a snapshot that the address already serves for
    the first bytes of each private file. Each must be refused in another way than a name that does not exist, and an open file must be
    served. The private files do not have to exist yet. A proxy that lets only listed files through gives the same refusal to a name that
@@ -244,6 +256,16 @@ Releasing them takes three steps, in this order, because from the last one on th
 3. A separate change takes both marts out of `UNRELEASED_MARTS`. The next publication carries them, and the curve page opens on B3's
    futures instead of the Tesouro. The same change adds B3's DI and DAP futures to `/creditos`
    (`web/cruzeiro/components/credits.tsx`), with the condition of non-commercial use.
+
+Three more private marts say what B3's DI futures and Copom options expected of the Copom since 2025-12-19, computed in
+[`ofl/copom_expectations.py`](ofl/copom_expectations.py). `mart_copom_meeting_daily` has, for each trade date and meeting ahead, the
+Selic estimated after the meeting, the largest error of the fit, and the chances to cut, keep and raise. `mart_copom_option_prices`
+has the price of each change, and `mart_copom_decision_eve` what was known on the last day before each past decision. An empty rate
+or chance has its reason beside it. The option prices are kept as published, so the chances of a meeting may not add up to 100. The
+estimate needs the Selic target (`selic_meta`) and an effective rate (`over`) at most five business days old, and the eves need the Focus
+survey per meeting: without it the other two marts are still built.
+They are meant for the screen alone, for non-commercial use, as site slices that are ready in [`ofl/publish.py`](ofl/publish.py) and
+**not published yet** (`UNRELEASED_MARTS`). They are released by the same three steps.
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
@@ -891,7 +913,7 @@ The parts that make this behave like a system rather than a set of scripts:
   legs, and the published 12-month IPCA compounding is reconciled to 1e-9 against an independent
   recomputation (calendar-interval `product()` vs the mart's row-window `exp/sum/ln`). A
   violation fails the gold task and pushes the same DQ metrics the bronze gate does. The marts in
-  `SELF_WITHHELD_MARTS` (`mart_copom_decisions`, the two `mart_treasury_*` curve marts and the two `mart_rate_futures_*` marts) are the exception: a violation holds back only
+  `SELF_WITHHELD_MARTS` (`mart_copom_decisions`, `mart_copom_survey`, the two `mart_treasury_*` curve marts, the two `mart_rate_futures_*` marts and the three marts of `ofl/copom_expectations.py`) are the exception: a violation holds back only
   that mart, whose last good version stays, and the rest of the run and the publication go on. The
   metrics of a mart clear on its next build that passes.
 - **Per-series observability.** Ingest pods push `ofl_series_last_success_timestamp_seconds` (the
