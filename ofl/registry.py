@@ -90,13 +90,19 @@ class RequestLimits(BaseModel):
         return limit.per_run
 
     def command_limit_for(self, host: str, targets: list[Series]) -> int:
-        """Limit of one command over ``targets``: their normal requests plus the margin, and never below one run's."""
+        """Limit of one command over ``targets``: their normal requests plus the margin.
+
+        It always leaves room for one series at its full ``per_run`` while the others run normally, so
+        a series that keeps retrying cannot get a healthy one refused.
+        """
         limit = self.hosts.get(host)
         if limit is None:
             return self.default
         series_on_host = sum(1 for series in targets if series.handler in limit.handlers)
-        expected = series_on_host * limit.normal_requests
-        return max(limit.per_run, math.ceil(expected * self.command_margin))
+        with_margin = math.ceil(series_on_host * limit.normal_requests * self.command_margin)
+        other_series = max(series_on_host - 1, 0)
+        one_at_its_limit = other_series * limit.normal_requests + limit.per_run
+        return max(with_margin, one_at_its_limit)
 
     def for_letters(self, downloads: int) -> RequestLimits:
         """Limits of a letters run: the listing, then two requests per download because a link may redirect."""

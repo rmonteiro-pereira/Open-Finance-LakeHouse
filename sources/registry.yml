@@ -31,7 +31,8 @@ version: 1
 # once the back-fill has landed: while one stays in this file, every run of that series keeps the higher limit.
 #
 # One `ofl ingest` command also has a total per host over all its series, and each request counts in both.
-# The total is (series collected from `handlers`) x `normal_requests` x `command_margin`, never below `per_run`;
+# The total is (series collected from `handlers`) x `normal_requests` x `command_margin`, or, when that is more, one
+# series at its full `per_run` and the others at `normal_requests`. Today: SGS 180, Focus 24, B3 portal 32. Then
 # each series in a back-fill adds its `per_backfill_run`. For a host without an entry the total is `default`.
 request_limits:
   default: 10                 # a normal run sends 1 to 3 requests to a host without its own entry

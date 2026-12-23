@@ -281,7 +281,8 @@ an error. A series also raises the usual ingest failure alert; letters and news 
 log and the exit code.
 
 An `ofl ingest` command that collects several series also has a total per host: the normal requests of those
-series and half as many again. Each request counts in the run and in the command.
+series and half as many again, with room for at least one of them to use its whole limit. Each request counts
+in the run and in the command.
 
 A back-fill gets its own, higher limit only when asked for: `OFL_B3_WINDOW` or `start` for the B3 portal,
 `from_month` for the central bank's bond trades, `years` for COTAHIST. The last three live in the registry,

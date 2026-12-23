@@ -330,6 +330,24 @@ def test_a_normal_command_sends_the_requests_its_total_is_derived_from(
         assert sent[host] == len(series_on_host) * limit.normal_requests
 
 
+@pytest.mark.parametrize(
+    ("host", "total"),
+    [("api.bcb.gov.br", 180), ("olinda.bcb.gov.br", 24), ("arquivos.b3.com.br", 32)],
+)
+def test_the_totals_are_the_ones_the_registry_comment_states(host, total):
+    assert REGISTRY.request_limits.command_limit_for(host, REGISTRY.active()) == total
+
+
+def test_one_series_on_its_last_tries_does_not_get_the_others_refused(transport, no_landing):
+    portal_series = REGISTRY.by_handler("b3_arquivos")
+    with http.ingest_command(REGISTRY.request_limits, portal_series):
+        for series, tries_needed in zip(portal_series, [3, 1, 1], strict=True):
+            transport.reply = _SourceSites(tries_needed)
+            ingestion.run_ingestion(series)
+    # Three days at two requests a try: three tries for the first series, one for each of the others.
+    assert transport.per_host() == {"arquivos.b3.com.br": 18 + 6 + 6}
+
+
 def test_the_total_stops_a_site_that_fails_on_every_series_and_the_others_still_run(
     transport, ingest_all_counted
 ):
