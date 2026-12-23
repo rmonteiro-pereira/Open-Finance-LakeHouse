@@ -16,8 +16,8 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date
 from itertools import groupby
-from operator import attrgetter
-from typing import NamedTuple
+from operator import attrgetter, itemgetter
+from typing import Any, Literal, NamedTuple
 
 import polars as pl
 
@@ -50,7 +50,9 @@ class CurveBonds:
     with_coupons: str
 
 
-CURVE_BONDS: dict[str, CurveBonds] = {
+CurveName = Literal["nominal", "real"]
+
+CURVE_BONDS: dict[CurveName, CurveBonds] = {
     "nominal": CurveBonds(zero_coupon="LTN", with_coupons="NTN-F"),
     "real": CurveBonds(zero_coupon="NTN-B Principal", with_coupons="NTN-B"),
 }
@@ -65,6 +67,7 @@ class BondQuote(NamedTuple):
     maturity: date
     rate: float
     first_quote_date: date
+    business_days: int
 
 
 class BondDay(NamedTuple):
@@ -80,7 +83,7 @@ class BondDay(NamedTuple):
     maturity: date
     business_days: int
     rate: float
-    curve: str | None
+    curve: CurveName | None
     implied_inflation: float | None
     forward_rate: float | None
     first_quote_date: date
@@ -127,8 +130,7 @@ _TERM_DAY_SCHEMA = {
 class DayCurves:
     """The bonds of one trade date that are long enough for a curve, by family and maturity."""
 
-    def __init__(self, quotes: Sequence[BondQuote], business_days: dict[str, int]):
-        self._business_days = business_days
+    def __init__(self, quotes: Sequence[BondQuote]):
         self._by_family: dict[str, list[BondQuote]] = {}
         for quote in sorted(quotes, key=attrgetter("maturity")):
             if (quote.maturity - quote.trade_date).days >= MINIMUM_CALENDAR_DAYS:
@@ -138,11 +140,11 @@ class DayCurves:
         return self._by_family.get(family, [])
 
     def vertices(self, family: str) -> list[Vertex]:
-        return [Vertex(self._business_days[bond.bond_key], bond.rate) for bond in self.bonds(family)]
+        return [Vertex(bond.business_days, bond.rate) for bond in self.bonds(family)]
 
-    def curve_by_bond(self) -> dict[str, str]:
+    def curve_by_bond(self) -> dict[str, CurveName]:
         """The curve each bond is drawn on: bonds without coupons, then longer ones with coupons."""
-        drawn = {}
+        drawn: dict[str, CurveName] = {}
         for curve, families in CURVE_BONDS.items():
             zero_coupon = self.bonds(families.zero_coupon)
             longest = zero_coupon[-1].maturity if zero_coupon else date.min
@@ -163,14 +165,13 @@ class DayCurves:
         implied = {}
         longest = date.min
         for bond in [*self.bonds(nominal.zero_coupon), *self.bonds(real.zero_coupon)]:
-            days = self._business_days[bond.bond_key]
-            inflation = implied_inflation_at(nominal_curve, real_curve, days)
+            inflation = implied_inflation_at(nominal_curve, real_curve, bond.business_days)
             if inflation is not None:
                 implied[bond.bond_key] = inflation
                 longest = max(longest, bond.maturity)
         real_with_coupons = self.vertices(real.with_coupons)
         for bond in self.bonds(nominal.with_coupons):
-            real_rate = rate_at(real_with_coupons, self._business_days[bond.bond_key])
+            real_rate = rate_at(real_with_coupons, bond.business_days)
             if bond.maturity > longest and real_rate is not None:
                 implied[bond.bond_key] = implied_inflation(bond.rate, real_rate)
         return implied
@@ -187,12 +188,12 @@ class DayCurves:
         for years in FIXED_TERMS_IN_YEARS:
             days = years * BUSINESS_DAYS_A_YEAR
             yield TermDay(
-                trade_date,
-                years,
-                add_business_days(trade_date, days, known_on=trade_date),
-                rate_at(nominal_curve, days),
-                rate_at(real_curve, days),
-                implied_inflation_at(nominal_curve, real_curve, days),
+                trade_date=trade_date,
+                term_years=years,
+                term_date=add_business_days(trade_date, days, known_on=trade_date),
+                nominal_rate=rate_at(nominal_curve, days),
+                real_rate=rate_at(real_curve, days),
+                implied_inflation=implied_inflation_at(nominal_curve, real_curve, days),
             )
 
 
@@ -204,11 +205,11 @@ def treasury_curve_tables(quotes: pl.DataFrame) -> TreasuryCurveTables:
     """
     bond_days: list[BondDay] = []
     term_days: list[TermDay] = []
-    for trade_date, day_quotes in groupby(_bond_quotes(quotes), key=attrgetter("trade_date")):
-        bonds = list(day_quotes)
-        business_days = {bond.bond_key: business_days_between(trade_date, bond.maturity, known_on=trade_date) for bond in bonds}
-        curves = DayCurves(bonds, business_days)
-        bond_days.extend(_bond_days(bonds, business_days, curves))
+    rows = _quotes_with_identity(quotes).iter_rows(named=True)
+    for trade_date, day_rows in groupby(rows, key=itemgetter("trade_date")):
+        bonds = [_bond_quote(row) for row in day_rows]
+        curves = DayCurves(bonds)
+        bond_days.extend(_bond_days(bonds, curves))
         term_days.extend(curves.terms(trade_date))
     return TreasuryCurveTables(
         pl.DataFrame(bond_days, schema=_BOND_DAY_SCHEMA, orient="row"),
@@ -216,8 +217,8 @@ def treasury_curve_tables(quotes: pl.DataFrame) -> TreasuryCurveTables:
     )
 
 
-def _bond_quotes(quotes: pl.DataFrame) -> Iterator[BondQuote]:
-    """The quotes since ``FIRST_TRADE_DATE``, by trade date."""
+def _quotes_with_identity(quotes: pl.DataFrame) -> pl.DataFrame:
+    """The quotes since ``FIRST_TRADE_DATE``, by trade date, with the key, family and first quote of each bond."""
     family = family_of_tesouro_product(pl.col("bond"))
     every_quote = quotes.select(
         pl.col("date").alias("trade_date"),
@@ -226,24 +227,29 @@ def _bond_quotes(quotes: pl.DataFrame) -> Iterator[BondQuote]:
         pl.col("maturity"),
         pl.col("sell_rate").alias("rate"),
     ).with_columns(pl.col("trade_date").min().over("bond_key").alias("first_quote_date"))
-    recent = every_quote.filter(pl.col("trade_date") >= FIRST_TRADE_DATE).sort("trade_date", "bond_key")
-    return map(BondQuote._make, recent.iter_rows())
+    return every_quote.filter(pl.col("trade_date") >= FIRST_TRADE_DATE).sort("trade_date", "bond_key")
 
 
-def _bond_days(bonds: Sequence[BondQuote], business_days: dict[str, int], curves: DayCurves) -> Iterator[BondDay]:
+def _bond_quote(row: dict[str, Any]) -> BondQuote:
+    trade_date = row["trade_date"]
+    business_days = business_days_between(trade_date, row["maturity"], known_on=trade_date)
+    return BondQuote(**row, business_days=business_days)
+
+
+def _bond_days(bonds: Sequence[BondQuote], curves: DayCurves) -> Iterator[BondDay]:
     drawn_on = curves.curve_by_bond()
     implied = curves.implied_inflation_by_bond()
     forwards = curves.forward_rate_by_bond()
     for bond in bonds:
         key = bond.bond_key
         yield BondDay(
-            bond.trade_date,
-            key,
-            bond.maturity,
-            business_days[key],
-            bond.rate,
-            drawn_on.get(key),
-            implied.get(key),
-            forwards.get(key),
-            bond.first_quote_date,
+            trade_date=bond.trade_date,
+            bond_key=key,
+            maturity=bond.maturity,
+            business_days=bond.business_days,
+            rate=bond.rate,
+            curve=drawn_on.get(key),
+            implied_inflation=implied.get(key),
+            forward_rate=forwards.get(key),
+            first_quote_date=bond.first_quote_date,
         )
