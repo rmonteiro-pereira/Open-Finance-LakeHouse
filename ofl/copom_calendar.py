@@ -51,6 +51,27 @@ class YearCalendar(BaseModel):
                 raise ValueError(f"the decision of {meeting.date} cannot be in force on that day")
         return self
 
+    def named_meetings(self) -> list[tuple[str, CopomMeeting]]:
+        """Each meeting with the name the Focus survey uses: ``R1/2027`` is the first meeting of 2027."""
+        return [
+            (f"R{number}/{self.year}", meeting)
+            for number, meeting in enumerate(self.meetings, start=1)
+        ]
+
+    def is_public_on(self, day: date) -> bool:
+        """Whether the dates were already announced on ``day``. A calendar comes out before its year begins.
+
+        Raises ValueError for a later year without a recorded announcement, because a guess could show dates
+        nobody knew. A caller that has the date passes ``calendar.model_copy(update={"published": ...})``.
+        """
+        if self.year <= day.year:
+            return True
+        if self.published is None:
+            raise ValueError(
+                f"no announcement date for the {self.year} Copom calendar, asked on {day}"
+            )
+        return self.published <= day
+
 
 def load_copom_calendars(path: Path | None = None) -> list[YearCalendar]:
     """Read the calendars, oldest year first."""
@@ -66,18 +87,18 @@ def load_copom_calendars(path: Path | None = None) -> list[YearCalendar]:
 def copom_meeting_table(calendars: list[YearCalendar] | None = None) -> pl.DataFrame:
     """One row per meeting, for the SQL marts.
 
-    ``meeting`` is the name the Focus survey uses: ``R1/2027`` is the first meeting of 2027.
+    ``meeting`` is the name the Focus survey uses (see ``YearCalendar.named_meetings``).
     ``calendar_published`` is null when the announcement date of that year is not recorded.
     """
     rows = [
         (
-            f"R{number}/{calendar.year}",
+            name,
             meeting.date,
             meeting.effective_date,
             calendar.published,
         )
         for calendar in calendars or load_copom_calendars()
-        for number, meeting in enumerate(calendar.meetings, start=1)
+        for name, meeting in calendar.named_meetings()
     ]
     schema = {
         "meeting": pl.String,

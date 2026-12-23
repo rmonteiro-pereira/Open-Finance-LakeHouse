@@ -156,3 +156,16 @@ def test_a_rate_change_at_an_unlisted_meeting_withholds_the_mart(failed_checks):
     connection = _connection(_daily_target(date(2026, 12, 23)), unlisted_meeting=date(2026, 9, 16))
     assert execute_models(connection, write=False, models=[MART]) == {}
     assert failed_checks == [(MART, CHECK)]
+
+
+def test_a_calendar_is_public_from_its_announcement_or_from_the_start_of_its_year():
+    calendars = {calendar.year: calendar for calendar in load_copom_calendars()}
+    assert not calendars[2027].is_public_on(date(2026, 6, 22))
+    assert calendars[2027].is_public_on(date(2026, 6, 23))
+    assert calendars[2026].is_public_on(date(2026, 1, 1))
+
+
+def test_a_later_year_without_a_recorded_announcement_is_not_guessed():
+    calendar = YearCalendar(year=2027, meetings=[{"date": "2027-01-27"}])
+    with pytest.raises(ValueError, match="no announcement date for the 2027 Copom calendar"):
+        calendar.is_public_on(date(2026, 12, 31))
