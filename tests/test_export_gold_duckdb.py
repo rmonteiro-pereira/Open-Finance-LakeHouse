@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from ofl.transform.gold.computed_tables import RATE_FUTURES_MARTS
 from ofl.transform.gold.runner import MODELS
 
 SCRIPT = Path(__file__).parents[1] / "tools/export_gold_duckdb.py"
@@ -34,11 +33,33 @@ def exported(monkeypatch) -> list[str]:
     return names
 
 
-def test_the_default_export_leaves_out_only_the_curves_of_b3_futures(exported, tmp_path):
+PRIVATE_MARTS = {
+    "mart_bond_secondary_daily",
+    "mart_di_curve_points",
+    "mart_di_curve_slope",
+    "mart_equity_daily",
+    "mart_futures_curve",
+    "mart_open_interest",
+    "mart_rate_futures_curve_terms",
+    "mart_rate_futures_daily",
+    "mart_yield_curve",
+}
+
+
+def test_the_default_export_leaves_out_every_private_mart(exported, tmp_path):
     assert export_gold_duckdb.main(["--out-dir", str(tmp_path)]) == 0
-    assert set(MODELS) - set(exported) == set(RATE_FUTURES_MARTS)
+    assert set(MODELS) - set(exported) == PRIVATE_MARTS
 
 
-def test_a_mart_left_out_by_default_can_be_named(exported, tmp_path):
-    assert export_gold_duckdb.main(["--out-dir", str(tmp_path), "--marts", *RATE_FUTURES_MARTS]) == 0
-    assert exported == list(RATE_FUTURES_MARTS)
+def test_private_marts_are_exported_only_on_request(exported, tmp_path):
+    assert export_gold_duckdb.main(["--out-dir", str(tmp_path), "--include-private"]) == 0
+    assert exported == MODELS
+
+
+def test_naming_a_private_mart_is_not_enough(exported, tmp_path):
+    named = ["--out-dir", str(tmp_path), "--marts", "mart_fx", "mart_equity_daily"]
+    with pytest.raises(SystemExit):
+        export_gold_duckdb.main(named)
+    assert exported == []
+    assert export_gold_duckdb.main([*named, "--include-private"]) == 0
+    assert exported == ["mart_fx", "mart_equity_daily"]
