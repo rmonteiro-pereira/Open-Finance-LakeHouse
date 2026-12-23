@@ -1,6 +1,4 @@
-// Next has no public way to provide its router outside a page. These two imports are private, so a Next upgrade may move them and break the tests that use this file.
-import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
+import { mock } from "bun:test";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { UrlContext } from "../components/url-controls";
@@ -8,12 +6,11 @@ import { trackRequestedQuery } from "../domain/requested-query";
 
 /** Render a control that writes to the address, on a given page and query. Every address it asks for is added to `visited`. */
 export function renderAtAddress(element, { path = "/renda-fixa", query = {}, visited = [] } = {}) {
-  const router = { push: (href) => visited.push(href) };
+  // A module replaced by one test file stays replaced for the next ones, so every render sets its own router and page.
+  mock.module("next/navigation", () => ({ useRouter: () => ({ push: (href) => visited.push(href), replace() {} }), usePathname: () => path, useSearchParams: () => new URLSearchParams() }));
   // The server renderer cannot start transitions, so navigations start at once here and never complete.
   const state = { requested: trackRequestedQuery(query), startNavigation: (navigate) => navigate() };
-  const page = createElement(UrlContext.Provider, { value: state }, element);
-  const withPath = createElement(PathnameContext.Provider, { value: path }, page);
-  return renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: router }, withPath));
+  return renderToStaticMarkup(createElement(UrlContext.Provider, { value: state }, element));
 }
 
 function collectButtons(node, found) {
