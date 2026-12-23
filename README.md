@@ -187,7 +187,7 @@ Heavy deps are **extras**, so the core install stays light:
 
 `mart_macro_dashboard` · `mart_real_interest` · `mart_inflation_panel` · `mart_fx` ·
 `mart_yield_curve` · `mart_treasury_flow_daily` · `mart_bond_secondary_daily` · `mart_equity_daily` · `mart_futures_curve` · `mart_open_interest` ·
-`mart_di_curve_points` · `mart_di_curve_slope`
+`mart_di_curve_points` · `mart_di_curve_slope` · `mart_copom_decisions`
 
 The DI-curve pair resamples the DI1 futures strip onto a fixed tenor grid (6m–10y,
 bracketed linear interpolation, never extrapolated) and reads the curve's shape off it
@@ -204,6 +204,12 @@ and quantity times the average price otherwise (`value_is_derived`). In the Dema
 and prices, not from a source document. Acronyms of the older files, such as `NTNC`, `NTND`, `NTN-R2`, `LFT-A` and `NBCE`
 are not mapped, so those trades do not join any Tesouro Direto row. Rebuild the Demab history with
 `from_month: "2003-01"` on `bacen_demab_trades`; a daily run re-reads the current and the previous month.
+
+`mart_copom_decisions` has one row per Copom meeting since 2020: the meeting day, the first day the decision is in force and the
+Selic target, read from SGS 432 (`selic_meta`). `in_force_since` is the start of the current level, across meetings that kept it.
+The meeting dates are kept by hand in [`sources/copom_meetings.yml`](sources/copom_meetings.yml), with the day the central bank
+announced the 2027 calendar; add the next year when it is announced, or `tests/test_copom_calendar.py` fails once the list ends less
+than six months ahead. The mart is not in the public snapshot yet (`UNRELEASED_MARTS` in [`ofl/publish.py`](ofl/publish.py)).
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).

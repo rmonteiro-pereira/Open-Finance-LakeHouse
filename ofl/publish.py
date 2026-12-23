@@ -88,7 +88,12 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
     "mart_open_interest": ("b3_oi",),
     "mart_di_curve_points": ("b3_deriv_quotes", "b3_oi", "b3_instruments"),
     "mart_di_curve_slope": ("b3_deriv_quotes", "b3_oi", "b3_instruments"),
+    "mart_copom_decisions": ("selic_meta",),
 }
+
+# Marts whose sources would allow publication but that no page of the site shows yet.
+# They stay private until the page that needs them is released.
+UNRELEASED_MARTS = frozenset({"mart_copom_decisions"})
 
 
 class SiteSlice(NamedTuple):
@@ -242,7 +247,9 @@ def default_target() -> Target:
 
 
 def mart_tier(mart: str, registry: Registry) -> str:
-    """Most restrictive tier among the mart's inputs; undeclared or unknown is private."""
+    """Most restrictive tier among the mart's inputs; undeclared, unknown or unreleased is private."""
+    if mart in UNRELEASED_MARTS:
+        return "private"
     inputs = MART_INPUTS.get(mart)
     if not inputs or any(key not in registry.series for key in inputs):
         return "private"

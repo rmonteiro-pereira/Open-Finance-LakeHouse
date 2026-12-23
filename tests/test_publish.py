@@ -9,7 +9,7 @@ from pyarrow import parquet
 
 from ofl.attribution import attribution
 from ofl.cruzeiro.snapshot_contract import Manifest
-from ofl.publish import MART_INPUTS, LocalTarget, PublishError, mart_tier, publish
+from ofl.publish import MART_INPUTS, UNRELEASED_MARTS, LocalTarget, PublishError, mart_tier, publish
 from ofl.registry import load_registry
 from ofl.transform.gold.runner import MODELS
 
@@ -63,6 +63,12 @@ def test_every_mart_declares_inputs_known_to_the_registry(registry):
     assert set(MART_INPUTS) == set(MODELS)
     for mart, inputs in MART_INPUTS.items():
         assert set(inputs) <= set(registry.series), mart
+
+
+def test_an_unreleased_mart_stays_private_although_its_source_is_open(registry):
+    assert UNRELEASED_MARTS <= set(MODELS)
+    assert registry.series["selic_meta"].redistribution == "open"
+    assert mart_tier("mart_copom_decisions", registry) == "private"
 
 
 def test_tiers_come_from_the_source_and_the_most_restrictive_wins(registry):

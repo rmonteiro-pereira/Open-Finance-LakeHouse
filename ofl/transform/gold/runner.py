@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from ofl.bond_identity import bond_family_table
 from ofl.config import get_settings
+from ofl.copom_calendar import copom_meeting_table
 from ofl.platform.io import delta_storage_options, gold_uri, silver_uri
 from ofl.platform.logging import get_logger
 
@@ -42,6 +43,7 @@ MODELS = [
     "mart_open_interest",
     "mart_di_curve_points",
     "mart_di_curve_slope",
+    "mart_copom_decisions",
 ]
 
 # Post-build data checks — the dbt-singular convention without dbt: each file in
@@ -54,6 +56,7 @@ CHECKS: dict[str, list[str]] = {
     "mart_macro_dashboard": ["assert_macro_panel_has_no_month_gaps"],
     "mart_real_interest": ["assert_real_interest_ipca_recomputes"],
     "mart_di_curve_points": ["assert_di_curve_points_are_bracketed"],
+    "mart_copom_decisions": ["assert_copom_decisions_are_complete"],
 }
 
 
@@ -65,6 +68,7 @@ class GoldCheckError(RuntimeError):
 # `fact_treasury_flow`; `mart_equity_daily` reads `fact_security_price`; the derivatives marts read
 # `fact_derivatives_quote` / `fact_open_interest` joined to `dim_instrument`.
 # `dim_bond_family` is not a silver table: it comes from ofl/bond_identity.py (see register_bond_families).
+# `dim_copom_meeting` is not one either: it comes from ofl/copom_calendar.py (see register_copom_meetings).
 _SILVER_TABLES = [
     "fact_observation",
     "dim_series",
@@ -159,6 +163,11 @@ def register_bond_families(con: "duckdb.DuckDBPyConnection") -> None:
     con.register("dim_bond_family", bond_family_table().to_arrow())
 
 
+def register_copom_meetings(con: "duckdb.DuckDBPyConnection") -> None:
+    """Expose the Copom meeting calendar as ``dim_copom_meeting``."""
+    con.register("dim_copom_meeting", copom_meeting_table().to_arrow())
+
+
 def register_silver(con: "duckdb.DuckDBPyConnection") -> None:
     """Expose silver Delta tables as DuckDB views the SQL models reference by name.
 
@@ -227,4 +236,5 @@ def run_gold(write: bool = True) -> dict[str, int]:
     configure_minio(con)
     register_silver(con)
     register_bond_families(con)
+    register_copom_meetings(con)
     return execute_models(con, write=write, skip_on_error=True)

@@ -9,7 +9,7 @@ import pytest
 
 from ofl.ingestion.bacen_demab import parse_negotiations
 from ofl.ingestion.tesouro_flows import BUYBACK, SALE, parse_flow
-from ofl.transform.gold.runner import GoldCheckError, _check_sql, _model_sql, execute_models, register_bond_families
+from ofl.transform.gold.runner import GoldCheckError, _check_sql, _model_sql, execute_models, register_bond_families, register_copom_meetings
 
 FIXED_INCOME_FIXTURES = Path(__file__).parent / "fixtures" / "fixed_income"
 MONTHS = [(2024, m) for m in range(1, 13)] + [(2025, 1)]  # 13 monthly points
@@ -24,6 +24,9 @@ def con():
     for y, m in MONTHS:
         rows.append(("selic_meta", date(y, m, 1), 13.0))
         rows.append(("divida_pib", date(y, m, 1), 75.0))
+    # The Selic target is a daily series, and the Copom mart reads it on the days around each meeting.
+    every_day = pl.date_range(date(2024, 1, 1), date(2025, 1, 1), eager=True)
+    rows += [("selic_meta", day, 13.0) for day in every_day if day.day != 1]
     for d, v in [(2, 5.00), (3, 5.05), (4, 4.95), (5, 5.00)]:
         rows.append(("usd_brl", date(2024, 1, d), v))
     fact = pl.DataFrame(rows, schema=["series_id", "date", "value"], orient="row")
@@ -103,6 +106,7 @@ def con():
     c.register("fact_treasury_flow", treasury_flow.to_arrow())
     c.register("fact_bond_trade", bond_trade.to_arrow())
     register_bond_families(c)
+    register_copom_meetings(c)
     c.register("fact_security_price", sec.to_arrow())
     c.register("fact_open_interest", oi.to_arrow())
     c.register("fact_derivatives_quote", dq.to_arrow())
@@ -126,6 +130,7 @@ def test_all_marts_execute(con):
         "mart_open_interest",
         "mart_di_curve_points",
         "mart_di_curve_slope",
+        "mart_copom_decisions",
     }
     assert all(v > 0 for v in counts.values())
 

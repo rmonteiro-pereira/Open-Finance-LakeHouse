@@ -1,0 +1,95 @@
+# Copom meetings: the second day of each ordinary meeting, when the Selic target is decided.
+#
+# The rate itself is not here: it comes from SGS 432 (`selic_meta` in registry.yml). See ofl/copom_calendar.py.
+#
+#   meetings  : decision days in order, so the first one of 2027 is the survey's meeting R1/2027
+#   effective : first day the decision is in force, written only where it is not the day after the meeting
+#   published : day the central bank announced the calendar of that year; before it, nobody knew the dates.
+#               Years without it have no recorded announcement date
+#   notice    : the central bank's notice that announced it
+#
+# Once a year, when the central bank announces the next calendar (June in 2026), add that year here.
+# Never add a year without an announced calendar.
+calendars:
+  - year: 2020
+    meetings:
+      - { date: 2020-02-05 }
+      - { date: 2020-03-18 }
+      - { date: 2020-05-06 }
+      - { date: 2020-06-17 }
+      - { date: 2020-08-05 }
+      - { date: 2020-09-16 }
+      - { date: 2020-10-28 }
+      - { date: 2020-12-09 }
+  - year: 2021
+    meetings:
+      - { date: 2021-01-20 }
+      - { date: 2021-03-17 }
+      - { date: 2021-05-05 }
+      - { date: 2021-06-16 }
+      - { date: 2021-08-04 }
+      - { date: 2021-09-22 }
+      - { date: 2021-10-27 }
+      - { date: 2021-12-08 }
+  - year: 2022
+    meetings:
+      - { date: 2022-02-02 }
+      - { date: 2022-03-16 }
+      - { date: 2022-05-04 }
+      - { date: 2022-06-15, effective: 2022-06-17 }
+      - { date: 2022-08-03 }
+      - { date: 2022-09-21 }
+      - { date: 2022-10-26 }
+      - { date: 2022-12-07 }
+  - year: 2023
+    meetings:
+      - { date: 2023-02-01 }
+      - { date: 2023-03-22 }
+      - { date: 2023-05-03 }
+      - { date: 2023-06-21 }
+      - { date: 2023-08-02 }
+      - { date: 2023-09-20 }
+      - { date: 2023-11-01, effective: 2023-11-03 }
+      - { date: 2023-12-13 }
+  - year: 2024
+    meetings:
+      - { date: 2024-01-31 }
+      - { date: 2024-03-20 }
+      - { date: 2024-05-08 }
+      - { date: 2024-06-19 }
+      - { date: 2024-07-31 }
+      - { date: 2024-09-18 }
+      - { date: 2024-11-06 }
+      - { date: 2024-12-11 }
+  - year: 2025
+    meetings:
+      - { date: 2025-01-29 }
+      - { date: 2025-03-19 }
+      - { date: 2025-05-07 }
+      - { date: 2025-06-18, effective: 2025-06-20 }
+      - { date: 2025-07-30 }
+      - { date: 2025-09-17 }
+      - { date: 2025-11-05 }
+      - { date: 2025-12-10 }
+  - year: 2026
+    meetings:
+      - { date: 2026-01-28 }
+      - { date: 2026-03-18 }
+      - { date: 2026-04-29 }
+      - { date: 2026-06-17 }
+      - { date: 2026-08-05 }
+      - { date: 2026-09-16 }
+      - { date: 2026-11-04 }
+      - { date: 2026-12-09 }
+  - year: 2027
+    published: 2026-06-23
+    notice: "Comunicado 45.452"
+    meetings:
+      - { date: 2027-01-27 }
+      - { date: 2027-03-17 }
+      - { date: 2027-04-28 }
+      - { date: 2027-06-16 }
+      - { date: 2027-08-04 }
+      - { date: 2027-09-22 }
+      - { date: 2027-10-27 }
+      - { date: 2027-12-08 }
