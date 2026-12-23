@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING
 from ofl.config import get_settings
 from ofl.platform.io import gold_uri
 from ofl.platform.logging import get_logger
+from ofl.transform.gold.computed_tables import RATE_FUTURES_MARTS
 from ofl.transform.gold.runner import MODELS, configure_minio
 
 if TYPE_CHECKING:
@@ -52,6 +53,10 @@ log = get_logger(__name__)
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT_DIR = REPO_ROOT.parent / "_artifacts"
 DB_NAME = "ofl_gold.duckdb"
+
+# The file is handed to other readers, and the curves of B3's futures are for the screen only.
+# They are exported only when asked for by name.
+DEFAULT_MARTS = [name for name in MODELS if name not in RATE_FUTURES_MARTS]
 
 # Row counts + source URIs of what was actually exported, so a consumer can tell a
 # genuinely empty mart from one that was never exported. Not fabricated data.
@@ -124,7 +129,12 @@ def main(argv: list[str] | None = None) -> int:
         description="Export gold marts from MinIO (read-only) to a local DuckDB file + parquet.",
     )
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR, help="artifact directory")
-    parser.add_argument("--marts", nargs="+", default=MODELS, help="subset of marts to export")
+    parser.add_argument(
+        "--marts",
+        nargs="+",
+        default=DEFAULT_MARTS,
+        help="marts to export (default: all but the curves of B3's futures)",
+    )
     parser.add_argument("--no-parquet", action="store_true", help="skip the parquet siblings")
     parser.add_argument("--strict", action="store_true", help="exit non-zero if a mart is missing")
     args = parser.parse_args(argv)
