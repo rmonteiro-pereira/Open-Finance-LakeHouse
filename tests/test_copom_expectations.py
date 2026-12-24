@@ -251,6 +251,9 @@ EXTRAORDINARY_DECISION = _observations().with_columns(
 )
 THIRD_DATE_IN_FORCE = [(date(2026, 6, 24), "DI1F27", 11.6, None, 20_000.0)]
 HOLE_IN_THE_TARGET = _observations().filter(~((pl.col("series_id") == "selic_meta") & (pl.col("date") == date(2026, 4, 30))))
+# Two trade dates need the missing target here: the day itself and the next one, whose gap comes from it.
+# That is as many as may wait for the target of the newest decision, so only the hole itself can be the reason to refuse.
+FROM_THE_MEETING_DAY = [row for row in [*FUTURES_ROWS, *OPTION_ROWS] if row[0] >= MEETING_DAY]
 OPTION_ABOVE_100 = [*FUTURES_ROWS, (EVE, "CPMM26C099750", None, 100.5, 1)]
 
 
@@ -262,7 +265,7 @@ OPTION_ABOVE_100 = [*FUTURES_ROWS, (EVE, "CPMM26C099750", None, 100.5, 1)]
         (_silver(observations=EXTRAORDINARY_DECISION), {MEETINGS, EVES}),
         # The decision in force since 18 June is not in the target series on the third trade date.
         (_silver([*FUTURES_ROWS, *OPTION_ROWS, *THIRD_DATE_IN_FORCE], _observations(MEETING_DAY)), {MEETINGS, PRICES, EVES}),
-        (_silver(observations=HOLE_IN_THE_TARGET), {MEETINGS, PRICES, EVES}),
+        (_silver(FROM_THE_MEETING_DAY, HOLE_IN_THE_TARGET), {MEETINGS, PRICES, EVES}),
         # Six business days before 23 June.
         (_silver(observations=_observations(last_effective_day=TWO_DAYS_BEFORE)), {MEETINGS, PRICES, EVES}),
     ],
