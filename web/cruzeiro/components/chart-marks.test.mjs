@@ -56,14 +56,28 @@ test("a missing value reads as missing in the tooltip", () => {
   expect(inspector.describe(1)[1].text).toBe("Taxa inventada: -2,00%");
 });
 
-test("the area below zero starts where the line crosses zero", () => {
-  const drawing = drawingOf([line], { shadeBelowZero: true });
-  const [zero] = shapes(drawing, "line", { stroke: "var(--d-strong)" });
+/** The corners of the area below zero and the points of its line. */
+function areaBelowZero(values) {
+  const points = values.map((value, index) => [`2025-01-${String(1 + index * 10).padStart(2, "0")}`, value]);
+  const drawing = drawingOf([{ ...line, points }], { shadeBelowZero: true });
+  const zeroY = shapes(drawing, "line", { stroke: "var(--d-strong)" })[0].attributes.y1;
+  const cornersOf = (path) => path.attributes.d.match(/[\d.]+ [\d.]+/g).map((corner) => corner.split(" ").map(Number));
   const [area] = shapes(drawing, "path", { "fill-opacity": 0.24 });
-  const [path] = shapes(drawing, "path", { fill: "none" });
-  const [, firstX, , secondX, secondY] = path.attributes.d.match(/^M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)/).map(Number);
-  const zeroY = zero.attributes.y1;
-  expect(area.attributes.d).toBe(`M${(firstX + secondX) / 2} ${zeroY}L${(firstX + secondX) / 2} ${zeroY}L${secondX} ${secondY}L${secondX} ${zeroY}Z`);
+  return { zeroY, area: area && cornersOf(area), line: cornersOf(shapes(drawing, "path", { fill: "none" })[0]) };
+}
+
+test("the area below zero has the approved corners where the line falls through zero and where it comes back", () => {
+  const { zeroY, area, line: corners } = areaBelowZero([2, -2, 2]);
+  const [[firstX], [lowX, lowY], [lastX]] = corners;
+  const falls = [(firstX + lowX) / 2, zeroY, firstX, zeroY, lowX, lowY, lowX, zeroY];
+  const rises = [lowX, zeroY, lowX, lowY, (lowX + lastX) / 2, zeroY, (lowX + lastX) / 2, zeroY];
+  [...falls, ...rises].forEach((value, index) => expect(area.flat()[index]).toBeCloseTo(value, 6));
+});
+
+test("the area below zero counts whole points, like the texts", () => {
+  expect(areaBelowZero([0.4, -0.4, 0.4]).area).toBeUndefined();
+  const { area, line: corners } = areaBelowZero([-2.4, -2, 2]);
+  expect(area[1][1]).toBeCloseTo(corners[1][1], 6);
 });
 
 test("the area below zero is absent while the line stays above it", () => {
@@ -228,7 +242,10 @@ test("each version of the server's first drawing says which text its decisions h
 });
 
 test("the tooltip says the decision of its date, before or after the values", () => {
-  const told = (settings, index) => drawingOf([line], { decisions: { ...decisions, ...settings } }).inspector.describe(index).map((part) => part.text);
+  const told = (settings, index) =>
+    drawingOf([line], { decisions: { ...decisions, ...settings } })
+      .inspector.describe(index)
+      .map((part) => part.text);
   expect(told({}, 0)).toEqual(["01/01/2025", "Taxa inventada: 2,00%"]);
   expect(told({}, 1)).toEqual(["11/01/2025", "Taxa inventada: -2,00%", "Copom: −25 pontos-base"]);
   expect(told({ detailFirst: true }, 1)).toEqual(["11/01/2025", "Copom: −25 pontos-base", "Taxa inventada: -2,00%"]);
@@ -265,7 +282,10 @@ function stepTexts(drawing) {
 test("the value of each step is written on it, under it when lower than the reference, and left out when it does not fit", () => {
   const drawing = drawingOf([forward, target], stepLook);
   const path = shapes(drawing, "path", { stroke: "var(--d-c1)" })[0].attributes.d;
-  const [firstY] = path.match(/M[\d.]+ ([\d.]+)/).slice(1).map(Number);
+  const [firstY] = path
+    .match(/M[\d.]+ ([\d.]+)/)
+    .slice(1)
+    .map(Number);
   const heights = [firstY, ...[...path.matchAll(/V([\d.]+)/g)].map((match) => Number(match[1]))];
   const texts = stepTexts(drawing);
   expect(texts.map((text) => text.text)).toEqual(["14,00%", "13,00%", "16,00%"]);
@@ -321,7 +341,10 @@ test("a chart can name every line at each dot, and says where a line has no valu
     return { ...line, key: name, name, points: dates.map((date) => [date, 13]), dots, ...look };
   };
   const lines = [curve("Prefixada", ["2027-01-01", "2029-01-01"]), curve("Juro real", ["2029-01-01"]), curve("Inflação implícita", [], { color: "var(--d-c3)", dash: "2 4" })];
-  const told = (annotations, index) => drawingOf(lines, annotations).inspector.describe(index).map((part) => part.text);
+  const told = (annotations, index) =>
+    drawingOf(lines, annotations)
+      .inspector.describe(index)
+      .map((part) => part.text);
   expect(told({}, 0)).toEqual(["01/01/2027", "Prefixada: 13,00%"]);
   expect(told({ nameMissingValues: true }, 0)).toEqual(["01/01/2027", "Prefixada: 13,00%", "Juro real: sem dado", "Inflação implícita: sem dado"]);
   expect(told({ nameMissingValues: true }, 1)).toEqual(["01/01/2029", "Prefixada: 13,00%", "Juro real: 13,00%", "Inflação implícita: sem dado"]);
@@ -354,7 +377,8 @@ test("the server's first drawing has every mark", () => {
   const html = firstSeriesDrawing({ title: "Histórico inventado", lines: [{ ...line, dash: "8 4", dots }], annotations }, 841);
   for (const size of ["phone", "wide"]) {
     const version = html.split(`data-size="${size}"`)[1].split("data-size=")[0];
-    for (const mark of ['stroke-dasharray="8 4"', 'fill-opacity="0.24"', 'data-dot="x"', 'opacity="0.1"', ">11/01/2025<", ">−25<", 'paint-order="stroke"', 'stroke="var(--d-muted)"']) expect(version).toContain(mark);
+    for (const mark of ['stroke-dasharray="8 4"', 'fill-opacity="0.24"', 'data-dot="x"', 'opacity="0.1"', ">11/01/2025<", ">−25<", 'paint-order="stroke"', 'stroke="var(--d-muted)"'])
+      expect(version).toContain(mark);
     expect(version).not.toContain("NaN");
   }
 });
