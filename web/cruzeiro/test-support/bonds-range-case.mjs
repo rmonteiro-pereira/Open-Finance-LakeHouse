@@ -1,7 +1,9 @@
 // Reads one day from real files with several row groups. bond_day_files.py writes them with the publisher's own layouts.
 import { expect, mock } from "bun:test";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { largeParquet } from "./large-parquet.mjs";
 import { serveRelease } from "./release-server.mjs";
 
 mock.module("next/cache", () => ({ cacheLife() {} }));
@@ -9,7 +11,10 @@ const FIRST_DAY = "2021-09-13";
 const DAY_COUNT = 480;
 const BONDS_A_DAY = 60;
 const ROWS_IN_A_GROUP = 8192;
-const directory = path.join(import.meta.dir, "bond-day-files");
+const smallFiles = path.join(import.meta.dir, "bond-day-files");
+// The rows are those of the small files. Only a large file is read in ranges, and ranges are what this case counts.
+const directory = fs.mkdtempSync(path.join(os.tmpdir(), "bond-days-"));
+for (const name of fs.readdirSync(smallFiles)) fs.writeFileSync(path.join(directory, name), largeParquet(fs.readFileSync(path.join(smallFiles, name))));
 const slice = { redistribution: "derived", download: false, inputs: ["tesouro_direto"] };
 const licences = { mart_yield_curve: slice, mart_yield_curve_by_day: slice, mart_treasury_bond_daily: { ...slice, redistribution: "open", download: true } };
 
@@ -59,4 +64,5 @@ try {
   }
 } finally {
   release.stop();
+  fs.rmSync(directory, { recursive: true });
 }

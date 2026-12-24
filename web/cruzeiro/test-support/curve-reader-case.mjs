@@ -111,18 +111,18 @@ try {
   ]);
   expect(paths).not.toContain("/large-bonds.parquet");
 
-  // The last eighteen small files are kept. One more pushes out the first, which is then asked for again.
-  const smallFiles = Array.from({ length: 19 }, (_, index) => `small-${index + 1}.parquet`);
+  // The last twenty-four small files are kept. One more pushes out the first, which is then asked for again.
+  const smallFiles = Array.from({ length: 25 }, (_, index) => `small-${index + 1}.parquet`);
   const manyFiles = publish(smallFiles.map((path) => ({ ...terms, path })));
   const readFile = (path) => readPublishedTable(manyFiles, { ...CURVE_TABLES.tesouro.terms, isPublished: (mart) => mart.path === path });
-  for (const path of smallFiles.slice(0, 18)) await readFile(path);
+  for (const path of smallFiles.slice(0, 24)) await readFile(path);
   paths = [];
   await readFile("small-1.parquet");
   expect(paths).toEqual([]);
-  await readFile("small-19.parquet");
+  await readFile("small-25.parquet");
   await readFile("small-2.parquet");
   await readFile("small-1.parquet");
-  expect(paths).toEqual(["/small-19.parquet", "/small-1.parquet"]);
+  expect(paths).toEqual(["/small-25.parquet", "/small-1.parquet"]);
 
   // A route with its own copy of the module finds the same files.
   paths = [];

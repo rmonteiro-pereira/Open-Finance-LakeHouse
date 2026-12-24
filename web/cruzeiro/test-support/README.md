@@ -66,7 +66,7 @@ bun web/cruzeiro/test-support/release-server.mjs DIRETORIO_DE_SAIDA 8766
 
 `release-server.mjs` atende pedidos de partes de um arquivo, como o servidor de produção. O servidor simples do Python devolve sempre o arquivo inteiro e esconde o custo real de cada leitura.
 
-`bond_day_files.py` escreve em `bond-day-files/` três tabelas inventadas, com os grupos de linhas do publicador, para `bonds-range-case.mjs` contar os pedidos de um dia. Requer DuckDB.
+`bond_day_files.py` escreve em `bond-day-files/` três tabelas inventadas, com os grupos de linhas do publicador, para `bonds-range-case.mjs` contar os pedidos de um dia. Só uma tabela com mais de 2 MB é lida em partes, por isso `large-parquet.mjs` aumenta as de teste sem mudar as linhas. Requer DuckDB.
 
 ```sh
 PYTHONPATH=. python web/cruzeiro/test-support/bond_day_files.py web/cruzeiro/test-support/bond-day-files
