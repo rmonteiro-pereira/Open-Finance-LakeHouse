@@ -153,7 +153,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `fiscal` | 8 | Gross (DBGG) & net (DLSP) debt/GDP, primary balance, international reserves, IBC-Br, IPEA GDP/debt series |
 | `market` | 11 | Tesouro Direto (every bond), Tesouro Direto buybacks and sales, BCB secondary-market bond trades, ANBIMA TPF + IMA-B / IMA-B 5 / IRF-M, Ibovespa, IBGE unemployment, global benchmarks (S&P 500, Nasdaq, VIX, US 10Y, DXY, Brent, EUR/USD, USD/MXN) |
 | `fx` | 4 | USD/BRL (PTAX buy & commercial), EUR/BRL, Focus end-of-year USD/BRL |
-| `equities` | 4 | Yahoo ETF / commodity / currency families (11 symbols) + B3 COTAHIST official cash-market OHLCV |
+| `equities` | 4 | Yahoo ETF (FIXA11 only) / commodity / currency families (6 symbols) + B3 COTAHIST official cash-market OHLCV (15 shares and 5 index funds) |
 | `credit` | 3 | Total outstanding credit (SFN), household & corporate NPL rates |
 | `derivatives` | 2 | B3 open interest and settlement/price files (futures: DI1, DOL, IND, WIN, WDO, agribusiness) |
 | `reference` | 1 | B3 instrument registry → `dim_instrument` (expiry, multiplier, strike, ISIN) |
@@ -170,7 +170,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `tesouro_flows` | 2 | Tesouro Transparente buybacks ("Recompras") and sales ("Vendas"), summed by bond product, maturity and day; no investor-level field is kept (ODbL) |
 | `bacen_demab` | 1 | BCB Demab secondary-market trades of federal bonds, one monthly ZIP, from 2003-01. Private: the licence is waiting for a check, so it is collected and modelled but never published |
 | `b3` | 1 | Ibovespa index levels |
-| `b3_cotahist` | 1 | Official B3 COTAHIST annual files (15-ticker blue-chip watchlist): the current year and the two before it, collected again each day. Older stored years are kept. In January the new year's file may be missing until a week after the first session |
+| `b3_cotahist` | 1 | Official B3 COTAHIST annual files (15-ticker blue-chip watchlist, and five index funds that are never published): the current year and the two before it, collected again each day. Older stored years are kept. In January the new year's file may be missing until a week after the first session |
 | `ibge` | 1 | IBGE PNAD Contínua unemployment |
 
 ### Silver star schema
@@ -916,6 +916,21 @@ The parts that make this behave like a system rather than a set of scripts:
     `withdrawn_symbols_unknown` of a symbol that the series does not have. A series that only appends is not
     changed, and neither is a day older than the years that a series asks for: delete such a day by hand. Silver merges and never deletes a day, except for the reserves, so a withdrawn day must also be deleted from the silver table. Gold
     follows silver on its next build.
+- **One history for an index fund that changed source.** BOVA11, IVVB11, SMAL11, NASD11 and SPXI11 come from Yahoo
+  up to 17 December 2026 and from B3's yearly files from 18 December on. FIXA11 is not in B3's files and still comes
+  from Yahoo. The first day of B3 and the symbol of each fund are under `funds` of `b3_cotahist` in
+  `sources/registry.yml`; its `source_before` names the Yahoo series, whose `symbols` are the funds that stayed. The
+  collector leaves out B3's older rows and stores the others under the symbol Yahoo used, such as `BOVA11.SA`, so
+  silver's merge on `(symbol, date)` continues the same history and `source` tells who gave each day. Where both
+  sources have a day, the newest collection wins, which is B3's.
+  - *On a page.* No page, API or MCP tool shows these funds today. One that does must state the day of the change and
+    that FIXA11 stays with Yahoo, and read both from the registry.
+  - *Known limit.* Yahoo adjusts its old prices for splits, and B3 gives prices as traded. A split of one of these
+    funds after 18 December 2026 will show as a jump in its price, and in the returns and averages of
+    `mart_equity_daily`.
+  - *The funds are private.* The publisher releases only the symbols under `tickers` of `b3_cotahist`.
+  - *The older history has one copy.* No collection asks Yahoo for these five funds any more, so their days up to
+    17 December 2026 live only in the bronze table of `yahoo_etf` and in silver. Keep that table in the backups.
 - **Post-build checks at the other end.** Each gold mart's `checks/*.sql` run against the freshly
   computed result *before* it overwrites the published table — plain SELECTs returning violating
   rows, in the same DuckDB connection that built the mart. They assert what fixture tests can't:

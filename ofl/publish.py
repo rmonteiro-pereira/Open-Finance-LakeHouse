@@ -28,7 +28,8 @@ offered for download. Raw observations are exported for ``open`` series only.
 site to show (``SITE_SLICES``). The slice is uploaded so the site can read it, but the manifest
 lists it as ``derived`` with ``download: false``, so the API does not offer it as a download. The
 file itself can still be read by anyone who knows its path in the public bucket.
-Today this covers the daily B3 COTAHIST prices, which the owner publishes as non-commercial use.
+Today this covers the daily B3 COTAHIST prices of the shares under ``tickers`` in the registry, which the
+owner publishes as non-commercial use. The index funds that come from the same files stay private.
 
 The target is a bucket (``OFL_PUBLISH_BUCKET``, optional ``OFL_PUBLISH_PREFIX``). By default
 it lives on the lakehouse's own object store, served read-only by the deployment; set
@@ -100,10 +101,15 @@ UNRELEASED_SERIES = frozenset({"focus_selic_por_reuniao"})
 
 
 class SiteSlice(NamedTuple):
-    """The rows of one source and the columns the site may show from an otherwise private mart."""
+    """The rows of one source and the columns the site may show from an otherwise private mart.
+
+    ``only_tickers`` releases just the symbols under ``tickers`` in the source's registry entry. A source without
+    that list then releases nothing.
+    """
 
     source: str
     columns: tuple[str, ...]
+    only_tickers: bool = False
 
 
 # Owner's decision of 16 Dec 2026: the Cruzeiro site shows B3's official daily prices as
@@ -127,6 +133,7 @@ SITE_SLICES: dict[str, SiteSlice] = {
     "mart_equity_daily": SiteSlice(
         source="b3_cotahist",
         columns=("symbol", "date", "open", "high", "low", "close", "volume"),
+        only_tickers=True,
     ),
 }
 
@@ -308,6 +315,16 @@ def _write_parquet(con: duckdb.DuckDBPyConnection, select: str, path: Path, cred
     return info
 
 
+def _released_rows(site_slice: SiteSlice, registry: Registry) -> str:
+    """The SQL condition for the rows of the mart that the slice may show."""
+    from_source = f"source = '{site_slice.source}'"
+    if not site_slice.only_tickers:
+        return from_source
+    tickers = registry.series[site_slice.source].extra.get("tickers", [])
+    quoted = ", ".join(f"'{ticker}'" for ticker in tickers)
+    return f"{from_source} AND list_contains([{quoted}]::VARCHAR[], symbol)"
+
+
 def _publish_site_slice(
     con: duckdb.DuckDBPyConnection,
     *,
@@ -327,7 +344,8 @@ def _publish_site_slice(
         log.warning("publish_site_slice_unknown_source", mart=name, source=site_slice.source)
         return None, "missing"
     columns = ", ".join(site_slice.columns)
-    select = f"SELECT {columns} FROM {relation('gold', name)} WHERE source = '{site_slice.source}'"
+    released_rows = _released_rows(site_slice, registry)
+    select = f"SELECT {columns} FROM {relation('gold', name)} WHERE {released_rows}"
     credits = _credits(registry, (site_slice.source,))
     try:
         info = _write_parquet(con, select, work / f"{name}.parquet", credits)

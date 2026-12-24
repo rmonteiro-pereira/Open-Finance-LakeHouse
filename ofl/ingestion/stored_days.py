@@ -218,7 +218,13 @@ def _symbols_asked_for(series: Series) -> list[str]:
     """The symbols that the registry lists for ``series``, or none when it does not choose them."""
     if DAY_RULES_BY_FACT[series.fact].instrument_columns != ("symbol",):
         return []
-    return [entry["symbol"] for entry in series.symbols] or series.extra.get("tickers", [])
+    if series.symbols:
+        return [entry["symbol"] for entry in series.symbols]
+    tickers = series.extra.get("tickers", [])
+    if not tickers:
+        return []
+    funds = series.extra.get("funds", {})
+    return [*tickers, *funds.get("symbol_by_ticker", {}).values()]
 
 
 def _instrument_name(series: Series) -> pl.Expr:

@@ -20,7 +20,7 @@
 #
 # Example:
 #   - series: yahoo_etf
-#     symbol: "BOVA11.SA"
+#     symbol: "FIXA11.SA"
 #     reason: "Yahoo had sent a quote for a holiday, and corrected it"
 #     days:
 #       - 2026-12-25

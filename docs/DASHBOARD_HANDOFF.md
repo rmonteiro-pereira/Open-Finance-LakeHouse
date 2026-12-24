@@ -144,7 +144,7 @@ Build custom views from these. Grain and columns:
 
 ### `fact_security_price` — daily OHLCV (equities, ETFs, indices, FX, commodities)
 `symbol STRING, date DATE, open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE, volume DOUBLE, source STRING, ingested_at TIMESTAMP, load_id STRING`
-- Grain: `(symbol, date)`. Sources: `yahoo` (global + BR ETFs/commodities/FX), `b3` (Ibovespa index), `b3_cotahist` (official B3 cash-market equities).
+- Grain: `(symbol, date)`. Sources: `yahoo` (global + FIXA11/commodities/FX), `b3` (Ibovespa index), `b3_cotahist` (official B3 cash-market equities and, from 2026-12-18, five index funds; their older rows are from `yahoo`, under the same symbol, such as `BOVA11.SA`).
 
 ### `fact_open_interest` — daily B3 derivatives open interest (per contract)
 `symbol STRING, date DATE, asset STRING, expiration_code STRING, segment STRING, isin STRING, open_interest DOUBLE, open_interest_var DOUBLE, source STRING, ingested_at TIMESTAMP, load_id STRING`

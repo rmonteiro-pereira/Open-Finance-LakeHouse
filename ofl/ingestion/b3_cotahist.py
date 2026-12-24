@@ -10,7 +10,8 @@ and is consumed directly by gold (no silver MERGE).
 
 Record layout (TIPREG=01), 1-based positions per the official B3 layout PDF, here
 as 0-based ``str.slice(offset, length)``. Prices carry 2 implied decimals (/100);
-VOLTOT likewise. We keep round-lot cash quotes only: TPMERC=010 + CODBDI=02.
+VOLTOT likewise. We keep cash quotes only (TPMERC=010): the round lot of the listed
+shares (CODBDI=02) and the index funds under ``funds`` in the registry (CODBDI=14).
 """
 
 from __future__ import annotations
@@ -199,15 +200,26 @@ def parse_cotahist(raw: bytes) -> pl.DataFrame:
 
 
 def _select(df: pl.DataFrame, extra: dict) -> pl.DataFrame:
-    """Keep only the market segment and tickers this series asks for."""
-    df = df.filter(
-        pl.col("codbdi").is_in(extra.get("codbdi", ["02"]))
-        & pl.col("tpmerc").is_in(extra.get("tpmerc", ["010"]))
-    )
+    """Keep only the market segment, tickers and index funds this series asks for."""
+    df = df.filter(pl.col("tpmerc").is_in(extra.get("tpmerc", ["010"])))
+    selected = df.filter(pl.col("codbdi").is_in(extra.get("codbdi", ["02"])))
     tickers = extra.get("tickers")
     if tickers:
-        df = df.filter(pl.col("symbol").is_in(tickers))
-    return df.select(_FINAL_COLS)
+        selected = selected.filter(pl.col("symbol").is_in(tickers))
+    funds = extra.get("funds")
+    if funds:
+        selected = pl.concat([selected, _select_funds(df, funds)])
+    return selected.select(_FINAL_COLS)
+
+
+def _select_funds(df: pl.DataFrame, funds: dict) -> pl.DataFrame:
+    """The index funds from the first day that B3 is their source, under the symbol of their older history."""
+    symbol_by_ticker = funds["symbol_by_ticker"]
+    return df.filter(
+        pl.col("codbdi").is_in(funds["codbdi"])
+        & pl.col("symbol").is_in(list(symbol_by_ticker))
+        & (pl.col("date") >= date.fromisoformat(funds["first_day"]))
+    ).with_columns(pl.col("symbol").replace_strict(symbol_by_ticker, return_dtype=pl.String))
 
 
 def _read_quotes(name: str, extra: dict, *, may_be_missing: bool) -> pl.DataFrame | None:

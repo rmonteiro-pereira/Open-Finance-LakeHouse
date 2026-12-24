@@ -400,3 +400,49 @@ def test_any_other_missing_file_fails_the_run(files, collect_on, today, missing_
 )
 def test_the_first_session_is_the_second_of_january_or_the_monday_after_it(year, expected):
     assert b3_cotahist._first_session(year) == expected
+
+
+# The day on which B3 becomes the source of the index funds, and the last day that Yahoo gave.
+FIRST_DAY_OF_FUNDS, LAST_DAY_OF_YAHOO = date(2026, 12, 18), date(2026, 12, 17)
+SHARE_CODE, FUND_CODE = "02", "14"
+
+
+def _line_of(ticker, day, codbdi):
+    line = _record()
+    return f"{line[:2]}{day:%Y%m%d}{codbdi}{ticker:<12}{line[24:]}\r\n"
+
+
+def _stored_symbols(rows, day):
+    return rows.filter(date=day)["symbol"].sort().to_list()
+
+
+def test_the_same_files_bring_the_funds_from_their_first_day_under_their_older_symbol(
+    site, stored_rows
+):
+    lines = [
+        _line_of("PETR4", LAST_DAY_OF_YAHOO, SHARE_CODE),
+        _line_of("BOVA11", LAST_DAY_OF_YAHOO, FUND_CODE),
+        _line_of("PETR4", FIRST_DAY_OF_FUNDS, SHARE_CODE),
+        _line_of("BOVA11", FIRST_DAY_OF_FUNDS, FUND_CODE),
+        _line_of("SPXI11", FIRST_DAY_OF_FUNDS, FUND_CODE),
+        # Another fund with the same code, and the code of another market segment.
+        _line_of("OTHR11", FIRST_DAY_OF_FUNDS, FUND_CODE),
+        _line_of("IVVB11", FIRST_DAY_OF_FUNDS, "96"),
+    ]
+    site.answers = {FILES[2]: [(200, _zip_of("".join(lines)))]}
+    _collect()
+
+    assert site.asked == FILES
+    assert _stored_symbols(stored_rows(), LAST_DAY_OF_YAHOO) == ["PETR4"]
+    assert _stored_symbols(stored_rows(), FIRST_DAY_OF_FUNDS) == ["BOVA11.SA", "PETR4", "SPXI11.SA"]
+
+
+def test_a_day_of_a_fund_that_leaves_the_file_stays_and_is_reported(site, stored_rows, not_sent):
+    share = _line_of("PETR4", FIRST_DAY_OF_FUNDS, SHARE_CODE)
+    fund = _line_of("BOVA11", FIRST_DAY_OF_FUNDS, FUND_CODE)
+    site.answers = {FILES[2]: [(200, _zip_of(share + fund)), (200, _zip_of(share))]}
+    _collect()
+    assert not_sent[-1] == []
+    _collect()
+    assert not_sent[-1] == [FIRST_DAY_OF_FUNDS]
+    assert _stored_symbols(stored_rows(), FIRST_DAY_OF_FUNDS) == ["BOVA11.SA", "PETR4"]
