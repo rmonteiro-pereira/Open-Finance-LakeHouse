@@ -58,7 +58,8 @@ export function ThreeCurves({ curves, wanted, onWant }: ThreeCurvesProps) {
     const isMissing = missingRealReason !== null && curve !== "nominal";
     return {
       value: curve,
-      label: isMissing ? `${CURVE_LABELS[curve]} · sem dado` : CURVE_LABELS[curve],
+      label: CURVE_LABELS[curve],
+      note: isMissing ? " · sem dado" : undefined,
       pressed: position >= 0,
       sample: <LineSwatch {...curveStyle(curve, position < 0 ? index : position).swatch} />,
       disabled: isMissing,

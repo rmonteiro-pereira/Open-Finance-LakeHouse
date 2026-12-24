@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CalculationNotes } from "./calculation-notes";
 import { RateNumbers } from "./rate-numbers";
 import { RateScreen } from "./rate-screen";
+import { CurveText } from "./rate-text";
 
 const render = (component, props, ...children) => renderToStaticMarkup(createElement(component, props, ...children));
 const visibleText = (html) => html.replace(/<[^>]+>/g, "");
@@ -31,6 +32,11 @@ test("a count of basis points keeps its punctuation on the same line", () => {
   const html = render(RateScreen, { current: "titulos", closing: "", reading: "A maior queda foi de 136 pontos-base. A menor, de 1 ponto-base; sem dado." });
   expect(html).toContain('136 <span class="atomic">pontos-base.</span> A menor');
   expect(html).toContain('1 <span class="atomic">ponto-base;</span> sem dado');
+});
+
+test("the curve page keeps the words whole without their punctuation", () => {
+  const html = render(CurveText, {}, "Queda de 136 pontos-base. De 1 ponto-base em 18/12/26, sem dado.");
+  expect(html).toBe('Queda de 136 <span class="atomic">pontos-base</span>. De 1 <span class="atomic">ponto-base</span> em <span class="atomic">18/12/26</span>, sem dado.');
 });
 
 test("each number shows its name, value, change and note, and a missing one shows its reason", () => {

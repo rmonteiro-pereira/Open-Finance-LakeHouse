@@ -1,6 +1,6 @@
 import { expect, mock } from "bun:test";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { htmlWithWholeTexts } from "./whole-texts.mjs";
 
 mock.module("next/cache", () => ({ cacheLife() {} }));
 mock.module("next/navigation", () => ({ usePathname: () => "/renda-fixa/curva", useRouter: () => ({ push() {} }) }));
@@ -21,7 +21,7 @@ mock.module("../components/chart", () => ({
     bars.push(props);
     return createElement("div", { className: "plot" });
   },
-  DecisionKey: ({ children }) => createElement("p", { className: "decision-key" }, children),
+  DecisionKey: ({ sample, opening }) => createElement("p", { className: "decision-key" }, sample, opening),
 }));
 
 const DAYS = ["2026-11-18", "2026-12-11", "2026-12-17", "2026-12-18"];
@@ -103,7 +103,7 @@ async function resolved(node) {
 async function open(query = {}) {
   charts.length = 0;
   bars.length = 0;
-  const html = renderToStaticMarkup(await resolved(await route({ searchParams: Promise.resolve(query) })));
+  const html = htmlWithWholeTexts(await resolved(await route({ searchParams: Promise.resolve(query) })), "alone");
   // Every state names its source, because the footer credits the one that the page names.
   expect(html).toMatch(/class="curve-screen curve-page" data-source="(di|tesouro)" aria-busy="(true|false)"/);
   return { html, text: html.replace(/<[^>]+>/g, "") };

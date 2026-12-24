@@ -15,7 +15,7 @@ export function HistorySummary({ id, items, emptyText }: HistorySummaryProps) {
       {items.length
         ? items.map(({ label, value, unit, date }) => (
             <span key={label}>
-              <RateText>{label}</RateText>{" "}
+              <RateText>{`${label} `}</RateText>
               <b>
                 <RateText>{value}</RateText>
               </b>

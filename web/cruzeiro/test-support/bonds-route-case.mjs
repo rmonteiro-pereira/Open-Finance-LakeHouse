@@ -1,6 +1,6 @@
 import { expect, mock } from "bun:test";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { htmlWithWholeTexts } from "./whole-texts.mjs";
 
 mock.module("next/cache", () => ({ cacheLife() {} }));
 mock.module("next/navigation", () => ({ usePathname: () => "/renda-fixa/titulos", useRouter: () => ({ push() {} }) }));
@@ -69,10 +69,10 @@ async function resolved(node) {
   // Children written one by one need no key, so they are passed one by one again.
   return Array.isArray(props.children) ? createElement(node.type, props, ...props.children) : createElement(node.type, props);
 }
-async function open(query = {}) {
+async function open(query = {}, wholeWords = "withPunctuation") {
   charts.length = 0;
   const page = await resolved(await route({ searchParams: Promise.resolve(query) }));
-  const html = renderToStaticMarkup(page);
+  const html = htmlWithWholeTexts(page, wholeWords);
   return { page, html, text: html.replace(/<[^>]+>/g, "") };
 }
 
@@ -108,7 +108,7 @@ expect(unreadable.text).toContain("Selic meta: sem dado. As decisões do Copom n
 expect(unreadable.text).toContain("Todos os títulos do dia · 8");
 expect((await open()).text).toContain("As decisões do Copom não estão disponíveis agora.");
 expect(charts[1].annotations.decisions.marks).toEqual([]);
-expect((await open({ type: "selic", day: "2020-01-04" })).text).toContain("As decisões do Copom não estão disponíveis agora.");
+expect((await open({ type: "selic", day: "2020-01-04" }, "none")).text).toContain("As decisões do Copom não estão disponíveis agora.");
 // Without the meeting dates the known rate stays, with a warning that it may be outdated.
 copom = { decisions: [decision], meetingDates: null };
 expect((await open({ type: "selic" })).text).toContain("Selic meta: 13,75% desde 17/12/2026, objetivo do Copom para a taxa básica. Não foi possível verificar agora se há uma decisão mais recente.");
@@ -140,7 +140,7 @@ expect(missingType.html).not.toContain('id="bond-sheet"');
 
 const closed = await open({ day: "2026-12-20" });
 expect(closed.text).toContain("Sem cotação em 20/12/2026. Mostramos o dia anterior com dado: 18/12/2026.");
-const early = await open({ day: "2020-01-04" });
+const early = await open({ day: "2020-01-04" }, "none");
 expect(early.text).toContain("Sem dado em 04/01/2020. Os dados começam em 18/11/2026.");
 expect(early.text).toContain("Ir para o primeiro dia");
 expect(early.html).not.toContain('id="title-results"');

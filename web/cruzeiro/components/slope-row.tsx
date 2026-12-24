@@ -8,7 +8,7 @@ import { useHeightBesideSlopes } from "./curve-card-heights";
 import { curveChartMeasures, curveDateAxis } from "./curve-chart-measures";
 import { EmptyPlot } from "./empty-plot";
 import { MAIN_LINE_WIDTH, rateLineStyle } from "./rate-line-styles";
-import { RateText } from "./rate-text";
+import { CurveText } from "./rate-text";
 
 const DATE_AXIS = curveDateAxis(43);
 /** A longer history has more to show, so its chart is taller. */
@@ -45,15 +45,10 @@ export function SlopeRow({ slopesCard, summary, history, isLongHistory, decision
         <h2>Histórico da inclinação</h2>
         {summary}
         {isDrawn ? <Chart title="Inclinação por dia" lines={lines} annotations={annotations} measures={measures} dateAxis={DATE_AXIS} legend={false} minusSign /> : <EmptyPlot reason={emptyReason} />}
-        {isDrawn && (decisions.length > 0 || !decisionNote) && (
-          <DecisionKey>
-            <span className="inversion-key" aria-hidden="true" />
-            curva invertida.{" "}
-          </DecisionKey>
-        )}
+        {isDrawn && (decisions.length > 0 || !decisionNote) && <DecisionKey sample={<span className="inversion-key" aria-hidden="true" />} opening="curva invertida. " Text={CurveText} />}
         {isDrawn && decisionNote && (
           <p className="meta">
-            <RateText>{decisionNote}</RateText>
+            <CurveText>{decisionNote}</CurveText>
           </p>
         )}
       </section>

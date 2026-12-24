@@ -1,14 +1,15 @@
 import { Fragment, type ReactNode } from "react";
 
-const UNBREAKABLE_WORDS = /(pontos?-base[.,;:]?|\d{2}\/\d{2}\/(?:\d{4}|\d{2}))/;
+const DATE = String.raw`\d{2}\/\d{2}\/(?:\d{4}|\d{2})`;
+const WHOLE_WORDS = new RegExp(String.raw`(pontos?-base[.,;:]?|${DATE})`);
+const CURVE_WHOLE_WORDS = new RegExp(`(pontos?-base|${DATE})`);
 
-/** Text of a rate page in which a date or "pontos-base", with the punctuation after it, never splits across two lines. Content that is not text passes unchanged. */
-export function RateText({ children }: { children: ReactNode }) {
-  if (typeof children !== "string") return children;
-  return children.split(UNBREAKABLE_WORDS).map((part, index) => {
-    // Splitting by a group leaves the matched words at the odd positions.
-    const isUnbreakable = index % 2 === 1;
-    return isUnbreakable ? (
+/** Splitting by a group leaves the matched words at the odd positions. */
+function withWholeWords(content: ReactNode, words: RegExp): ReactNode {
+  if (typeof content !== "string") return content;
+  return content.split(words).map((part, index) => {
+    const isWhole = index % 2 === 1;
+    return isWhole ? (
       <span className="atomic" key={index}>
         {part}
       </span>
@@ -16,4 +17,18 @@ export function RateText({ children }: { children: ReactNode }) {
       <Fragment key={index}>{part}</Fragment>
     );
   });
+}
+
+/**
+ * Text of a rate page in which a date or "pontos-base", with the punctuation after it, never splits across two lines.
+ * Give it a sentence as one string: a browser places the letters of each piece of text separately, so more pieces move the words.
+ * Content that is not text passes unchanged.
+ */
+export function RateText({ children }: { children: ReactNode }) {
+  return withWholeWords(children, WHOLE_WORDS);
+}
+
+/** The same for the curve page, whose approved line breaks leave the punctuation outside the words kept whole. */
+export function CurveText({ children }: { children: ReactNode }) {
+  return withWholeWords(children, CURVE_WHOLE_WORDS);
 }

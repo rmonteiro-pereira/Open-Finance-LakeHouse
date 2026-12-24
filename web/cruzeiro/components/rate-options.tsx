@@ -1,6 +1,7 @@
 "use client";
 
 import { field as readField } from "../domain/query";
+import { RateText } from "./rate-text";
 import { useUrlField } from "./url-controls";
 
 /** One option of a row of buttons: address value, visible text and, for a short text, the name a screen reader says. */
@@ -37,7 +38,7 @@ export function RateOptions<Value extends string>({ field, label, value, options
     <div className="options" id={id} role="group" aria-label={label}>
       {options.map(([key, text, spokenName]) => (
         <button type="button" key={key} aria-pressed={key === value} aria-label={spokenName} onClick={() => choose(key)}>
-          {text}
+          <RateText>{text}</RateText>
         </button>
       ))}
     </div>

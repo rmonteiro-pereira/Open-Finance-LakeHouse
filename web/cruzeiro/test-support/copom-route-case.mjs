@@ -1,8 +1,8 @@
 // Every state of the Copom page, on made-up expectations.
 import { expect, mock } from "bun:test";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { copomDay, decision, forecast, outlook, price, pricedOutlook, UNPUBLISHED } from "./copom-days.mjs";
+import { htmlWithWholeTexts } from "./whole-texts.mjs";
 
 mock.module("next/cache", () => ({ cacheLife() {} }));
 mock.module("next/navigation", () => ({ usePathname: () => "/renda-fixa/copom", useRouter: () => ({ push() {} }) }));
@@ -106,10 +106,10 @@ async function resolved(node) {
   // Children written one by one need no key, so they are passed one by one again.
   return Array.isArray(props.children) ? createElement(node.type, props, ...props.children) : createElement(node.type, props);
 }
-async function open(query = {}) {
+async function open(query = {}, wholeWords = "withPunctuation") {
   for (const list of [charts, daysAsked, meetingsAsked]) list.length = 0;
   const page = await resolved(await route({ searchParams: Promise.resolve(query) }));
-  const html = renderToStaticMarkup(page);
+  const html = htmlWithWholeTexts(page, wholeWords);
   // The outermost part of a page with a day holds its canonical address. A state without results wraps it in a component of its own.
   const outermost = page.props.query ? page : page.type(page.props);
   return { html, text: html.replace(/<[^>]+>/g, ""), address: outermost.props.query };
@@ -143,7 +143,7 @@ expect(path.annotations).toMatchObject({ chosenPosition: "R8/2031", dayMark: { d
 expect(opening.text).toContain("a estimativa por reunião inclui prêmio de risco");
 expect(opening.text).toContain("Entre duas decisões: a mediana do Focus caiu no meio");
 expect(opening.text).toContain("Em 2032, sem data de reunião divulgada: o DI fica sem dado.");
-expect(opening.html).toContain('aria-pressed="true">10/12/2031');
+expect(opening.html).toContain('aria-pressed="true"><span class="atomic">10/12/2031</span>');
 expect(opening.text).toContain("12 contratos em 20/12/30. Soma 99,0%.");
 expect(opening.html).toContain('data-chance="9"');
 expect(opening.text).toContain("Outras decisões");
@@ -229,7 +229,7 @@ lost = nothingLost;
 const closed = await open({ day: "2030-12-15" });
 expect(closed.text).toContain("Sem pregão em 15/12/2030. Mostramos o último dia disponível: 13/12/2030.");
 
-const early = await open({ day: "2020-01-04", pinned: "2030-11-22" });
+const early = await open({ day: "2020-01-04", pinned: "2030-11-22" }, "none");
 expectOneSetOfControls(early.html);
 expect(early.text).toContain("Escolha um dia com dados publicados.");
 expect(early.text).toContain("Sem dado em 04/01/2020. Focus começa em 25/04/2030; DI e opções começam em 02/05/2030.");
@@ -250,7 +250,7 @@ expect(creditedSource(loading.html)).toBeUndefined();
 const lastDay = TRADE_DAYS.at(-1);
 lost = { ...nothingLost, focus: [lastDay], b3: [lastDay] };
 for (const view of ["one", "many"]) {
-  const broken = await open({ view, pinned: "2030-11-22" });
+  const broken = await open({ view, pinned: "2030-11-22" }, "none");
   expectOneSetOfControls(broken.html);
   expect(broken.text).toContain("Não foi possível ler agora as previsões de 20/12/2030.");
   expect(broken.text).toContain("Tente de novo em alguns minutos ou escolha outro dia.");
@@ -300,7 +300,7 @@ expect(openData.text).not.toContain("uso não comercial; dados apenas na tela");
 expect(effectiveReads).toBe(readsBefore);
 expect(lineNames(chartNamed("Selic em degraus"))).toEqual(["Focus", "DI (estimativa)", "Selic decidida"]);
 expect((await open({ day: "2030-12-12" })).text).toContain("Sem pesquisa publicada em 12/12/2030. Mostramos a publicação anterior: 09/12/2030.");
-expect((await open({ day: "2020-01-04" })).text).toContain("A primeira pesquisa do Focus saiu em 29/04/2030.");
+expect((await open({ day: "2020-01-04" }, "none")).text).toContain("A primeira pesquisa do Focus saiu em 29/04/2030.");
 expect((await open({ view: "many", kind: "di" })).text).toContain("Sem dado: nenhuma das datas tem previsão do DI (estimativa).");
 
 // Without B3's rows the same rule holds: after the meeting the Selic is not known until its rate arrives, and on the day of the meeting the old one is in force.

@@ -187,14 +187,14 @@ type WithoutResultsProps = {
   empty?: ReactNode;
 };
 
-/** A day that has nothing to show. The controls stay where they are on every other day, so the reader can choose another one and keeps the keyboard focus. */
+/** A day that has nothing to show. Its approved screen lets words split across two lines, so its texts do without `RateText`, and the line under the title is a node, which the frame leaves as it is. The controls stay where they are on every other day, so the reader can choose another one and keeps the keyboard focus. */
 function WithoutResults({ release, selection, choices, pinned, closing, reading, empty }: WithoutResultsProps) {
   return (
     <UrlState query={copomPageQuery(selection, pinned, choices)}>
       <DayState selection={selection} notice="">
-        <RateScreen current="copom" source={creditedSource(release)} closing={closing} reading={reading}>
+        <RateScreen current="copom" source={creditedSource(release)} closing={<>{closing}</>} reading={reading}>
           {null}
-          <Units />
+          <p className="meta units">{UNITS_NOTE}</p>
           <div>
             <CopomMain controls={<Controls choices={choices} />} empty={empty} />
           </div>

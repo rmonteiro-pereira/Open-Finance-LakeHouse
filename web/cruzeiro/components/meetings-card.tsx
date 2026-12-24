@@ -47,7 +47,7 @@ function MeetingCell({ row, isChosen }: { row: MeetingRow; isChosen: boolean }) 
   return (
     <td role="rowheader">
       <MeetingButton meeting={row.key} isChosen={isChosen}>
-        {row.name}
+        <RateText>{row.name}</RateText>
         <small className="mobile-cell">{row.decision}</small>
       </MeetingButton>
     </td>
@@ -84,7 +84,9 @@ function DayHeaders({ days }: { days: string[] }) {
       <tr role="row">
         <HeaderCell>Reunião</HeaderCell>
         {days.map((day) => (
-          <HeaderCell key={day}>{shortDateLabel(day)}</HeaderCell>
+          <HeaderCell key={day}>
+            <RateText>{shortDateLabel(day)}</RateText>
+          </HeaderCell>
         ))}
       </tr>
     </thead>

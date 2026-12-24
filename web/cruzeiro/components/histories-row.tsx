@@ -14,6 +14,7 @@ import { curveChartMeasures, curveDateAxis } from "./curve-chart-measures";
 import { EmptyPlot } from "./empty-plot";
 import { LineSwatch } from "./line-swatch";
 import { MAIN_LINE_WIDTH, rateLineStyle } from "./rate-line-styles";
+import { CurveText } from "./rate-text";
 
 const DATE_AXIS = curveDateAxis(22);
 
@@ -78,12 +79,12 @@ function ForwardLegend({ day, earlierDay, earlierSteps, selicTarget }: ForwardRa
     <div id="forward-legend" className="legend">
       <span>
         <LineSwatch {...FORWARD_LINES.chosen} />
-        {shortDateLabel(day)}
+        <CurveText>{shortDateLabel(day)}</CurveText>
       </span>
       {earlierDay && earlierSteps.length > 0 && (
         <span>
           <LineSwatch {...FORWARD_LINES.earlier} />
-          {shortDateLabel(earlierDay)}
+          <CurveText>{shortDateLabel(earlierDay)}</CurveText>
         </span>
       )}
       {selicTarget !== null && (

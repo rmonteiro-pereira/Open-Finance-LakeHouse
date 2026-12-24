@@ -154,13 +154,11 @@ export function DayNotice() {
 }
 
 /** Takes the place of the results on a day before the first published one. */
-export function EmptyDay({ reason }: { reason: string }) {
+export function EmptyDay({ reason }: { reason: ReactNode }) {
   const { selection, goTo } = useDayState();
   return (
     <div id="empty">
-      <p>
-        <RateText>{reason}</RateText>
-      </p>
+      <p>{reason}</p>
       <button type="button" onClick={() => goTo(selection.first)}>
         Ir para o primeiro dia
       </button>

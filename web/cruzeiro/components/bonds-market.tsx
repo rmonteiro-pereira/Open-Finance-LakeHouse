@@ -71,10 +71,7 @@ function MaturityCard({ bonds, chosenKey, earlierDay, tableCard, onPoint, onChoo
     return [{ key: "bond_maturities", name: "Taxas por vencimento", unit: "percent", points: [], hideStroke: true, hideEndDot: true, dots }];
   }, [bonds]);
   const annotations = useMemo((): ChartAnnotations => ({ dotSpacing: 14, chosenDot: chosenKey, endLabels: { placement: "chosenDot" } }), [chosenKey]);
-  const measures = useMemo(
-    (): ChartMeasures => ({ ...rateChartMeasures(height, { top: 38, right: 20, bottom: 48, left: 46 }), mediumHeight: STACKED_PLOT_HEIGHT }),
-    [height],
-  );
+  const measures = useMemo((): ChartMeasures => ({ ...rateChartMeasures(height, { top: 38, right: 20, bottom: 48, left: 46 }), mediumHeight: STACKED_PLOT_HEIGHT }), [height]);
   return (
     <section className="card" id="maturity-card" ref={card}>
       <h2>Taxa por vencimento</h2>
@@ -117,7 +114,9 @@ type RateTableProps = { bonds: BondChange[]; chosenKey?: string; pointedKey: str
 function RateTable({ bonds, chosenKey, pointedKey, onChoose }: RateTableProps) {
   return (
     <table className="title-grid grid" aria-labelledby="title-table-heading">
-      <caption>Taxas em % ao ano. Variação da venda em pontos-base.</caption>
+      <caption>
+        <RateText>Taxas em % ao ano. Variação da venda em pontos-base.</RateText>
+      </caption>
       <thead>
         <tr>
           <th scope="col">Título / vencimento</th>
@@ -177,11 +176,7 @@ export function BondsMarket({ bonds, chosenKey, earlierDay, reasons }: BondsMark
       <section className="card" id="title-table-card" ref={tableCard}>
         <h2 id="title-table-heading">Quanto paga cada título</h2>
         <div id="title-table">
-          {bonds.length ? (
-            <RateTable bonds={bonds} chosenKey={chosenKey} pointedKey={pointedKey} onChoose={choose} />
-          ) : (
-            <p className="meta">Sem dado: nenhum título deste tipo neste dia.</p>
-          )}
+          {bonds.length ? <RateTable bonds={bonds} chosenKey={chosenKey} pointedKey={pointedKey} onChoose={choose} /> : <p className="meta">Sem dado: nenhum título deste tipo neste dia.</p>}
         </div>
         <p className="meta" id="missing-reasons">
           {reasons && <RateText>{reasons}</RateText>}

@@ -5,6 +5,7 @@ import { COMPARISON_DISTANCES, MAX_COMPARED_DAYS, type ComparisonDistance } from
 import { LineSwatch } from "./line-swatch";
 import { UnpinDayButton } from "./pinned-days";
 import { COMPARED_LINE_WIDTH, MAIN_LINE_WIDTH, rateLineStyle } from "./rate-line-styles";
+import { CurveText } from "./rate-text";
 import { UrlToggleChips, type ToggleChip } from "./toggle-chips";
 
 /** A distance and the published day it leads to, which is absent before the first day of the source. */
@@ -52,7 +53,9 @@ export function CurveDateControls({ days, distances, pinned, className = "" }: C
         <UnpinDayButton key={day} day={day} pressed>
           {swatch(day, MAX_COMPARED_DAYS - 1)}
           Fixada · Tirar
-          <time dateTime={day}>{shortDateLabel(day)}</time>
+          <time dateTime={day}>
+            <CurveText>{shortDateLabel(day)}</CurveText>
+          </time>
         </UnpinDayButton>
       ))}
     </div>

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { RateText } from "./rate-text";
+import { CurveText } from "./rate-text";
 
 type CurveCardProps = {
   /** The title, the chart and what turns its lines on and off. Without it there is no card, only the controls and what is under them. */
@@ -40,7 +40,7 @@ export function CurveCardChart({ title, toolbar, dateControls, missing, children
   return (
     <>
       <h2>
-        <RateText>{title}</RateText>
+        <CurveText>{title}</CurveText>
       </h2>
       <div id="curve-toolbar">{toolbar}</div>
       {dateControls && (
@@ -50,7 +50,7 @@ export function CurveCardChart({ title, toolbar, dateControls, missing, children
       )}
       {missing && (
         <p className="meta" role="status">
-          <RateText>{missing}</RateText>
+          <CurveText>{missing}</CurveText>
         </p>
       )}
       {children}

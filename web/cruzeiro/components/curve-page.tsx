@@ -25,7 +25,7 @@ import { HistoriesRow } from "./histories-row";
 import { HistorySummary } from "./history-summary";
 import { MaturityChoice } from "./maturity-choice";
 import { RateScreen } from "./rate-screen";
-import { RateText } from "./rate-text";
+import { CurveText } from "./rate-text";
 import { SlopeRow } from "./slope-row";
 import { SlopesCard } from "./slopes-card";
 import { UrlState } from "./url-controls";
@@ -72,7 +72,7 @@ function CurveFrame({ selection, choices, pinned, chosenKey, notice, closing, re
   return (
     <UrlState query={curvePageQuery(selection, pinned, choices, chosenKey)}>
       <DayState selection={selection} notice={notice}>
-        <RateScreen current="curva" source={choices.source} closing={closing} reading={reading}>
+        <RateScreen current="curva" source={choices.source} closing={closing} reading={<CurveText>{reading}</CurveText>}>
           {figures && <CurveNumbers figures={figures} />}
           <CurveControls {...controls} place="wide" />
           {selection && <DayNotice />}
@@ -106,7 +106,7 @@ function MissingSource({ choices, hasFailed, selection }: MissingSourceProps) {
 function CurveBeforeFirstDay({ selection, choices, pinned }: { selection: DaySelection; choices: CurveChoices; pinned: string[] }) {
   const requested = dateLabel(selection.requested);
   const { name } = SOURCE_TEXTS[choices.source];
-  const reason = <EmptyDay reason={`Sem dado de ${name} em ${requested}. Os dados desta fonte começam em ${dateLabel(selection.first)}.`} />;
+  const reason = <CurveText>{`Sem dado de ${name} em ${requested}. Os dados desta fonte começam em ${dateLabel(selection.first)}.`}</CurveText>;
   return (
     <CurveFrame
       selection={selection}
@@ -117,7 +117,7 @@ function CurveBeforeFirstDay({ selection, choices, pinned }: { selection: DaySel
       closing={`${name}: sem taxas publicadas em ${requested}.`}
       reading="Escolha um dia com taxas publicadas."
       figures={curveFigures({}, null)}
-      shown={{ view: "none", reason }}
+      shown={{ view: "none", reason: <EmptyDay reason={reason} /> }}
     />
   );
 }
@@ -163,7 +163,7 @@ function Histories({ release, choices, day, dayBefore, points, chosen, quotes, m
       emptyReason={curve === "nominal" ? null : missingRealReason}
       forwardCaption={`O juro embutido de um vencimento ao seguinte, em % ao ano.${SOURCE_TEXTS[source].forwardNote}`}
       forwards={{ day: day.day, steps: forwardSteps(day), earlierDay: earlier?.day, earlierSteps: earlierForwardSteps(day, earlier), selicTarget: selic.decision?.selic_target ?? null }}
-      selicNote={<RateText>{selicTargetSentence(selic)}</RateText>}
+      selicNote={<CurveText>{selicTargetSentence(selic)}</CurveText>}
     />
   );
 }

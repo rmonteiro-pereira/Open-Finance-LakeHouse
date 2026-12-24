@@ -5,6 +5,7 @@ import { dateLabel, shortDateLabel } from "../domain/numbers";
 import { MAX_COMPARED_DAYS } from "../domain/rate-page-query";
 import { LineSwatch } from "./line-swatch";
 import { LineLimitNote, PinDayButton, UnpinDayButton } from "./pinned-days";
+import { RateText } from "./rate-text";
 import { comparedDayStyle } from "./selic-path-chart";
 import { UrlToggleChips, type ToggleChip } from "./toggle-chips";
 
@@ -37,7 +38,7 @@ export function ComparedDaysChips({ days, distances, pinned }: ComparedDaysChips
     <UrlToggleChips field="compare" label="Datas" id="copom-date-controls" chips={[chosenDay, ...chips]}>
       {pinned.map((day) => (
         <UnpinDayButton key={day} day={day}>
-          {`${shortDateLabel(day)} · Tirar`}
+          <RateText>{`${shortDateLabel(day)} · Tirar`}</RateText>
         </UnpinDayButton>
       ))}
       <PinDayButton day={days[0]} pinned={pinned} comparedCount={days.length} />

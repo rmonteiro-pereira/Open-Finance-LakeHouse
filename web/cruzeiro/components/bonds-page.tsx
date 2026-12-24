@@ -62,7 +62,9 @@ function BondsControls({ choices, earlierDay, note }: { choices: BondsChoices; e
         <div className="control" id="compare-control">
           <span>Comparar com</span>
           <RateOptions id="comparisons" field="distance" label="Comparar com" value={choices.distance} options={COMPARISON_DISTANCES} />
-          <span id="comparison-date">{earlierDay ? dateLabel(earlierDay) : "sem dado: antes do primeiro dia"}</span>
+          <span id="comparison-date">
+            <RateText>{earlierDay ? dateLabel(earlierDay) : "sem dado: antes do primeiro dia"}</RateText>
+          </span>
         </div>
       </div>
       <p className="meta" id="type-note">
@@ -89,7 +91,7 @@ type BondsWithoutResultsProps = {
   copom: CopomDecisions;
   /** The bonds that stay in the address for the next day. A day before the first quote keeps none. */
   requested?: { chosen: TreasuryBond | null; others: TreasuryBond[] };
-  closing: string;
+  closing: ReactNode;
   reading: string;
   /** Takes the place of the results. */
   empty?: ReactNode;
@@ -109,13 +111,12 @@ function BondsWithoutResults({ selection, choices, earlierDay, copom, requested,
   );
 }
 
-/** A day before the first quote. */
+/** A day before the first quote. Its approved screen lets a date split across two lines, so the line under the title is a node, which the frame leaves as it is. */
 function BondsBeforeFirstDay({ selection, choices, copom }: { selection: DaySelection; choices: BondsChoices; copom: CopomDecisions }) {
   const requested = dateLabel(selection.requested);
-  const empty = <EmptyDay reason={`Sem dado em ${requested}. Os dados começam em ${dateLabel(selection.first)}.`} />;
-  return (
-    <BondsWithoutResults selection={selection} choices={choices} copom={copom} closing={`Tesouro Direto: sem dado em ${requested}.`} reading="Escolha um dia com taxas publicadas." empty={empty} />
-  );
+  const closing = <>{`Tesouro Direto: sem dado em ${requested}.`}</>;
+  const reason = `Sem dado em ${requested}. Os dados começam em ${dateLabel(selection.first)}.`;
+  return <BondsWithoutResults selection={selection} choices={choices} copom={copom} closing={closing} reading="Escolha um dia com taxas publicadas." empty={<EmptyDay reason={reason} />} />;
 }
 
 /** Both days with their bonds. The bonds without quotes come from their histories, so the page can go on without them. */

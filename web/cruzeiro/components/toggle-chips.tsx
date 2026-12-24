@@ -3,12 +3,15 @@
 import type { ReactNode } from "react";
 import { toggledChoice } from "../domain/rate-page-query";
 import { shortDateLabel } from "../domain/numbers";
+import { RateText } from "./rate-text";
 import { useUrlField } from "./url-controls";
 
 /** A chip that turns one line of a chart on or off. */
 export type ToggleChip = {
   value: string;
   label: string;
+  /** Written right after the label. */
+  note?: string;
   pressed: boolean;
   /** The line's sample, or another mark that stands for it on the chart. */
   sample?: ReactNode;
@@ -46,8 +49,13 @@ export function ToggleChips({ label, chips, id, children, onToggle }: ChipGroupP
           onClick={chip.fixed ? undefined : () => onToggle(chip.value)}
         >
           {chip.sample}
-          {chip.label}
-          {chip.day && <time dateTime={chip.day}>{shortDateLabel(chip.day)}</time>}
+          <RateText>{chip.label}</RateText>
+          {chip.note}
+          {chip.day && (
+            <time dateTime={chip.day}>
+              <RateText>{shortDateLabel(chip.day)}</RateText>
+            </time>
+          )}
         </button>
       ))}
       {children}

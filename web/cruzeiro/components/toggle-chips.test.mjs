@@ -39,11 +39,11 @@ test("a chip shows its sample, label and short date", () => {
   const sample = h(LineSwatch, { color: "--d-c2", dash: "8 4", width: 2 });
   const html = renderAtAddress(h(ToggleChips, { label: "Curvas", onToggle: () => {}, chips: [{ ...chips[1], sample }] }));
   expect(html).toContain('stroke="var(--d-c2)" stroke-width="2" stroke-dasharray="8 4"');
-  expect(html).toContain('</svg>1 semana<time dateTime="2026-12-11">11/12/26</time></button>');
+  expect(html).toContain('</svg>1 semana<time dateTime="2026-12-11"><span class="atomic">11/12/26</span></time></button>');
 });
 
-test("a line without data is disabled and says so in its label", () => {
-  const html = renderAtAddress(h(ToggleChips, { label: "Curvas", onToggle: () => {}, chips: [{ value: "real", label: "Juro real · sem dado", pressed: false, disabled: true }] }));
+test("a line without data is disabled and says so after its label", () => {
+  const html = renderAtAddress(h(ToggleChips, { label: "Curvas", onToggle: () => {}, chips: [{ value: "real", label: "Juro real", note: " · sem dado", pressed: false, disabled: true }] }));
   expect(html).toContain('<button type="button" aria-pressed="false" disabled="">Juro real · sem dado</button>');
 });
 
@@ -93,7 +93,7 @@ test("another source takes the fields of the old one out of the address", () => 
 
 test("the main day is announced as a chip that cannot be turned off", () => {
   const html = renderAtAddress(h(ToggleChips, { label: "Datas", chips: chips.slice(0, 1), onToggle: () => {} }));
-  expect(html).toContain('aria-pressed="true" aria-label="Data principal: 18/12/2026" aria-disabled="true">18/12/26</button>');
+  expect(html).toContain('aria-pressed="true" aria-label="Data principal: 18/12/2026" aria-disabled="true"><span class="atomic">18/12/26</span></button>');
 });
 
 test("a day is pinned on top of the others and never on a full chart", () => {

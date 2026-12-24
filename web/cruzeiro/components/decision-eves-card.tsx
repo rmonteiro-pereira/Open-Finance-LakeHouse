@@ -37,7 +37,9 @@ export function DecisionEvesCard({ eves, unavailable, hasOptionsRelease }: Decis
         <tbody>
           {eves.map((eve) => (
             <tr key={eve.meeting}>
-              <td role="rowheader">{shortDateLabel(eve.date)}</td>
+              <td role="rowheader">
+                <RateText>{shortDateLabel(eve.date)}</RateText>
+              </td>
               <td>{wholeText(takenDecisionText(eve.change))}</td>
               <td>{number(eve.target)}</td>
               <td>

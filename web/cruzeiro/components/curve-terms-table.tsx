@@ -1,6 +1,6 @@
 import { basisPointChange, rateText, shortDateLabel, signedPoints } from "../domain/numbers";
 import { CURVE_NAMES, termRate, type CurveDay, type CurveName, type CurveTerm } from "../domain/rate-curve";
-import { RateText } from "./rate-text";
+import { CurveText } from "./rate-text";
 
 function TermCell({ term, curve, dayBefore }: { term: CurveTerm; curve: CurveName; dayBefore?: CurveDay }) {
   const rate = term[curve];
@@ -21,7 +21,7 @@ export function CurveTermsTable({ shown, dayBefore, missingReason }: { shown: Cu
     <section className="card">
       <h2 id="table-title">Taxas por prazo</h2>
       <p id="table-caption" className="meta">
-        <RateText>% ao ano. Abaixo da taxa, variação em 1 dia em pontos-base.</RateText>
+        <CurveText>% ao ano. Abaixo da taxa, variação em 1 dia em pontos-base.</CurveText>
       </p>
       <table id="curve-table" className="grid" data-mode="three" aria-labelledby="table-title" aria-describedby="table-caption">
         <thead>
@@ -40,8 +40,10 @@ export function CurveTermsTable({ shown, dayBefore, missingReason }: { shown: Cu
           {shown.terms.map((term) => (
             <tr key={term.years}>
               <td role="rowheader">
-                {term.years} {term.years === 1 ? "ano" : "anos"}
-                <small>{shortDateLabel(term.date)}</small>
+                {`${term.years} ${term.years === 1 ? "ano" : "anos"}`}
+                <small>
+                  <CurveText>{shortDateLabel(term.date)}</CurveText>
+                </small>
               </td>
               {CURVE_NAMES.map((curve) => (
                 <TermCell key={curve} term={term} curve={curve} dayBefore={dayBefore} />
@@ -52,7 +54,7 @@ export function CurveTermsTable({ shown, dayBefore, missingReason }: { shown: Cu
       </table>
       {hasMissingRates && (
         <p id="table-note" className="meta">
-          <RateText>{missingReason}</RateText>
+          <CurveText>{missingReason}</CurveText>
         </p>
       )}
     </section>

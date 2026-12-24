@@ -25,7 +25,7 @@ export function BondSheet({ bond, isUnread }: { bond: DayBond; isUnread: boolean
       <p className="meta" id="bond-link">
         {bond.isQuoted ? (
           <Link prefetch={false} href={treasuryBondPath(bond.key)}>
-            Vendas e recompras de {bond.name} na página do título
+            {`Vendas e recompras de ${bond.name} na página do título`}
           </Link>
         ) : (
           UNQUOTED_BOND_SOURCE
