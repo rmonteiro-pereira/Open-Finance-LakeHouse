@@ -42,7 +42,7 @@ export function meetingSummary({ days, median }: MeetingHistory): SummaryItem[] 
 export function meetingHistoryNote({ key, date }: CopomMeeting, name: string, unavailable: CopomSources): string {
   const range = unavailable.focus ? FOCUS_UNAVAILABLE : "Faixa: menor e maior resposta do Focus.";
   if (unavailable.b3) return `${name}. ${range} ${DI_UNAVAILABLE}`;
-  if (date) return `${name}. ${range} DI começa no primeiro pregão disponível; dias sem liquidez deixam espaços.`;
+  if (date) return `${name}. ${range} A estimativa pelo DI começa quando a data da reunião é anunciada; dias sem liquidez deixam espaços.`;
   const focus = unavailable.focus ? FOCUS_UNAVAILABLE : "O Focus é mostrado normalmente.";
   return `${name}. DI: sem dado, pois o calendário de reuniões de ${meetingPlace(key).year} não foi divulgado. ${focus}`;
 }

@@ -194,7 +194,7 @@ function LoadingMeetingHistories({ meetings }: { meetings: string[] }) {
         <LoadingBlock className="legend">
           <LineLegend entries={MEETING_LEGEND} Text={LoadingText} />
         </LoadingBlock>
-        <LoadingNote>08/12/2027. Faixa: menor e maior resposta do Focus. DI começa no primeiro pregão disponível; dias sem liquidez deixam espaços.</LoadingNote>
+        <LoadingNote>08/12/2027. Faixa: menor e maior resposta do Focus. A estimativa pelo DI começa quando a data da reunião é anunciada; dias sem liquidez deixam espaços.</LoadingNote>
         <LoadingPlot height={HISTORY_PLOT_HEIGHTS.wide} mediumHeight={HISTORY_PLOT_HEIGHTS.stacked} phoneHeight={HISTORY_PLOT_HEIGHTS.stacked} />
         <LoadingDecisionKey />
       </section>
