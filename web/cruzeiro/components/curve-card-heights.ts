@@ -46,10 +46,17 @@ export function useHeightBesideSlopes(row: RefObject<HTMLElement | null>, usual:
 /** The usual heights of the charts of the histories row, left and right. */
 export const HISTORY_PLOT_HEIGHTS = [260, 310] as const;
 
+/** The approved page takes the lower border of a card for free space, and gives it to the plot when the cards stand side by side. */
+const CARD_BORDER = 1;
+
+/** The heights of the two plots, from what each card needs for its texts. */
+export function balancedHistoryHeights(texts: Heights): Heights {
+  const tallest = Math.max(...texts.map((height, index) => height + HISTORY_PLOT_HEIGHTS[index]));
+  return texts.map((height) => Math.max(LEAST_HISTORY_PLOT, tallest - height + CARD_BORDER));
+}
+
 function measureHistories(left: Element, right: Element): Heights {
-  const texts = [textHeight(left), textHeight(right)];
-  const tallest = Math.max(texts[0] + HISTORY_PLOT_HEIGHTS[0], texts[1] + HISTORY_PLOT_HEIGHTS[1]);
-  return texts.map((height) => Math.max(LEAST_HISTORY_PLOT, tallest - height));
+  return balancedHistoryHeights([textHeight(left), textHeight(right)]);
 }
 
 /** The plot heights that make the two cards of the histories row end together. */
