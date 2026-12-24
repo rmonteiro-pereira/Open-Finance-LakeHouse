@@ -1,3 +1,4 @@
+import { encodeHistory } from "../domain/history-days";
 import type { ReactNode } from "react";
 import { getCopomDayAt, getCopomReleaseAt, getEffectiveSelicAt, getMeetingRecordAt, type CopomRelease } from "../../server/copom-expectations";
 import { copomSources, meetingName, meetingsAhead, surveyPublishedBy, yearEndMeeting, type CopomDay, type CopomMeeting } from "../domain/copom-day";
@@ -112,7 +113,7 @@ function Chances({ shown, chanceDay, meetings, chances }: CopomResults) {
         <ChanceHistoryCard
           chosen={chances.meeting}
           meetings={missingReason ? [] : priced}
-          history={chanceHistory(chances.record, shown.day)}
+          history={encodeHistory(chanceHistory(chances.record, shown.day))}
           missingReason={chances.record.unavailable.b3 ? OPTIONS_UNAVAILABLE : null}
         />
       )}
@@ -141,7 +142,7 @@ function MeetingHistories({ release, choices, shown, listed, chosen, chosenRecor
     <div className="copom-more">
       <MeetingHistoryCard
         header={header}
-        history={history}
+        history={encodeHistory(history)}
         note={meetingHistoryNote(chosen, meetingName(chosen), chosenRecord.unavailable)}
         decisions={decisionMarks(release.decisions, firstDay, day)}
         decisionNote={decisionCoverageNote(release.decisions, firstDay)}

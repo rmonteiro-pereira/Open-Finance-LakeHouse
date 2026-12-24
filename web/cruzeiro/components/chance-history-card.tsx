@@ -1,5 +1,7 @@
 "use client";
 
+import { decodeHistory, type EncodedHistory } from "../domain/history-days";
+
 import { useMemo } from "react";
 import { meetingName, type CopomMeeting } from "../domain/copom-day";
 import type { ChanceHistory } from "../domain/meeting-history";
@@ -33,16 +35,18 @@ const ANNOTATIONS: ChartAnnotations = { endLabels: { placement: "atEnds" }, name
 function ChanceChart({ history }: { history: ChanceHistory }) {
   const lines = useMemo(
     () =>
-      GROUPS.map(({ key, name, style }): ChartLine => ({
-        key,
-        name,
-        unit: "percent",
-        valueDigits: 1,
-        points: dailyPoints({ days: history.days, values: history[key] }),
-        ...style.line,
-        sharp: true,
-        hideEndDot: true,
-      })),
+      GROUPS.map(
+        ({ key, name, style }): ChartLine => ({
+          key,
+          name,
+          unit: "percent",
+          valueDigits: 1,
+          points: dailyPoints({ days: history.days, values: history[key] }),
+          ...style.line,
+          sharp: true,
+          hideEndDot: true,
+        }),
+      ),
     [history],
   );
   return <Chart title="Chance por dia" lines={lines} annotations={ANNOTATIONS} measures={MEASURES} phoneMeasures={PHONE_MEASURES} dateAxis={COPOM_DATE_AXIS} legend={false} minusSign />;
@@ -52,13 +56,14 @@ type ChanceHistoryCardProps = {
   chosen: CopomMeeting;
   /** The meetings to choose from. Empty on a day without options. */
   meetings: CopomMeeting[];
-  history: ChanceHistory;
+  history: EncodedHistory<ChanceHistory>;
   /** Why the days could not be read, or null. */
   missingReason: string | null;
 };
 
 /** How the chances of one meeting moved from day to day. */
-export function ChanceHistoryCard({ chosen, meetings, history, missingReason }: ChanceHistoryCardProps) {
+export function ChanceHistoryCard({ chosen, meetings, history: encodedHistory, missingReason }: ChanceHistoryCardProps) {
+  const history = useMemo(() => decodeHistory<ChanceHistory>(encodedHistory), [encodedHistory]);
   const isDrawn = GROUPS.some(({ key }) => hasValues(history[key]));
   return (
     <section className="card">

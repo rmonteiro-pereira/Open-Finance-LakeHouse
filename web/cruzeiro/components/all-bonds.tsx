@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { dateLabel, number, rateText } from "../domain/numbers";
 import { treasuryBondPath } from "../domain/treasury-bonds";
-import type { BondGroup, ListedBond } from "../domain/treasury-day";
+import { decodeBondColumns, type BondColumnRows, type BondGroup, type ListedBond } from "../domain/treasury-day";
 import { RateText } from "./rate-text";
 
 /*
@@ -79,7 +79,8 @@ function BondGroupTable({ group, chosenKey }: { group: BondGroup; chosenKey?: st
  * `count` is left out when some bonds may be missing.
  * It is a browser component because its values are several times smaller than its rows written out in the page data.
  */
-export function AllBonds({ columns, count, chosenKey }: { columns: BondGroup[][]; count?: number; chosenKey?: string }) {
+export function AllBonds({ columns: encodedColumns, count, chosenKey }: { columns: BondColumnRows; count?: number; chosenKey?: string }) {
+  const columns = decodeBondColumns(encodedColumns);
   const unquoted = columns.flatMap((groups) => groups.flatMap(({ bonds }) => bonds.filter((bond) => !bond.isQuoted)));
   return (
     <section className="card">

@@ -183,3 +183,6 @@ export function BondsMarket({ bonds, chosenKey, earlierDay, reasons }: BondsMark
     </div>
   );
 }
+
+export { BondSheet } from "./bond-sheet";
+export { CalculationNotes } from "./calculation-notes";

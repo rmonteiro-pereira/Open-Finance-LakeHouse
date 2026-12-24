@@ -106,3 +106,25 @@ export function bondColumns(bonds: DayBond[]): [BondGroup[], BondGroup[]] {
   }
   return columns;
 }
+
+/** Row order is fixed on the wire so the list does not repeat eight field names for every bond. */
+type ListedBondRow = [string, string, string, string, boolean, number | null, number | null, number | null];
+export type BondColumnRows = { type: BondType; name: string; bonds: ListedBondRow[] }[][];
+
+export function encodeBondColumns(columns: BondGroup[][]): BondColumnRows {
+  return columns.map((groups) =>
+    groups.map((group) => ({
+      ...group,
+      bonds: group.bonds.map(({ key, name, code, maturity, isQuoted, rate, buyRate, price }): ListedBondRow => [key, name, code, maturity, isQuoted, rate, buyRate, price]),
+    })),
+  );
+}
+
+export function decodeBondColumns(columns: BondColumnRows): BondGroup[][] {
+  return columns.map((groups) =>
+    groups.map((group) => ({
+      ...group,
+      bonds: group.bonds.map(([key, name, code, maturity, isQuoted, rate, buyRate, price]) => ({ key, name, code, maturity, isQuoted, rate, buyRate, price })),
+    })),
+  );
+}

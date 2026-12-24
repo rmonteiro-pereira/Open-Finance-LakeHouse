@@ -50,3 +50,9 @@ export function CurveMarket({ shown, narrowControls }: { shown: MarketView; narr
     </div>
   );
 }
+
+export { CurveTermsTable } from "./curve-terms-table";
+export { SlopesCard } from "./slopes-card";
+export { CurveNumbers } from "./curve-numbers";
+export { CalculationNotes } from "./calculation-notes";
+export { HistorySummary } from "./history-summary";

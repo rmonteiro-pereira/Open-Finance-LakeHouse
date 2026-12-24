@@ -8,13 +8,11 @@ import { closedDayNotice, COMPARISON_DISTANCES, publishedDayBefore, selectDay, s
 import { BOND_TYPES, BOND_TYPE_NAMES, type BondType, type TreasuryBond } from "../domain/treasury-bonds";
 import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices, requestedBonds, unreadChosenBond, type BondsChoices } from "../domain/treasury-bonds-query";
 import { bondChanges, missingValueReasons, openingSentence } from "../domain/treasury-changes";
-import { bondColumns, bondsOfType, type DayBond } from "../domain/treasury-day";
+import { bondColumns, encodeBondColumns, bondsOfType, type DayBond } from "../domain/treasury-day";
 import { bondNotes } from "../domain/treasury-notes";
 import { AllBonds } from "./all-bonds";
 import { BondHistory } from "./bond-history";
-import { BondSheet } from "./bond-sheet";
-import { BondsMarket } from "./bonds-market";
-import { CalculationNotes } from "./calculation-notes";
+import { BondsMarket, BondSheet, CalculationNotes } from "./bonds-market";
 import { DayControl, DayNotice, DayState, EmptyDay } from "./day-control";
 import { RateOptions } from "./rate-options";
 import { RateScreen } from "./rate-screen";
@@ -175,7 +173,7 @@ export async function BondsPage({ releasePath, query }: { releasePath: string; q
                 decisions={copom.decisions}
               />
             )}
-            <AllBonds columns={bondColumns(bonds)} count={hasUnreadBonds ? undefined : bonds.length} chosenKey={chosen?.key} />
+            <AllBonds columns={encodeBondColumns(bondColumns(bonds))} count={hasUnreadBonds ? undefined : bonds.length} chosenKey={chosen?.key} />
             <CalculationNotes notes={bondNotes(first, last)} />
           </div>
         </RateScreen>

@@ -1,5 +1,7 @@
 "use client";
 
+import { decodeHistory, type EncodedHistory } from "../domain/history-days";
+
 import { useMemo, useRef, type ReactNode } from "react";
 import { dailyPoints, hasValues, type DailyValues } from "../domain/rate-history";
 import { Chart, DecisionKey } from "./chart";
@@ -21,7 +23,7 @@ type SlopeRowProps = {
   /** The card with the table of slopes, whose height the chart follows. */
   slopesCard: ReactNode;
   summary: ReactNode;
-  history: DailyValues;
+  history: EncodedHistory<DailyValues>;
   isLongHistory: boolean;
   decisions: DecisionMark[];
   /** Which decisions are not known, or an empty text. */
@@ -30,7 +32,8 @@ type SlopeRowProps = {
 };
 
 /** The table of slopes beside the history of the chosen one, with the decisions of the Copom at its foot. */
-export function SlopeRow({ slopesCard, summary, history, isLongHistory, decisions, decisionNote, emptyReason }: SlopeRowProps) {
+export function SlopeRow({ slopesCard, summary, history: encodedHistory, isLongHistory, decisions, decisionNote, emptyReason }: SlopeRowProps) {
+  const history = useMemo(() => decodeHistory<DailyValues>(encodedHistory), [encodedHistory]);
   const row = useRef<HTMLDivElement>(null);
   const {
     heights: [height],

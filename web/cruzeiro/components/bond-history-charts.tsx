@@ -1,5 +1,7 @@
 "use client";
 
+import { decodeBondHistory, type EncodedBondHistory } from "../domain/treasury-bond-history";
+
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { dailyPoints, hasValues } from "../domain/rate-history";
 import type { HistoryWindow } from "../domain/treasury-bond-history";
@@ -18,7 +20,7 @@ const PLAIN_GUTTER = 18;
 type BondHistoryChartsProps = {
   /** The chosen bond first, then those compared with it. */
   names: string[];
-  history: HistoryWindow;
+  history: EncodedBondHistory;
   decisions: DecisionMark[];
   /** Which decisions are not known, or an empty text. A period without any decision is told apart from one without data by this note. */
   decisionNote: string;
@@ -46,7 +48,8 @@ function readings(rates: ChartLine[], [price]: ChartLine[]): TooltipLine[] {
 }
 
 /** The rate and the price in two charts that read the same date together. */
-export function BondHistoryCharts({ names, history, decisions, decisionNote, rateHeader, priceHeader, priceNote }: BondHistoryChartsProps) {
+export function BondHistoryCharts({ names, history: encodedHistory, decisions, decisionNote, rateHeader, priceHeader, priceNote }: BondHistoryChartsProps) {
+  const history = useMemo(() => decodeBondHistory(encodedHistory), [encodedHistory]);
   const rateCard = useRef<HTMLElement>(null);
   const priceCard = useRef<HTMLElement>(null);
   const [sharedMarker] = useState(createSharedMarker);
@@ -96,3 +99,6 @@ export function BondHistoryCharts({ names, history, decisions, decisionNote, rat
     </div>
   );
 }
+
+export { ComparedBonds } from "./bond-comparison";
+export { HistorySummary } from "./history-summary";

@@ -1,5 +1,7 @@
 "use client";
 
+import { decodeHistory, type EncodedHistory } from "../domain/history-days";
+
 import { useMemo, useRef, type ReactNode } from "react";
 import type { DailyRates } from "../domain/curve-history";
 import { stepPoints, type ForwardStep } from "../domain/forward-steps";
@@ -91,7 +93,7 @@ function ForwardLegend({ day, earlierDay, earlierSteps, selicTarget }: ForwardRa
 type HistoriesRowProps = {
   /** The title, the choices and the numbers above the history of one maturity. */
   historyHeader: ReactNode;
-  history: MaturityHistory;
+  history: EncodedHistory<MaturityHistory>;
   emptyReason: string | null;
   forwardCaption: string;
   forwards: ForwardRates;
@@ -100,7 +102,8 @@ type HistoriesRowProps = {
 };
 
 /** The history of one maturity beside the forward rates of the day. The cards end together. */
-export function HistoriesRow({ historyHeader, history, emptyReason, forwardCaption, forwards, selicNote }: HistoriesRowProps) {
+export function HistoriesRow({ historyHeader, history: encodedHistory, emptyReason, forwardCaption, forwards, selicNote }: HistoriesRowProps) {
+  const history = useMemo(() => decodeHistory<MaturityHistory>(encodedHistory), [encodedHistory]);
   const row = useRef<HTMLDivElement>(null);
   const {
     heights: [historyHeight, forwardHeight],

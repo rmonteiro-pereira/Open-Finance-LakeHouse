@@ -1,3 +1,4 @@
+import { encodeHistory } from "../domain/history-days";
 import type { ReactNode } from "react";
 import { getCopomDecisionsAt } from "../../server/copom-decisions";
 import { getCurveDayAt, getCurveHistoryAt, getCurveReleasesAt, type CurveRelease, type CurveSourceRelease } from "../../server/rate-curve";
@@ -14,20 +15,15 @@ import { dateLabel, shortDateLabel, shortMonthLabel } from "../domain/numbers";
 import type { Query } from "../domain/query";
 import { curveOnDays, curvePoints, lacksRealContracts, type CurveDay, type CurveName, type CurvePoint, type CurveSource } from "../domain/rate-curve";
 import { closedDayNotice, COMPARISON_DISTANCES, parsePinnedDays, publishedDayBefore, selectDay, type DaySelection } from "../domain/rate-page-query";
-import { CalculationNotes } from "./calculation-notes";
 import { CurveControls } from "./curve-controls";
-import { CurveMarket, type MarketView } from "./curve-market";
-import { CurveNumbers } from "./curve-numbers";
-import { CurveTermsTable } from "./curve-terms-table";
+import { CurveMarket, type MarketView, CurveTermsTable, SlopesCard, CurveNumbers, CalculationNotes, HistorySummary } from "./curve-market";
 import { DayNotice, DayState, EmptyDay } from "./day-control";
 import { FuturesContracts } from "./futures-contracts";
 import { HistoriesRow } from "./histories-row";
-import { HistorySummary } from "./history-summary";
 import { MaturityChoice } from "./maturity-choice";
 import { RateScreen } from "./rate-screen";
 import { CurveText } from "./rate-text";
 import { SlopeRow } from "./slope-row";
-import { SlopesCard } from "./slopes-card";
 import { UrlState } from "./url-controls";
 
 const NO_HISTORY = "Sem dado neste intervalo.";
@@ -122,20 +118,24 @@ function CurveBeforeFirstDay({ selection, choices, pinned }: { selection: DaySel
   );
 }
 
+function termsOnly(day: CurveDay | undefined): CurveDay | undefined {
+  return day && { ...day, instruments: [] };
+}
+
 /** The table of slopes beside the history of the chosen one. */
 function Slopes({ release, choices, day, dayBefore, copom }: CurveResults & { copom: CopomDecisions }) {
   const history = slopeHistory(release.days, release.slopes[choices.slope], day.day);
   const columns = [
-    { title: dateLabel(day.day), day },
-    { title: "Há 1 dia", day: dayBefore(1) },
-    { title: "Há 1 mês", day: dayBefore(30) },
-    { title: "Há 1 ano", day: dayBefore(365) },
+    { title: dateLabel(day.day), day: { ...day, instruments: [] } },
+    { title: "Há 1 dia", day: termsOnly(dayBefore(1)) },
+    { title: "Há 1 mês", day: termsOnly(dayBefore(30)) },
+    { title: "Há 1 ano", day: termsOnly(dayBefore(365)) },
   ];
   return (
     <SlopeRow
       slopesCard={<SlopesCard chosen={choices.slope} day={day.day} columns={columns} firstDay={release.days[0]} />}
       summary={<HistorySummary items={curveSummary(history, "slope")} emptyText={NO_HISTORY} />}
-      history={history}
+      history={encodeHistory(history)}
       isLongHistory={choices.source === "tesouro"}
       decisions={decisionMarks(copom.decisions, history.days[0], day.day)}
       decisionNote={decisionCoverageNote(copom.decisions, history.days[0])}
@@ -159,7 +159,7 @@ function Histories({ release, choices, day, dayBefore, points, chosen, quotes, m
   return (
     <HistoriesRow
       historyHeader={historyHeader}
-      history={{ ...history, name: chosen ? shortMonthLabel(chosen.maturity) : "", curve }}
+      history={encodeHistory({ ...history, name: chosen ? shortMonthLabel(chosen.maturity) : "", curve })}
       emptyReason={curve === "nominal" ? null : missingRealReason}
       forwardCaption={`O juro embutido de um vencimento ao seguinte, em % ao ano.${SOURCE_TEXTS[source].forwardNote}`}
       forwards={{ day: day.day, steps: forwardSteps(day), earlierDay: earlier?.day, earlierSteps: earlierForwardSteps(day, earlier), selicTarget: selic.decision?.selic_target ?? null }}
@@ -179,7 +179,7 @@ function threeCurvesView({ choices, day, dayBefore, chosen, missingRealReason }:
   return {
     view: "three",
     curves: { day: day.day, points: curvePoints(day), chosen: { curve: choices.curve, key: chosen?.key ?? "" }, missingRealReason },
-    table: <CurveTermsTable shown={day} dayBefore={dayBefore(1)} missingReason={missingReason} />,
+    table: <CurveTermsTable shown={{ ...day, instruments: [] }} dayBefore={termsOnly(dayBefore(1))} missingReason={missingReason} />,
   };
 }
 

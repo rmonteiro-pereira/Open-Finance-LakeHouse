@@ -1,3 +1,5 @@
+import { encodeHistory, decodeHistoryDays, type EncodedHistory } from "./history-days";
+import { encodePublishedColumn, decodePublishedColumn, type PublishedColumn } from "./published-value-columns";
 import { basisPointChange, basisPointText, dateLabel, priceText, rateText, shiftDays } from "./numbers";
 import { historySummaryItems, RATE_SUMMARY_TEXTS, type HistoryPeriod, type SummaryItem, type SummaryTexts } from "./rate-history";
 import type { DayBond } from "./treasury-day";
@@ -76,4 +78,14 @@ export function priceNote({ type, hasCoupon }: DayBond): string {
   const cause = type === "selic" ? "O preço sobe a cada dia útil, acompanhando a Selic." : "Quando a taxa sobe, o preço cai.";
   const coverage = hasCoupon ? "O preço cai no dia em que os juros são pagos; o gráfico não soma esses pagamentos." : "O gráfico acompanha apenas o preço cotado.";
   return `${cause} ${coverage}`;
+}
+
+export type EncodedBondHistory = Omit<EncodedHistory<HistoryWindow>, "rates" | "prices"> & { rates: (PublishedColumn | null)[]; prices: PublishedColumn };
+
+export function encodeBondHistory(history: HistoryWindow): EncodedBondHistory {
+  return { ...encodeHistory(history), rates: history.rates.map((values) => values && encodePublishedColumn(values)), prices: encodePublishedColumn(history.prices) };
+}
+
+export function decodeBondHistory(history: EncodedBondHistory): HistoryWindow {
+  return { days: decodeHistoryDays(history.days), rates: history.rates.map((values) => (values === null ? null : decodePublishedColumn(values))), prices: decodePublishedColumn(history.prices) };
 }
