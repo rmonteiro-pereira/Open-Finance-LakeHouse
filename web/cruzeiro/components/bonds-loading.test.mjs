@@ -115,6 +115,9 @@ test("the sentence, the figures and the summaries have the length of those of th
     .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     .replace(/\d/g, "[A-Za-z]");
   expect(visibleText(part(loading, '<section id="bond-sheet"', "</section>"))).toMatch(new RegExp(`^${sheetPattern}$`));
+  // The digits of these two lines decide where they break on a phone, so they are those of the loaded page.
+  expect(visibleText(loading)).toContain(withHiddenDigits("vencimento. 12 pontos-base acima da taxa de compra.", "proportional"));
+  expect(visibleText(loading)).toContain(withHiddenDigits("5,0 anos · 1.261 dias úteis até esta data.", "proportional"));
   const year = fixture.histories.find(({ key }) => key === opening.defaultBond).windows.find(({ period }) => period === 365);
   for (const measure of ["rate", "price"]) {
     expect(textOf(part(loading, `<div id="${measure}-summary"`, "</div>"))).toBe(withoutDigits(year[measure].replaceAll("|", "")));

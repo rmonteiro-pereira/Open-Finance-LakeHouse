@@ -160,7 +160,7 @@ function LoadingSheet({ bond }: { bond: DayBond }) {
     <section id="bond-sheet">
       <LoadingHeading id="bond-name">{bond.name}</LoadingHeading>
       <div id="bond-numbers">
-        <LoadingNumbers figures={sampleFigures(bond.maturity)} />
+        <LoadingNumbers figures={sampleFigures(bond)} />
       </div>
       <LoadingLine id="bond-link">{`Vendas e recompras de ${bond.name} na página do título`}</LoadingLine>
     </section>

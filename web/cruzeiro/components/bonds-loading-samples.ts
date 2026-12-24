@@ -1,9 +1,9 @@
 import type { RateFigure } from "../domain/rate-figure";
 import type { SummaryItem } from "../domain/rate-history";
 import { likelyDataDay } from "../domain/loading-day";
-import { dateLabel } from "../domain/numbers";
 import { parseBondKey } from "../domain/treasury-bonds";
 import { bondColumns, bondsOfType, defaultBond, treasuryDay, unquotedBond, type BondGroup, type DayBond } from "../domain/treasury-day";
+import { bondFigures } from "../domain/treasury-sheet";
 import { bondNotes } from "../domain/treasury-notes";
 import type { TreasuryQuote } from "../domain/treasury-rows";
 
@@ -75,15 +75,15 @@ export function sampleReading(count: number): string {
   return `${opening} A maior queda foi no Prefixado com juros semestrais 2029: de 11,11% para 10,00%, 111 pontos-base.`;
 }
 
-export function sampleFigures(maturity: string): RateFigure[] {
-  return [
-    { name: "Taxa de compra", value: "10,00%", notes: ["Para quem compra e leva até o vencimento."] },
-    { name: "Taxa de venda", value: "10,11%", notes: ["Para quem vende antes do vencimento. 11 pontos-base acima da taxa de compra."] },
-    { name: "Preço de venda", value: "R$\u00a0500,00", notes: ["Uma unidade na venda antecipada."] },
-    { name: "Vencimento", value: dateLabel(maturity), notes: ["5,5 anos · 1.255 dias úteis até esta data."] },
-    { name: "Juros no caminho", value: "Nenhum", notes: ["Paga tudo de uma vez, no vencimento."] },
-  ];
+/** About how many business days a year has after its weekends and national holidays. */
+const BUSINESS_DAYS_A_YEAR = 250.3;
+
+/** The figures of a bond, in the words of the loaded page. The rates and the price are made up, but the Treasury buys a nominal bond back at 0,12 point more than it sells it for. */
+export function sampleFigures(bond: DayBond): RateFigure[] {
+  const businessDays = Math.round((bond.years ?? 0) * BUSINESS_DAYS_A_YEAR);
+  return bondFigures({ ...bond, isQuoted: true, buyRate: 10, rate: 10.12, price: 500, businessDays });
 }
+
 export const RATE_SUMMARY: SummaryItem[] = [
   { label: "Última", value: "10,11%" },
   { label: "Menor", value: "10,00%" },
