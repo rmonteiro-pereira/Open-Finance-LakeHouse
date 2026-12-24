@@ -126,6 +126,9 @@ function expectOneSetOfControls(html) {
 const opening = await open();
 expectOneSetOfControls(opening.html);
 expect(opening.html).toContain('class="curve-screen copom-screen"');
+// The row of the compared days keeps its space over the chart when one day has nothing to write in it.
+const EMPTY_DAYS_ROW = /<p id="path-reason"[^>]*><\/p><div id="copom-date-controls" class="curve-tags"><\/div><div id="path-plot">/;
+expect(opening.html).toMatch(EMPTY_DAYS_ROW);
 /** What the page tells the footer about its data. */
 const creditedSource = (html) => /<div class="curve-screen copom-screen"(?: data-source="([^"]*)")?/.exec(html)[1];
 expect(creditedSource(opening.html)).toBe("b3");
@@ -246,6 +249,9 @@ expect(loading.text).toContain("Reunião por reunião");
 expect(loading.text).not.toMatch(/\d/);
 expect(loading.html).toContain('aria-busy="true"');
 expect(creditedSource(loading.html)).toBeUndefined();
+expect(loading.html).toMatch(
+  /<div class="curve-tags loading-content" id="copom-tags"[^>]*>(?:(?!<\/div>).)*<\/div><div id="copom-date-controls" class="curve-tags"><\/div><span class="loading-bar loading-plot"/,
+);
 
 // A day of which nothing can be read keeps the day and the view on screen, in every view.
 const lastDay = TRADE_DAYS.at(-1);

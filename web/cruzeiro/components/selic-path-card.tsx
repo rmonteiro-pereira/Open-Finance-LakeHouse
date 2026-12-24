@@ -12,12 +12,24 @@ import { ToggleChips } from "./toggle-chips";
 import { useUrlField } from "./url-controls";
 import { useMeetingChoice } from "./use-meeting-choice";
 
+/** The row of the days compared, which one day leaves empty. The approved page keeps it, and its space over the chart, in both views. */
+export function NoComparedDays() {
+  return <div id="copom-date-controls" className="curve-tags" />;
+}
+
 const PART_NAMES: Record<PathPart, string> = { decided: "Selic decidida", focus: FORECAST_NAMES.focus, band: "Faixa do Focus", di: FORECAST_NAMES.di };
 
 /** A sample of the area between the lowest and the highest answer. */
 export function FocusBandSample() {
   return <span className="focus-band" aria-hidden="true" />;
 }
+
+/** What the reader can turn on and off, in the order of the buttons. */
+export const PATH_CHIPS = PATH_PARTS.map((part) => ({
+  value: part,
+  label: PART_NAMES[part],
+  sample: part === "band" ? <FocusBandSample /> : <LineSwatch {...SELIC_LINE_STYLES[part].swatch} />,
+}));
 
 type ChartProps = { height: number; chosenMeeting: string };
 /** What the card shows: both forecasts on one day, or one of them on several days. */
@@ -47,18 +59,14 @@ function DayPathPart({ path, ...chart }: { path: DayPath } & ChartProps) {
   function togglePart(value: string) {
     setParts((current) => PATH_PARTS.filter((part) => (part === value ? !current.includes(part) : current.includes(part))));
   }
-  const chips = PATH_PARTS.map((part) => ({
-    value: part,
-    label: PART_NAMES[part],
-    pressed: parts.includes(part),
-    sample: part === "band" ? <FocusBandSample /> : <LineSwatch {...SELIC_LINE_STYLES[part].swatch} />,
-  }));
+  const chips = PATH_CHIPS.map((chip) => ({ ...chip, pressed: parts.includes(chip.value) }));
   const reasons = FORECAST_KINDS.filter((kind) => parts.includes(kind) && path.missing[kind]).map((kind) => `${FORECAST_NAMES[kind]}: ${path.missing[kind]}`);
   const hasLine = (["decided", "focus", "di"] as const).some((part) => parts.includes(part) && path[part].length > 0);
   return (
     <>
       <ToggleChips label="Linhas do gráfico" id="copom-tags" chips={chips} onToggle={togglePart} />
       <PathReason reasons={reasons} />
+      <NoComparedDays />
       {hasLine ? (
         <div id="path-plot">
           <DayPathChart path={path} parts={parts} onChooseMeeting={onChooseMeeting} {...chart} />

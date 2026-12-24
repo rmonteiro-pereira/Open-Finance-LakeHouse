@@ -80,9 +80,23 @@ export function LoadingOptions({ label, options, id }: { label: string; options:
   );
 }
 
-function LoadingButton({ children }: { children: string }) {
+/** The chips of a chart while it loads, with the size of the loaded ones. */
+export function LoadingChips({ id, chips }: { id: string; chips: { label: string; sample?: ReactNode }[] }) {
+  return (
+    <div className="curve-tags loading-content" id={id} aria-hidden="true" inert>
+      {chips.map(({ label, sample }) => (
+        <LoadingButton key={label} sample={sample}>
+          {label}
+        </LoadingButton>
+      ))}
+    </div>
+  );
+}
+
+function LoadingButton({ sample, children }: { sample?: ReactNode; children: string }) {
   return (
     <button type="button" disabled>
+      {sample}
       <LoadingText>{children}</LoadingText>
     </button>
   );

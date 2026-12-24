@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { LoadingControls, LoadingDay, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
+import { LoadingChips, LoadingControls, LoadingDay, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
 import { RateNumbers } from "./rate-numbers";
 import { RateScreen } from "./rate-screen";
+import { ToggleChips } from "./toggle-chips";
 
 const figure = { name: "Juro de 5 anos", value: "13,52%", changes: "1 dia −4 · 1 mês +12", notes: ["Quanto o mercado pede por ano para manter a taxa fixa por cinco anos."] };
 const visibleText = (html) => html.replace(/<[^>]+>/g, "");
@@ -37,6 +38,14 @@ test("the controls keep their place but cannot be used", () => {
   expect(html).toStartWith('<div class="controls loading-content" aria-hidden="true" inert="">');
   expect(html.match(/<button type="button" disabled="">/g)).toHaveLength(3);
   expect(html).toContain('<input id="day" type="text" disabled=""/>');
+});
+
+test("the loading chips have the boxes of the loaded ones and cannot be used", () => {
+  const chips = [{ value: "a", label: "Linha inventada", pressed: true, sample: h("svg") }];
+  const loading = renderToStaticMarkup(h(LoadingChips, { id: "chips", chips }));
+  const loaded = renderToStaticMarkup(h(ToggleChips, { id: "chips", label: "Linhas", chips, onToggle() {} }));
+  expect(loading).toStartWith('<div class="curve-tags loading-content" id="chips" aria-hidden="true" inert="">');
+  expect(tagsOf(loading.replace(/<span class="loading-bar"[^>]*>([^<]*)<\/span>/g, "$1"))).toEqual(tagsOf(loaded));
 });
 
 test("a chart block reserves its height on both layouts", () => {

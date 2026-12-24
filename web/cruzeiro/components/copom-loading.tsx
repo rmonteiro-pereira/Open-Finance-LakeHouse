@@ -9,9 +9,9 @@ import { USUAL_PATH_PLOT } from "./copom-main";
 import { EVE_HEADERS } from "./decision-eves-card";
 import { HISTORY_PLOT_HEIGHTS } from "./meeting-history-card";
 import { DAY_CAPTION, SPLIT_MEDIAN_NOTE } from "./meetings-card";
-import { LoadingControls, LoadingDay, LoadingNote, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
+import { LoadingChips, LoadingControls, LoadingDay, LoadingNote, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
 import { RateScreen } from "./rate-screen";
-import { PATH_NOTES, SelicPathFrame } from "./selic-path-card";
+import { NoComparedDays, PATH_CHIPS, PATH_NOTES, SelicPathFrame } from "./selic-path-card";
 
 /** The sample texts set the size of each bar. Every rate, chance and count in this file is invented, and none comes from B3 or from the Focus survey. None of their digits reaches the page. */
 const SAMPLE_FIGURES = [
@@ -191,9 +191,8 @@ function LoadingCalculations() {
 function LoadingPath() {
   return (
     <SelicPathFrame notes={[<LoadingText key="above">{PATH_NOTES[0]}</LoadingText>, <LoadingText key="below">{PATH_NOTES[1]}</LoadingText>]}>
-      <LoadingControls>
-        <LoadingOptions label="" options={["Selic decidida", "Focus", "Faixa do Focus", "DI (estimativa)"]} />
-      </LoadingControls>
+      <LoadingChips id="copom-tags" chips={PATH_CHIPS} />
+      <NoComparedDays />
       <LoadingPlot height={USUAL_PATH_PLOT} phoneHeight={440} />
     </SelicPathFrame>
   );
