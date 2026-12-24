@@ -35,7 +35,7 @@ function Indicators({ series }: { series: DisplaySeries[] }) {
             <b>{show(item, item.points.at(-1)![1])}</b>
             <small>
               {focus ? (
-                `previsão para o fim de ${item.last_date!.slice(0, 4)}`
+                `previsão para o fim de ${item.last_date!.slice(0, 4)}${item.returnNote ? ` · ${item.returnNote}` : ""}`
               ) : (
                 <>
                   <ChangeLabel value={change} text={formatChange(change, item.unit.startsWith("percent"))} /> em 12 meses

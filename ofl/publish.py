@@ -44,11 +44,12 @@ import json
 import os
 import tempfile
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from ofl.attribution import attribution
+from ofl.copom_calendar import expected_back_by
 from ofl.platform.io import gold_uri, silver_uri
 from ofl.platform.logging import get_logger
 from ofl.registry import REDISTRIBUTION_TIERS, Registry, Series, load_registry
@@ -358,6 +359,7 @@ def _catalog(registry: Registry, stats: dict[str, tuple[int, str, str]]) -> dict
     series = []
     for s in _released_series(registry):
         rows, first, last = stats.get(s.key, (None, None, None))
+        back_by = expected_back_by(s, date.fromisoformat(last) if last else None)
         series.append(
             {
                 "key": s.key,
@@ -373,6 +375,8 @@ def _catalog(registry: Registry, stats: dict[str, tuple[int, str, str]]) -> dict
                 "rows": rows,
                 "first_date": first,
                 "last_date": last,
+                # Until this day the silence of the series is a planned pause of its source, not lateness.
+                "expected_back_by": back_by.isoformat() if back_by else None,
             }
         )
     return {"schema_version": SCHEMA_VERSION, "series": series}

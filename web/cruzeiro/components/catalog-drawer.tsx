@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Query } from "../domain/query";
-import { catalogRow, show, type DisplaySeries } from "../domain/series";
+import { catalogRow, show, yearEndNote, type DisplaySeries } from "../domain/series";
 import { dateLabel, extremes, formatChange, periodPoints } from "../domain/numbers";
 import { CatalogDetail } from "./catalog-detail";
 import { CatalogButton } from "./catalog-controls";
@@ -56,7 +56,7 @@ export function CatalogDrawer({ item, publication, query, compact = true }: { it
         )}
       </div>
       <Sparkline points={periodPoints(item.points, "2A")} label={item.label} large seriesKey={item.key} />
-      {focus && <p className="meta focus-note">Em janeiro, a previsão passa a se referir ao fim do novo ano.</p>}
+      {focus && <p className="meta focus-note">{yearEndNote(item)}</p>}
       <FactRows
         rows={[
           ["Família", item.family],

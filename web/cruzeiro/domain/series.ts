@@ -19,15 +19,30 @@ export type DisplaySeries = PublicSeries & {
   missing: number;
   age: number;
   onTime: boolean;
+  /** When a series on a planned pause returns, in the words of the pages; null for every other series. */
+  returnNote: string | null;
 };
 /** Catalog row sent to the browser, without the observation history. */
-export type CatalogRow = Pick<DisplaySeries, "key" | "label" | "code" | "source" | "sourceLabel" | "family" | "frequencyLabel" | "last_date" | "onTime" | "unit"> & {
+export type CatalogRow = Pick<DisplaySeries, "key" | "label" | "code" | "source" | "sourceLabel" | "family" | "frequencyLabel" | "last_date" | "onTime" | "returnNote" | "unit"> & {
   latest: Point;
   annualChange: number | null;
   trend: Point[];
 };
 /** Keys withheld until source permission and public values exist. */
 export const withheldKeys = new Set(["cdi", "cdi_anual", "igp_m", "igp_di", "igp_10", "ipc_fipe", "igpm_12m"]);
+
+/**
+ * Whether the source of a series is on a planned pause at the date of a release.
+ * The catalog names the last day of the pause, so a series that does not return in time counts as late from the next day.
+ */
+export function isOnPlannedPause(item: Pick<PublicSeries, "expected_back_by">, asOf: string): boolean {
+  return !!item.expected_back_by && asOf.slice(0, 10) <= item.expected_back_by;
+}
+
+/** The survey returns in January asking about the new year, which is the year of the last day of the pause. */
+function plannedReturn(item: PublicSeries, asOf: string): string | null {
+  return isOnPlannedPause(item, asOf) ? `volta em janeiro, com ${item.expected_back_by!.slice(0, 4)}` : null;
+}
 
 function decorate(item: PublicSeries, raw: PublicSnapshot["observations"][string], generatedAt: string): DisplaySeries {
   const metadata = seriesMetadata[item.key];
@@ -38,6 +53,7 @@ function decorate(item: PublicSeries, raw: PublicSnapshot["observations"][string
   const missing = dates.length && item.frequency !== "annual" ? monthIndex(dates[dates.length - 1]) - monthIndex(dates[0]) + 1 - months.size : 0;
   const age = Math.floor((Date.parse(generatedAt) - Date.parse(points.at(-1)?.[0] ?? generatedAt)) / 86_400_000);
   const deadline = metadata?.deadline_days ?? 75;
+  const returnNote = plannedReturn(item, generatedAt);
   return {
     ...item,
     label: metadata?.display_name ?? item.name,
@@ -50,7 +66,8 @@ function decorate(item: PublicSeries, raw: PublicSnapshot["observations"][string
     deadline,
     points,
     age,
-    onTime: age <= deadline,
+    onTime: age <= deadline || returnNote !== null,
+    returnNote,
     empty: raw.length - points.length,
     repeated: dates.length - new Set(dates).size,
     missing,
@@ -193,7 +210,7 @@ export function show(item: Pick<DisplaySeries, "key" | "unit">, value: number | 
 }
 /** Small chart points are exactly the monthly closes rendered by the catalog. */
 export function catalogRow(item: DisplaySeries): CatalogRow {
-  const { points, key, label, code, source, sourceLabel, family, frequencyLabel, last_date, onTime, unit } = item;
+  const { points, key, label, code, source, sourceLabel, family, frequencyLabel, last_date, onTime, returnNote, unit } = item;
   return {
     key,
     label,
@@ -204,6 +221,7 @@ export function catalogRow(item: DisplaySeries): CatalogRow {
     frequencyLabel,
     last_date,
     onTime,
+    returnNote,
     unit,
     latest: points[points.length - 1],
     annualChange: item.key.startsWith("focus_") && item.key.endsWith("fim_ano") ? null : change12(points, item.unit.startsWith("percent")),
@@ -219,11 +237,27 @@ export function isYearEndForecast(key: string): boolean {
 /** The sentence the approved screens show beside a year-end Focus forecast. */
 export const YEAR_END_NOTE = "Em janeiro, a previsão passa a se referir ao fim do novo ano.";
 
+/** The sentence for one year-end forecast, which also says when the forecast returns while its survey is paused. */
+export function yearEndNote(item: Pick<DisplaySeries, "returnNote">): string {
+  return item.returnNote ? `${YEAR_END_NOTE} A previsão ${item.returnNote}.` : YEAR_END_NOTE;
+}
+
+function namedReturn(item: Pick<DisplaySeries, "label" | "returnNote">): string {
+  return `${item.label}: ${item.returnNote}.`;
+}
+
+/** The sentence for several series together, where each paused forecast needs its name. */
+export function yearEndNoteOf(items: Pick<DisplaySeries, "label" | "returnNote">[]): string {
+  const returns = items.filter((item) => item.returnNote).map(namedReturn);
+  return [YEAR_END_NOTE, ...returns].join(" ");
+}
+
 /**
  * The note the approved screens add when a year-end Focus series is only the comparison line of a series page.
- * When the page's own series is a year-end forecast the page already shows the sentence, so nothing is added.
+ * When the page's own series is a year-end forecast the page already shows the sentence, so only a pause of the comparison is added.
  */
-export function comparisonForecastNote(item: Pick<DisplaySeries, "key">, comparison: Pick<DisplaySeries, "key"> | undefined): string | null {
-  if (!comparison || comparison.key === item.key || isYearEndForecast(item.key) || !isYearEndForecast(comparison.key)) return null;
-  return `Focus para o fim do ano: ${YEAR_END_NOTE}`;
+export function comparisonForecastNote(item: Pick<DisplaySeries, "key">, comparison: Pick<DisplaySeries, "key" | "label" | "returnNote"> | undefined): string | null {
+  if (!comparison || comparison.key === item.key || !isYearEndForecast(comparison.key)) return null;
+  if (isYearEndForecast(item.key)) return comparison.returnNote ? namedReturn(comparison) : null;
+  return `Focus para o fim do ano: ${yearEndNote(comparison)}`;
 }
