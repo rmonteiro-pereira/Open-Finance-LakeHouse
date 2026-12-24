@@ -28,6 +28,9 @@ const ABOVE_END = 28;
 const BELOW_END = 18;
 const HIGHEST_BASELINE = 44;
 const LEAST_BASELINE_DISTANCE = 36;
+/** The distance from the plot to a name beside it, and the least one from the name to the edge of the drawing. */
+const NAME_OFFSET = 12;
+const EDGE_SPACE = 2;
 const NAMES_GUTTER = 112;
 const PLAIN_GUTTER = 18;
 
@@ -75,7 +78,7 @@ export function endLabelTexts(lines: RenderLine[], annotations: ChartAnnotations
     return { ...observation, rows, width, height: rows.length * rowHeight(placement) };
   });
   const widest = Math.max(0, ...labels.map((label) => label.width));
-  return { labels, gutter: besidePlot(placement) ? Math.max(gutter, widest + 16) : gutter };
+  return { labels, gutter: besidePlot(placement) ? Math.max(gutter, NAME_OFFSET + widest + EDGE_SPACE) : gutter };
 }
 
 function labelledObservations(lines: RenderLine[], { endLabels, chosenDot }: ChartAnnotations) {

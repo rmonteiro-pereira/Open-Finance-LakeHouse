@@ -229,3 +229,10 @@ test("a name over a level line stands at the approved distance from it, and so d
   expect(labelTop(drawing, "Alta") - high).toBeCloseTo(-28, 6);
   expect(labelTop(drawing, "Baixa") - low).toBeCloseTo(21, 6);
 });
+
+test("a name that fits beside the plot does not narrow it, and a longer one still gets its room", () => {
+  const plotEnd = (name) => drawingOf(332, [flatLine(name, 14, 0)], { endLabels: { placement: "atEnds" } }, { measures: { margins: { right: 94 } } }).right;
+  // Twelve letters of 6.6 px, 12 px from the plot, end 2.8 px before the drawing does.
+  expect(plotEnd("(estimativa)")).toBe(332 - 94);
+  expect(plotEnd("(estimativas)")).toBeCloseTo(332 - (12 + 13 * 6.6 + 2), 6);
+});
