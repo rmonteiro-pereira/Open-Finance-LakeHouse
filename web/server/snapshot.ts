@@ -105,10 +105,10 @@ function keepLast<Value>(limit: number) {
 /** A larger file is read in ranges, so that the kept ones never take much memory. */
 const LARGEST_KEPT_BYTES = 2_000_000;
 /**
- * The rate pages read up to nine small files of a release, about 0.8 MB of compressed bytes, and two releases are in use around a publication.
- * With the size limit above, the kept files never pass 36 MB.
+ * The rate pages read up to twelve small files of a release, about 2 MB of compressed bytes, and two releases are in use around a publication.
+ * With the size limit above, the kept files never pass 48 MB.
  */
-const KEPT_SMALL_FILES = 18;
+const KEPT_SMALL_FILES = 24;
 const createReleaseFiles = () => ({
   releaseManifests: keepLast<Manifest>(4),
   fileFooters: keepLast<FileMetaData>(16),
@@ -134,8 +134,9 @@ async function getRows(path: string, columns: string[]): Promise<Record<string, 
   return parquetReadObjects({ file: bytes, columns, compressors });
 }
 
-/** Read only the row groups that can hold a value. */
-async function getMatchingRows(mart: Mart, columns: string[], filter: RowFilter, file: AsyncBuffer = martFile(mart)): Promise<Record<string, unknown>[]> {
+/** Read only the row groups that can hold a value. The rows of a small table come from its kept file. */
+async function getMatchingRows(mart: Mart, columns: string[], filter: RowFilter): Promise<Record<string, unknown>[]> {
+  const file = await sharedFile(mart);
   const metadata = await readFooter(mart, file);
   const scan = await parquetScan({ file: coalescedFile(file, metadata, columns), metadata, columns, compressors, pruningFilter: { [filter.column]: { $eq: filter.value } } });
   const rows: Record<string, unknown>[] = [];
@@ -325,7 +326,7 @@ export async function readEquityRelease(manifestPath: string): Promise<EquityCol
 async function getColumnArrays(path: string, columns: string[], mart?: Mart): Promise<Record<string, unknown[]>> {
   let file: AsyncBuffer;
   if (mart) {
-    file = martFile(mart);
+    file = await sharedFile(mart);
   } else {
     const { bytes } = await requestSnapshot(`${baseUrl()}/${path}`);
     file = bytes;
@@ -443,9 +444,9 @@ export async function readPublishedTable<Row>(manifestPath: string, table: Publi
   const manifest = await readManifest(manifestPath);
   const mart = manifest.marts.find(table.isPublished);
   if (!mart) return [];
-  const file = await sharedFile(mart);
   const { columns } = table;
-  return table.parse(await (filter ? getMatchingRows(mart, columns, filter, file) : parquetReadObjects({ file, columns, compressors })));
+  if (filter) return table.parse(await getMatchingRows(mart, columns, filter));
+  return table.parse(await parquetReadObjects({ file: await sharedFile(mart), columns, compressors }));
 }
 
 const COPOM_DECISION_TABLE: PublishedTable<CopomDecision> = { isPublished: isCopomDecisionMart, columns: COPOM_DECISION_COLUMNS, parse: parseCopomDecisions };
