@@ -297,7 +297,7 @@ function LoadingList({ columns, count, unquoted, chosen }: SampleDay) {
 /**
  * The page while the server reads the day: grey bars in the place of every text and chart, and no number.
  * `today` decides which bonds have matured. Without it the page takes the date when it is drawn: by the server for a page that opens, by the browser for a click on a link.
- * The build does not draw it, so no date is frozen, and React puts the loaded page in place of the server's bars without drawing them again.
+ * The build does not draw it, so no date is frozen: the layout of the site waits for a request before it draws any page. React puts the loaded page in place of the server's bars without drawing them again.
  * Only `state=loading` draws the page in both places, at almost the same time.
  */
 export function BondsLoading({ today = todayInUtc() }: { today?: string }) {

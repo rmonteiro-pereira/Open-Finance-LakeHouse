@@ -80,8 +80,7 @@ export function sampleFigures(maturity: string): RateFigure[] {
     { name: "Taxa de compra", value: "10,00%", notes: ["Para quem compra e leva até o vencimento."] },
     { name: "Taxa de venda", value: "10,11%", notes: ["Para quem vende antes do vencimento. 11 pontos-base acima da taxa de compra."] },
     { name: "Preço de venda", value: "R$\u00a0500,00", notes: ["Uma unidade na venda antecipada."] },
-    // One digit less than most bonds have. The letters in place of the digits are a little wider, and the line would break where the loaded one does not.
-    { name: "Vencimento", value: dateLabel(maturity), notes: ["1,0 anos · 261 dias úteis até esta data."] },
+    { name: "Vencimento", value: dateLabel(maturity), notes: ["5,5 anos · 1.255 dias úteis até esta data."] },
     { name: "Juros no caminho", value: "Nenhum", notes: ["Paga tudo de uma vez, no vencimento."] },
   ];
 }

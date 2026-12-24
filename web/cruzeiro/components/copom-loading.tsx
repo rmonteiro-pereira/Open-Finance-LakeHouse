@@ -41,7 +41,7 @@ import { STACKED_PATH_PLOT } from "./selic-path-chart";
 const SAMPLE_FIGURES = [
   { name: "Selic hoje", value: "10,00%", notes: ["1 semana 0 · 1 mês 0", "Decidida em 09/12/2026."] },
   { name: "Próxima reunião", value: "27/01/2027", notes: ["Em 37 dias.", "Data do calendário do Banco Central."] },
-  { name: "Decisão mais provável", value: "Manter", notes: ["88,8% de chance pelas opções.", "1 semana +1,1 · 1 mês +22,2 pontos percentuais"] },
+  { name: "Decisão mais provável", value: "Manter", notes: ["71,6% de chance pelas opções.", "1 semana +2,2 · 1 mês +44,4 pontos percentuais"] },
   { name: "Focus · fim de 2027", value: "10,25%", notes: ["1 semana −50 · 1 mês −50", "Mediana da Selic após a última reunião do ano."] },
   { name: "DI (estimativa) · fim de 2027", value: "11,11%", notes: ["1 semana −1 · 1 mês −222", "Selic estimada nos contratos, com prêmio de risco."] },
 ];
@@ -55,7 +55,7 @@ const SAMPLE_READING =
   "O DI embute 11,11% (estimativa) para a mesma reunião de dezembro, 99 pontos-base acima do Focus.";
 /** What the page says of the trades of each meeting shown, on the chosen day and on the earlier one. */
 const SAMPLE_TRADES = [
-  ["Sem negócio em 21/12/26. Soma 99,9%.", "Comparação: 123.456 contratos em 19/11/26. Soma 99,9%."],
+  ["Sem negócio em 21/12/26. Soma 99,9%.", "Comparação: 123.456 contratos em 19/11/26. Soma 98,8%."],
   ["Sem negócio em 21/12/26. Soma 99,9%.", "Comparação: Sem negócio em 19/11/26. Soma 99,9%."],
   ["Sem negócio em 21/12/26. Soma 99,9%.", "Comparação: sem dado"],
 ];
@@ -146,7 +146,9 @@ function LoadingChances({ meetings }: { meetings: string[] }) {
             </tbody>
           </HiddenTable>
           {SAMPLE_TRADES[index].map((trade) => (
-            <LoadingNote key={trade}>{trade}</LoadingNote>
+            <LoadingNote key={trade} digits="proportional">
+              {trade}
+            </LoadingNote>
           ))}
         </section>
       ))}

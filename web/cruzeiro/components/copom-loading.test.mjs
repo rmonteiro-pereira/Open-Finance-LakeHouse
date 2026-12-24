@@ -62,3 +62,7 @@ test("the opening sentence, the names of the cards and the title of the history 
 test("the mark before the note of the chances keeps its space and does not show", () => {
   expect(loadingOn("2026-12-22")).toContain('<span class="loading-content"><span class="chance-key" aria-hidden="true"></span></span> <span class="loading-bar"');
 });
+
+test("the line about the compared trades keeps the width of its digits, because it fills a card to a few pixels", () => {
+  expect(loadingOn("2026-12-22")).toContain("Comparação: tEc.oeS contratos em");
+});

@@ -43,6 +43,11 @@ test("the loading strip has the same boxes and text lengths as the loaded one", 
   expect(visibleText(loading)).toHaveLength(visibleText(loaded).length);
 });
 
+test("the lines of the strip keep the width of their digits: the names are tabular and the small lines are not", () => {
+  const html = renderToStaticMarkup(h(LoadingNumbers, { figures: [{ name: "Focus · fim de 2027", value: "10,25%", changes: "1 mês −25", notes: ["Em 37 dias."] }] }));
+  expect(visibleText(html)).toBe("Focus · fim de BRBRaa,aa%t mês −EeEm cF dias.");
+});
+
 test("the controls keep their place but cannot be used", () => {
   const html = renderToStaticMarkup(h(LoadingControls, null, h(LoadingDay)));
   expect(html).toStartWith('<div class="controls loading-content" aria-hidden="true" inert="">');

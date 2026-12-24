@@ -110,8 +110,11 @@ test("the sentence, the figures and the summaries have the length of those of th
   expect(visibleText(part(loading, '<p class="reading"', "</p>").split(">").slice(1).join(">"))).toBe(withHiddenDigits(opening.opening, "tabular"));
   const chosen = bonds.find(({ key }) => key === opening.defaultBond);
   const loadedSheet = renderToStaticMarkup(h(BondSheet, { bond: chosen, isUnread: false }));
-  // The number of business days has one digit less, so that its line does not break.
-  expect(textOf(part(loading, '<section id="bond-sheet"', "</section>"))).toBe(textOf(loadedSheet).replace("a.aaa dias", "aaa dias"));
+  // A letter stands in the place of every digit, and nothing else is different.
+  const sheetPattern = visibleText(loadedSheet)
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/\d/g, "[A-Za-z]");
+  expect(visibleText(part(loading, '<section id="bond-sheet"', "</section>"))).toMatch(new RegExp(`^${sheetPattern}$`));
   const year = fixture.histories.find(({ key }) => key === opening.defaultBond).windows.find(({ period }) => period === 365);
   for (const measure of ["rate", "price"]) {
     expect(textOf(part(loading, `<div id="${measure}-summary"`, "</div>"))).toBe(withoutDigits(year[measure].replaceAll("|", "")));

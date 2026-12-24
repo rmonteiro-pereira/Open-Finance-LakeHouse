@@ -75,10 +75,14 @@ export function LoadingNumbers({ figures }: { figures: RateFigure[] }) {
   return (
     <RateNumbers
       figures={figures.map(({ name, value, changes, notes }) => ({
-        name: <LoadingText>{name}</LoadingText>,
+        name: <LoadingText digits="tabular">{name}</LoadingText>,
         value: <LoadingText>{value}</LoadingText>,
-        changes: changes && <LoadingText>{changes}</LoadingText>,
-        notes: notes.map((note) => <LoadingText key={note}>{note}</LoadingText>),
+        changes: changes && <LoadingText digits="proportional">{changes}</LoadingText>,
+        notes: notes.map((note) => (
+          <LoadingText key={note} digits="proportional">
+            {note}
+          </LoadingText>
+        )),
       }))}
     />
   );
