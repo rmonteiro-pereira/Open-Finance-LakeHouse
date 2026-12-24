@@ -34,18 +34,12 @@
     width: 15%;
   }
 }
-/* The charts have their phone height between 600 and 1100 px too, where a loading block has the height of a wide screen. */
-@media (min-width: 901px) and (max-width: 1100px) {
-  .copom-screen :is(.path-card, .copom-more) .loading-plot {
-    height: var(--loading-plot-phone-height);
-  }
-}
-/* Beside the table of meetings the chart takes the height that the table leaves it, less the 211 px that the loaded page counts for the texts of its card. */
+/* Beside the table of meetings the loading chart takes the height that the table leaves it, as the loaded one does after it measures the table (`copom-main.tsx`). */
 @media (min-width: 1101px) {
   .copom-screen .path-card .loading-plot {
     flex: none;
-    height: calc(100% - 211px);
-    min-height: 520px;
+    height: calc(100% - var(--loading-plot-texts-height));
+    min-height: var(--loading-plot-least-height);
   }
 }
 .copom-screen .loading-chance {
@@ -56,5 +50,12 @@
 @media (pointer: coarse) {
   .curve-screen.copom-screen #meeting-table button {
     min-height: 44px;
+  }
+}
+/* The history of a meeting is narrow beside the past decisions. */
+@media (min-width: 1101px) and (max-width: 1328px) {
+  .curve-screen.copom-screen {
+    --waiting-signs: inline;
+    --waiting-changes: none;
   }
 }

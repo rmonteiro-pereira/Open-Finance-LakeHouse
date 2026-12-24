@@ -2,6 +2,10 @@ import { useEffect, useState, type RefObject } from "react";
 
 /** The chart by maturity is never lower than this, and has this height until the table beside it is measured. */
 export const LEAST_MATURITY_PLOT_HEIGHT = 300;
+/** The chart by maturity has this height above its table, in a window too narrow for both. */
+export const STACKED_MATURITY_PLOT_HEIGHT = 320;
+/** The chart of rates of one bond alone. */
+export const RATE_PLOT_HEIGHT = 340;
 /** The price chart has this height when the two history cards are one above the other. */
 export const PRICE_PLOT_HEIGHT = 340;
 /** In a wider window the two history cards stand side by side. */

@@ -12,12 +12,24 @@ export function withoutDigits(text: string): string {
   return text.replace(/\d/g, "a");
 }
 
+/** For each digit from 0 to 9, the letter nearest to its width in Manrope. They are for a text whose line breaks hang on a pixel or less. */
+const LETTERS_AS_WIDE = "BtEcoeSFeS";
+
+function withLettersAsWide(text: string): string {
+  return text.replace(/\d/g, (digit) => LETTERS_AS_WIDE[Number(digit)]);
+}
+
+/** How a loading page writes its digits: as one letter of about their width, or each as the letter nearest to it. */
+type HiddenDigits = boolean | "eachWidth";
+const DIGIT_WRITERS = { usual: withoutDigits, eachWidth: withLettersAsWide };
+
 /** Splitting by a group leaves the matched words at the odd positions. */
-function withWholeWords(content: ReactNode, words: RegExp, hidesDigits = false): ReactNode {
+function withWholeWords(content: ReactNode, words: RegExp, hidesDigits: HiddenDigits = false): ReactNode {
   if (typeof content !== "string") return content;
+  const writeDigits = DIGIT_WRITERS[hidesDigits === "eachWidth" ? "eachWidth" : "usual"];
   return content.split(words).map((piece, index) => {
     const isWhole = index % 2 === 1;
-    const part = hidesDigits ? withoutDigits(piece) : piece;
+    const part = hidesDigits ? writeDigits(piece) : piece;
     return isWhole ? (
       <span className="atomic" key={index}>
         {part}
@@ -34,11 +46,11 @@ function withWholeWords(content: ReactNode, words: RegExp, hidesDigits = false):
  * Content that is not text passes unchanged, and so does all of it with `wordsMayBreak`, for a state whose approved screen keeps nothing whole.
  * `hidesDigits` is for a page that is still loading.
  */
-export function RateText({ children, wordsMayBreak = false, hidesDigits }: { children: ReactNode; wordsMayBreak?: boolean; hidesDigits?: boolean }) {
+export function RateText({ children, wordsMayBreak = false, hidesDigits }: { children: ReactNode; wordsMayBreak?: boolean; hidesDigits?: HiddenDigits }) {
   return wordsMayBreak ? children : withWholeWords(children, WHOLE_WORDS, hidesDigits);
 }
 
 /** The same for the curve page, whose approved line breaks leave the punctuation outside the words kept whole. */
-export function CurveText({ children, hidesDigits }: { children: ReactNode; hidesDigits?: boolean }) {
+export function CurveText({ children, hidesDigits }: { children: ReactNode; hidesDigits?: HiddenDigits }) {
   return withWholeWords(children, CURVE_WHOLE_WORDS, hidesDigits);
 }

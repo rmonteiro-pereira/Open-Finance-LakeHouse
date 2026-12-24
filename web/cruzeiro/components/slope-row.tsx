@@ -11,8 +11,10 @@ import { MAIN_LINE_WIDTH, rateLineStyle } from "./rate-line-styles";
 import { CurveText } from "./rate-text";
 
 const DATE_AXIS = curveDateAxis(43);
+/** The height until the table beside the chart is measured, and where the two cards stand one above the other. */
+export const SLOPE_PLOT_HEIGHT = 260;
 /** A longer history has more to show, so its chart is taller. */
-const USUAL_HEIGHT = [260] as const;
+const USUAL_HEIGHT = [SLOPE_PLOT_HEIGHT] as const;
 const LONG_HISTORY_HEIGHT = [300] as const;
 
 type SlopeRowProps = {

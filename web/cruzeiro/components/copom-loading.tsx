@@ -11,7 +11,7 @@ import { CalculationNotes } from "./calculation-notes";
 import { CHANCE_HISTORY_NOTE, CHANCE_LEGEND, CHANCE_PLOT_HEIGHT } from "./chance-history-card";
 import { CHANCE_NOTES, ChanceKeySample, ChancesFrame } from "./chances-card";
 import { COPOM_VIEW_OPTIONS } from "./copom-controls";
-import { USUAL_PATH_PLOT } from "./copom-main";
+import { LEAST_PATH_PLOT, TEXTS_AROUND_PLOT, USUAL_PATH_PLOT } from "./copom-main";
 import { EVE_HEADERS, EveRow } from "./decision-eves-card";
 import { HistorySummary } from "./history-summary";
 import { LineLegend } from "./line-legend";
@@ -23,6 +23,7 @@ import {
   LoadingChips,
   LoadingControls,
   LoadingDay,
+  LoadingDecisionKey,
   LoadingHeader,
   LoadingNote,
   LoadingNumbers,
@@ -33,6 +34,7 @@ import {
 } from "./rate-loading";
 import { RateScreen } from "./rate-screen";
 import { NoComparedDays, PATH_CHIPS, PATH_NOTES, SelicPathFrame } from "./selic-path-card";
+import { STACKED_PATH_PLOT } from "./selic-path-chart";
 
 /** The sample texts set the size of each bar. Every rate, chance and count in this file is invented, and none comes from B3 or from the Focus survey. None of their digits reaches the page. */
 const SAMPLE_FIGURES = [
@@ -42,7 +44,10 @@ const SAMPLE_FIGURES = [
   { name: "Focus · fim de 2027", value: "10,25%", notes: ["1 semana −50 · 1 mês −50", "Mediana da Selic após a última reunião do ano."] },
   { name: "DI (estimativa) · fim de 2027", value: "11,11%", notes: ["1 semana −1 · 1 mês −222", "Selic estimada nos contratos, com prêmio de risco."] },
 ];
-/** What most days list: the meetings of the next year with their dates, and those of the year after without. */
+/**
+ * What a day at the end of a year lists: the meetings of the next year with their dates, and those of the year after without.
+ * Focus drops each meeting once it is held, so check these numbers a few times a year.
+ */
 const DATED_ROWS = 8;
 const UNDATED_ROWS = 8;
 /** The rows whose median falls between two decisions, which take one line more on a phone. */
@@ -85,7 +90,7 @@ const SAMPLE_EVES = Array.from({ length: EVE_ROWS }, (_, index): DecisionEve => 
   return { meeting: String(index), date: "2026-12-09", target: 10, change: -25, median, chance: 88.8, chanceMissing: null };
 });
 const SAMPLE_OUTLOOK = { meeting: "R1/2027", date: "2027-01-27", di: 11.11, diMissing: null, cut: 0, keep: 88.8, hike: 11.1, total: 99.9, contracts: 0, chanceMissing: null };
-const SAMPLE_DAY: CopomDay = { day: "2026-12-21", surveyDay: "2026-12-18", hasFailed: false, forecasts: [], focusUnavailable: false, outlooks: [SAMPLE_OUTLOOK], prices: [], largestFitError: 0.111 };
+const SAMPLE_DAY: CopomDay = { day: "2026-12-21", surveyDay: "2026-12-18", hasFailed: false, forecasts: [], focusUnavailable: false, outlooks: [SAMPLE_OUTLOOK], prices: [], largestFitError: 0.789 };
 const SAMPLE_CALCULATIONS = copomNotes({
   shown: SAMPLE_DAY,
   gap: 0.11,
@@ -199,13 +204,13 @@ function LoadingMeetingHistories() {
             <LoadingButtons names={COPOM_PERIOD_NAMES} />
           </div>
         </LoadingBlock>
-        <HistorySummary items={SAMPLE_SUMMARY} emptyText="" Text={LoadingText} />
+        <HistorySummary id="meeting-summary" items={SAMPLE_SUMMARY} emptyText="" Text={LoadingText} />
         <LoadingBlock className="legend">
           <LineLegend entries={MEETING_LEGEND} Text={LoadingText} />
         </LoadingBlock>
         <LoadingNote>08/12/2027. Faixa: menor e maior resposta do Focus. DI começa no primeiro pregão disponível; dias sem liquidez deixam espaços.</LoadingNote>
-        <LoadingPlot height={HISTORY_PLOT_HEIGHTS.wide} phoneHeight={HISTORY_PLOT_HEIGHTS.stacked} />
-        <LoadingNote>Marcas no pé: Copom. Mudança da Selic em pontos-base.</LoadingNote>
+        <LoadingPlot height={HISTORY_PLOT_HEIGHTS.wide} mediumHeight={HISTORY_PLOT_HEIGHTS.stacked} phoneHeight={HISTORY_PLOT_HEIGHTS.stacked} />
+        <LoadingDecisionKey />
       </section>
       <section className="card">
         <h2>Véspera de cada decisão</h2>
@@ -224,12 +229,17 @@ function LoadingMeetingHistories() {
   );
 }
 
+/** On a phone the rule of the DI fills three of its five lines to less than two pixels. */
+function LoadingRule({ children }: { children: string }) {
+  return <LoadingText keepsDigitWidths>{children}</LoadingText>;
+}
+
 function LoadingPath() {
   return (
     <SelicPathFrame notes={[<LoadingText key="above">{PATH_NOTES[0]}</LoadingText>, <LoadingText key="below">{PATH_NOTES[1]}</LoadingText>]}>
       <LoadingChips id="copom-tags" chips={PATH_CHIPS} />
       <NoComparedDays />
-      <LoadingPlot height={USUAL_PATH_PLOT} phoneHeight={440} />
+      <LoadingPlot height={USUAL_PATH_PLOT} mediumHeight={STACKED_PATH_PLOT} phoneHeight={STACKED_PATH_PLOT} leastHeight={LEAST_PATH_PLOT} textsHeight={TEXTS_AROUND_PLOT} />
     </SelicPathFrame>
   );
 }
@@ -267,7 +277,7 @@ export function CopomLoading() {
         <LoadingChances />
         <LoadingChanceHistory />
         <LoadingMeetingHistories />
-        <CalculationNotes notes={SAMPLE_CALCULATIONS} Text={LoadingText} />
+        <CalculationNotes notes={SAMPLE_CALCULATIONS} Text={LoadingRule} />
       </div>
     </RateScreen>
   );

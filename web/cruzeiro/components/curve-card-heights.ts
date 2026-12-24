@@ -1,7 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 
 /** The charts are never lower than this when they follow the card beside them. */
-const LEAST_SLOPE_PLOT = 150;
+export const LEAST_SLOPE_PLOT = 150;
 const LEAST_HISTORY_PLOT = 220;
 
 type Heights = readonly number[];
@@ -47,7 +47,7 @@ export function useHeightBesideSlopes(row: RefObject<HTMLElement | null>, usual:
 export const HISTORY_PLOT_HEIGHTS = [260, 310] as const;
 
 /** The approved page takes the lower border of a card for free space, and gives it to the plot when the cards stand side by side. */
-const CARD_BORDER = 1;
+export const CARD_BORDER = 1;
 
 /** The heights of the two plots, from what each card needs for its texts. */
 export function balancedHistoryHeights(texts: Heights): Heights {

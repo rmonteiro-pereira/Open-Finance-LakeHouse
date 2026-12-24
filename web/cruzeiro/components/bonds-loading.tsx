@@ -1,25 +1,15 @@
 "use client";
 
+import { dateLabel } from "../domain/numbers";
 import { COMPARISON_DISTANCES } from "../domain/rate-page-query";
 import { BOND_PERIODS } from "../domain/treasury-bond-history";
 import { BOND_TYPES, BOND_TYPE_NAMES } from "../domain/treasury-bonds";
-import {
-  CHOSEN_ROW,
-  LIST_COLUMNS,
-  OPENING_BONDS,
-  PLAIN_BOND,
-  PRICE_SUMMARY,
-  RATE_SUMMARY,
-  SAMPLE_CALCULATIONS,
-  SAMPLE_FIGURES,
-  WIDEST_OPTION,
-  type SampleGroup,
-  type SampleRows,
-} from "./bonds-loading-samples";
+import type { BondGroup, DayBond, ListedBond } from "../domain/treasury-day";
+import { PRICE_PLOT_HEIGHT, RATE_PLOT_HEIGHT, STACKED_MATURITY_PLOT_HEIGHT } from "./bond-card-heights";
+import { optionName, PRICE_SUMMARY, RATE_SUMMARY, sampleDay, sampleFigures, sampleReading, SAMPLE_NOTES, type SampleDay } from "./bonds-loading-samples";
 import { CalculationNotes } from "./calculation-notes";
-import { DecisionKey } from "./chart";
 import { HistorySummary } from "./history-summary";
-import { LoadingButtons, LoadingControls, LoadingDay, LoadingNote, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingSelect, LoadingText } from "./rate-loading";
+import { LoadingButtons, LoadingControls, LoadingDay, LoadingDecisionKey, LoadingNote, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingSelect, LoadingText } from "./rate-loading";
 import { RateScreen } from "./rate-screen";
 
 /** Every text of this page is a bar while it loads, the titles too. */
@@ -87,13 +77,13 @@ function LoadingMaturityKey() {
   );
 }
 
-function LoadingRateRow({ name, isChosen }: { name: string; isChosen: boolean }) {
+function LoadingRateRow({ bond, isChosen }: { bond: DayBond; isChosen: boolean }) {
   return (
     <tr data-selected={isChosen || undefined}>
       <td>
-        <LoadingButtons names={[name]} />
+        <LoadingButtons names={[bond.name]} />
         <small>
-          <LoadingText>01/01/2031</LoadingText>
+          <LoadingText>{dateLabel(bond.maturity)}</LoadingText>
         </small>
       </td>
       <td>
@@ -112,7 +102,7 @@ function LoadingRateRow({ name, isChosen }: { name: string; isChosen: boolean })
   );
 }
 
-function LoadingRateTable() {
+function LoadingRateTable({ bonds, chosenKey }: { bonds: DayBond[]; chosenKey?: string }) {
   return (
     <table className="title-grid grid">
       <caption>
@@ -136,8 +126,8 @@ function LoadingRateTable() {
         </tr>
       </thead>
       <tbody>
-        {OPENING_BONDS.map((name, index) => (
-          <LoadingRateRow key={index} name={name} isChosen={index === CHOSEN_ROW} />
+        {bonds.map((bond) => (
+          <LoadingRateRow key={bond.key} bond={bond} isChosen={bond.key === chosenKey} />
         ))}
       </tbody>
     </table>
@@ -145,38 +135,38 @@ function LoadingRateTable() {
 }
 
 /** The chart by maturity ends with the table beside it. Above the table it has its own height. */
-function LoadingMarket() {
+function LoadingMarket({ bonds, chosenKey }: { bonds: DayBond[]; chosenKey?: string }) {
   return (
     <div className="title-market">
       <section className="card" id="maturity-card">
         <LoadingHeading>Taxa por vencimento</LoadingHeading>
         <LoadingMaturityKey />
-        <LoadingPlot height={320} fillsCard />
+        <LoadingPlot height={STACKED_MATURITY_PLOT_HEIGHT} fillsCard />
         <LoadingNote>Taxas de venda em % ao ano. Escolha um ponto ou uma linha da tabela.</LoadingNote>
       </section>
       <section className="card" id="title-table-card">
         <LoadingHeading>Quanto paga cada título</LoadingHeading>
         <div id="title-table">
-          <LoadingRateTable />
+          <LoadingRateTable bonds={bonds} chosenKey={chosenKey} />
         </div>
       </section>
     </div>
   );
 }
 
-function LoadingSheet() {
+function LoadingSheet({ bond }: { bond: DayBond }) {
   return (
     <section id="bond-sheet">
-      <LoadingHeading id="bond-name">{PLAIN_BOND}</LoadingHeading>
+      <LoadingHeading id="bond-name">{bond.name}</LoadingHeading>
       <div id="bond-numbers">
-        <LoadingNumbers figures={SAMPLE_FIGURES} />
+        <LoadingNumbers figures={sampleFigures(bond.maturity)} />
       </div>
-      <LoadingLine id="bond-link">{`Vendas e recompras de ${PLAIN_BOND} na página do título`}</LoadingLine>
+      <LoadingLine id="bond-link">{`Vendas e recompras de ${bond.name} na página do título`}</LoadingLine>
     </section>
   );
 }
 
-function LoadingHistoryControls() {
+function LoadingHistoryControls({ choices }: { choices: DayBond[] }) {
   return (
     <LoadingControls id="history-controls">
       <LoadingOptions id="periods" label="Período" options={Object.keys(BOND_PERIODS)} />
@@ -184,27 +174,13 @@ function LoadingHistoryControls() {
         <div>
           <LoadingText>Comparar com outro título</LoadingText>
         </div>
-        <LoadingSelect id="add-bond" options={[WIDEST_OPTION]} />
+        <LoadingSelect id="add-bond" options={choices.map(({ name }) => optionName(name))} />
         <LoadingButtons names={["Adicionar"]} />
         <span className="meta" id="limit">
           <LoadingText>Até quatro títulos do mesmo tipo.</LoadingText>
         </span>
       </div>
     </LoadingControls>
-  );
-}
-
-/** The loaded chart marks the decisions with signs on a phone. The style sheet reads that from the drawing before the key, so a drawing that is never shown says it here. */
-function LoadingDecisionKey() {
-  return (
-    <>
-      <div className="plot" hidden>
-        <div data-size="phone">
-          <svg data-decision-text="signs" />
-        </div>
-      </div>
-      <DecisionKey Text={LoadingText} />
-    </>
   );
 }
 
@@ -215,7 +191,7 @@ function LoadingHistories() {
         <LoadingHeading>História da taxa</LoadingHeading>
         <HistorySummary id="rate-summary" items={RATE_SUMMARY} emptyText="" Text={LoadingText} />
         <LoadingLine id="history-reason">Taxas de venda dos títulos escolhidos, no mesmo período.</LoadingLine>
-        <LoadingPlot height={340} />
+        <LoadingPlot height={RATE_PLOT_HEIGHT} />
         <LoadingNote>Taxa de venda em % ao ano cotada em cada dia; não é rendimento passado. Espaços na linha são dias sem cotação.</LoadingNote>
         <LoadingDecisionKey />
       </section>
@@ -224,50 +200,50 @@ function LoadingHistories() {
         <LoadingHeading>História do preço</LoadingHeading>
         <HistorySummary id="price-summary" items={PRICE_SUMMARY} emptyText="" Text={LoadingText} />
         <LoadingLine id="price-reason">Preço de venda de uma unidade do título principal, em reais.</LoadingLine>
-        <LoadingPlot height={340} fillsCard />
+        <LoadingPlot height={PRICE_PLOT_HEIGHT} fillsCard />
         <LoadingLine id="price-note">Quando a taxa sobe, o preço cai. O gráfico acompanha apenas o preço cotado.</LoadingLine>
       </section>
     </div>
   );
 }
 
-function LoadingBondRow({ name, code, isChosen, isUnquoted }: Omit<SampleRows, "count">) {
+function LoadingBondRow({ bond, isChosen }: { bond: ListedBond; isChosen: boolean }) {
   return (
     <tr data-selected={isChosen || undefined}>
       <td>
         {/* The styles place the name of a bond by its link, which leads nowhere here. */}
         <a>
-          <LoadingText>{name}</LoadingText>
-          {code && (
+          <LoadingText>{bond.name}</LoadingText>
+          {bond.code && (
             <span className="bond-code">
-              <LoadingText>{` · ${code}`}</LoadingText>
+              <LoadingText>{` · ${bond.code}`}</LoadingText>
             </span>
           )}
         </a>
         <small>
-          <LoadingText>01/01/2031</LoadingText>
+          <LoadingText>{dateLabel(bond.maturity)}</LoadingText>
         </small>
       </td>
-      {isUnquoted ? (
-        <td colSpan={3}>
-          <LoadingText>sem cotação</LoadingText>
-        </td>
-      ) : (
+      {bond.isQuoted ? (
         ["10,00%", "10,11%", "500,00"].map((value) => (
           <td key={value}>
             <LoadingText>{value}</LoadingText>
           </td>
         ))
+      ) : (
+        <td colSpan={3}>
+          <LoadingText>sem cotação</LoadingText>
+        </td>
       )}
     </tr>
   );
 }
 
-function LoadingGroup({ type, rows }: SampleGroup) {
+function LoadingGroup({ group, chosenKey }: { group: BondGroup; chosenKey?: string }) {
   return (
     <section>
       <h3>
-        <LoadingText>{type}</LoadingText>
+        <LoadingText>{group.name}</LoadingText>
       </h3>
       <table className="title-grid contracts complete">
         <thead>
@@ -286,50 +262,66 @@ function LoadingGroup({ type, rows }: SampleGroup) {
             <PriceHeader />
           </tr>
         </thead>
-        <tbody>{rows.flatMap(({ count, ...row }, kind) => Array.from({ length: count }, (_, index) => <LoadingBondRow key={`${kind}-${index}`} {...row} />))}</tbody>
+        <tbody>
+          {group.bonds.map((bond) => (
+            <LoadingBondRow key={bond.key} bond={bond} isChosen={bond.key === chosenKey} />
+          ))}
+        </tbody>
       </table>
     </section>
   );
 }
 
-function LoadingList() {
+function LoadingList({ columns, count, unquoted, chosen }: SampleDay) {
   return (
     <section className="card">
-      <LoadingHeading>Todos os títulos do dia · 59</LoadingHeading>
+      <LoadingHeading>{`Todos os títulos do dia · ${count}`}</LoadingHeading>
       <LoadingNote>O nome abre a página do título.</LoadingNote>
       <div id="all-bonds">
-        {LIST_COLUMNS.map((groups, index) => (
+        {columns.map((groups, index) => (
           <div key={index}>
             {groups.map((group) => (
-              <LoadingGroup key={group.type} {...group} />
+              <LoadingGroup key={group.type} group={group} chosenKey={chosen?.key} />
             ))}
           </div>
         ))}
       </div>
-      <LoadingNote>Tesouro Reserva 2036: o Tesouro publica as vendas, mas não a taxa nem o preço.</LoadingNote>
+      {unquoted.map(({ key, name }) => (
+        <LoadingNote key={key}>{`${name}: o Tesouro publica as vendas, mas não a taxa nem o preço.`}</LoadingNote>
+      ))}
     </section>
   );
 }
 
-/** The page while the server reads the day: grey bars in the place of every text and chart, and no number. */
-export function BondsLoading() {
+/** The date in UTC, on the server and in the browser alike. */
+function todayInUtc(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * The page while the server reads the day: grey bars in the place of every text and chart, and no number.
+ * `today` decides which bonds have matured. Without it the page takes the date when it is drawn: by the server for a page that opens, by the browser for a click on a link.
+ * The build does not draw it, so no date is frozen, and React puts the loaded page in place of the server's bars without drawing them again.
+ * Only `state=loading` draws the page in both places, at almost the same time.
+ */
+export function BondsLoading({ today = todayInUtc() }: { today?: string }) {
+  const sample = sampleDay(today);
+  const { opening, chosen } = sample;
   return (
     <RateScreen
       current="titulos"
       closing={<LoadingText>Tesouro Direto: taxas e preços dos títulos públicos em 18/12/2026.</LoadingText>}
-      reading={
-        <LoadingText>Em 1 mês, a taxa caiu em 10 dos 11 títulos prefixados e subiu em 1. A maior queda foi no Prefixado com juros semestrais 2029: de 11,11% para 10,00%, 111 pontos-base.</LoadingText>
-      }
+      reading={<LoadingText>{sampleReading(opening.length)}</LoadingText>}
       loadingMessage="Carregando os títulos"
     >
       <LoadingBondsControls />
       <div id="title-results" className="loading-content" aria-hidden="true" inert>
-        <LoadingMarket />
-        <LoadingSheet />
-        <LoadingHistoryControls />
+        <LoadingMarket bonds={opening} chosenKey={chosen?.key} />
+        {chosen && <LoadingSheet bond={chosen} />}
+        <LoadingHistoryControls choices={opening.filter((bond) => bond !== chosen)} />
         <LoadingHistories />
-        <LoadingList />
-        <CalculationNotes notes={SAMPLE_CALCULATIONS} Text={LoadingText} Title={LoadingText} />
+        <LoadingList {...sample} />
+        <CalculationNotes notes={SAMPLE_NOTES} Text={LoadingText} Title={LoadingText} />
       </div>
     </RateScreen>
   );

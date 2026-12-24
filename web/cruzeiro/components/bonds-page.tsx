@@ -9,6 +9,7 @@ import { BOND_TYPES, BOND_TYPE_NAMES, type BondType, type TreasuryBond } from ".
 import { bondsPageQuery, chosenBond, comparedBonds, readBondsChoices, requestedBonds, unreadChosenBond, type BondsChoices } from "../domain/treasury-bonds-query";
 import { bondChanges, missingValueReasons, openingSentence } from "../domain/treasury-changes";
 import { bondColumns, bondsOfType, type DayBond } from "../domain/treasury-day";
+import { bondNotes } from "../domain/treasury-notes";
 import { AllBonds } from "./all-bonds";
 import { BondHistory } from "./bond-history";
 import { BondSheet } from "./bond-sheet";
@@ -28,13 +29,6 @@ const TYPE_NOTES: Record<BondType, string> = {
   renda: "Renda+: inflação pelo IPCA mais a taxa anual mostrada; paga em parcelas mensais por 20 anos.",
   igpm: "IGP-M+: inflação pelo IGP-M mais a taxa anual mostrada; paga juros a cada seis meses.",
 };
-
-const CALCULATION_NOTES = [
-  "Fonte: arquivo do Tesouro Direto. Taxa de compra: o que recebe quem compra hoje e leva até o vencimento. Taxa de venda: usada para quem vende antes do vencimento. Preço de venda: valor de uma unidade na venda antecipada.",
-  "As taxas são anuais. Um ponto-base é 0,01 ponto percentual; 100 pontos-base são 1 ponto percentual. Variações usam a taxa de venda e são arredondadas pela regra decimal: metade para cima.",
-  "Comparamos apenas títulos do mesmo tipo: uma taxa prefixada e uma taxa acima da inflação medem coisas diferentes. Não preenchemos dias ou títulos sem cotação. Datas sem dado usam o dia anterior disponível, com aviso.",
-  "Prazo em anos de 252 dias úteis, até a data de vencimento do arquivo. Dias úteis seguem os feriados nacionais do calendário da curva. No Educa+ e Renda+, o vencimento é a última parcela; não calculamos o início dos pagamentos.",
-];
 
 type DayData = {
   /** Null when one of the two days could not be read. */
@@ -157,7 +151,6 @@ export async function BondsPage({ releasePath, query }: { releasePath: string; q
   const chosen = unreadChosen ?? chosenBond(query, shown);
   const others = chosen ? comparedBonds(query, chosen, release.bonds) : [];
   const reasons = [missingValueReasons(shown), hasUnreadBonds ? UNREAD_BONDS_NOTE : ""].filter(Boolean).join(" ");
-  const sourceRange = `Cotações de ${dateLabel(first)} a ${dateLabel(last)}. Cada comparação mostra o último dia com dado até a data pedida. Sem interpolação ou extrapolação.`;
   return (
     <UrlState query={bondsPageQuery(selection, choices, chosen, others)}>
       <DayState selection={selection} notice={closedDayNotice(selection)}>
@@ -183,7 +176,7 @@ export async function BondsPage({ releasePath, query }: { releasePath: string; q
               />
             )}
             <AllBonds columns={bondColumns(bonds)} count={hasUnreadBonds ? undefined : bonds.length} chosenKey={chosen?.key} />
-            <CalculationNotes notes={[...CALCULATION_NOTES, sourceRange]} />
+            <CalculationNotes notes={bondNotes(first, last)} />
           </div>
         </RateScreen>
       </DayState>

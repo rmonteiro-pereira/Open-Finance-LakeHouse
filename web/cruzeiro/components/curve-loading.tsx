@@ -7,17 +7,19 @@ import { SOURCE_TEXTS } from "../domain/curve-source-texts";
 import { CURVE_LABELS, CURVE_NAMES, CURVE_SOURCES } from "../domain/rate-curve";
 import type { SummaryItem } from "../domain/rate-history";
 import { CalculationNotes } from "./calculation-notes";
-import { DecisionKey } from "./chart";
 import { CurveCard } from "./curve-card";
-import { HISTORY_PLOT_HEIGHTS } from "./curve-card-heights";
+import { CARD_BORDER, HISTORY_PLOT_HEIGHTS, LEAST_SLOPE_PLOT } from "./curve-card-heights";
+import { MAIN_PLOT_HEIGHTS } from "./curve-chart";
 import { DAY_FIELD_IDS } from "./curve-controls";
+import { PHONE_FORWARD_HEIGHT } from "./histories-row";
 import { HistorySummary } from "./history-summary";
 import { LineLegend } from "./line-legend";
 import { LineSwatch } from "./line-swatch";
-import { LoadingBlock, LoadingButtons, LoadingChips, LoadingDay, LoadingHeader, LoadingNote, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
+import { LoadingBlock, LoadingButtons, LoadingChips, LoadingDay, LoadingDecisionKey, LoadingHeader, LoadingNote, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
 import { RateNumbers } from "./rate-numbers";
 import { RateScreen } from "./rate-screen";
 import { CurveText } from "./rate-text";
+import { SLOPE_PLOT_HEIGHT } from "./slope-row";
 
 /** The source of the approved loading design. The page itself opens on the Tesouro until the snapshot carries B3's futures. */
 const OPENING_SOURCE = "di";
@@ -74,10 +76,8 @@ const SAMPLE_CONTRACT = ["DI1M28 · jun/28", SAMPLE_RATE, "+1", "111.111"];
 const SAMPLE_COVERAGE: FuturesCoverage = { days: ["2025-12-19", ...Array.from({ length: 98 }, () => "2026-06-30"), "2026-12-21"], daysWithoutReal: 2 };
 const SAMPLE_CALCULATIONS = calculationNotes(SAMPLE_COVERAGE, ["2026-12-18"]);
 
-/** The heights of the charts on a wide screen and on a phone. Beside another card the style sheet gives a chart the space that the card leaves. */
-const MAIN_PLOT = { usual: 460, phone: 370 };
-const SLOPE_PLOT = 260;
-const FORWARD_PLOT = { usual: HISTORY_PLOT_HEIGHTS[1], phone: 340 };
+/** Side by side the first card decides the height of its row, and has the pixel that `CARD_BORDER` explains. */
+const [HISTORY_PLOT, FORWARD_PLOT] = HISTORY_PLOT_HEIGHTS;
 
 /** The style sheet hides the line of a sample and leaves its box. */
 const LINE_SAMPLE = <LineSwatch color="--d-grid" />;
@@ -86,12 +86,12 @@ const FORWARD_LEGEND = [SAMPLE_DAY, "19/11/26", `Selic meta ${SAMPLE_RATE}`].map
 
 /** A bar that breaks its lines as the texts of the curve page do. */
 function LoadingWords({ children }: { children: string }) {
-  return <LoadingText Text={CurveText}>{children}</LoadingText>;
+  return <LoadingText Words={CurveText}>{children}</LoadingText>;
 }
 
 /** A small line of text under a title or a chart of the curve page. */
 function LoadingCaption({ children }: { children: string }) {
-  return <LoadingNote Text={CurveText}>{children}</LoadingNote>;
+  return <LoadingNote Words={CurveText}>{children}</LoadingNote>;
 }
 
 function LoadingFigures() {
@@ -137,7 +137,7 @@ function LoadingCurves() {
       <div id="curve-toolbar">
         <LoadingChips id="curve-controls" chips={chips} />
       </div>
-      <LoadingPlot height={MAIN_PLOT.usual} phoneHeight={MAIN_PLOT.phone} />
+      <LoadingPlot height={MAIN_PLOT_HEIGHTS.usual} phoneHeight={MAIN_PLOT_HEIGHTS.phone} />
     </>
   );
   return (
@@ -265,8 +265,8 @@ function LoadingSlopesRow() {
       <section className="card">
         <h2>Histórico da inclinação</h2>
         <HistorySummary items={SLOPE_SUMMARY} emptyText="" Text={LoadingText} />
-        <LoadingPlot height={SLOPE_PLOT} />
-        <DecisionKey sample={<span className="inversion-key loading-content" aria-hidden="true" />} opening="curva invertida. " Text={LoadingWords} />
+        <LoadingPlot height={SLOPE_PLOT_HEIGHT} leastHeight={LEAST_SLOPE_PLOT} />
+        <LoadingDecisionKey sample={<span className="inversion-key loading-content" aria-hidden="true" />} opening="curva invertida. " Text={LoadingWords} />
       </section>
     </div>
   );
@@ -285,7 +285,7 @@ function LoadingMaturityHistory() {
         <LoadingButtons names={PERIODS_BY_SOURCE[OPENING_SOURCE]} />
       </LoadingBlock>
       <HistorySummary items={RATE_SUMMARY} emptyText="" Text={LoadingText} />
-      <LoadingPlot height={HISTORY_PLOT_HEIGHTS[0]} />
+      <LoadingPlot height={HISTORY_PLOT + CARD_BORDER} mediumHeight={HISTORY_PLOT} phoneHeight={HISTORY_PLOT} fillsCard />
       <LoadingCaption>Taxa cotada neste vencimento ao longo do tempo; não é rendimento passado. Dias sem dado deixam um espaço na linha.</LoadingCaption>
     </section>
   );
@@ -299,7 +299,7 @@ function LoadingForwards() {
       <LoadingBlock className="legend" id="forward-legend">
         <LineLegend entries={FORWARD_LEGEND} Text={LoadingWords} />
       </LoadingBlock>
-      <LoadingPlot height={FORWARD_PLOT.usual} phoneHeight={FORWARD_PLOT.phone} />
+      <LoadingPlot height={FORWARD_PLOT} phoneHeight={PHONE_FORWARD_HEIGHT} fillsCard />
       <LoadingCaption>{`Selic meta: ${SAMPLE_RATE}, decidida em 09/12/2026 (Banco Central). É o objetivo do Copom para a taxa básica.`}</LoadingCaption>
     </section>
   );

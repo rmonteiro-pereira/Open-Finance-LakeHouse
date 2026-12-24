@@ -6,13 +6,12 @@ import { field } from "../domain/query";
 import type { BondChange } from "../domain/treasury-changes";
 import { Chart } from "./chart";
 import type { ChartAnnotations, ChartDot, ChartLine, ChartMeasures } from "./chart-settings";
-import { useHeightBesideTable } from "./bond-card-heights";
+import { STACKED_MATURITY_PLOT_HEIGHT, useHeightBesideTable } from "./bond-card-heights";
 import { RATE_DATE_AXIS, rateChartMeasures } from "./rate-chart-measures";
 import { RateText } from "./rate-text";
 import { useUrlField } from "./url-controls";
 
-const STACKED_PLOT_HEIGHT = 320;
-const PHONE_MEASURES = { height: STACKED_PLOT_HEIGHT };
+const PHONE_MEASURES = { height: STACKED_MATURITY_PLOT_HEIGHT };
 
 /** Choose a bond in the address. The bond that was asked for last needs no other request. */
 function useBondChoice(): (key: string) => void {
@@ -71,7 +70,7 @@ function MaturityCard({ bonds, chosenKey, earlierDay, tableCard, onPoint, onChoo
     return [{ key: "bond_maturities", name: "Taxas por vencimento", unit: "percent", points: [], hideStroke: true, hideEndDot: true, dots }];
   }, [bonds]);
   const annotations = useMemo((): ChartAnnotations => ({ dotSpacing: 14, chosenDot: chosenKey, endLabels: { placement: "chosenDot" } }), [chosenKey]);
-  const measures = useMemo((): ChartMeasures => ({ ...rateChartMeasures(height, { top: 38, right: 20, bottom: 48, left: 46 }), mediumHeight: STACKED_PLOT_HEIGHT }), [height]);
+  const measures = useMemo((): ChartMeasures => ({ ...rateChartMeasures(height, { top: 38, right: 20, bottom: 48, left: 46 }), mediumHeight: STACKED_MATURITY_PLOT_HEIGHT }), [height]);
   return (
     <section className="card" id="maturity-card" ref={card}>
       <h2>Taxa por vencimento</h2>

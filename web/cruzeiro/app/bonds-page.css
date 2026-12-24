@@ -8,3 +8,19 @@
 .titles-screen .plot:has(> svg[data-decision-text="signs"]) ~ .decision-key [data-key="signs"] {
   display: inline;
 }
+/*
+ * The loaded chart by maturity takes the height of the parts of the table card, without the gaps between them (`bond-card-heights.ts`).
+ * Its own card has two gaps more, so both cards end that much below the table. The loading card keeps the same room.
+ */
+@media (min-width: 1101px) {
+  .titles-screen .loading-content #title-table-card {
+    padding-bottom: calc(16px + 2 * 10px);
+  }
+}
+/* The chart of rates is narrow with the two histories side by side. */
+@media (min-width: 901px) and (max-width: 1140px) {
+  .curve-screen.titles-screen {
+    --waiting-signs: inline;
+    --waiting-changes: none;
+  }
+}

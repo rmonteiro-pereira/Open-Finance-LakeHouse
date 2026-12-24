@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { LoadingChips, LoadingControls, LoadingDay, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
+import { LoadingChips, LoadingControls, LoadingDay, LoadingDecisionKey, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingSelect, LoadingText } from "./rate-loading";
+import { DecisionKey } from "./chart";
+import { windowKind } from "./chart-rendering";
 import { RateNumbers } from "./rate-numbers";
 import { RateScreen } from "./rate-screen";
 import { CurveText } from "./rate-text";
@@ -27,7 +30,7 @@ test("a loading page says what it waits for and shows no number", () => {
 });
 
 test("a bar breaks its lines where the text does, and writes no digit of it", () => {
-  const bar = (Text) => renderToStaticMarkup(h(LoadingText, { Text }, "Queda de 12 pontos-base. Em 18/12/2026")).replace(/^<span[^>]*>|<\/span>$/g, "");
+  const bar = (Words) => renderToStaticMarkup(h(LoadingText, { Words }, "Queda de 12 pontos-base. Em 18/12/2026")).replace(/^<span[^>]*>|<\/span>$/g, "");
   expect(bar()).toBe('Queda de aa <span class="atomic">pontos-base.</span> Em <span class="atomic">aa/aa/aaaa</span>');
   expect(bar(CurveText)).toContain('<span class="atomic">pontos-base</span>. Em');
 });
@@ -55,7 +58,57 @@ test("the loading chips have the boxes of the loaded ones and cannot be used", (
   expect(tagsOf(loading.replace(/<span class="loading-bar"[^>]*>([^<]*)<\/span>/g, "$1"))).toEqual(tagsOf(loaded));
 });
 
-test("a chart block reserves its height on both layouts", () => {
-  expect(renderToStaticMarkup(h(LoadingPlot, { height: 460, phoneHeight: 370 }))).toContain('style="--loading-plot-height:460px;--loading-plot-phone-height:370px"');
-  expect(renderToStaticMarkup(h(LoadingPlot, { height: 220 }))).toContain("--loading-plot-phone-height:220px");
+test("a chart block has the height of each window, and only the ones given", () => {
+  const styleOf = (props) => renderToStaticMarkup(h(LoadingPlot, props)).match(/style="([^"]*)"/)[1];
+  expect(styleOf({ height: 460 })).toBe("--loading-plot-height:460px;--loading-plot-medium-height:460px;--loading-plot-phone-height:460px");
+  expect(styleOf({ height: 460, mediumHeight: 440, phoneHeight: 370, leastHeight: 150, textsHeight: 211, fillsCard: true })).toBe(
+    "--loading-plot-height:460px;--loading-plot-medium-height:440px;--loading-plot-phone-height:370px;--loading-plot-least-height:150px;--loading-plot-texts-height:211px;flex-grow:1",
+  );
+});
+
+const ratePagesStyle = readFileSync(new URL("../app/rate-pages.css", import.meta.url), "utf8");
+
+test("a chart block changes its height in the same windows as a chart", () => {
+  const limits = [...ratePagesStyle.matchAll(/@media \(max-width: ([\d.]+)px\) \{\s*\.curve-screen \.loading-plot \{\s*height: var\(--loading-plot-(\w+)-height\)/g)];
+  const kindOf = (width) => limits.reduce((kind, [, limit, name]) => (width <= Number(limit) ? name : kind), "wide");
+  for (const width of [390, 599, 600, 900, 901, 1100, 1101, 1920]) expect([width, kindOf(width)]).toEqual([width, windowKind(width)]);
+});
+
+test("the loading key has both texts of the loaded one", () => {
+  expect(visibleText(renderToStaticMarkup(h(LoadingDecisionKey)))).toBe(visibleText(renderToStaticMarkup(h(DecisionKey))));
+});
+
+/** Whether the style sheets make a key without a drawing show signs, on a page at a window width. */
+function waitsWithSigns(page, width) {
+  const styles = ["rate-pages", "curve-page", "copom-page", "bonds-page"].map((name) => readFileSync(new URL(`../app/${name}.css`, import.meta.url), "utf8")).join("\n");
+  const blocks = styles.matchAll(/(?:@media ([^{]+)\{\s*)?(\.[^\s{,]+) \{\s*--waiting-signs: (\w+);\s*--waiting-changes: (\w+);/g);
+  const applies = [...blocks].filter(([, media = "", selector]) => {
+    const least = Number(/min-width: ([\d.]+)px/.exec(media)?.[1] ?? 0);
+    const most = Number(/max-width: ([\d.]+)px/.exec(media)?.[1] ?? Infinity);
+    return width >= least && width <= most && ["", page].includes(selector.replace(".curve-screen", ""));
+  });
+  const [, , , signs, changes] = applies.at(-1);
+  expect([signs, changes].sort()).toEqual(["inline", "none"]);
+  return signs === "inline";
+}
+
+test("a key whose chart is not drawn yet shows the text that the drawn chart needs in every window", () => {
+  const signsAt = (page) => [390, 768, 960, 1100, 1280, 1366, 1440, 1920].filter((width) => waitsWithSigns(page, width));
+  expect(signsAt(".titles-screen")).toEqual([390, 960, 1100]);
+  expect(signsAt(".copom-screen")).toEqual([390, 1280]);
+  expect(signsAt(".curve-page")).toEqual([390, 1280]);
+  expect(signsAt('.curve-page[data-source="tesouro"]')).toEqual([390, 768, 960, 1100, 1280, 1366, 1440, 1920]);
+  // Both a loading plot and a loaded one without its drawing wait, and a drawn one does not.
+  expect(ratePagesStyle.match(/\.curve-screen \.loading-plot ~ \.decision-key \[data-key="(signs|numbers)"\]/g)).toHaveLength(2);
+  expect(ratePagesStyle.match(/\.curve-screen \.plot:not\(:has\(svg\)\) ~ \.decision-key \[data-key="(signs|numbers)"\]/g)).toHaveLength(2);
+});
+
+test("a text whose lines hang on a pixel can keep the width of each digit", () => {
+  const html = renderToStaticMarkup(h(LoadingText, { keepsDigitWidths: true }, "10 mil, até 2028"));
+  expect(visibleText(html)).toBe("tB mil, até EBEe");
+});
+
+test("options with the same name keep keys of their own", () => {
+  const keys = LoadingSelect({ options: ["27/01/2027", "27/01/2027", "1ª de 2028"] }).props.children.map(({ key }) => key);
+  expect(new Set(keys).size).toBe(3);
 });

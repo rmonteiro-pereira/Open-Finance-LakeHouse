@@ -2,6 +2,7 @@
 import { expect, mock } from "bun:test";
 import { createElement } from "react";
 import { copomDay, decision, forecast, outlook, price, pricedOutlook, UNPUBLISHED } from "./copom-days.mjs";
+import { expectLoadingHeights } from "./loading-heights.mjs";
 import { htmlWithWholeTexts } from "./whole-texts.mjs";
 
 mock.module("next/cache", () => ({ cacheLife() {} }));
@@ -249,7 +250,7 @@ expect(loading.text).toContain("Reunião por reunião");
 expect(loading.text).not.toMatch(/\d/);
 expect(loading.html).toContain('aria-busy="true"');
 expect(creditedSource(loading.html)).toBeUndefined();
-/** The blocks of every card in their order, by tag and class. The chart, or the bar in its place, is a plot, and an empty message takes no space. */
+/** The blocks of every card in their order, by tag, class and, for a div, id. The chart, or the bar in its place, is a plot, and an empty message takes no space. */
 function blocksOf(html) {
   const blocks = [];
   function list(block) {
@@ -259,13 +260,15 @@ function blocksOf(html) {
       .filter((name) => name && name !== "loading-content")
       .join(".");
     if (["path-reason", "notice"].includes(id)) return;
-    blocks.push(id === "path-plot" || classes.endsWith("plot") ? "plot" : `${block.tagName}.${classes.replace("decision-key", "meta")}`);
+    const name = block.tagName === "div" && id ? `div#${id}` : block.tagName;
+    blocks.push(id === "path-plot" || classes.endsWith("plot") ? "plot" : `${name}.${classes.replace("decision-key", "meta")}`);
   }
   new HTMLRewriter().on("#copom-results .card > *", { element: list }).transform(html);
   return blocks;
 }
 // The history of one month starts after the first decision, so it has no note about the ones before.
 expect(blocksOf(loading.html)).toEqual(blocksOf((await open({ period: "1M" })).html));
+expectLoadingHeights(loading.html, charts);
 expect(loading.html.match(/<small>[^/]*errou/g)).toHaveLength(1);
 
 // A day of which nothing can be read keeps the day and the view on screen, in every view.

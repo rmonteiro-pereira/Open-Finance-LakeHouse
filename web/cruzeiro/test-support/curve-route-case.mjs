@@ -1,5 +1,6 @@
 import { expect, mock } from "bun:test";
 import { createElement } from "react";
+import { expectLoadingHeights } from "./loading-heights.mjs";
 import { htmlWithWholeTexts } from "./whole-texts.mjs";
 
 mock.module("next/cache", () => ({ cacheLife() {} }));
@@ -282,6 +283,7 @@ function blocksOf(html) {
 // The decisions are known again, so the chart of the slope has its usual key.
 copom = { decisions, meetingDates: ["2026-12-09", "2027-01-27"] };
 const usual = blocksOf((await open()).html);
+expectLoadingHeights(loading.html, charts);
 expect(usual.length).toBeGreaterThan(40);
 expect(blocksOf(loading.html)).toEqual(usual);
 

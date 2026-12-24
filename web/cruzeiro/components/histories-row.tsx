@@ -12,6 +12,7 @@ import type { ChartAnnotations, ChartLine, SiteColor } from "./chart-settings";
 import { useHistoryPlotHeights } from "./curve-card-heights";
 import { curveChartMeasures, curveDateAxis } from "./curve-chart-measures";
 import { EmptyPlot } from "./empty-plot";
+import { LineLegend, type LegendEntry } from "./line-legend";
 import { LineSwatch } from "./line-swatch";
 import { MAIN_LINE_WIDTH, rateLineStyle } from "./rate-line-styles";
 import { CurveText } from "./rate-text";
@@ -25,7 +26,9 @@ const FORWARD_LINES = {
   target: { color: "--d-text", dash: "1 4", width: 1 },
 };
 const FORWARD_ANNOTATIONS: ChartAnnotations = { endLabels: { placement: "none" }, stepValues: { line: "chosen", reference: "target" } };
-const PHONE_FORWARD_MEASURES = { height: 340 };
+/** The forward rates need more height on a phone. */
+export const PHONE_FORWARD_HEIGHT = 340;
+const PHONE_FORWARD_MEASURES = { height: PHONE_FORWARD_HEIGHT };
 
 /** The history of one bond or contract. */
 export type MaturityHistory = DailyRates & { name: string; curve: CurveName };
@@ -75,24 +78,12 @@ function ForwardChart({ forwards, height }: { forwards: ForwardRates; height: nu
 }
 
 function ForwardLegend({ day, earlierDay, earlierSteps, selicTarget }: ForwardRates) {
+  const entries: LegendEntry[] = [{ name: shortDateLabel(day), sample: <LineSwatch {...FORWARD_LINES.chosen} /> }];
+  if (earlierDay && earlierSteps.length > 0) entries.push({ name: shortDateLabel(earlierDay), sample: <LineSwatch {...FORWARD_LINES.earlier} /> });
+  if (selicTarget !== null) entries.push({ name: `Selic meta ${rateText(selicTarget)}`, sample: <LineSwatch {...FORWARD_LINES.target} /> });
   return (
     <div id="forward-legend" className="legend">
-      <span>
-        <LineSwatch {...FORWARD_LINES.chosen} />
-        <CurveText>{shortDateLabel(day)}</CurveText>
-      </span>
-      {earlierDay && earlierSteps.length > 0 && (
-        <span>
-          <LineSwatch {...FORWARD_LINES.earlier} />
-          <CurveText>{shortDateLabel(earlierDay)}</CurveText>
-        </span>
-      )}
-      {selicTarget !== null && (
-        <span>
-          <LineSwatch {...FORWARD_LINES.target} />
-          {`Selic meta ${rateText(selicTarget)}`}
-        </span>
-      )}
+      <LineLegend entries={entries} Text={CurveText} />
     </div>
   );
 }

@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { SelicPathCard, type SelicPathProps } from "./selic-path-card";
 
 /** The chart of the path is never lower than this beside the table. */
-const LEAST_PATH_PLOT = 520;
+export const LEAST_PATH_PLOT = 520;
 /** What the card of the chart has around its plot, less what the card of the table has around its parts. */
-const TEXTS_AROUND_PLOT = 211;
+export const TEXTS_AROUND_PLOT = 211;
 /** The height beside a table of sixteen meetings, which is what most days list. The page reserves it until the table is measured. */
 export const USUAL_PATH_PLOT = 570;
 

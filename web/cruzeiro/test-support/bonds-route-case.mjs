@@ -2,6 +2,7 @@ import { expect, mock } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { withoutDigits } from "../components/rate-text";
+import { expectLoadingHeights } from "./loading-heights.mjs";
 import { htmlWithWholeTexts } from "./whole-texts.mjs";
 
 mock.module("next/cache", () => ({ cacheLife() {} }));
@@ -238,7 +239,7 @@ function blocksOf(html) {
   const blocks = [];
   function list(block) {
     const id = block.getAttribute("id");
-    if (block.hasAttribute("hidden") || ["notice", "missing-reasons"].includes(id)) return;
+    if (["notice", "missing-reasons"].includes(id)) return;
     const classes = (block.getAttribute("class") ?? "").split(" ").filter((name) => name && name !== "loading-content");
     blocks.push(id === "maturity-plot" || classes.some((name) => name.endsWith("plot")) ? "plot" : [block.tagName, ...classes].join("."));
   }
@@ -254,6 +255,7 @@ copom = { ...copom, decisions: [{ ...decision, effective_date: DAYS[0], in_force
 const usual = await open({ distance: "1" });
 copom = usualCopom;
 expect(blocksOf(usual.html).length).toBeGreaterThan(40);
+expectLoadingHeights(loading.html, charts);
 expect(blocksOf(loading.html)).toEqual(blocksOf(usual.html));
 expect(notesOf(loading)).toHaveLength(5);
 expect(notesOf(loading)).toEqual(notesOf(usual));

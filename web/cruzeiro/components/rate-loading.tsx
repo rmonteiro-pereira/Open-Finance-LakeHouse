@@ -1,42 +1,70 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import type { RateFigure } from "../domain/rate-figure";
+import { DecisionKey } from "./chart";
 import { RateNumbers } from "./rate-numbers";
 import { RateText, withoutDigits, type CurveText } from "./rate-text";
 
 type LoadingTextProps = {
   children: string;
   /** Keeps the words of the page whole, as on the loaded one. */
-  Text?: typeof RateText | typeof CurveText;
+  Words?: typeof RateText | typeof CurveText;
+  /** Gives each digit its own width, for a text whose line breaks hang on a pixel. */
+  keepsDigitWidths?: boolean;
 };
 
 /** A grey bar with the size and line breaks of the text it stands for. Digits are replaced, so no number reaches the page before the data. */
-export function LoadingText({ children, Text = RateText }: LoadingTextProps) {
+export function LoadingText({ children, Words = RateText, keepsDigitWidths }: LoadingTextProps) {
   return (
     <span className="loading-bar" aria-hidden="true">
-      <Text hidesDigits>{children}</Text>
+      <Words hidesDigits={keepsDigitWidths ? "eachWidth" : true}>{children}</Words>
     </span>
   );
 }
 
 /** A small line of text while it loads. */
-export function LoadingNote({ children, Text }: LoadingTextProps) {
+export function LoadingNote({ children, Words }: LoadingTextProps) {
   return (
     <p className="meta">
-      <LoadingText Text={Text}>{children}</LoadingText>
+      <LoadingText Words={Words}>{children}</LoadingText>
     </p>
   );
 }
 
+/** The key of the decisions of the Copom. A loading page has no drawing to say which of its two texts fits, so `rate-pages.css` and the sheet of each page name the windows where it shows signs. */
+export function LoadingDecisionKey({ sample, opening, Text = LoadingText }: ComponentProps<typeof DecisionKey>) {
+  return <DecisionKey sample={sample} opening={opening} Text={Text} />;
+}
+
+/** The heights of the loaded chart, in the windows where it has them. */
 type LoadingPlotProps = {
+  /** In a window over 1100 px wide, and in every one without a height of its own. */
   height: number;
+  /** From 600 to 1100 px. */
+  mediumHeight?: number;
+  /** Under 600 px. */
   phoneHeight?: number;
+  /** The least height beside another card, for a chart whose style follows that card. */
+  leastHeight?: number;
+  /** What the texts of the card take from its height, for a chart whose style follows the card. */
+  textsHeight?: number;
   /** Takes the room left in a card that is taller than its own content, as a chart does that ends with the card beside it. */
   fillsCard?: boolean;
 };
 
-/** A grey block with the height of a chart, which may differ on the phone. */
-export function LoadingPlot({ height, phoneHeight = height, fillsCard }: LoadingPlotProps) {
-  const style = { "--loading-plot-height": `${height}px`, "--loading-plot-phone-height": `${phoneHeight}px`, flexGrow: fillsCard ? 1 : undefined } as CSSProperties;
+function pixels(length: number | undefined): string | undefined {
+  return length === undefined ? undefined : `${length}px`;
+}
+
+/** A grey block with the height of a chart in every window. */
+export function LoadingPlot({ height, mediumHeight = height, phoneHeight = height, leastHeight, textsHeight, fillsCard }: LoadingPlotProps) {
+  const style = {
+    "--loading-plot-height": pixels(height),
+    "--loading-plot-medium-height": pixels(mediumHeight),
+    "--loading-plot-phone-height": pixels(phoneHeight),
+    "--loading-plot-least-height": pixels(leastHeight),
+    "--loading-plot-texts-height": pixels(textsHeight),
+    flexGrow: fillsCard ? 1 : undefined,
+  } as CSSProperties;
   return <span className="loading-bar loading-plot" aria-hidden="true" style={style} />;
 }
 
@@ -110,8 +138,8 @@ export function LoadingButtons({ names }: { names: readonly string[] }) {
 export function LoadingSelect({ id, options }: { id?: string; options: string[] }) {
   return (
     <select id={id} disabled>
-      {options.map((option) => (
-        <option key={option}>{withoutDigits(option)}</option>
+      {options.map((option, index) => (
+        <option key={index}>{withoutDigits(option)}</option>
       ))}
     </select>
   );
