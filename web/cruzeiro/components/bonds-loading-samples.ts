@@ -1,5 +1,6 @@
 import type { RateFigure } from "../domain/rate-figure";
 import type { SummaryItem } from "../domain/rate-history";
+import { likelyDataDay } from "../domain/loading-day";
 import { dateLabel } from "../domain/numbers";
 import { parseBondKey } from "../domain/treasury-bonds";
 import { bondColumns, bondsOfType, defaultBond, treasuryDay, unquotedBond, type BondGroup, type DayBond } from "../domain/treasury-day";
@@ -35,25 +36,7 @@ function yearly(firstYear: number, lastYear: number, step: number): string[] {
   return Array.from({ length: (lastYear - firstYear) / step + 1 }, (_, index) => `${firstYear + index * step}-12-15`);
 }
 
-const DAY_IN_MILLISECONDS = 86_400_000;
-const YEAR_IN_MILLISECONDS = 365.25 * DAY_IN_MILLISECONDS;
-
-function isTradingDay(day: Date): boolean {
-  const isWeekend = day.getUTCDay() === 0 || day.getUTCDay() === 6;
-  const isNewYear = day.getUTCMonth() === 0 && day.getUTCDate() === 1;
-  return !isWeekend && !isNewYear;
-}
-
-/**
- * The day whose quotes the loaded page most likely shows: the last trading day before today, since the quotes of a day come out after it.
- * A bond is quoted until the last trading day before its maturity, so one that ends on 1 January stays on the page for the first days of the year.
- * New Year is the only holiday on which a bond matures. The other holidays do not change which bonds are left.
- */
-export function likelyQuoteDay(today: string): string {
-  let day = new Date(Date.parse(today) - DAY_IN_MILLISECONDS);
-  while (!isTradingDay(day)) day = new Date(day.getTime() - DAY_IN_MILLISECONDS);
-  return day.toISOString().slice(0, 10);
-}
+const YEAR_IN_MILLISECONDS = 365.25 * 86_400_000;
 
 function quoteOf(product: string, code: string, maturity: string, day: string): TreasuryQuote {
   return {
@@ -73,9 +56,13 @@ function quoteOf(product: string, code: string, maturity: string, day: string): 
 /** The bonds of a sample day in the places that the loaded page gives them. */
 export type SampleDay = { opening: DayBond[]; chosen: DayBond | null; columns: BondGroup[][]; count: number; unquoted: DayBond[] };
 
-/** The sample day of a page that is drawn on a given date. Order, columns and the chosen bond follow the rules of the loaded page. */
+/**
+ * The sample day of a page that is drawn on a given date. A bond is quoted until the last trading day before its maturity,
+ * so one that ends on 1 January stays on the page for the first days of the year.
+ * Order, columns and the chosen bond follow the rules of the loaded page.
+ */
 export function sampleDay(today: string): SampleDay {
-  const day = likelyQuoteDay(today);
+  const day = likelyDataDay(today);
   const quotes = QUOTED_BONDS.flatMap(([product, code, maturities]) => maturities.map((maturity) => quoteOf(product, code, maturity, day)));
   const unquoted = unquotedBond({ ...parseBondKey(UNQUOTED_BOND.key)!, name: UNQUOTED_BOND.product, indexer: "", quoteDate: null, rate: null, buyRate: null, price: null });
   const bonds = [...treasuryDay(quotes, []), ...(unquoted ? [unquoted] : [])].filter((bond) => bond.maturity > day);

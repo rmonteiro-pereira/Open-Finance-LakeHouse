@@ -4,7 +4,7 @@ import { chanceReason, OPTIONS_UNAVAILABLE } from "./missing-expectations";
 import { basisPointChange, shortDateLabel } from "./numbers";
 
 /** The page lists this many decisions. */
-const SHOWN_DECISIONS = 8;
+export const SHOWN_DECISIONS = 8;
 
 /** A decision beside what was expected of it on its eve. */
 export type DecisionEve = {

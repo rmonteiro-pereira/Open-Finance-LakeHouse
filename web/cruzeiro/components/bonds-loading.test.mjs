@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fixture from "../domain/bonds-fixture.json";
+import { likelyDataDay } from "../domain/loading-day";
 import { bondChanges } from "../domain/treasury-changes";
 import { bondColumns, bondsOfType, defaultBond, treasuryDay, unquotedBond } from "../domain/treasury-day";
 import { parseBondKey } from "../domain/treasury-bonds";
@@ -10,7 +11,6 @@ import { renderAtAddress } from "../test-support/browser-address.mjs";
 import { AllBonds } from "./all-bonds";
 import { BondsLoading } from "./bonds-loading";
 import { BondsMarket } from "./bonds-market";
-import { likelyQuoteDay } from "./bonds-loading-samples";
 import { BondSheet } from "./bond-sheet";
 import { withoutDigits } from "./rate-text";
 
@@ -94,7 +94,7 @@ test("until the end of the year both tables have the bonds of the approved page"
 
 test("a bond leaves the page with the quotes of the first trading day after its maturity", () => {
   // The first of January is a Friday. The quotes of Monday, the first without the bonds that ended, are on the page on Tuesday.
-  expect(["2027-01-01", "2027-01-04", "2027-01-05"].map(likelyQuoteDay)).toEqual(["2026-12-31", "2026-12-31", "2027-01-04"]);
+  expect(["2027-01-01", "2027-01-04", "2027-01-05"].map(likelyDataDay)).toEqual(["2026-12-31", "2026-12-31", "2027-01-04"]);
   expectSameTables(loadingOn("2027-01-04"), bonds, 11);
   const leftOn = (day) => bonds.filter(({ maturity }) => maturity > day);
   expect(leftOn("2027-01-04")).toHaveLength(57);

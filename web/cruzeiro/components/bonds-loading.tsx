@@ -1,5 +1,6 @@
 "use client";
 
+import { todayInUtc } from "../domain/loading-day";
 import { dateLabel } from "../domain/numbers";
 import { COMPARISON_DISTANCES } from "../domain/rate-page-query";
 import { BOND_PERIODS } from "../domain/treasury-bond-history";
@@ -291,11 +292,6 @@ function LoadingList({ columns, count, unquoted, chosen }: SampleDay) {
       ))}
     </section>
   );
-}
-
-/** The date in UTC, on the server and in the browser alike. */
-function todayInUtc(): string {
-  return new Date().toISOString().slice(0, 10);
 }
 
 /**

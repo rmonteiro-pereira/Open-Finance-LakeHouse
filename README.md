@@ -217,7 +217,8 @@ are not mapped, so those trades do not join any Tesouro Direto row. Rebuild the 
 Selic target, read from SGS 432 (`selic_meta`). `in_force_since` is the start of the current level, across meetings that kept it.
 The meeting dates are kept by hand in [`sources/copom_meetings.yml`](sources/copom_meetings.yml), with the day the central bank
 announced the 2026 and 2027 calendars; add the next year, with that day, when it is announced, or `tests/test_copom_calendar.py` fails once the list ends less
-than five months ahead. The mart is an open file of the public snapshot.
+than five months ahead. Then run `uv run python tools/build_copom_calendar.py`, which writes the copy that the loading page of the
+site counts; a test fails while the two differ. The mart is an open file of the public snapshot.
 
 Two marts carry the Tesouro Direto curves of each trade date, on 252 business days and computed in
 [`ofl/treasury_curve.py`](ofl/treasury_curve.py). `mart_treasury_curve_terms` has the fixed-rate and real rates and the implied
