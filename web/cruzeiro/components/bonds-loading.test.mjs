@@ -62,7 +62,11 @@ test("the table of the opening type has the rows of the approved page", () => {
 test("the full list has the groups and the rows of the approved page", () => {
   const loaded = renderAtAddress(h(AllBonds, { columns: bondColumns(bonds), count: bonds.length, chosenKey: opening.defaultBond }));
   const [loadedList, loadingList] = [loaded, loading].map((html) => part(html, "Todos os títulos do dia", '<section class="card calculation">'));
-  const groupsOf = (html) => html.split("<h3").slice(1).map((group) => ({ name: textOf(`<h3${group.split("</h3>")[0]}`), header: textOf(part(group, "<thead", "</thead>")), rows: rowsOf(group) }));
+  const groupsOf = (html) =>
+    html
+      .split("<h3")
+      .slice(1)
+      .map((group) => ({ name: textOf(`<h3${group.split("</h3>")[0]}`), header: textOf(part(group, "<thead", "</thead>")), rows: rowsOf(group) }));
   expect(groupsOf(loadedList).flatMap(({ rows }) => rows)).toHaveLength(59);
   expect(groupsOf(loadingList)).toEqual(groupsOf(loadedList));
   expect(textOf(loadingList.split("<div id=")[0])).toBe(textOf(loadedList.split("<div id=")[0]));

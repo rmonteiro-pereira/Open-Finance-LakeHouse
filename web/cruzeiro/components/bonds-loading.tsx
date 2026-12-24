@@ -318,9 +318,7 @@ export function BondsLoading() {
       current="titulos"
       closing={<LoadingText>Tesouro Direto: taxas e preços dos títulos públicos em 18/12/2026.</LoadingText>}
       reading={
-        <LoadingText>
-          Em 1 mês, a taxa caiu em 10 dos 11 títulos prefixados e subiu em 1. A maior queda foi no Prefixado com juros semestrais 2029: de 11,11% para 10,00%, 111 pontos-base.
-        </LoadingText>
+        <LoadingText>Em 1 mês, a taxa caiu em 10 dos 11 títulos prefixados e subiu em 1. A maior queda foi no Prefixado com juros semestrais 2029: de 11,11% para 10,00%, 111 pontos-base.</LoadingText>
       }
       loadingMessage="Carregando os títulos"
     >
