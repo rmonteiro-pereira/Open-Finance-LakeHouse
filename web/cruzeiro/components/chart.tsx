@@ -198,16 +198,15 @@ export function ChangeBars({ changes, dateDomain, measures, phoneMeasures, title
 
 /**
  * The chance of one decision as a bar from 0 to 100, with a tick at an earlier chance.
- * It is hidden from assistive technology: write both numbers beside it.
+ * It is hidden from assistive technology: write both numbers beside it. Its parts are boxes, whose edges a browser puts on whole pixels, and its style belongs to the Copom page.
  */
 export function ChanceBar({ chance, earlier = null }: { chance: number | null; earlier?: number | null }) {
   const share = (value: number) => `${Math.max(0, Math.min(100, value))}%`;
   return (
-    <svg width="100%" height={10} aria-hidden="true" style={{ display: "block", marginTop: 3, overflow: "visible" }}>
-      <rect width="100%" height={10} fill="var(--d-elev)" />
-      {chance !== null && <rect width={share(chance)} height={10} fill="var(--d-c3)" />}
-      {earlier !== null && <rect x={share(earlier)} y={-3} width={2} height={16} fill="var(--d-text)" />}
-    </svg>
+    <span className="chance-bar" aria-hidden="true">
+      <i style={{ width: share(chance ?? 0) }} />
+      {earlier !== null && <em style={{ left: share(earlier) }} />}
+    </span>
   );
 }
 

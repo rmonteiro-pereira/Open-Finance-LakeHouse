@@ -75,9 +75,10 @@ test("the key of the decisions has one sentence for changes and one for signs, e
   expect(renderToStaticMarkup(createElement(DecisionKey))).toContain('<span data-key="numbers">Marcas no pé: Copom. Mudança da Selic em <span class="atomic">pontos-base.</span></span>');
 });
 
-test("a chance bar keeps to its track, and says nothing about a missing chance", () => {
-  const widths = (props) => [...renderToStaticMarkup(createElement(ChanceBar, props)).matchAll(/<rect ([^>]*)>/g)].map(([, attributes]) => attributes.match(/(?:^x|^width)="([^"]+)"/)[1]);
-  expect(widths({ chance: 42.5, earlier: 30 })).toEqual(["100%", "42.5%", "30%"]);
-  expect(widths({ chance: 100.4, earlier: 0 })).toEqual(["100%", "100%", "0%"]);
-  expect(widths({ chance: null })).toEqual(["100%"]);
+test("a chance bar is made of boxes that keep to their track, and draws no tick without an earlier chance", () => {
+  const bar = (props) => renderToStaticMarkup(createElement(ChanceBar, props));
+  const track = (parts) => `<span class="chance-bar" aria-hidden="true">${parts}</span>`;
+  expect(bar({ chance: 42.5, earlier: 30 })).toBe(track('<i style="width:42.5%"></i><em style="left:30%"></em>'));
+  expect(bar({ chance: 100.4, earlier: 0 })).toBe(track('<i style="width:100%"></i><em style="left:0%"></em>'));
+  expect(bar({ chance: null })).toBe(track('<i style="width:0%"></i>'));
 });
