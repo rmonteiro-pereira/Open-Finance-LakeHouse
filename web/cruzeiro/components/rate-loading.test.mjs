@@ -104,15 +104,15 @@ test("a key whose chart is not drawn yet shows the text that the drawn chart nee
 });
 
 test("a text whose lines hang on a pixel can keep the width of each digit", () => {
-  const html = renderToStaticMarkup(h(LoadingText, { keepsDigitWidths: true }, "10 mil, até 2028"));
+  const html = renderToStaticMarkup(h(LoadingText, { digits: "proportional" }, "10 mil, até 2028"));
   expect(visibleText(html)).toBe("tB mil, até EBEe");
 });
 
 test("buttons and options, which are as wide as their text, keep the width of each digit", () => {
   const options = ["1 semana", "27/01/2027"];
-  for (const row of [h(LoadingOptions, { label: "Comparar com", options }), h(LoadingSelect, { options })]) {
-    expect(visibleText(renderToStaticMarkup(row))).toEndWith("t semanaEF/Bt/EBEF");
-  }
+  expect(visibleText(renderToStaticMarkup(h(LoadingOptions, { label: "Comparar com", options })))).toEndWith("t semanaEF/Bt/EBEF");
+  // The list of the browser has the tabular digits of the page.
+  expect(visibleText(renderToStaticMarkup(h(LoadingSelect, { options })))).toBe("B semanaBR/BR/BRBR");
 });
 
 test("options with the same name keep keys of their own", () => {

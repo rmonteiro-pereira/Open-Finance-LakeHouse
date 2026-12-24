@@ -24,6 +24,7 @@ function areEqual(first: Heights, second: Heights): boolean {
 /** Measure the two cards of a row again whenever one of their parts changes. Cards that stand one above the other keep the usual heights. */
 function useRowHeights(row: RefObject<HTMLElement | null>, usual: Heights, measure: (left: Element, right: Element) => Heights): RowHeights {
   const [measured, setMeasured] = useState<RowHeights>({ heights: usual, isMeasured: false });
+  // Another day, slope or maturity replaces parts of the cards, so they are measured again after every drawing. The observer follows the window and the fonts.
   useLayoutEffect(() => {
     if (!row.current) return;
     const [left, right] = row.current.children;
@@ -40,13 +41,13 @@ function useRowHeights(row: RefObject<HTMLElement | null>, usual: Heights, measu
     const observer = new ResizeObserver(measureRow);
     for (const part of [left, right, ...left.children, ...right.children]) observer.observe(part);
     return () => observer.disconnect();
-  }, [row, usual, measure]);
+  });
   return measured;
 }
 
 const measureBesideTable = (table: Element, chart: Element): Heights => [Math.max(LEAST_SLOPE_PLOT, contentHeight(table) - textHeight(chart))];
 
-/** The plot height that makes the chart on the right of a row end with the table on its left. `usual` has to be the same array between two drawings. */
+/** The plot height that makes the chart on the right of a row end with the table on its left. */
 export function useHeightBesideSlopes(row: RefObject<HTMLElement | null>, usual: readonly [number]): RowHeights {
   return useRowHeights(row, usual, measureBesideTable);
 }

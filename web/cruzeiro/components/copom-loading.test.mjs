@@ -51,7 +51,14 @@ test("the last meeting of the known calendar has the only card of chances, and l
   expect(datedOn("2027-12-10")).toEqual([]);
 });
 
-test("the opening sentence keeps the width of each digit, because its lines may fill the page to a pixel", () => {
-  const sentence = loadingOn("2026-12-22").split('class="reading"')[1].split("</p>")[0];
-  expect(sentence).toContain("as opções dão Ft,S% de chance de manter a Selic em to,Fe%");
+test("the opening sentence, the names of the cards and the title of the history keep the width of their tabular digits", () => {
+  const html = loadingOn("2026-12-22");
+  const sentence = html.split('class="reading"')[1].split("</p>")[0];
+  expect(sentence).toContain("Para a reunião de BR de janeiro de BRBR, as opções dão BR,B% de chance de manter a Selic em BR,BR%");
+  expect(html.match(/<h3><span class="loading-bar" aria-hidden="true"><span class="atomic">BR\/BR\/BRBR/g)).toHaveLength(3);
+  expect(html).toContain('Como a chance mudou · <span class="atomic">BR/BR/BRBR</span>');
+});
+
+test("the mark before the note of the chances keeps its space and does not show", () => {
+  expect(loadingOn("2026-12-22")).toContain('<span class="loading-content"><span class="chance-key" aria-hidden="true"></span></span> <span class="loading-bar"');
 });

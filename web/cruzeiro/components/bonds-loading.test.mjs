@@ -12,7 +12,7 @@ import { AllBonds } from "./all-bonds";
 import { BondsLoading } from "./bonds-loading";
 import { BondsMarket } from "./bonds-market";
 import { BondSheet } from "./bond-sheet";
-import { withLettersAsWide, withoutDigits } from "./rate-text";
+import { withHiddenDigits, withoutDigits } from "./rate-text";
 
 // The day, the comparison and the period that the approved loading page covers with bars.
 const { lastDay } = fixture;
@@ -33,8 +33,10 @@ function approvedBonds() {
 }
 const bonds = approvedBonds();
 
-/** The text of a page as its loading bars write it: a button keeps the width of each digit. */
-const textOf = (html) => withoutDigits(html.replace(/<button.*?<\/button>/g, withLettersAsWide).replace(/<[^>]+>/g, ""));
+const visibleText = (html) => html.replace(/<[^>]+>/g, "");
+const textOf = (html) => withoutDigits(visibleText(html));
+/** The text with the words that the style sheet draws in the bars. */
+const drawnTextOf = (html) => visibleText(html.replace(/<span class="drawn-word" data-word="([^"]*)"><\/span>/g, "$1"));
 /** The part of the page from one mark to the next one. */
 function part(html, from, to) {
   const start = html.indexOf(from);
@@ -48,7 +50,7 @@ const tagsOf = (html) => [...withoutBars(html).matchAll(/<\/?[a-z0-9]+/g)].map((
 function rowsOf(html) {
   return [...html.matchAll(/<tr([^>]*)>(<td.*?)<\/tr>/g)].map(([, attributes, cells]) => ({
     isChosen: attributes.includes("data-selected"),
-    name: textOf(cells.split("</td>")[0]),
+    name: drawnTextOf(cells.split("</td>")[0]),
     tags: tagsOf(cells),
   }));
 }
@@ -64,7 +66,7 @@ function expectSameTables(loadingPage, dayBonds, openingCount) {
   expect(textOf(part(loadingTable, "<caption", "<tbody"))).toBe(textOf(part(loadedTable, "<caption", "<tbody")));
   expect(tagsOf(part(loadingTable, "<caption", "<tbody"))).toEqual(tagsOf(part(loadedTable, "<caption", "<tbody")));
   const [loadedKey, loadingKey] = [market, loadingPage].map((html) => part(html, 'id="maturity-key"', "</div>"));
-  expect(textOf(loadingKey)).toBe(textOf(loadedKey));
+  expect(visibleText(loadingKey)).toBe(withHiddenDigits(visibleText(loadedKey), "proportional"));
 
   const all = renderAtAddress(h(AllBonds, { columns: bondColumns(dayBonds), count: dayBonds.length, chosenKey }));
   const [loadedList, loadingList] = [all, loadingPage].map((html) => part(html, "Todos os títulos do dia", '<section class="card calculation">'));
@@ -78,7 +80,7 @@ function expectSameTables(loadingPage, dayBonds, openingCount) {
   ).toHaveLength(dayBonds.length);
   const headOf = (html) => textOf(html.split("<div id=")[0]);
   expect(headOf(loadingList)).toBe(headOf(loadedList));
-  expect(textOf(loadingList)).toEndWith(textOf(loadedList).slice(-60));
+  expect(visibleText(loadingList)).toEndWith(withHiddenDigits(visibleText(loadedList).slice(-60), "proportional"));
   expect(loadingPage.match(/<option>/g)).toHaveLength(openingCount - 1);
 }
 function groupsOf(html) {
@@ -105,7 +107,7 @@ test("a bond leaves the page with the quotes of the first trading day after its 
 });
 
 test("the sentence, the figures and the summaries have the length of those of the approved page", () => {
-  expect(textOf(part(loading, '<p class="reading"', "</p>"))).toBe(withoutDigits(opening.opening));
+  expect(visibleText(part(loading, '<p class="reading"', "</p>").split(">").slice(1).join(">"))).toBe(withHiddenDigits(opening.opening, "tabular"));
   const chosen = bonds.find(({ key }) => key === opening.defaultBond);
   const loadedSheet = renderToStaticMarkup(h(BondSheet, { bond: chosen, isUnread: false }));
   // The number of business days has one digit less, so that its line does not break.
@@ -114,6 +116,18 @@ test("the sentence, the figures and the summaries have the length of those of th
   for (const measure of ["rate", "price"]) {
     expect(textOf(part(loading, `<div id="${measure}-summary"`, "</div>"))).toBe(withoutDigits(year[measure].replaceAll("|", "")));
   }
+});
+
+test("the name and the maturity of a bond have their exact width, and are no text of the page", () => {
+  const words = [...part(loading, '<div id="all-bonds"', "calculation").matchAll(/data-word="([^"]*)"/g)].map(([, word]) => word);
+  const known = bonds.flatMap(({ maturity }) => [maturity.slice(0, 4), maturity.split("-").reverse().join("/")]);
+  expect(words.toSorted()).toEqual(known.toSorted());
+  expect(visibleText(loading)).not.toMatch(/\d/);
+  // Only the names and the maturities of the bonds are drawn, and always in a bar that is hidden from a screen reader.
+  const allWords = [...loading.matchAll(/data-word="([^"]*)"/g)].map(([, word]) => word);
+  expect(allWords.filter((word) => !known.includes(word))).toEqual([]);
+  const withoutBarsAndWords = loading.replace(/<span class="loading-bar" aria-hidden="true">(?:[^<]|<span class="(?:atomic|drawn-word)"[^>]*>|<\/span>(?=[^<]*<\/span>))*<\/span>/g, "");
+  expect(withoutBarsAndWords).not.toContain("data-word");
 });
 
 test("the key of the decisions stands in the card of its chart, after it, where the styles choose its text", () => {

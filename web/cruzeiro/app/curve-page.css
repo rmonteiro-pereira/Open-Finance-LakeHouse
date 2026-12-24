@@ -54,6 +54,13 @@
   .curve-page .curve-more[data-unmeasured]:not(.slope-layout) .plot[data-reserve] {
     flex: 1 0 calc(var(--plot-height) + 1px);
   }
+  /*
+   * A maturity without a history has a message of 460 px in the place of its chart, and the measure counts the usual 260 px of the chart.
+   * So the forward rates end 200 px above their card, less the pixel of the rule before.
+   */
+  .curve-page .curve-more[data-unmeasured]:has(.plot-empty) .card:has(> .plot[data-reserve]) {
+    padding-bottom: calc(16px + 199px);
+  }
 }
 /* The buttons inside the tables keep their approved size. On a touch screen they grow to 44 px. */
 @media (pointer: coarse) {

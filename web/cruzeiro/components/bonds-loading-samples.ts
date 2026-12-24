@@ -70,11 +70,6 @@ export function sampleDay(today: string): SampleDay {
   return { opening, chosen: defaultBond(opening), columns: bondColumns(bonds), count: bonds.length, unquoted: bonds.filter((bond) => !bond.isQuoted) };
 }
 
-/** The select of the browser is as wide as its longest option. These letters are as wide as the year of a typical name. */
-export function optionName(name: string): string {
-  return name.replace(/\d{4}$/, "nnnn");
-}
-
 export function sampleReading(count: number): string {
   const opening = `Em 1 mês, a taxa caiu em ${count - 1} dos ${count} títulos prefixados e subiu em 1.`;
   return `${opening} A maior queda foi no Prefixado com juros semestrais 2029: de 11,11% para 10,00%, 111 pontos-base.`;

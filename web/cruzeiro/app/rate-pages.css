@@ -12,6 +12,10 @@
   box-decoration-break: clone;
   user-select: none;
 }
+/* A public name or date is drawn in the colour of its bar, so the bar has its exact width and the word is no text of the page. */
+.curve-screen .loading-bar .drawn-word::before {
+  content: attr(data-word);
+}
 .curve-screen .loading-content .loading-bar,
 .curve-screen .loading-content input {
   visibility: visible;

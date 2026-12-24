@@ -7,8 +7,8 @@ import { renderAtAddress } from "../test-support/browser-address.mjs";
 import { BondHistoryCharts } from "./bond-history-charts";
 import { BondsMarket } from "./bonds-market";
 import { CopomMain, LEAST_PATH_PLOT, TEXTS_AROUND_PLOT } from "./copom-main";
-import { LEAST_MATURITY_PLOT_HEIGHT } from "./bond-card-heights";
-import { LEAST_SLOPE_PLOT } from "./curve-card-heights";
+import { heightAfter, LEAST_MATURITY_PLOT_HEIGHT } from "./bond-card-heights";
+import { CARD_BORDER, HISTORY_PLOT_HEIGHTS, LEAST_SLOPE_PLOT } from "./curve-card-heights";
 import { HistoriesRow } from "./histories-row";
 import { SlopeRow } from "./slope-row";
 
@@ -95,4 +95,21 @@ test("both rows of the curve page fill their cards from the first frame", () => 
   const histories = renderAtAddress(h(HistoriesRow, { historyHeader: null, history: { ...values, name: "jan/29", curve: "nominal" }, emptyReason: null, forwardCaption: "", forwards, selicNote: "" }));
   expect(histories).toStartWith('<div class="curve-more" data-unmeasured="true">');
   expect(ruleOf("curve", 1101, ".curve-page .curve-more[data-unmeasured]:not(.slope-layout) .plot[data-reserve]")).toBe("flex: 1 0 calc(var(--plot-height) + 1px);");
+});
+
+test("beside a maturity without a history the forward rates do not fill the row", () => {
+  const history = { days: ["2027-01-05"], values: [null], name: "jan/29", curve: "nominal" };
+  const steps = [{ start: "2027-01-05", end: "2028-01-03", rate: 10 }];
+  const forwards = { day: "2027-01-05", steps, earlierSteps: [], selicTarget: null };
+  const html = renderAtAddress(h(HistoriesRow, { historyHeader: null, history, emptyReason: null, forwardCaption: "", forwards, selicNote: "" }));
+  expect(html).toMatch(/^<div class="curve-more" data-unmeasured="true"><section class="card"><div class="plot plot-empty">.*<div class="plot" [^>]*data-reserve/);
+  const [, emptyHeight] = readFileSync(new URL("../app/reference-curve-page.css", import.meta.url), "utf8").match(/\.plot-empty \{\s*min-height: (\d+)px/);
+  const room = Number(emptyHeight) - HISTORY_PLOT_HEIGHTS[0] - CARD_BORDER;
+  expect(ruleOf("curve", 1101, ".curve-page .curve-more[data-unmeasured]:has(.plot-empty) .card:has(> .plot[data-reserve])")).toBe(`padding-bottom: calc(16px + ${room}px);`);
+});
+
+test("a new measure that is the same height does not draw the chart again", () => {
+  expect(heightAfter(null, 340)).toBe(340);
+  expect(heightAfter(340, 340.01)).toBe(340);
+  expect(heightAfter(340, 340.5)).toBe(340.5);
 });

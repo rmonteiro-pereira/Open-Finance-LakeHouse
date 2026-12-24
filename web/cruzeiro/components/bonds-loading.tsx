@@ -7,7 +7,7 @@ import { BOND_PERIODS } from "../domain/treasury-bond-history";
 import { BOND_TYPES, BOND_TYPE_NAMES } from "../domain/treasury-bonds";
 import type { BondGroup, DayBond, ListedBond } from "../domain/treasury-day";
 import { PRICE_PLOT_HEIGHT, RATE_PLOT_HEIGHT, STACKED_MATURITY_PLOT_HEIGHT } from "./bond-card-heights";
-import { optionName, PRICE_SUMMARY, RATE_SUMMARY, sampleDay, sampleFigures, sampleReading, SAMPLE_NOTES, type SampleDay } from "./bonds-loading-samples";
+import { PRICE_SUMMARY, RATE_SUMMARY, sampleDay, sampleFigures, sampleReading, SAMPLE_NOTES, type SampleDay } from "./bonds-loading-samples";
 import { CalculationNotes } from "./calculation-notes";
 import { HistorySummary } from "./history-summary";
 import { LoadingButtons, LoadingControls, LoadingDay, LoadingDecisionKey, LoadingNote, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingSelect, LoadingText } from "./rate-loading";
@@ -55,7 +55,7 @@ function LoadingBondsControls() {
             <LoadingButtons names={COMPARISON_DISTANCES.map(([, name]) => name)} />
           </div>
           <span id="comparison-date">
-            <LoadingText>18/11/2026</LoadingText>
+            <LoadingText digits="tabular">18/11/2026</LoadingText>
           </span>
         </div>
       </LoadingControls>
@@ -71,7 +71,7 @@ function LoadingMaturityKey() {
       {["Paga no vencimento", "Juros semestrais", "18/11/2026"].map((text) => (
         <span key={text}>
           <svg width="20" height="20" />
-          <LoadingText>{text}</LoadingText>
+          <LoadingText digits="proportional">{text}</LoadingText>
         </span>
       ))}
     </div>
@@ -82,9 +82,9 @@ function LoadingRateRow({ bond, isChosen }: { bond: DayBond; isChosen: boolean }
   return (
     <tr data-selected={isChosen || undefined}>
       <td>
-        <LoadingButtons names={[bond.name]} />
+        <LoadingButtons names={[bond.name]} digits="ofTrueText" />
         <small>
-          <LoadingText>{dateLabel(bond.maturity)}</LoadingText>
+          <LoadingText digits="ofTrueText">{dateLabel(bond.maturity)}</LoadingText>
         </small>
       </td>
       <td>
@@ -175,7 +175,7 @@ function LoadingHistoryControls({ choices }: { choices: DayBond[] }) {
         <div>
           <LoadingText>Comparar com outro título</LoadingText>
         </div>
-        <LoadingSelect id="add-bond" options={choices.map(({ name }) => optionName(name))} />
+        <LoadingSelect id="add-bond" options={choices.map(({ name }) => name)} />
         <LoadingButtons names={["Adicionar"]} />
         <span className="meta" id="limit">
           <LoadingText>Até quatro títulos do mesmo tipo.</LoadingText>
@@ -214,7 +214,7 @@ function LoadingBondRow({ bond, isChosen }: { bond: ListedBond; isChosen: boolea
       <td>
         {/* The styles place the name of a bond by its link, which leads nowhere here. */}
         <a>
-          <LoadingText>{bond.name}</LoadingText>
+          <LoadingText digits="ofTrueText">{bond.name}</LoadingText>
           {bond.code && (
             <span className="bond-code">
               <LoadingText>{` · ${bond.code}`}</LoadingText>
@@ -222,7 +222,7 @@ function LoadingBondRow({ bond, isChosen }: { bond: ListedBond; isChosen: boolea
           )}
         </a>
         <small>
-          <LoadingText>{dateLabel(bond.maturity)}</LoadingText>
+          <LoadingText digits="ofTrueText">{dateLabel(bond.maturity)}</LoadingText>
         </small>
       </td>
       {bond.isQuoted ? (
@@ -288,7 +288,7 @@ function LoadingList({ columns, count, unquoted, chosen }: SampleDay) {
         ))}
       </div>
       {unquoted.map(({ key, name }) => (
-        <LoadingNote key={key}>{`${name}: o Tesouro publica as vendas, mas não a taxa nem o preço.`}</LoadingNote>
+        <LoadingNote key={key} digits="proportional">{`${name}: o Tesouro publica as vendas, mas não a taxa nem o preço.`}</LoadingNote>
       ))}
     </section>
   );
@@ -307,7 +307,7 @@ export function BondsLoading({ today = todayInUtc() }: { today?: string }) {
     <RateScreen
       current="titulos"
       closing={<LoadingText>Tesouro Direto: taxas e preços dos títulos públicos em 18/12/2026.</LoadingText>}
-      reading={<LoadingText>{sampleReading(opening.length)}</LoadingText>}
+      reading={<LoadingText digits="tabular">{sampleReading(opening.length)}</LoadingText>}
       loadingMessage="Carregando os títulos"
     >
       <LoadingBondsControls />

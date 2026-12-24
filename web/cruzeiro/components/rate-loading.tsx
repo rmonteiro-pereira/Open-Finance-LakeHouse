@@ -2,30 +2,32 @@ import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import type { RateFigure } from "../domain/rate-figure";
 import { DecisionKey } from "./chart";
 import { RateNumbers } from "./rate-numbers";
-import { RateText, withLettersAsWide, type CurveText } from "./rate-text";
+import { RateText, withHiddenDigits, type CurveText, type HiddenDigits } from "./rate-text";
 
 type LoadingTextProps = {
   children: string;
   /** Keeps the words of the page whole, as on the loaded one. */
   Words?: typeof RateText | typeof CurveText;
-  /** Gives each digit its own width, for a box as wide as its text or a text whose line breaks hang on a pixel. */
-  keepsDigitWidths?: boolean;
+  /** The style of the digits of the loaded text, which then keep their width. */
+  digits?: HiddenDigits;
 };
 
 /** A grey bar with the size and line breaks of the text it stands for. Digits are replaced, so no number reaches the page before the data. */
-export function LoadingText({ children, Words = RateText, keepsDigitWidths }: LoadingTextProps) {
+export function LoadingText({ children, Words = RateText, digits }: LoadingTextProps) {
   return (
     <span className="loading-bar" aria-hidden="true">
-      <Words hidesDigits={keepsDigitWidths ? "eachWidth" : true}>{children}</Words>
+      <Words hidesDigits={digits ?? true}>{children}</Words>
     </span>
   );
 }
 
 /** A small line of text while it loads. */
-export function LoadingNote({ children, Words }: LoadingTextProps) {
+export function LoadingNote({ children, Words, digits }: LoadingTextProps) {
   return (
     <p className="meta">
-      <LoadingText Words={Words}>{children}</LoadingText>
+      <LoadingText Words={Words} digits={digits}>
+        {children}
+      </LoadingText>
     </p>
   );
 }
@@ -130,8 +132,12 @@ export function LoadingOptions({ label, options, id }: { label: string; options:
 }
 
 /** Buttons side by side, for a row that the page names by itself. */
-export function LoadingButtons({ names }: { names: readonly string[] }) {
-  return names.map((name) => <LoadingButton key={name}>{name}</LoadingButton>);
+export function LoadingButtons({ names, digits }: { names: readonly string[]; digits?: HiddenDigits }) {
+  return names.map((name) => (
+    <LoadingButton key={name} digits={digits}>
+      {name}
+    </LoadingButton>
+  ));
 }
 
 /** The select of the browser, which is as wide as its longest option. */
@@ -139,7 +145,7 @@ export function LoadingSelect({ id, options }: { id?: string; options: string[] 
   return (
     <select id={id} disabled>
       {options.map((option, index) => (
-        <option key={index}>{withLettersAsWide(option)}</option>
+        <option key={index}>{withHiddenDigits(option, "tabular")}</option>
       ))}
     </select>
   );
@@ -159,11 +165,11 @@ export function LoadingChips({ id, chips }: { id: string; chips: { label: string
 }
 
 /** A button is as wide as its text, so each digit keeps its width and the buttons after it stay in place. */
-function LoadingButton({ id, sample, children }: { id?: string; sample?: ReactNode; children: string }) {
+function LoadingButton({ id, sample, digits = "proportional", children }: { id?: string; sample?: ReactNode; digits?: HiddenDigits; children: string }) {
   return (
     <button type="button" id={id} disabled>
       {sample}
-      <LoadingText keepsDigitWidths>{children}</LoadingText>
+      <LoadingText digits={digits}>{children}</LoadingText>
     </button>
   );
 }

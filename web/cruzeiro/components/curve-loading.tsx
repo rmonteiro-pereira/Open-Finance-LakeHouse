@@ -18,7 +18,7 @@ import { LineSwatch } from "./line-swatch";
 import { LoadingBlock, LoadingButtons, LoadingChips, LoadingDay, LoadingDecisionKey, LoadingHeader, LoadingNote, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
 import { RateNumbers } from "./rate-numbers";
 import { RateScreen } from "./rate-screen";
-import { CurveText } from "./rate-text";
+import { CurveText, type DigitStyle } from "./rate-text";
 import { SLOPE_PLOT_HEIGHT } from "./slope-row";
 
 /** The source of the approved loading design. The page itself opens on the Tesouro until the snapshot carries B3's futures. */
@@ -85,8 +85,12 @@ const LINE_SAMPLE = <LineSwatch color="--d-grid" />;
 const FORWARD_LEGEND = [SAMPLE_DAY, "19/11/26", `Selic meta ${SAMPLE_RATE}`].map((name) => ({ name, sample: LINE_SAMPLE }));
 
 /** A bar that breaks its lines as the texts of the curve page do. */
-function LoadingWords({ children }: { children: string }) {
-  return <LoadingText Words={CurveText}>{children}</LoadingText>;
+function LoadingWords({ children, digits }: { children: string; digits?: DigitStyle }) {
+  return (
+    <LoadingText Words={CurveText} digits={digits}>
+      {children}
+    </LoadingText>
+  );
 }
 
 /** A small line of text under a title or a chart of the curve page. */
@@ -132,7 +136,7 @@ function LoadingCurves() {
   const chart = (
     <>
       <h2>
-        <LoadingWords>Três curvas em 21/12/2026</LoadingWords>
+        <LoadingWords digits="tabular">Três curvas em 21/12/2026</LoadingWords>
       </h2>
       <div id="curve-toolbar">
         <LoadingChips id="curve-controls" chips={chips} />
@@ -276,7 +280,7 @@ function LoadingMaturityHistory() {
   return (
     <section className="card">
       <h2>
-        <LoadingWords>História de um vencimento: prefixada, jan/29</LoadingWords>
+        <LoadingWords digits="tabular">História de um vencimento: prefixada, jan/29</LoadingWords>
       </h2>
       <LoadingBlock className="options" id="maturities">
         <LoadingButtons names={SAMPLE_MATURITIES} />
@@ -348,7 +352,7 @@ export function CurveLoading() {
       current="curva"
       source={OPENING_SOURCE}
       closing={<LoadingWords>{SOURCE_TEXTS[OPENING_SOURCE].closing("2026-12-21")}</LoadingWords>}
-      reading={<LoadingWords>{SAMPLE_READING}</LoadingWords>}
+      reading={<LoadingWords digits="tabular">{SAMPLE_READING}</LoadingWords>}
       loadingMessage="Carregando as taxas"
     >
       <LoadingFigures />
