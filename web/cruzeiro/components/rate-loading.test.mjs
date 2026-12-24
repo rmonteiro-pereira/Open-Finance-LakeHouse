@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { LoadingChips, LoadingControls, LoadingDay, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
 import { RateNumbers } from "./rate-numbers";
 import { RateScreen } from "./rate-screen";
+import { CurveText } from "./rate-text";
 import { ToggleChips } from "./toggle-chips";
 
 const figure = { name: "Juro de 5 anos", value: "13,52%", changes: "1 dia −4 · 1 mês +12", notes: ["Quanto o mercado pede por ano para manter a taxa fixa por cinco anos."] };
@@ -25,6 +26,12 @@ test("a loading page says what it waits for and shows no number", () => {
   expect(visibleText(html)).not.toMatch(/\d/);
 });
 
+test("a bar breaks its lines where the text does, and writes no digit of it", () => {
+  const bar = (Text) => renderToStaticMarkup(h(LoadingText, { Text }, "Queda de 12 pontos-base. Em 18/12/2026")).replace(/^<span[^>]*>|<\/span>$/g, "");
+  expect(bar()).toBe('Queda de aa <span class="atomic">pontos-base.</span> Em <span class="atomic">aa/aa/aaaa</span>');
+  expect(bar(CurveText)).toContain('<span class="atomic">pontos-base</span>. Em');
+});
+
 test("the loading strip has the same boxes and text lengths as the loaded one", () => {
   const loaded = renderToStaticMarkup(h(RateNumbers, { figures: [figure] }));
   const loading = renderToStaticMarkup(h(LoadingNumbers, { figures: [figure] }));
@@ -36,7 +43,7 @@ test("the loading strip has the same boxes and text lengths as the loaded one", 
 test("the controls keep their place but cannot be used", () => {
   const html = renderToStaticMarkup(h(LoadingControls, null, h(LoadingDay)));
   expect(html).toStartWith('<div class="controls loading-content" aria-hidden="true" inert="">');
-  expect(html.match(/<button type="button" disabled="">/g)).toHaveLength(3);
+  expect(html.match(/<button type="button"(?: id="last")? disabled="">/g)).toHaveLength(3);
   expect(html).toContain('<input id="day" type="text" disabled=""/>');
 });
 

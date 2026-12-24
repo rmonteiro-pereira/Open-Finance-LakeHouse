@@ -1,28 +1,42 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { RateFigure } from "../domain/rate-figure";
 import { RateNumbers } from "./rate-numbers";
+import { RateText, withoutDigits, type CurveText } from "./rate-text";
+
+type LoadingTextProps = {
+  children: string;
+  /** Keeps the words of the page whole, as on the loaded one. */
+  Text?: typeof RateText | typeof CurveText;
+};
 
 /** A grey bar with the size and line breaks of the text it stands for. Digits are replaced, so no number reaches the page before the data. */
-export function LoadingText({ children }: { children: string }) {
+export function LoadingText({ children, Text = RateText }: LoadingTextProps) {
   return (
     <span className="loading-bar" aria-hidden="true">
-      {children.replace(/\d/g, "n")}
+      <Text hidesDigits>{children}</Text>
     </span>
   );
 }
 
 /** A small line of text while it loads. */
-export function LoadingNote({ children }: { children: string }) {
+export function LoadingNote({ children, Text }: LoadingTextProps) {
   return (
     <p className="meta">
-      <LoadingText>{children}</LoadingText>
+      <LoadingText Text={Text}>{children}</LoadingText>
     </p>
   );
 }
 
+type LoadingPlotProps = {
+  height: number;
+  phoneHeight?: number;
+  /** Takes the room left in a card that is taller than its own content, as a chart does that ends with the card beside it. */
+  fillsCard?: boolean;
+};
+
 /** A grey block with the height of a chart, which may differ on the phone. */
-export function LoadingPlot({ height, phoneHeight = height }: { height: number; phoneHeight?: number }) {
-  const style = { "--loading-plot-height": `${height}px`, "--loading-plot-phone-height": `${phoneHeight}px` } as CSSProperties;
+export function LoadingPlot({ height, phoneHeight = height, fillsCard }: LoadingPlotProps) {
+  const style = { "--loading-plot-height": `${height}px`, "--loading-plot-phone-height": `${phoneHeight}px`, flexGrow: fillsCard ? 1 : undefined } as CSSProperties;
   return <span className="loading-bar loading-plot" aria-hidden="true" style={style} />;
 }
 
@@ -40,12 +54,21 @@ export function LoadingNumbers({ figures }: { figures: RateFigure[] }) {
   );
 }
 
-/** Row of controls that keeps its place while the page loads and cannot be reached by keyboard or screen reader. */
-export function LoadingControls({ id, children }: { id?: string; children: ReactNode }) {
+/** A block of the loaded page, by its class, that keeps its place while the page loads. Only its bars show, and it cannot be reached by keyboard or screen reader. */
+export function LoadingBlock({ className, id, children }: { className: string; id?: string; children: ReactNode }) {
   return (
-    <div className="controls loading-content" id={id} aria-hidden="true" inert>
+    <div className={`${className} loading-content`} id={id} aria-hidden="true" inert>
       {children}
     </div>
+  );
+}
+
+/** Row of controls that keeps its place while the page loads. */
+export function LoadingControls({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <LoadingBlock className="controls" id={id}>
+      {children}
+    </LoadingBlock>
   );
 }
 
@@ -59,7 +82,7 @@ export function LoadingDay({ id = "day" }: { id?: string }) {
       <LoadingButton>←</LoadingButton>
       <input id={id} type="text" disabled />
       <LoadingButton>→</LoadingButton>
-      <LoadingButton>Último dia</LoadingButton>
+      <LoadingButton id={id === "day" ? "last" : `${id}-last`}>Último dia</LoadingButton>
     </div>
   );
 }
@@ -72,32 +95,61 @@ export function LoadingOptions({ label, options, id }: { label: string; options:
         <LoadingText>{label}</LoadingText>
       </span>
       <div className="options" id={id}>
-        {options.map((option) => (
-          <LoadingButton key={option}>{option}</LoadingButton>
-        ))}
+        <LoadingButtons names={options} />
       </div>
     </div>
+  );
+}
+
+/** Buttons side by side, for a row that the page names by itself. */
+export function LoadingButtons({ names }: { names: readonly string[] }) {
+  return names.map((name) => <LoadingButton key={name}>{name}</LoadingButton>);
+}
+
+/** The select of the browser, which is as wide as its longest option. */
+export function LoadingSelect({ id, options }: { id?: string; options: string[] }) {
+  return (
+    <select id={id} disabled>
+      {options.map((option) => (
+        <option key={option}>{withoutDigits(option)}</option>
+      ))}
+    </select>
   );
 }
 
 /** The chips of a chart while it loads, with the size of the loaded ones. */
 export function LoadingChips({ id, chips }: { id: string; chips: { label: string; sample?: ReactNode }[] }) {
   return (
-    <div className="curve-tags loading-content" id={id} aria-hidden="true" inert>
+    <LoadingBlock className="curve-tags" id={id}>
       {chips.map(({ label, sample }) => (
         <LoadingButton key={label} sample={sample}>
           {label}
         </LoadingButton>
       ))}
-    </div>
+    </LoadingBlock>
   );
 }
 
-function LoadingButton({ sample, children }: { sample?: ReactNode; children: string }) {
+function LoadingButton({ id, sample, children }: { id?: string; sample?: ReactNode; children: string }) {
   return (
-    <button type="button" disabled>
+    <button type="button" id={id} disabled>
       {sample}
       <LoadingText>{children}</LoadingText>
     </button>
+  );
+}
+
+/** The headers of a table with one line of text in each. */
+export function LoadingHeader({ names }: { names: string[] }) {
+  return (
+    <thead>
+      <tr>
+        {names.map((name) => (
+          <th key={name}>
+            <LoadingText>{name}</LoadingText>
+          </th>
+        ))}
+      </tr>
+    </thead>
   );
 }

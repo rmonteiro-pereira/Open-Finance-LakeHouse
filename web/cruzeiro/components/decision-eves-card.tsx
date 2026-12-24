@@ -2,13 +2,41 @@ import { chanceText } from "../domain/decision-chances";
 import { evesNote, evesSummary, missedDecision, type DecisionEve } from "../domain/decision-eves";
 import { takenDecisionText } from "../domain/decision-text";
 import { number, shortDateLabel } from "../domain/numbers";
-import { RateText } from "./rate-text";
+import { RateText, type TextWriter } from "./rate-text";
 
 export const EVE_HEADERS = ["Reunião", "Decisão", "Selic decidida", "Focus na véspera", "Chance na véspera"];
 
 /** The space does not break, so an action stays with its number. */
 function wholeText(text: string): string {
   return text.replaceAll(" ", "\u00a0");
+}
+
+/** One decision beside what was expected of it. A wrong forecast says so under its number. */
+export function EveRow({ eve, Text = RateText }: { eve: DecisionEve; Text?: TextWriter }) {
+  return (
+    <tr>
+      <td role="rowheader">
+        <Text>{shortDateLabel(eve.date)}</Text>
+      </td>
+      <td>
+        <Text>{wholeText(takenDecisionText(eve.change))}</Text>
+      </td>
+      <td>
+        <Text>{number(eve.target)}</Text>
+      </td>
+      <td>
+        <Text>{number(eve.median)}</Text>
+        {missedDecision(eve) && (
+          <small>
+            <Text>errou</Text>
+          </small>
+        )}
+      </td>
+      <td>
+        <Text>{chanceText(eve.chance)}</Text>
+      </td>
+    </tr>
+  );
 }
 
 type DecisionEvesCardProps = {
@@ -36,18 +64,7 @@ export function DecisionEvesCard({ eves, unavailable, hasOptionsRelease }: Decis
         </thead>
         <tbody>
           {eves.map((eve) => (
-            <tr key={eve.meeting}>
-              <td role="rowheader">
-                <RateText>{shortDateLabel(eve.date)}</RateText>
-              </td>
-              <td>{wholeText(takenDecisionText(eve.change))}</td>
-              <td>{number(eve.target)}</td>
-              <td>
-                {number(eve.median)}
-                {missedDecision(eve) && <small>errou</small>}
-              </td>
-              <td>{chanceText(eve.chance)}</td>
-            </tr>
+            <EveRow key={eve.meeting} eve={eve} />
           ))}
         </tbody>
       </table>

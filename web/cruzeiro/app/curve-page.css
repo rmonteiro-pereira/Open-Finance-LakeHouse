@@ -39,6 +39,36 @@
   background: var(--d-c2);
   opacity: 0.24;
 }
+/* The loading charts have their phone height in the same windows as the loaded ones. */
+@media (min-width: 600px) and (max-width: 900px) {
+  .curve-page .card .loading-plot {
+    height: var(--loading-plot-height);
+  }
+}
+/* On a phone the changes of the Selic do not fit under the chart, so its key explains signs. */
+@media (max-width: 599.98px) {
+  .curve-page .loading-plot + .decision-key [data-key="signs"] {
+    display: inline;
+  }
+  .curve-page .loading-plot + .decision-key [data-key="numbers"] {
+    display: none;
+  }
+}
+/* Beside another card a loading chart fills its own, as the loaded one does after it measures both (`curve-card-heights.ts`). */
+@media (min-width: 1251px) {
+  .curve-page .slope-layout .loading-plot {
+    flex: 1 0 150px;
+  }
+}
+@media (min-width: 1101px) {
+  .curve-page .curve-more:not(.slope-layout) .loading-plot {
+    flex: 1 0 var(--loading-plot-height);
+  }
+  /* The approved row counts the lower border of a card as free space. */
+  .curve-page .curve-more:not(.slope-layout) .card:first-child .loading-plot {
+    flex-basis: calc(var(--loading-plot-height) + 1px);
+  }
+}
 /* The buttons inside the tables keep their approved size. On a touch screen they grow to 44 px. */
 @media (pointer: coarse) {
   .curve-page :is(td, th) button {

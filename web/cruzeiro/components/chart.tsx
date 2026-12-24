@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useId, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useId, useState, type CSSProperties, type ReactNode } from "react";
 import { ChartPlot, useVisiblePlot } from "./chart-plot";
 import { CHANGE_BARS_HEIGHT, chartSettings, isHistoryChart, lineColor, windowMeasures, type ChangeBarsSettings, type ChartInteractions, type ChartLine, type SeriesChartProps } from "./chart-settings";
-import { RateText } from "./rate-text";
+import { RateText, type TextWriter } from "./rate-text";
 import { shiftMonths, type Point } from "../domain/numbers";
 
 /** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
@@ -164,7 +164,7 @@ type DecisionKeyProps = {
   /** What the sample means, which comes before the text of the decisions. */
   opening?: string;
   /** Keeps the words of the page whole. */
-  Text?: ComponentType<{ children: ReactNode }>;
+  Text?: TextWriter;
 };
 
 /**

@@ -1,5 +1,7 @@
 import { expect, mock } from "bun:test";
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
+import { withoutDigits } from "../components/rate-text";
 import { htmlWithWholeTexts } from "./whole-texts.mjs";
 
 mock.module("next/cache", () => ({ cacheLife() {} }));
@@ -230,6 +232,37 @@ lost = nothingLost;
 const loading = await open({ state: "loading" });
 expect(loading.text).toContain("Carregando os títulos");
 expect(loading.text).not.toMatch(/\d/);
+
+/** The blocks of the page and of its cards in their order, by tag and class. The chart, or the bar in its place, is a plot. What takes no space is left out. */
+function blocksOf(html) {
+  const blocks = [];
+  function list(block) {
+    const id = block.getAttribute("id");
+    if (block.hasAttribute("hidden") || ["notice", "missing-reasons"].includes(id)) return;
+    const classes = (block.getAttribute("class") ?? "").split(" ").filter((name) => name && name !== "loading-content");
+    blocks.push(id === "maturity-plot" || classes.some((name) => name.endsWith("plot")) ? "plot" : [block.tagName, ...classes].join("."));
+  }
+  new HTMLRewriter().on(".curve-screen > :not(.loading-status), #title-results > *, .control > *, .card > *, #bond-sheet > *", { element: list }).transform(html);
+  return blocks;
+}
+const idsOf = (html) => [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
+const notesOf = ({ html }) => [...html.slice(html.indexOf("calculation-columns")).matchAll(/<p>(.*?)<\/p>/g)].map(([, note]) => withoutDigits(note.replace(/<[^>]+>/g, "")));
+
+// A usual day: no bond without a comparison, and the decision in force on the first day drawn is known.
+const usualCopom = copom;
+copom = { ...copom, decisions: [{ ...decision, effective_date: DAYS[0], in_force_since: DAYS[0] }] };
+const usual = await open({ distance: "1" });
+copom = usualCopom;
+expect(blocksOf(usual.html).length).toBeGreaterThan(40);
+expect(blocksOf(loading.html)).toEqual(blocksOf(usual.html));
+expect(notesOf(loading)).toHaveLength(5);
+expect(notesOf(loading)).toEqual(notesOf(usual));
+
+// A style that finds a part of the loaded page by its id has to find the same part here.
+const styles = ["reference-rate-pages.css", "reference-bonds-page.css"].map((name) => readFileSync(new URL(`../app/${name}`, import.meta.url), "utf8")).join("");
+const styledIds = idsOf(usual.html).filter((id) => !["notice", "missing-reasons"].includes(id) && new RegExp(`#${id}\\b(?!-)`).test(styles));
+expect(styledIds.length).toBeGreaterThan(10);
+expect(styledIds.filter((id) => !idsOf(loading.html).includes(id))).toEqual([]);
 
 hasNewMarts = false;
 copom = { decisions: [], meetingDates: [] };

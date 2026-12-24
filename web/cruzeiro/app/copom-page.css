@@ -34,10 +34,18 @@
     width: 15%;
   }
 }
-/* The phone chart stands between 600 and 1100 px too, where the loading block has the height of a wide screen. */
+/* The charts have their phone height between 600 and 1100 px too, where a loading block has the height of a wide screen. */
 @media (min-width: 901px) and (max-width: 1100px) {
-  .copom-screen .path-card .loading-plot {
+  .copom-screen :is(.path-card, .copom-more) .loading-plot {
     height: var(--loading-plot-phone-height);
+  }
+}
+/* Beside the table of meetings the chart takes the height that the table leaves it, less the 211 px that the loaded page counts for the texts of its card. */
+@media (min-width: 1101px) {
+  .copom-screen .path-card .loading-plot {
+    flex: none;
+    height: calc(100% - 211px);
+    min-height: 520px;
   }
 }
 .copom-screen .loading-chance {

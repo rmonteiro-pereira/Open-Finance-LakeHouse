@@ -3,7 +3,7 @@ import { FORECAST_NAMES } from "../domain/copom-query";
 import type { ComparedMeetingRow, DayMeetingRow, MeetingRow } from "../domain/meetings-table";
 import { shortDateLabel } from "../domain/numbers";
 import { MeetingButton } from "./meeting-button";
-import { RateText } from "./rate-text";
+import { RateText, type TextWriter } from "./rate-text";
 
 /*
  * On a narrow screen the rows of several days are laid out as a grid, and a browser may then stop treating the elements as a table.
@@ -23,58 +23,81 @@ function HeaderCell({ className, children }: { className?: string; children: Rea
 }
 
 /** The headers of one day. Where there is no room for every column, the small lines say what stands under each number. */
-export function DayHeader() {
+export function DayHeader({ Text = RateText }: { Text?: TextWriter }) {
   return (
     <thead role="rowgroup">
       <tr role="row">
-        <HeaderCell>Reunião</HeaderCell>
-        <HeaderCell className="desktop-cell">Decisão</HeaderCell>
         <HeaderCell>
-          Focus<small className="mobile-cell">menor a maior</small>
+          <Text>Reunião</Text>
         </HeaderCell>
-        <HeaderCell className="desktop-cell">Faixa</HeaderCell>
+        <HeaderCell className="desktop-cell">
+          <Text>Decisão</Text>
+        </HeaderCell>
         <HeaderCell>
-          {FORECAST_NAMES.di}
-          <small className="mobile-cell">diferença</small>
+          <Text>Focus</Text>
+          <small className="mobile-cell">
+            <Text>menor a maior</Text>
+          </small>
         </HeaderCell>
-        <HeaderCell className="desktop-cell">DI − Focus</HeaderCell>
+        <HeaderCell className="desktop-cell">
+          <Text>Faixa</Text>
+        </HeaderCell>
+        <HeaderCell>
+          <Text>{FORECAST_NAMES.di}</Text>
+          <small className="mobile-cell">
+            <Text>diferença</Text>
+          </small>
+        </HeaderCell>
+        <HeaderCell className="desktop-cell">
+          <Text>DI − Focus</Text>
+        </HeaderCell>
       </tr>
     </thead>
   );
 }
 
-function MeetingCell({ row, isChosen }: { row: MeetingRow; isChosen: boolean }) {
+function MeetingCell({ row, isChosen, Text = RateText }: { row: MeetingRow; isChosen: boolean; Text?: TextWriter }) {
   return (
     <td role="rowheader">
       <MeetingButton meeting={row.key} isChosen={isChosen}>
-        <RateText>{row.name}</RateText>
-        <small className="mobile-cell">{row.decision}</small>
+        <Text>{row.name}</Text>
+        <small className="mobile-cell">
+          <Text>{row.decision}</Text>
+        </small>
       </MeetingButton>
     </td>
   );
 }
 
-function DayCells({ row }: { row: DayMeetingRow }) {
+/** One meeting on one day. The small lines take the place of the columns that a narrow screen leaves out. */
+export function DayRow({ row, isChosen = false, Text = RateText }: { row: DayMeetingRow; isChosen?: boolean; Text?: TextWriter }) {
   return (
-    <>
+    <tr role="row" data-selected={isChosen || undefined}>
+      <MeetingCell row={row} isChosen={isChosen} Text={Text} />
       <td role="cell" className={row.hasDecision ? "desktop-cell" : "desktop-cell missing-value"}>
-        {row.decision}
+        <Text>{row.decision}</Text>
       </td>
       <td role="cell">
-        {row.median}
-        <small className="mobile-cell">{row.range}</small>
+        <Text>{row.median}</Text>
+        <small className="mobile-cell">
+          <Text>{row.range}</Text>
+        </small>
       </td>
       <td role="cell" className={row.hasRange ? "desktop-cell" : "desktop-cell missing-value"}>
-        {row.range}
+        <Text>{row.range}</Text>
       </td>
       <td role="cell">
-        {row.di}
-        {row.hasDi && <small className="mobile-cell">{row.difference}</small>}
+        <Text>{row.di}</Text>
+        {row.hasDi && (
+          <small className="mobile-cell">
+            <Text>{row.difference}</Text>
+          </small>
+        )}
       </td>
       <td role="cell" className="desktop-cell">
-        {row.difference}
+        <Text>{row.difference}</Text>
       </td>
-    </>
+    </tr>
   );
 }
 
@@ -98,12 +121,7 @@ export type MeetingsTableRows = { view: "one"; rows: DayMeetingRow[] } | { view:
 
 function TableRows({ table, chosen }: { table: MeetingsTableRows; chosen: string }) {
   if (table.view === "one") {
-    return table.rows.map((row) => (
-      <tr key={row.key} role="row" data-selected={row.key === chosen || undefined}>
-        <MeetingCell row={row} isChosen={row.key === chosen} />
-        <DayCells row={row} />
-      </tr>
-    ));
+    return table.rows.map((row) => <DayRow key={row.key} row={row} isChosen={row.key === chosen} />);
   }
   return table.rows.map((row) => (
     <tr key={row.key} role="row" data-selected={row.key === chosen || undefined}>

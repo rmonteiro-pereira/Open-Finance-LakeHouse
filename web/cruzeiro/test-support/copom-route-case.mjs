@@ -249,9 +249,24 @@ expect(loading.text).toContain("Reunião por reunião");
 expect(loading.text).not.toMatch(/\d/);
 expect(loading.html).toContain('aria-busy="true"');
 expect(creditedSource(loading.html)).toBeUndefined();
-expect(loading.html).toMatch(
-  /<div class="curve-tags loading-content" id="copom-tags"[^>]*>(?:(?!<\/div>).)*<\/div><div id="copom-date-controls" class="curve-tags"><\/div><span class="loading-bar loading-plot"/,
-);
+/** The blocks of every card in their order, by tag and class. The chart, or the bar in its place, is a plot, and an empty message takes no space. */
+function blocksOf(html) {
+  const blocks = [];
+  function list(block) {
+    const id = block.getAttribute("id") ?? "";
+    const classes = (block.getAttribute("class") ?? "")
+      .split(" ")
+      .filter((name) => name && name !== "loading-content")
+      .join(".");
+    if (["path-reason", "notice"].includes(id)) return;
+    blocks.push(id === "path-plot" || classes.endsWith("plot") ? "plot" : `${block.tagName}.${classes.replace("decision-key", "meta")}`);
+  }
+  new HTMLRewriter().on("#copom-results .card > *", { element: list }).transform(html);
+  return blocks;
+}
+// The history of one month starts after the first decision, so it has no note about the ones before.
+expect(blocksOf(loading.html)).toEqual(blocksOf((await open({ period: "1M" })).html));
+expect(loading.html.match(/<small>[^/]*errou/g)).toHaveLength(1);
 
 // A day of which nothing can be read keeps the day and the view on screen, in every view.
 const lastDay = TRADE_DAYS.at(-1);

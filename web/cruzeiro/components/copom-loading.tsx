@@ -1,15 +1,36 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import type { CopomDay } from "../domain/copom-day";
+import { copomNotes } from "../domain/copom-notes";
 import { COPOM_DISTANCES, COPOM_PERIOD_NAMES } from "../domain/copom-query";
-import { CHANCE_HISTORY_NOTE, CHANCE_PLOT_HEIGHT } from "./chance-history-card";
-import { CHANCE_NOTES, ChancesFrame } from "./chances-card";
+import { evesNote, evesSummary, type DecisionEve } from "../domain/decision-eves";
+import type { DayMeetingRow } from "../domain/meetings-table";
+import type { SummaryItem } from "../domain/rate-history";
+import { CalculationNotes } from "./calculation-notes";
+import { CHANCE_HISTORY_NOTE, CHANCE_LEGEND, CHANCE_PLOT_HEIGHT } from "./chance-history-card";
+import { CHANCE_NOTES, ChanceKeySample, ChancesFrame } from "./chances-card";
 import { COPOM_VIEW_OPTIONS } from "./copom-controls";
 import { USUAL_PATH_PLOT } from "./copom-main";
-import { EVE_HEADERS } from "./decision-eves-card";
-import { HISTORY_PLOT_HEIGHTS } from "./meeting-history-card";
-import { DAY_CAPTION, SPLIT_MEDIAN_NOTE } from "./meetings-card";
-import { LoadingChips, LoadingControls, LoadingDay, LoadingNote, LoadingNumbers, LoadingOptions, LoadingPlot, LoadingText } from "./rate-loading";
+import { EVE_HEADERS, EveRow } from "./decision-eves-card";
+import { HistorySummary } from "./history-summary";
+import { LineLegend } from "./line-legend";
+import { HISTORY_PLOT_HEIGHTS, MEETING_LEGEND } from "./meeting-history-card";
+import { DAY_CAPTION, DayHeader, DayRow, SPLIT_MEDIAN_NOTE } from "./meetings-card";
+import {
+  LoadingBlock,
+  LoadingButtons,
+  LoadingChips,
+  LoadingControls,
+  LoadingDay,
+  LoadingHeader,
+  LoadingNote,
+  LoadingNumbers,
+  LoadingOptions,
+  LoadingPlot,
+  LoadingSelect,
+  LoadingText,
+} from "./rate-loading";
 import { RateScreen } from "./rate-screen";
 import { NoComparedDays, PATH_CHIPS, PATH_NOTES, SelicPathFrame } from "./selic-path-card";
 
@@ -21,19 +42,57 @@ const SAMPLE_FIGURES = [
   { name: "Focus · fim de 2027", value: "10,25%", notes: ["1 semana −50 · 1 mês −50", "Mediana da Selic após a última reunião do ano."] },
   { name: "DI (estimativa) · fim de 2027", value: "11,11%", notes: ["1 semana −1 · 1 mês −222", "Selic estimada nos contratos, com prêmio de risco."] },
 ];
-const SAMPLE_MEETING = "27/01/2027";
-const MEETING_ROWS = 16;
-const SHOWN_MEETINGS = 3;
-const SAMPLE_DECISIONS = ["Cortar 0,50", "Cortar 0,25", "Manter", "Subir 0,25", "Subir 0,50", "Subir 0,75", "Outras decisões"];
+/** What most days list: the meetings of the next year with their dates, and those of the year after without. */
+const DATED_ROWS = 8;
+const UNDATED_ROWS = 8;
+/** The rows whose median falls between two decisions, which take one line more on a phone. */
+const SPLIT_ROWS = [13, 14];
+const SHOWN_MEETINGS = ["27/01/2027", "17/03/2027", "28/04/2027"];
 const EVE_ROWS = 8;
-const SAMPLE_CALCULATIONS = [
-  "Focus: última pesquisa publicada até o dia escolhido. A faixa mostra respostas extremas, não um intervalo de confiança.",
-  "Selic decidida: a meta passa a valer no dia seguinte à reunião. As previsões começam no dia escolhido.",
-  "DI: ajuste dos contratos com ao menos 10 mil contratos negociados. Mantém a taxa até a próxima reunião e suaviza os saltos seguintes.",
-  "Opções: preços originais da B3 por decisão, com a soma publicada. O aviso de negócio é calculado por reunião e por dia.",
-  "Comparações usam o último pregão até a data pedida, sempre com a data exata. Uma linha sem dado não impede as demais.",
-  "Focus: 17/11/2025 a 18/12/2026. B3: 123 pregões, de 19/12/2025 a 21/12/2026.",
+/** The row of a wrong forecast, which has a word under its number. */
+const MISSED_EVE_ROW = 1;
+
+const SAMPLE_MEETINGS = Array.from({ length: DATED_ROWS + UNDATED_ROWS }, (_, index): DayMeetingRow => {
+  const isDated = index < DATED_ROWS;
+  return {
+    key: String(index),
+    name: isDated ? SHOWN_MEETINGS[0] : `${index - DATED_ROWS + 1}ª de 2028`,
+    decision: SPLIT_ROWS.includes(index) ? "Entre manter e cortar 0,25" : "Cortar 0,25",
+    hasDecision: true,
+    median: "10,00",
+    range: "10,00 a 11,00",
+    hasRange: true,
+    di: isDated ? "11,11" : "sem dado",
+    hasDi: isDated,
+    difference: isDated ? "+99" : "sem dado",
+  };
+});
+/** What the page says of the trades of each meeting shown, on the chosen day and on the earlier one. */
+const SAMPLE_TRADES = [
+  ["Sem negócio em 21/12/26. Soma 99,9%.", "Comparação: 123.456 contratos em 19/11/26. Soma 99,9%."],
+  ["Sem negócio em 21/12/26. Soma 99,9%.", "Comparação: Sem negócio em 19/11/26. Soma 99,9%."],
+  ["Sem negócio em 21/12/26. Soma 99,9%.", "Comparação: sem dado"],
 ];
+const SAMPLE_DECISIONS = ["Cortar 0,50", "Cortar 0,25", "Manter", "Subir 0,25", "Subir 0,50", "Subir 0,75", "Outras decisões"];
+const SAMPLE_SUMMARY: SummaryItem[] = [
+  { label: "Focus: Última", value: "10,25%", date: "18/12/2026" },
+  { label: "Menor", value: "10,00%" },
+  { label: "Maior", value: "11,00%" },
+  { label: "Variação", value: "+100", unit: "pontos-base" },
+];
+const SAMPLE_EVES = Array.from({ length: EVE_ROWS }, (_, index): DecisionEve => {
+  const median = index === MISSED_EVE_ROW ? 10.25 : 10;
+  return { meeting: String(index), date: "2026-12-09", target: 10, change: -25, median, chance: 88.8, chanceMissing: null };
+});
+const SAMPLE_OUTLOOK = { meeting: "R1/2027", date: "2027-01-27", di: 11.11, diMissing: null, cut: 0, keep: 88.8, hike: 11.1, total: 99.9, contracts: 0, chanceMissing: null };
+const SAMPLE_DAY: CopomDay = { day: "2026-12-21", surveyDay: "2026-12-18", hasFailed: false, forecasts: [], focusUnavailable: false, outlooks: [SAMPLE_OUTLOOK], prices: [], largestFitError: 0.111 };
+const SAMPLE_CALCULATIONS = copomNotes({
+  shown: SAMPLE_DAY,
+  gap: 0.11,
+  surveys: ["2025-11-17", "2026-12-18"].map((day) => ({ day, publishedDay: day })),
+  // The note counts these days, so their number has as many digits as that of a release.
+  tradeDays: Array.from({ length: 111 }, () => SAMPLE_DAY.day),
+});
 
 /** A table that keeps its place and is told to nobody. */
 function HiddenTable({ id, className, children }: { id?: string; className?: string; children: ReactNode }) {
@@ -44,34 +103,16 @@ function HiddenTable({ id, className, children }: { id?: string; className?: str
   );
 }
 
-function LoadingRow({ texts, classes = [], isHeader = false }: { texts: string[]; classes?: string[]; isHeader?: boolean }) {
-  const Cell = isHeader ? "th" : "td";
-  return (
-    <tr>
-      {texts.map((text, index) => (
-        <Cell key={index} className={classes[index]}>
-          <LoadingText>{text}</LoadingText>
-        </Cell>
-      ))}
-    </tr>
-  );
-}
-
-/** The columns that a narrow screen leaves out. */
-const MEETING_CLASSES = ["", "desktop-cell", "", "desktop-cell", "", "desktop-cell"];
-
 function LoadingMeetings() {
   return (
     <section className="card" id="meeting-card">
       <h2>Reunião por reunião</h2>
       <LoadingNote>{DAY_CAPTION}</LoadingNote>
       <HiddenTable id="meeting-table" className="grid copom-grid">
-        <thead>
-          <LoadingRow isHeader texts={["Reunião", "Decisão", "Focus", "Faixa", "DI (estimativa)", "DI − Focus"]} classes={MEETING_CLASSES} />
-        </thead>
+        <DayHeader Text={LoadingText} />
         <tbody>
-          {Array.from({ length: MEETING_ROWS }, (_, index) => (
-            <LoadingRow key={index} texts={[SAMPLE_MEETING, "Cortar 0,25", "10,00", "10,00 a 11,00", "11,11", "+99"]} classes={MEETING_CLASSES} />
+          {SAMPLE_MEETINGS.map((row) => (
+            <DayRow key={row.key} row={row} Text={LoadingText} />
           ))}
         </tbody>
       </HiddenTable>
@@ -84,19 +125,20 @@ function LoadingMeetings() {
 function LoadingChances() {
   return (
     <ChancesFrame
-      notes={CHANCE_NOTES.map((note) => (
-        <LoadingText key={note}>{note}</LoadingText>
-      ))}
+      notes={[
+        <LoadingText key="explanation">{CHANCE_NOTES[0]}</LoadingText>,
+        <Fragment key="key">
+          <ChanceKeySample /> <LoadingText>{CHANCE_NOTES[1]}</LoadingText>
+        </Fragment>,
+      ]}
     >
-      {Array.from({ length: SHOWN_MEETINGS }, (_, index) => (
-        <section className="chance-card" key={index}>
+      {SHOWN_MEETINGS.map((meeting, index) => (
+        <section className="chance-card" key={meeting}>
           <h3>
-            <LoadingText>{SAMPLE_MEETING}</LoadingText>
+            <LoadingText>{meeting}</LoadingText>
           </h3>
           <HiddenTable>
-            <thead>
-              <LoadingRow isHeader texts={["Decisão", "21/12/26", "19/11/26"]} />
-            </thead>
+            <LoadingHeader names={["Decisão", "21/12/26", "19/11/26"]} />
             <tbody>
               {SAMPLE_DECISIONS.map((decision) => (
                 <tr key={decision}>
@@ -114,8 +156,9 @@ function LoadingChances() {
               ))}
             </tbody>
           </HiddenTable>
-          <LoadingNote>Sem negócio em 21/12/26. Soma 99,9%.</LoadingNote>
-          <LoadingNote>Comparação: 123.456 contratos em 19/11/26. Soma 99,9%.</LoadingNote>
+          {SAMPLE_TRADES[index].map((trade) => (
+            <LoadingNote key={trade}>{trade}</LoadingNote>
+          ))}
         </section>
       ))}
     </ChancesFrame>
@@ -129,12 +172,14 @@ function LoadingChanceHistory() {
         <h2>
           <LoadingText>Como a chance mudou · 27/01/2027</LoadingText>
         </h2>
-        <LoadingControls>
-          <LoadingOptions label="" options={[SAMPLE_MEETING, "17/03/2027", "28/04/2027"]} />
-        </LoadingControls>
+        <LoadingBlock className="options" id="chance-meetings">
+          <LoadingButtons names={SHOWN_MEETINGS} />
+        </LoadingBlock>
       </div>
       <LoadingNote>{CHANCE_HISTORY_NOTE}</LoadingNote>
-      <LoadingNote>Cortar Manter Subir</LoadingNote>
+      <LoadingBlock className="legend">
+        <LineLegend entries={CHANCE_LEGEND} Text={LoadingText} />
+      </LoadingBlock>
       <LoadingPlot height={CHANCE_PLOT_HEIGHT} />
     </section>
   );
@@ -145,46 +190,37 @@ function LoadingMeetingHistories() {
     <div className="copom-more">
       <section className="card">
         <h2>História de uma reunião</h2>
-        <LoadingControls>
-          <LoadingOptions label="Reunião" options={COPOM_PERIOD_NAMES} />
-        </LoadingControls>
-        <LoadingNote>Focus: Última 10,25% · 18/12/2026 Menor 10,00% Maior 11,00% Variação +100 pontos-base</LoadingNote>
-        <LoadingNote>Focus DI (estimativa) Faixa do Focus</LoadingNote>
+        <LoadingBlock className="copom-history-controls">
+          <span>
+            <LoadingText>Reunião</LoadingText>
+          </span>
+          <LoadingSelect options={SAMPLE_MEETINGS.map(({ name }) => name)} />
+          <div className="options" id="copom-periods">
+            <LoadingButtons names={COPOM_PERIOD_NAMES} />
+          </div>
+        </LoadingBlock>
+        <HistorySummary items={SAMPLE_SUMMARY} emptyText="" Text={LoadingText} />
+        <LoadingBlock className="legend">
+          <LineLegend entries={MEETING_LEGEND} Text={LoadingText} />
+        </LoadingBlock>
         <LoadingNote>08/12/2027. Faixa: menor e maior resposta do Focus. DI começa no primeiro pregão disponível; dias sem liquidez deixam espaços.</LoadingNote>
         <LoadingPlot height={HISTORY_PLOT_HEIGHTS.wide} phoneHeight={HISTORY_PLOT_HEIGHTS.stacked} />
         <LoadingNote>Marcas no pé: Copom. Mudança da Selic em pontos-base.</LoadingNote>
       </section>
       <section className="card">
         <h2>Véspera de cada decisão</h2>
-        <LoadingNote>A mediana do Focus coincidiu com a Selic decidida em 7 das 8 reuniões disponíveis até o dia escolhido.</LoadingNote>
+        <LoadingNote>{evesSummary(SAMPLE_EVES, null)}</LoadingNote>
         <HiddenTable id="past-table" className="grid copom-grid">
-          <thead>
-            <LoadingRow isHeader texts={EVE_HEADERS} />
-          </thead>
+          <LoadingHeader names={EVE_HEADERS} />
           <tbody>
-            {Array.from({ length: EVE_ROWS }, (_, index) => (
-              <LoadingRow key={index} texts={["09/12/26", "Cortou 0,25", "10,00", "10,00", "88,8%"]} />
+            {SAMPLE_EVES.map((eve) => (
+              <EveRow key={eve.meeting} eve={eve} Text={LoadingText} />
             ))}
           </tbody>
         </HiddenTable>
-        <LoadingNote>Focus e opções: último dia com dado antes de cada decisão.</LoadingNote>
+        <LoadingNote>{evesNote(SAMPLE_EVES, true)}</LoadingNote>
       </section>
     </div>
-  );
-}
-
-function LoadingCalculations() {
-  return (
-    <section className="card calculation">
-      <h2>Como calculamos</h2>
-      <div className="calculation-columns">
-        {SAMPLE_CALCULATIONS.map((note) => (
-          <p key={note}>
-            <LoadingText>{note}</LoadingText>
-          </p>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -231,7 +267,7 @@ export function CopomLoading() {
         <LoadingChances />
         <LoadingChanceHistory />
         <LoadingMeetingHistories />
-        <LoadingCalculations />
+        <CalculationNotes notes={SAMPLE_CALCULATIONS} Text={LoadingText} />
       </div>
     </RateScreen>
   );

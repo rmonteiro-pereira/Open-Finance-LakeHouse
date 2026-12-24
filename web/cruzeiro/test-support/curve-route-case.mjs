@@ -197,7 +197,7 @@ const loading = await open({ state: "loading" });
 expect(loading.text).toContain("Carregando as taxas");
 expect(loading.text).toContain("Taxas por prazo");
 expect(loading.text).not.toMatch(/\d/);
-expect(idsOf(loading.html).filter((id) => id.startsWith("day"))).toEqual(["day", "day-under-chart"]);
+expect(idsOf(loading.html).filter((id) => id.startsWith("day"))).toEqual(["day", "day-under-chart", "day-under-chart-last"]);
 expectUniqueIds(loading.html);
 
 // The meeting of 9 December was held and its rate is not published yet, so the old one is not drawn as the Selic in force.
@@ -266,6 +266,24 @@ expect(futures.text).toContain("a tela usa contratos de juro real (DAP) com mais
 expect(chartNamed("Taxas por vencimento").lines[0].dots[1].details).toEqual(["Prefixada: 21,00% · 34.567 contratos"]);
 expect(chartNamed("Taxas por vencimento").lines[2].dots[0].details).toEqual(["Inflação implícita: 11,00%"]);
 expect(chartNamed("Taxa do vencimento por dia").annotations.tooltipLines[0].noteAt("2026-12-18")).toBe(" · 34.567 contratos");
+
+/** The blocks of the results in their order, by tag, id and class. The bar of a chart stands for its plot. */
+function blocksOf(html) {
+  const blocks = [];
+  function list(block) {
+    const id = block.getAttribute("id") ?? "";
+    const classes = (block.getAttribute("class") ?? "").split(" ").filter((name) => name && name !== "loading-content");
+    const hasStyledId = block.tagName === "div" && id;
+    blocks.push(classes.some((name) => name === "plot" || name === "loading-plot") ? "plot" : [block.tagName, hasStyledId ? `#${id}` : "", ...classes.map((name) => `.${name}`)].join(""));
+  }
+  new HTMLRewriter().on("#results > *, #results > * > .card, #results .card > *", { element: list }).transform(html);
+  return blocks;
+}
+// The decisions are known again, so the chart of the slope has its usual key.
+copom = { decisions, meetingDates: ["2026-12-09", "2027-01-27"] };
+const usual = blocksOf((await open()).html);
+expect(usual.length).toBeGreaterThan(40);
+expect(blocksOf(loading.html)).toEqual(usual);
 
 // The page of the Tesouro, which credits only the Tesouro, has no number of a contract, even when the release has them.
 const withoutTreasury = releases.tesouro;

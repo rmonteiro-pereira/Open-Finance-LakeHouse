@@ -16,6 +16,16 @@
 .curve-screen .loading-content input {
   visibility: visible;
 }
+/* The sample of a line is a bar too. */
+.curve-screen .loading-content .line-swatch {
+  visibility: visible;
+  background: var(--d-grid);
+  border-radius: 3px;
+  animation: loading-pulse 2s ease-in-out infinite;
+}
+.curve-screen .loading-content .line-swatch line {
+  visibility: hidden;
+}
 /* A disabled control is drawn faded, which would also fade its bar. */
 .curve-screen .loading-content button,
 .curve-screen .loading-content input {
@@ -37,7 +47,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .curve-screen .loading-content input {
+  .curve-screen .loading-content :is(input, .line-swatch) {
     animation: none;
   }
 }

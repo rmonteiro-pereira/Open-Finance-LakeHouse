@@ -10,7 +10,7 @@ const DATE = String.raw`\d{2}\/\d{2}\/(?:\d{4}|\d{2})`;
 const WHOLE_WORDS = { withPunctuation: String.raw`pontos?-base[.,;:]?|${DATE}`, alone: `pontos?-base|${DATE}`, none: null };
 
 /** Pictures, lists of options and the grey bars of a loading page have no words to keep whole. */
-const UNREAD_PARTS = [/<(svg|select)\b.*?<\/\1>/gs, /<button[^>]* aria-haspopup="listbox".*?<\/button>/gs, /<span class="loading-bar"[^>]*>[^<]*<\/span>/g];
+const UNREAD_PARTS = [/<(svg|select)\b.*?<\/\1>/gs, /<button[^>]* aria-haspopup="listbox".*?<\/button>/gs, /<span class="loading-bar"[^>]*>(?:[^<]|<span class="atomic">[^<]*<\/span>)*<\/span>/g];
 const readTexts = (html) => UNREAD_PARTS.reduce((rest, part) => rest.replace(part, ""), html);
 
 /**
