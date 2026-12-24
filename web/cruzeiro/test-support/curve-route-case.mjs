@@ -13,6 +13,8 @@ mock.module("../components/chart", () => ({
     expect(props.measures.tooltipAtTop).toBe(true);
     // The curves and the dots lie over the line under the pointer.
     expect(props.measures.pointerLineUnder).toBe(true);
+    // A plot whose width is not a whole number of pixels does not shrink the drawing.
+    expect(props.measures.keepsScale).toBe(true);
     return createElement("div", { className: "plot" });
   },
   ChangeBars(props) {

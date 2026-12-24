@@ -78,3 +78,17 @@ test("the line under the pointer lies under the drawing where the chart asks, an
   expect(drawingWith({ pointerLineUnder: true })).toEqual(["line", "circle"]);
   expect(drawingWith({})).toEqual(["circle", "line"]);
 });
+
+test("the pointer is read in the units of a drawing that keeps its scale, and in those of one that shrinks with its plot", () => {
+  const shownAt = (clientX, config) =>
+    onTestPage(() => {
+      const plot = new PageElement("div", 400);
+      // The page shows the drawing of 400 units on 200 px.
+      const svg = new PageElement("svg", 200);
+      chartInspector(plot, svg, { width: 400, top: 0, bottom: 100, x: (index) => [100, 200][index], count: 2, name: "Taxas", describe: (index) => [{ text: `Valor ${index}` }], ...config });
+      svg.listeners.pointermove({ clientX, clientY: 0 });
+      return plot.children[0].children[0].textContent;
+    });
+  expect(shownAt(100, { keepsScale: true })).toBe("Valor 0");
+  expect(shownAt(100, {})).toBe("Valor 1");
+});

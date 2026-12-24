@@ -201,6 +201,11 @@ export type ChartMeasures = {
   tooltipAtTop?: boolean;
   /** Draw the line under the pointer first, so that the curves and the dots lie over it. It covers them without this. */
   pointerLineUnder?: boolean;
+  /**
+   * Keep one unit of the drawing as one pixel. Without this the drawing shrinks with its plot, and a plot of 626.5 px,
+   * whose drawing is 627 px wide, would show everything at its right end half a pixel too far to the left.
+   */
+  keepsScale?: boolean;
   scale?: ValueScale;
   /** Values the scale has to reach besides those of the lines. */
   scaleValues?: number[];

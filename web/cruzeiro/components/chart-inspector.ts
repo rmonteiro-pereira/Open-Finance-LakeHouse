@@ -10,6 +10,8 @@ export type Inspector = {
   tooltipAtTop?: boolean;
   /** Set by the `pointerLineUnder` of the measures. */
   pointerLineUnder?: boolean;
+  /** Set by the `keepsScale` of the measures. */
+  keepsScale?: boolean;
   x: (index: number) => number;
   count: number;
   /** Where each value sits, when the chart is a scatter of dots instead of values in order from left to right. */
@@ -91,7 +93,7 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
   }
   function drawingX(clientX: number): number {
     const box = svg.getBoundingClientRect();
-    return ((clientX - box.left) / box.width) * config.width;
+    return config.keepsScale ? clientX - box.left : ((clientX - box.left) / box.width) * config.width;
   }
   svg.addEventListener("pointermove", (event) => {
     const box = svg.getBoundingClientRect();

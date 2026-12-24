@@ -186,6 +186,11 @@ function linesToRead(given: RenderLine[], drawn: RenderLine[], annotations: Char
   return named.filter((line) => !line.hideInTooltip);
 }
 
+/** The box of a drawing makes it follow the width of its plot. A drawing that keeps its scale has none. */
+export function scaling(width: number, height: number, keepsScale = false): { viewBox?: string } {
+  return keepsScale ? {} : { viewBox: `0 0 ${width} ${height}` };
+}
+
 /** Describe a line chart at one width without touching the page. The server draws its first version from this, and the browser every later one. */
 export function lineDrawing(width: number, lines: RenderLine[], options: DrawOptions = {}): LineDrawing | null {
   const givenLines = lines;
@@ -216,7 +221,8 @@ export function lineDrawing(width: number, lines: RenderLine[], options: DrawOpt
   if (high > scale.maximum) scale.ticks.push(high);
   const y = (value: number) => bottom - ((value - low) / (high - low || 1)) * (bottom - top);
   const name = lines.map((line) => line.name).join(", ");
-  const svg = shape("svg", { width, height, viewBox: "0 0 " + width + " " + height, role: "img", "aria-label": name });
+  const { pointerTop = top, tooltipAtTop, pointerLineUnder, keepsScale } = measures;
+  const svg = shape("svg", { width, height, ...scaling(width, height, keepsScale), role: "img", "aria-label": name });
   const frame = { xDate: dateAxis.xDate, y, left, right, top, bottom, phone, width, height };
   drawValueAxis(svg, { scale, measures, format: options.axis ?? number, baseline: options.baseline, strongZero: annotations.shadeBelowZero }, frame);
   dateAxis.draw(svg, bottom);
@@ -227,8 +233,7 @@ export function lineDrawing(width: number, lines: RenderLine[], options: DrawOpt
   drawMarksOverLines(svg, parts, { placedLabels: placedLabels?.labels ?? [], defaultEndLabels });
   const { positions } = dateAxis;
   const stops = positions ?? dates.map((date) => ({ date, name: dateLabel(date) }));
-  const { pointerTop = top, tooltipAtTop, pointerLineUnder } = measures;
-  return { svg, left, right, dots, positions, inspector: { width, top: pointerTop, bottom, tooltipAtTop, pointerLineUnder, name, ...chartReadout(parts, stops) } };
+  return { svg, left, right, dots, positions, inspector: { width, top: pointerTop, bottom, tooltipAtTop, pointerLineUnder, keepsScale, name, ...chartReadout(parts, stops) } };
 }
 
 /** Mark the date that people read in the other charts of the group. */

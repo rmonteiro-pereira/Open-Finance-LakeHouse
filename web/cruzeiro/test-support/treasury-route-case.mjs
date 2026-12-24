@@ -15,7 +15,7 @@ mock.module("../components/chart", () => ({
   Chart(props) {
     chartRenders.push(props);
     // These pages are read as they were before the interest rate pages had their own way.
-    for (const name of ["tooltipAtTop", "pointerLineUnder"]) expect(props.measures?.[name]).toBeUndefined();
+    for (const name of ["tooltipAtTop", "pointerLineUnder", "keepsScale"]) expect(props.measures?.[name]).toBeUndefined();
     return createElement("div", { className: "plot" });
   },
 }));
