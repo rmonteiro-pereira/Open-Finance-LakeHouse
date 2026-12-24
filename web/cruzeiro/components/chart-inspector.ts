@@ -1,5 +1,6 @@
 import { nearestDotIndex, nearestPointIndex } from "../domain/chart-line";
 import { node } from "./chart-elements";
+import { pointInDrawing } from "./chart-pointer";
 
 export type TooltipText = { text: string; strong?: boolean; color?: string; dash?: string; width?: number };
 export type Inspector = {
@@ -91,19 +92,9 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
     cross.setAttribute("visibility", "hidden");
     onShow(null);
   }
-  function drawingX(clientX: number): number {
-    const box = svg.getBoundingClientRect();
-    return config.keepsScale ? clientX - box.left : ((clientX - box.left) / box.width) * config.width;
-  }
   svg.addEventListener("pointermove", (event) => {
-    const box = svg.getBoundingClientRect();
-    const pointerX = drawingX(event.clientX);
-    if (config.dots) {
-      const pointerY = ((event.clientY - box.top) / box.width) * config.width;
-      showAt(nearestDotIndex(config.dots, pointerX, pointerY));
-      return;
-    }
-    showAt(stopAt(pointerX));
+    const { x, y } = pointInDrawing(svg, event, config);
+    showAt(config.dots ? nearestDotIndex(config.dots, x, y) : stopAt(x));
   });
   svg.addEventListener("pointerleave", hide);
   plot.onfocus = () => showAt(selected);
@@ -117,6 +108,6 @@ export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: In
   return {
     showAt: (x: number) => showAt(stopAt(x)),
     hide,
-    stopAt: (clientX: number) => stopAt(drawingX(clientX)),
+    stopAt: (event: MouseEvent) => stopAt(pointInDrawing(svg, event, config).x),
   };
 }

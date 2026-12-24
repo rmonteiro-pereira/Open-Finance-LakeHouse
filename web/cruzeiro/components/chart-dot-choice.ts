@@ -1,5 +1,6 @@
 import { nearestDotIndex } from "../domain/chart-line";
 import { makeChoosable } from "./chart-choice";
+import { pointInDrawing } from "./chart-pointer";
 import type { ChooseDot } from "./chart-settings";
 import type { PlacedDot } from "./chart-marks";
 import { dotDescription } from "./chart-readouts";
@@ -12,6 +13,8 @@ type DotChoice = {
   chartName: string;
   /** The width in which the dots are placed. The page may show the drawing narrower. */
   width: number;
+  /** Set by the `keepsScale` of the measures. The page then never shows it narrower. */
+  keepsScale?: boolean;
   dots: PlacedDot[];
   chosenDot?: string;
   onChooseDot: ChooseDot;
@@ -29,10 +32,7 @@ export function makeDotsChoosable(plot: HTMLElement, svg: SVGSVGElement, choice:
     .map((placed) => ({ key: placed.dot.key, element: elements.get(placed.dot.key)!, spoken: dotDescription(placed), x: placed.x }));
 
   function dotNear(event: MouseEvent): string | undefined {
-    const box = svg.getBoundingClientRect();
-    const scale = choice.width / box.width;
-    const x = (event.clientX - box.left) * scale;
-    const y = (event.clientY - box.top) * scale;
+    const { x, y, scale } = pointInDrawing(svg, event, choice);
     const nearest = dots[nearestDotIndex(dots, x, y)];
     return Math.hypot(nearest.x - x, nearest.y - y) <= CLICK_REACH * scale ? nearest.dot.key : undefined;
   }

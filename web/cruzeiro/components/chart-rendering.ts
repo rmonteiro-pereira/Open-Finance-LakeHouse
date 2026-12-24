@@ -266,7 +266,7 @@ export function drawLine(plot: HTMLElement, lines: RenderLine[], options: DrawOp
     const keys = positions.map(({ key }) => key);
     makePositionsChoosable(plot, svg, { keys, inspector, left, right, chosenPosition, onChoosePosition, stopAt, showAt, hide }, focusedKey);
   }
-  if (onChooseDot) makeDotsChoosable(plot, svg, { chartName: inspector.name, width: inspector.width, dots, chosenDot, onChooseDot, showAt, hide }, focusedKey);
+  if (onChooseDot) makeDotsChoosable(plot, svg, { chartName: inspector.name, width: inspector.width, keepsScale: inspector.keepsScale, dots, chosenDot, onChooseDot, showAt, hide }, focusedKey);
   return sharedMarker && followOtherCharts(plot, svg, drawing.inspector, sharedMarker);
 }
 

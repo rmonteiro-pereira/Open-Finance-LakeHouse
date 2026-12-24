@@ -79,6 +79,23 @@ test("the line under the pointer lies under the drawing where the chart asks, an
   expect(drawingWith({})).toEqual(["circle", "line"]);
 });
 
+test("the pointer finds a dot in both directions, in the units of the drawing", () => {
+  const dots = [
+    { x: 100, y: 50 },
+    { x: 100, y: 100 },
+  ];
+  const shownAt = (clientY, config) =>
+    onTestPage(() => {
+      const plot = new PageElement("div", 400);
+      const svg = new PageElement("svg", 200);
+      chartInspector(plot, svg, { width: 400, top: 0, bottom: 100, x: () => 100, count: 2, dots, name: "Taxas", describe: (index) => [{ text: `Valor ${index}` }], ...config });
+      svg.listeners.pointermove({ clientX: 50, clientY });
+      return plot.children[0].children[0].textContent;
+    });
+  expect(shownAt(50, { keepsScale: true })).toBe("Valor 0");
+  expect(shownAt(50, {})).toBe("Valor 1");
+});
+
 test("the pointer is read in the units of a drawing that keeps its scale, and in those of one that shrinks with its plot", () => {
   const shownAt = (clientX, config) =>
     onTestPage(() => {
