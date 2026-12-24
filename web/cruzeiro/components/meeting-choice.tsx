@@ -13,7 +13,7 @@ export function MeetingChoice({ chosen, meetings, period }: { chosen: CopomMeeti
   return (
     <div className="copom-history-controls">
       <span aria-hidden="true">Reunião</span>
-      <Choice label="Reunião" value={chosen.key} options={meetings.map((meeting) => [meeting.key, meetingName(meeting)])} onChange={choose} triggerText={meetingName(chosen)} />
+      <Choice label="Reunião" value={chosen.key} options={meetings.map((meeting) => [meeting.key, meetingName(meeting)])} onChange={choose} triggerText={meetingName(chosen)} nativeFace />
       <RateOptions id="copom-periods" field="period" label="Período" value={period} options={COPOM_PERIOD_NAMES.map((name) => [name, name, PERIOD_NAMES[name]] as const)} />
     </div>
   );

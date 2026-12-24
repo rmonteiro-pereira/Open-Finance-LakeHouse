@@ -170,7 +170,7 @@
 .titles-screen .tabs a {
   min-height: 44px;
 }
-.titles-screen button.select {
+.titles-screen select {
   min-height: 44px;
   max-width: 100%;
   padding: 7px;
@@ -394,7 +394,7 @@
   .titles-screen .title-grid button {
     font-size: 11px;
   }
-  .titles-screen #history-comparison button.select {
+  .titles-screen #add-bond {
     width: 100%;
   }
   .titles-screen #bond-cards article {

@@ -23,7 +23,7 @@ export function BondPicker({ choices, comparedCount }: { choices: [key: string, 
   return (
     <div className="control" id="history-comparison">
       <div>Comparar com outro título</div>
-      <Choice label="Comparar com outro título" value={key} options={choices} onChange={setPickedKey} triggerText={name} disabled={isUnavailable} />
+      <Choice label="Comparar com outro título" value={key} options={choices} onChange={setPickedKey} triggerText={name} disabled={isUnavailable} nativeFace id="add-bond" />
       {/* The button stays reachable when nothing fits, so that adding the last bond does not drop the keyboard focus. */}
       <button type="button" id={ADD_BUTTON_ID} aria-disabled={isUnavailable || undefined} data-unavailable={isUnavailable || undefined} aria-describedby={LIMIT_NOTE_ID} onClick={addPicked}>
         Adicionar

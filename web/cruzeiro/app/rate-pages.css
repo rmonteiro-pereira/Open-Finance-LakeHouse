@@ -65,3 +65,23 @@
     transform: translate(-50%, -50%);
   }
 }
+
+/*
+ * The approved pages have the select of the browser, which is as wide as its longest option and has its own arrow.
+ * Here that select only gives the look, and the site's own trigger lies over it, without anything to see but its focus ring.
+ */
+.curve-screen .native-choice {
+  position: relative;
+  max-width: 100%;
+}
+.curve-screen .native-choice select {
+  display: block;
+}
+.curve-screen .native-choice button {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}

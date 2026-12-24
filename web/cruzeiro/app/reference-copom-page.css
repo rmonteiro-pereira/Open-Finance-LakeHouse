@@ -126,7 +126,7 @@
   align-items: center;
   flex-wrap: wrap;
 }
-.copom-screen button.select {
+.copom-screen select {
   min-height: 44px;
   max-width: 100%;
   background: var(--d-surface);
