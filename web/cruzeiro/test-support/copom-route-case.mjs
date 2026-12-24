@@ -251,7 +251,7 @@ expect(creditedSource(loading.html)).toBeUndefined();
 const lastDay = TRADE_DAYS.at(-1);
 lost = { ...nothingLost, focus: [lastDay], b3: [lastDay] };
 for (const view of ["one", "many"]) {
-  const broken = await open({ view, pinned: "2030-11-22" }, "none");
+  const broken = await open({ view, pinned: "2030-11-22" });
   expectOneSetOfControls(broken.html);
   expect(broken.text).toContain("Não foi possível ler agora as previsões de 20/12/2030.");
   expect(broken.text).toContain("Tente de novo em alguns minutos ou escolha outro dia.");

@@ -109,6 +109,9 @@ expect(unreadable.text).toContain("Todos os títulos do dia · 8");
 expect((await open()).text).toContain("As decisões do Copom não estão disponíveis agora.");
 expect(charts[1].annotations.decisions.marks).toEqual([]);
 expect((await open({ type: "selic", day: "2020-01-04" }, "none")).text).toContain("As decisões do Copom não estão disponíveis agora.");
+// The note of the type keeps no words whole on that day either, even with a rate to date.
+copom = { decisions: [{ ...decision, meeting_date: "2019-12-11", effective_date: "2019-12-12", in_force_since: "2019-12-12" }], meetingDates: [] };
+expect((await open({ type: "selic", day: "2020-01-04" }, "none")).text).toContain("13,75% desde 12/12/2019");
 // Without the meeting dates the known rate stays, with a warning that it may be outdated.
 copom = { decisions: [decision], meetingDates: null };
 expect((await open({ type: "selic" })).text).toContain("Selic meta: 13,75% desde 17/12/2026, objetivo do Copom para a taxa básica. Não foi possível verificar agora se há uma decisão mais recente.");

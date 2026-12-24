@@ -183,18 +183,20 @@ type WithoutResultsProps = {
   pinned: string[];
   closing: string;
   reading: string;
-  /** Takes the place of the results. */
+  /** Takes the place of the results on a day without data. A day that could not be read has none. */
   empty?: ReactNode;
 };
 
-/** A day that has nothing to show. Its approved screen lets words split across two lines, so its texts do without `RateText`, and the line under the title is a node, which the frame leaves as it is. The controls stay where they are on every other day, so the reader can choose another one and keeps the keyboard focus. */
+/** A day that has nothing to show. The controls stay where they are on every other day, so the reader can choose another one and keeps the keyboard focus. */
 function WithoutResults({ release, selection, choices, pinned, closing, reading, empty }: WithoutResultsProps) {
+  // Only the day without data has an approved screen, and that one keeps no words whole.
+  const isEmptyDay = empty !== undefined;
   return (
     <UrlState query={copomPageQuery(selection, pinned, choices)}>
       <DayState selection={selection} notice="">
-        <RateScreen current="copom" source={creditedSource(release)} closing={<>{closing}</>} reading={reading}>
+        <RateScreen current="copom" source={creditedSource(release)} closing={closing} reading={reading} wordsMayBreak={isEmptyDay}>
           {null}
-          <p className="meta units">{UNITS_NOTE}</p>
+          <Units wordsMayBreak={isEmptyDay} />
           <div>
             <CopomMain controls={<Controls choices={choices} />} empty={empty} />
           </div>
@@ -204,10 +206,10 @@ function WithoutResults({ release, selection, choices, pinned, closing, reading,
   );
 }
 
-function Units() {
+function Units({ wordsMayBreak }: { wordsMayBreak?: boolean }) {
   return (
     <p className="meta units">
-      <RateText>{UNITS_NOTE}</RateText>
+      <RateText wordsMayBreak={wordsMayBreak}>{UNITS_NOTE}</RateText>
     </p>
   );
 }

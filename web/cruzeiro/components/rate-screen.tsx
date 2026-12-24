@@ -37,6 +37,7 @@ export function RateScreen({
   reading,
   loadingMessage,
   source,
+  wordsMayBreak,
   children,
 }: {
   current: RatePage;
@@ -48,6 +49,8 @@ export function RateScreen({
   loadingMessage?: string;
   /** Where the rates come from, on a page with more than one source. The footer credits it. */
   source?: string;
+  /** The approved screen of this state lets dates and "pontos-base" split across two lines. */
+  wordsMayBreak?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -55,12 +58,12 @@ export function RateScreen({
       <div>
         <h1>Renda fixa</h1>
         <p className="meta" id="closing">
-          <RateText>{closing}</RateText>
+          <RateText wordsMayBreak={wordsMayBreak}>{closing}</RateText>
         </p>
       </div>
       <RateTabs current={current} />
       <p className="reading" aria-live="polite">
-        <RateText>{reading}</RateText>
+        <RateText wordsMayBreak={wordsMayBreak}>{reading}</RateText>
       </p>
       {children}
       {loadingMessage && (

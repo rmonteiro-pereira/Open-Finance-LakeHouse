@@ -50,7 +50,7 @@ function typeNote(type: BondType, copom: CopomDecisions, day: string): string {
 }
 
 /** Type, day and comparison, with the notes that explain them. */
-function BondsControls({ choices, earlierDay, note }: { choices: BondsChoices; earlierDay?: string; note: string }) {
+function BondsControls({ choices, earlierDay, note, wordsMayBreak }: { choices: BondsChoices; earlierDay?: string; note: string; wordsMayBreak?: boolean }) {
   return (
     <>
       <div className="controls" id="title-controls">
@@ -68,7 +68,7 @@ function BondsControls({ choices, earlierDay, note }: { choices: BondsChoices; e
         </div>
       </div>
       <p className="meta" id="type-note">
-        <RateText>{note}</RateText>
+        <RateText wordsMayBreak={wordsMayBreak}>{note}</RateText>
       </p>
       <DayNotice />
     </>
@@ -91,19 +91,21 @@ type BondsWithoutResultsProps = {
   copom: CopomDecisions;
   /** The bonds that stay in the address for the next day. A day before the first quote keeps none. */
   requested?: { chosen: TreasuryBond | null; others: TreasuryBond[] };
-  closing: ReactNode;
+  closing: string;
   reading: string;
-  /** Takes the place of the results. */
+  /** Takes the place of the results on a day before the first quote. A day that could not be read has none. */
   empty?: ReactNode;
 };
 
 /** A day that has nothing to show. The controls stay where they are on every other day, so the reader can choose another one and keeps the keyboard focus. */
 function BondsWithoutResults({ selection, choices, earlierDay, copom, requested, closing, reading, empty }: BondsWithoutResultsProps) {
+  // Only the day before the first quote has an approved screen, and that one keeps no words whole.
+  const isEmptyDay = empty !== undefined;
   return (
     <UrlState query={bondsPageQuery(selection, choices, requested?.chosen ?? null, requested?.others ?? [])}>
       <DayState selection={selection} notice="">
-        <RateScreen current="titulos" closing={closing} reading={reading}>
-          <BondsControls choices={choices} earlierDay={earlierDay} note={typeNote(choices.type, copom, shownDay(selection))} />
+        <RateScreen current="titulos" closing={closing} reading={reading} wordsMayBreak={isEmptyDay}>
+          <BondsControls choices={choices} earlierDay={earlierDay} note={typeNote(choices.type, copom, shownDay(selection))} wordsMayBreak={isEmptyDay} />
           {empty}
         </RateScreen>
       </DayState>
@@ -111,10 +113,10 @@ function BondsWithoutResults({ selection, choices, earlierDay, copom, requested,
   );
 }
 
-/** A day before the first quote. Its approved screen lets a date split across two lines, so the line under the title is a node, which the frame leaves as it is. */
+/** A day before the first quote. */
 function BondsBeforeFirstDay({ selection, choices, copom }: { selection: DaySelection; choices: BondsChoices; copom: CopomDecisions }) {
   const requested = dateLabel(selection.requested);
-  const closing = <>{`Tesouro Direto: sem dado em ${requested}.`}</>;
+  const closing = `Tesouro Direto: sem dado em ${requested}.`;
   const reason = `Sem dado em ${requested}. Os dados começam em ${dateLabel(selection.first)}.`;
   return <BondsWithoutResults selection={selection} choices={choices} copom={copom} closing={closing} reading="Escolha um dia com taxas publicadas." empty={<EmptyDay reason={reason} />} />;
 }

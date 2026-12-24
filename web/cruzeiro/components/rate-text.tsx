@@ -22,10 +22,10 @@ function withWholeWords(content: ReactNode, words: RegExp): ReactNode {
 /**
  * Text of a rate page in which a date or "pontos-base", with the punctuation after it, never splits across two lines.
  * Give it a sentence as one string: a browser places the letters of each piece of text separately, so more pieces move the words.
- * Content that is not text passes unchanged.
+ * Content that is not text passes unchanged, and so does all of it with `wordsMayBreak`, for a state whose approved screen keeps nothing whole.
  */
-export function RateText({ children }: { children: ReactNode }) {
-  return withWholeWords(children, WHOLE_WORDS);
+export function RateText({ children, wordsMayBreak = false }: { children: ReactNode; wordsMayBreak?: boolean }) {
+  return wordsMayBreak ? children : withWholeWords(children, WHOLE_WORDS);
 }
 
 /** The same for the curve page, whose approved line breaks leave the punctuation outside the words kept whole. */
