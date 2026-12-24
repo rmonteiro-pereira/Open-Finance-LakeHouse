@@ -136,6 +136,8 @@ class SeriesMetadata(BaseModel):
     rows: int | None = Field(default=None, ge=0)
     first_date: str | None = None
     last_date: str | None = None
+    # Snapshots published before the field existed do not carry it.
+    expected_back_by: str | None = None
 
 
 class Catalog(BaseModel):

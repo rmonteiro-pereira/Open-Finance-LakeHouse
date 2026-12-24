@@ -2,9 +2,11 @@
 
 from datetime import UTC, date, datetime, timedelta
 
+import polars as pl
 import pytest
 from pydantic import ValidationError
 
+from ofl.ingestion import landing
 from ofl.platform import metrics
 from ofl.registry import Series, load_registry
 
@@ -77,3 +79,52 @@ def test_the_limit_is_pushed_with_the_date(pushed):
 def test_a_series_without_a_data_date_pushes_no_limit(pushed):
     metrics.record_ingest_success(_series(), last_obs_epoch=None)
     assert "freshness_limit" not in pushed["example"]
+
+
+def _alert_fires(body: str, now: datetime) -> bool:
+    """The alert rule: the age of the newest data date is over the limit pushed with it."""
+    values = {line.split("{")[0]: float(line.split()[-1]) for line in body.splitlines()}
+    age = now.timestamp() - values["ofl_series_last_success_timestamp_seconds"]
+    return age > values["ofl_series_freshness_limit_seconds"]
+
+
+def _land(monkeypatch, tmp_path, key: str, last_date: date) -> None:
+    monkeypatch.setattr(landing, "bronze_uri", lambda *_args: str(tmp_path / key))
+    monkeypatch.setattr(landing, "delta_storage_options", dict)
+    frame = pl.DataFrame({"date": [date(2026, 12, 4), last_date], "value": [13.75, 13.75]})
+    landing.land_bronze(load_registry().series[key], frame)
+
+
+def test_the_selic_year_end_survey_is_not_late_until_the_end_of_20_january(
+    monkeypatch, tmp_path, pushed
+):
+    _land(monkeypatch, tmp_path, "focus_selic_fim_ano", date(2026, 12, 9))
+    body = pushed["focus_selic_fim_ano"]
+    assert not _alert_fires(body, datetime(2026, 12, 24, 9, tzinfo=UTC))
+    assert not _alert_fires(body, datetime(2027, 1, 20, 23, 59, 59, tzinfo=UTC))
+    assert _alert_fires(body, datetime(2027, 1, 21, 0, 0, 1, tzinfo=UTC))
+
+
+@pytest.mark.parametrize(
+    ("key", "last_date"),
+    [
+        ("focus_selic_fim_ano", date(2026, 12, 8)),  # stopped before the last meeting
+        ("focus_cambio_fim_ano", date(2026, 12, 9)),
+        ("focus_ipca_12m", date(2026, 12, 9)),
+    ],
+)
+def test_a_survey_that_is_not_on_a_pause_is_late_after_ten_days(
+    monkeypatch, tmp_path, pushed, key, last_date
+):
+    _land(monkeypatch, tmp_path, key, last_date)
+    assert _alert_fires(pushed[key], datetime(2026, 12, 20, tzinfo=UTC))
+
+
+def test_a_pause_never_shortens_the_limit_of_a_series(pushed):
+    newest_data = datetime(2026, 12, 9, tzinfo=UTC).timestamp()
+    metrics.record_ingest_success(
+        _series(freshness_sla="90d"),
+        last_obs_epoch=newest_data,
+        expected_back_by=date(2027, 1, 20),
+    )
+    assert not _alert_fires(pushed["example"], datetime(2027, 3, 8, tzinfo=UTC))

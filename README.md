@@ -211,6 +211,12 @@ The meeting dates are kept by hand in [`sources/copom_meetings.yml`](sources/cop
 announced the 2027 calendar; add the next year when it is announced, or `tests/test_copom_calendar.py` fails once the list ends less
 than five months ahead. The mart is not in the public snapshot yet (`UNRELEASED_MARTS` in [`ofl/publish.py`](ofl/publish.py)).
 
+The same list tells when a survey pauses. The central bank stops asking for the Selic at the end of the year on the day of the
+year's last meeting and starts again in January, with the new year. `focus_selic_fim_ano` carries
+`survey_pause: after_last_copom_meeting` in the registry, so once its data reach that day the public catalog gives it
+`expected_back_by`, 20 January of the next year, and neither the alert nor the site calls it late until that day ends. The field
+is null for every other series, for data that stopped before the last meeting and for a year without a calendar.
+
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
 
@@ -373,7 +379,7 @@ An exhausted window returns 429 with `Retry-After`; denied counts still commit.
 | GET route | Scope | Response |
 |---|---|---|
 | `/api/v1/series` | `catalog:read` | `{snapshot_id, series}`; exact `source`, `domain`, `frequency` filters |
-| `/api/v1/series/{key}` | `catalog:read` | Series metadata, `last_date`, `available`, `reason`, `attribution` and `snapshot_id` |
+| `/api/v1/series/{key}` | `catalog:read` | Series metadata, `last_date`, `expected_back_by` (last day of a planned pause of the source, or null), `available`, `reason`, `attribution` and `snapshot_id` |
 | `/api/v1/series/{key}/observations` | `series:read` | `{snapshot_id, observations: [{date, value}], next_cursor, attribution}` or CSV; `bond` required for `tesouro_direto` |
 | `/api/v1/tables` | `catalog:read` | `{snapshot_id, tables}` with availability and redistribution metadata |
 | `/api/v1/tables/{name}/file` | `files:read` | Original Parquet bytes, `X-Checksum-Sha256` and attachment filename |
@@ -862,7 +868,8 @@ The parts that make this behave like a system rather than a set of scripts:
   metrics of a mart clear on its next build that passes.
 - **Per-series observability.** Ingest pods push `ofl_series_last_success_timestamp_seconds` (the
   latest landed *data* date, not wall-clock) with `ofl_series_freshness_limit_seconds` (how old it
-  may be: `freshness_sla` of the series, or the budget of its frequency in `ofl/registry.py`), plus DQ
+  may be: `freshness_sla` of the series, or the budget of its frequency in `ofl/registry.py`; a series on a planned pause of its source
+  gets the time to the end of its `expected_back_by` day), plus DQ
   and failure gauges, keyed by
   `{series, source, domain, cadence}` — the same series key joins Prometheus, OpenMetadata and the
   OpenLineage job name. Alerts fire per series, only after retries are exhausted.

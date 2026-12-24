@@ -16,7 +16,8 @@ series key is the universal join across Prometheus, OpenMetadata (bronze/{series
 table) and the OpenLineage job name:
 
     ofl_series_last_success_timestamp_seconds   latest landed *data* date (not wall-clock)
-    ofl_series_freshness_limit_seconds          how old that date may be (from the registry)
+    ofl_series_freshness_limit_seconds          how old that date may be (from the registry, or
+                                                to the end of a planned pause of the source)
     ofl_dq_passed / ofl_dq_failed               1/0 — last contract verdict for the series
     ofl_ingest_failed                           1/0 — last run failed after retries
 
@@ -35,6 +36,7 @@ from __future__ import annotations
 
 import os
 import urllib.request
+from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING
 
 from ofl.platform.logging import get_logger
@@ -78,16 +80,34 @@ def _push(series_key: str, body: str) -> None:
         log.warning("pushgateway_push_failed", series=series_key, error=str(exc))
 
 
-def record_ingest_success(series: Series, *, last_obs_epoch: float | None) -> None:
-    """Mark the series healthy: refresh freshness, clear failure/dq gauges."""
+def _freshness_limit(
+    series: Series, last_obs_epoch: float, expected_back_by: date | None
+) -> int | None:
+    """How old the newest data date may be, stretched to the end of the day the series must be back."""
+    limit = series.freshness_limit_seconds
+    if limit is None or expected_back_by is None:
+        return limit
+    first_late_day = expected_back_by + timedelta(days=1)
+    first_late_moment = datetime.combine(first_late_day, time.min, tzinfo=UTC)
+    return max(limit, int(first_late_moment.timestamp() - last_obs_epoch))
+
+
+def record_ingest_success(
+    series: Series, *, last_obs_epoch: float | None, expected_back_by: date | None = None
+) -> None:
+    """Mark the series healthy: refresh freshness, clear failure/dq gauges.
+
+    ``expected_back_by`` is the last day of a planned pause of the source: until it ends, the series is not late.
+    """
     labels = _labels(series)
     body = _line("ofl_dq_passed", 1, labels)
     body += _line("ofl_dq_failed", 0, labels)
     body += _line("ofl_ingest_failed", 0, labels)
     if last_obs_epoch is not None:
         body += _line("ofl_series_last_success_timestamp_seconds", last_obs_epoch, labels)
-        if series.freshness_limit_seconds is not None:
-            body += _line("ofl_series_freshness_limit_seconds", series.freshness_limit_seconds, labels)
+        limit = _freshness_limit(series, last_obs_epoch, expected_back_by)
+        if limit is not None:
+            body += _line("ofl_series_freshness_limit_seconds", limit, labels)
     _push(series.key, body)
 
 

@@ -19,6 +19,7 @@ EXAMPLES = {
         "snapshot_id": "release",
         "key": "selic",
         "last_date": "2026-12-10",
+        "expected_back_by": None,
         "available": True,
         "attribution": EXAMPLE_ATTRIBUTION,
     },

@@ -19,6 +19,9 @@
 #   max_value  : optional sanity bound used by quality contracts
 #   start_date : optional ISO floor for the backfill walk (per-series override of
 #                a handler default; pre-floor history is simply not ingested)
+#   survey_pause : optional; `after_last_copom_meeting` says the source stops the survey every year on the day
+#                of the last meeting in copom_meetings.yml and starts again in January, so the series is not late
+#                until 20 January (see expected_back_by in ofl/copom_calendar.py)
 #   redistribution : open | derived | private (per-series override of the handler
 #                default under `defaults:`); decides what `ofl publish` exports
 # =============================================================================
@@ -444,6 +447,8 @@ series:
     resource: ExpectativasMercadoAnuais
     indicador: Selic
     horizon: current_year
+    # The other year-end forecasts keep their survey until the end of the year.
+    survey_pause: after_last_copom_meeting
     base_calculo: 0
     value_field: Mediana
   focus_cambio_fim_ano:

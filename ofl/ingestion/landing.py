@@ -8,10 +8,11 @@ the conformed ``fact_observation`` and friends.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import polars as pl
 
+from ofl.copom_calendar import expected_back_by
 from ofl.platform.io import bronze_uri, delta_storage_options
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
@@ -19,8 +20,8 @@ from ofl.registry import Series
 log = get_logger(__name__)
 
 
-def _last_obs_epoch(df: pl.DataFrame) -> float | None:
-    """Latest observation *data* date as UTC epoch seconds (for freshness alerts).
+def _last_obs_date(df: pl.DataFrame) -> date | None:
+    """Latest observation *data* date (for freshness alerts).
 
     Freshness is asserted on the data date, not the run wall-clock, so weekends,
     holidays and monthly quiet periods on slow series don't read as "stale".
@@ -30,7 +31,12 @@ def _last_obs_epoch(df: pl.DataFrame) -> float | None:
     d = df.select(pl.col("date").max()).item()
     if d is None:
         return None
-    return datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp()
+    return date(d.year, d.month, d.day)
+
+
+def _epoch(day: date) -> float:
+    """Start of ``day`` in UTC, as epoch seconds."""
+    return datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp()
 
 
 def land_bronze(
@@ -86,5 +92,10 @@ def land_bronze(
     # Healthy run: refresh per-series freshness (data date) and clear gauges.
     from ofl.platform.metrics import record_ingest_success
 
-    record_ingest_success(series, last_obs_epoch=_last_obs_epoch(enriched))
+    last_date = _last_obs_date(enriched)
+    record_ingest_success(
+        series,
+        last_obs_epoch=_epoch(last_date) if last_date else None,
+        expected_back_by=expected_back_by(series, last_date),
+    )
     return {"series": series.key, "rows": enriched.height, "load_id": load_id, "uri": uri}

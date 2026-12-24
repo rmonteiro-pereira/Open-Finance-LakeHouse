@@ -12,6 +12,9 @@
 #
 # Once a year, when the central bank announces the next calendar (June in 2026), add that year here.
 # Never add a year without an announced calendar.
+#
+# The Focus survey for the Selic at the end of the year stops on the day of the year's last meeting. From that day to
+# 20 January its silence is not reported as late, so correct the date here when the last meeting is rescheduled.
 calendars:
   - year: 2020
     meetings:

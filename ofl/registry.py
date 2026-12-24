@@ -10,7 +10,7 @@ import os
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator
@@ -57,6 +57,9 @@ class Series(BaseModel):
     # Optional freshness budget (e.g. "40d", "72h") for the staleness alert, for a series
     # whose releases do not fit the budget of its `frequency` in FRESHNESS_BY_FREQUENCY.
     freshness_sla: str | None = None
+    # Set when the source stops the survey every year at a known moment and starts again in January.
+    # `ofl.copom_calendar.expected_back_by` turns it into the day until which the silence is not lateness.
+    survey_pause: Literal["after_last_copom_meeting"] | None = None
     # open | derived | private: what the public snapshot may carry. Resolved from the
     # handler default; a source nobody classified is private.
     redistribution: str | None = None
