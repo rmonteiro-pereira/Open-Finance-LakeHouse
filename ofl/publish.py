@@ -51,7 +51,7 @@ from typing import TYPE_CHECKING, NamedTuple, Protocol
 from ofl.attribution import attribution
 from ofl.platform.io import gold_uri, silver_uri
 from ofl.platform.logging import get_logger
-from ofl.registry import REDISTRIBUTION_TIERS, Registry, load_registry
+from ofl.registry import REDISTRIBUTION_TIERS, Registry, Series, load_registry
 from ofl.transform.gold.runner import MODELS
 
 if TYPE_CHECKING:
@@ -95,11 +95,14 @@ MART_INPUTS: dict[str, tuple[str, ...]] = {
     # The expiry comes from the contract code, so B3's register is not an input.
     "mart_rate_futures_curve_terms": ("b3_deriv_quotes",),
     "mart_rate_futures_daily": ("b3_deriv_quotes",),
+    "mart_copom_meeting_daily": ("b3_deriv_quotes", "selic_meta", "over"),
+    "mart_copom_option_prices": ("b3_deriv_quotes",),
+    "mart_copom_decision_eve": ("b3_deriv_quotes", "selic_meta", "over", "focus_selic_por_reuniao"),
 }
 
 # Marts that no page of the site shows yet, whether their licence allows publication or not.
 # The snapshot does not mention them at all, because the site also lists the marts a snapshot skipped.
-# Taking the `mart_rate_futures_*` pair out of this set publishes no row: their B3 input keeps them private.
+# Taking a mart computed from B3's derivatives out of this set publishes no row: that input keeps it private.
 UNRELEASED_MARTS = frozenset(
     {
         "mart_copom_decisions",
@@ -107,8 +110,14 @@ UNRELEASED_MARTS = frozenset(
         "mart_treasury_bond_daily",
         "mart_rate_futures_curve_terms",
         "mart_rate_futures_daily",
+        "mart_copom_meeting_daily",
+        "mart_copom_option_prices",
+        "mart_copom_decision_eve",
     }
 )
+
+# The same for series: they stay out of the public catalog and of the exported observations.
+UNRELEASED_SERIES = frozenset({"focus_selic_por_reuniao"})
 
 
 class SiteSlice(NamedTuple):
@@ -362,9 +371,13 @@ def _publish_site_slice(
     return entry, None
 
 
+def _released_series(registry: Registry) -> list[Series]:
+    return [series for series in registry.active() if series.key not in UNRELEASED_SERIES]
+
+
 def _catalog(registry: Registry, stats: dict[str, tuple[int, str, str]]) -> dict:
     series = []
-    for s in registry.active():
+    for s in _released_series(registry):
         rows, first, last = stats.get(s.key, (None, None, None))
         series.append(
             {
@@ -466,7 +479,7 @@ def publish(
                 "no gold mart could be published; the previous snapshot stays latest"
             )
 
-        open_keys = sorted(s.key for s in registry.active() if s.redistribution == "open")
+        open_keys = sorted(s.key for s in _released_series(registry) if s.redistribution == "open")
         observations = None
         stats: dict[str, tuple[int, str, str]] = {}
         if open_keys:

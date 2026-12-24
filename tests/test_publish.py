@@ -13,12 +13,14 @@ from ofl.publish import (
     MART_INPUTS,
     SITE_SLICES,
     UNRELEASED_MARTS,
+    UNRELEASED_SERIES,
     LocalTarget,
     PublishError,
     mart_tier,
     publish,
 )
 from ofl.registry import load_registry
+from ofl.transform.gold.computed_tables import COPOM_EXPECTATION_MARTS, RATE_FUTURES_MARTS
 from ofl.transform.gold.runner import MODELS
 
 
@@ -86,10 +88,25 @@ def test_a_snapshot_never_names_an_unreleased_mart_although_its_licence_is_open(
     assert texts and not any("mart_copom_decisions" in text for text in texts)
 
 
-def test_the_curves_of_b3_futures_never_reach_a_snapshot(con, tmp_path, registry, monkeypatch):
-    futures_marts = ("mart_rate_futures_curve_terms", "mart_rate_futures_daily")
-    assert set(futures_marts) <= UNRELEASED_MARTS
-    for mart in futures_marts:
+def test_an_unreleased_series_is_in_no_published_file_although_its_licence_is_open(
+    con, tmp_path, registry
+):
+    key = "focus_selic_por_reuniao"
+    assert key in UNRELEASED_SERIES <= set(registry.series)
+    assert registry.series[key].redistribution == "open"
+    con.execute(f"INSERT INTO fact_observation VALUES ('{key}', DATE '2026-12-18', 13.75)")
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+    catalog = json.loads((tmp_path / manifest["catalog"]).read_text())["series"]
+    assert "selic" in {series["key"] for series in catalog}
+    assert not any(key in path.read_text() for path in tmp_path.rglob("*.json"))
+    observations = (tmp_path / manifest["observations"]["path"]).as_posix()
+    assert duckdb.sql(f"SELECT DISTINCT series_id FROM '{observations}'").fetchall() == [("selic",)]
+
+
+def test_what_is_computed_from_b3_futures_and_options_never_reach_a_snapshot(con, tmp_path, registry, monkeypatch):
+    b3_marts = (*RATE_FUTURES_MARTS, *COPOM_EXPECTATION_MARTS)
+    assert set(b3_marts) <= UNRELEASED_MARTS
+    for mart in b3_marts:
         assert mart_tier(mart, registry) == "private"
         assert mart not in SITE_SLICES
         con.execute(f"CREATE TABLE {mart} AS SELECT DATE '2026-03-02' AS trade_date, 77.125 AS rate")
@@ -98,12 +115,12 @@ def test_the_curves_of_b3_futures_never_reach_a_snapshot(con, tmp_path, registry
     monkeypatch.setattr("ofl.publish.UNRELEASED_MARTS", frozenset())
     manifest = _publish(con, tmp_path / "named", registry, run_id="r1")
 
-    for mart in futures_marts:
+    for mart in b3_marts:
         assert {"name": mart, "reason": "private"} in manifest["skipped"]
         assert mart not in {entry["name"] for entry in manifest["marts"]}
         assert list(tmp_path.rglob(f"{mart}*")) == []
     texts = [path.read_text() for path in (tmp_path / "unnamed").rglob("*.json")]
-    assert texts and not any("rate_futures" in text for text in texts)
+    assert texts and not any(mart in text for mart in b3_marts for text in texts)
 
 
 def test_tiers_come_from_the_source_and_the_most_restrictive_wins(registry):
@@ -224,7 +241,9 @@ def test_downloaded_files_and_manifest_credit_the_same_inputs(con, tmp_path, reg
     for descriptor in [*manifest["marts"], manifest["observations"]]:
         credits = descriptor["attribution"]
         inputs = descriptor.get("inputs") or sorted(
-            item.key for item in registry.active() if item.redistribution == "open"
+            item.key
+            for item in registry.active()
+            if item.redistribution == "open" and item.key not in UNRELEASED_SERIES
         )
         assert credits == {
             key: attribution(registry.series[key].handler, key).model_dump() for key in inputs

@@ -138,6 +138,10 @@ Build custom views from these. Grain and columns:
 `date DATE, acronym STRING, bond_family STRING, selic_code STRING, isin STRING, issue_date DATE, maturity DATE, bond_key STRING, trades BIGINT, quantity BIGINT, value DOUBLE, value_is_derived BOOLEAN, price_min/avg/max/backing DOUBLE, par_value DOUBLE, rate_min/avg/max DOUBLE, brokered_trades BIGINT, brokered_quantity BIGINT, source, ingested_at, load_id`
 - Grain: `(selic_code, maturity, date)`; `isin` is blank on some rows. Rates are null where the source leaves them blank. `value` is derived (quantity x `price_avg`) when `value_is_derived`.
 
+### `fact_copom_expectation` — Selic expected after each Copom meeting (Focus survey)
+`date DATE, meeting STRING, median DOUBLE, minimum DOUBLE, maximum DOUBLE, mean DOUBLE, std_dev DOUBLE, respondents BIGINT, published_date DATE, source STRING, ingested_at TIMESTAMP, load_id STRING`
+- Grain: `(date, meeting)`. `date` is the survey day and `meeting` the survey's name for the meeting, `R1/2027` for the first of 2027 (same name in `mart_copom_decisions`). `published_date` is the scheduled publication date, the first business day of the week after the survey; it is not read from the source. Use only surveys with `published_date` up to day X to show day X. The values are the latest revision, so a revised one may differ from what was public that day. The series is not in the public snapshot or its catalog yet.
+
 ### `fact_security_price` — daily OHLCV (equities, ETFs, indices, FX, commodities)
 `symbol STRING, date DATE, open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE, volume DOUBLE, source STRING, ingested_at TIMESTAMP, load_id STRING`
 - Grain: `(symbol, date)`. Sources: `yahoo` (global + BR ETFs/commodities/FX), `b3` (Ibovespa index), `b3_cotahist` (official B3 cash-market equities).
@@ -186,6 +190,9 @@ Build custom views from these. Grain and columns:
 | **mart_treasury_bond_daily** | bond × date | `trade_date, bond_key, maturity, business_days, rate, drawn_on_curve, implied_inflation, forward_rate, first_quote_date` | Every Tesouro Direto bond since 2021-09-13. `drawn_on_curve` is `nominal`, `real` or null when the bond is not drawn. Bonds without coupons come first and longer ones with coupons extend the curve. `forward_rate` starts at the previous row that has one, or at the trade date. `first_quote_date` covers the source since 2004. Follow a history by `bond_key`, never by maturity. Not in the public snapshot yet. |
 | **mart_rate_futures_curve_terms** | term × date | `trade_date, term_years, term_date, nominal_rate, real_rate, implied_inflation` | Curves of B3's DI1 (nominal) and DAP (real) at 1, 2, 3, 4, 5, 7 and 10 years, flat-forward on 252 business days. A term outside a curve, or a day without DAP, keeps its row and date with a null rate. A slope is the difference of two rows. Private: for the screen only, never a download, the API or MCP. |
 | **mart_rate_futures_daily** | contract × date | `trade_date, symbol, expiry, business_days, rate, contracts_traded, drawn_on_curve, implied_inflation, forward_rate` | Every DI1 and DAP contract with a settlement rate. `drawn_on_curve` is `nominal`, `real` or null when the contract is not drawn that day; to compare days, take the symbols drawn on the chosen day and read their `rate` on the other. `forward_rate` starts at the expiry of the previous row that has one, or at the trade date. Private, as above. |
+| **mart_copom_meeting_daily** | meeting × date | `trade_date, meeting, meeting_date, di_rate, di_missing, largest_fit_error, cut, keep, hike, total, contracts_traded, chance_missing` | Every Copom meeting ahead on each trade date since 2025-12-19. `di_rate` is an estimate of the Selic after the meeting from DI1, never a quote: label it so. `largest_fit_error` is in basis points and the same on every row of a day. Filter by `trade_date` for one day and by `meeting` for its history. For Focus, join the last survey of `fact_copom_expectation` with `published_date <= trade_date` on `meeting`. A null has its reason beside it. `di_missing`: `calendar_not_published`, `no_usable_contract`, `past_last_contract`, `poor_fit` (a contract missed by more than 3 basis points; the error stays), `target_not_published` (the first two trade dates of a new decision). `chance_missing`: `calendar_not_published`, `no_options`, `no_option_price`. Private: for the screen only, never a download, the API or MCP. |
+| **mart_copom_option_prices** | change × meeting × date | `trade_date, meeting, change, price` | Option price, in percent, of each change of the Selic target in basis points; 0 keeps it. As published, so a meeting may not add up to 100. A meeting without prices has no row here. Private, as above. |
+| **mart_copom_decision_eve** | meeting | `meeting, trade_date, survey_date, di_rate, di_missing, chance, chance_missing` | The last trade date before each decision since 2025-12-19, with the DI estimate and the option price of what was decided. `di_missing` and `chance_missing` have the same reasons as the daily mart, plus `no_trade_date_before`, and `no_price_for_decision` for the chance. Join `mart_copom_decisions` on `meeting` for the decision, and `fact_copom_expectation` on `meeting` and `date = survey_date` for Focus. Private, as above. |
 
 > Marts are full overwrites each gold run. They're small — safe to load entirely
 > into the dashboard process and slice client-side.
@@ -196,11 +203,12 @@ Build custom views from these. Grain and columns:
 
 `domain` → `series_id` (what it is). Query `dim_series` for the live list. All land
 in `fact_observation` unless marked **[T]** (fact_treasury), **[S]** (fact_security_price),
-**[OI]** (fact_open_interest), **[DQ]** (fact_derivatives_quote) or **[I]** (dim_instrument).
+**[OI]** (fact_open_interest), **[DQ]** (fact_derivatives_quote), **[CE]** (fact_copom_expectation) or **[I]** (dim_instrument).
 
 - **rates:** `selic` (Selic over, daily), `cdi` (CDI daily), `over` (Selic annualized),
   `selic_meta` (Copom target), `tlp`, `cdi_anual` (CDI annualized base-252), `tr`,
-  `poupanca`, `focus_selic_fim_ano` (Focus survey: Selic, end-of-year median).
+  `poupanca`, `focus_selic_fim_ano` (Focus survey: Selic, end-of-year median),
+  `focus_selic_por_reuniao` **[CE]** (Focus survey: Selic per Copom meeting).
 - **inflation:** `ipca`, `ipca_15`, `inpc`, `igp_m`, `igp_di`, `igp_10`, `ipc_fipe`,
   `ipca_nucleo_ms`/`_ma`/`_dp`/`_ex3` (IPCA cores), `focus_ipca_12m` (Focus: 12m-ahead IPCA).
 - **fx:** `usd_brl` (PTAX sell), `eur_brl`, `usd_brl_compra` (PTAX buy), `focus_cambio_fim_ano`.

@@ -35,6 +35,9 @@ def exported(monkeypatch) -> list[str]:
 
 PRIVATE_MARTS = {
     "mart_bond_secondary_daily",
+    "mart_copom_decision_eve",
+    "mart_copom_meeting_daily",
+    "mart_copom_option_prices",
     "mart_di_curve_points",
     "mart_di_curve_slope",
     "mart_equity_daily",
