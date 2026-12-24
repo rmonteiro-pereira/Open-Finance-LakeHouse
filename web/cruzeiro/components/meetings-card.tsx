@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FORECAST_NAMES, type ForecastKind } from "../domain/copom-query";
+import { FORECAST_NAMES } from "../domain/copom-query";
 import type { ComparedMeetingRow, DayMeetingRow, MeetingRow } from "../domain/meetings-table";
 import { shortDateLabel } from "../domain/numbers";
 import { MeetingButton } from "./meeting-button";
@@ -11,7 +11,7 @@ import { RateText } from "./rate-text";
  */
 
 export const DAY_CAPTION = "Taxas em % ao ano. Decisões em pontos percentuais; DI − Focus em pontos-base.";
-const COMPARED_CAPTION = "taxas em % ao ano. Embaixo: mudança até o dia principal, em pontos-base.";
+const COMPARED_CAPTION = "Taxas em % ao ano. Embaixo: mudança até o dia principal, em pontos-base.";
 export const SPLIT_MEDIAN_NOTE = "Entre duas decisões: a mediana do Focus caiu no meio, porque as respostas se dividem.";
 
 function HeaderCell({ className, children }: { className?: string; children: ReactNode }) {
@@ -94,7 +94,7 @@ function DayHeaders({ days }: { days: string[] }) {
 }
 
 /** What the table lists: both forecasts on one day, or one of them on several days. */
-export type MeetingsTableRows = { view: "one"; rows: DayMeetingRow[] } | { view: "many"; kind: ForecastKind; days: string[]; rows: ComparedMeetingRow[] };
+export type MeetingsTableRows = { view: "one"; rows: DayMeetingRow[] } | { view: "many"; days: string[]; rows: ComparedMeetingRow[] };
 
 function TableRows({ table, chosen }: { table: MeetingsTableRows; chosen: string }) {
   if (table.view === "one") {
@@ -129,13 +129,11 @@ type MeetingsCardProps = {
 /** Every meeting ahead, with what each forecast says of it. */
 export function MeetingsCard({ table, chosen, hasSplitMedian, notes }: MeetingsCardProps) {
   const isMany = table.view === "many";
-  // The headers of several days are only dates, and a narrow screen hides them, so the caption names the forecast.
-  const caption = table.view === "many" ? `${FORECAST_NAMES[table.kind]}: ${COMPARED_CAPTION}` : DAY_CAPTION;
   return (
     <section className="card" id="meeting-card">
       <h2 id="meeting-title">Reunião por reunião</h2>
       <p className="meta" id="meeting-caption">
-        <RateText>{caption}</RateText>
+        <RateText>{isMany ? COMPARED_CAPTION : DAY_CAPTION}</RateText>
       </p>
       <table id="meeting-table" className={isMany ? "grid copom-grid many" : "grid copom-grid"} role="table" aria-labelledby="meeting-title" aria-describedby="meeting-caption">
         {isMany ? <DayHeaders days={table.days} /> : <DayHeader />}

@@ -176,7 +176,8 @@ const many = await open({ view: "many", compare: "7,30,91,365" });
 expectOneSetOfControls(many.html);
 expect(lineNames(chartNamed("Selic em degraus"))).toEqual(["20/12/30", "13/12/30", "02/05/30"]);
 expect(chartNamed("Selic em degraus").annotations.endLabels).toEqual({ placement: "column", keys: true });
-expect(many.text).toContain("Focus: taxas em % ao ano.");
+const COMPARED_CAPTION = '<p class="meta" id="meeting-caption">Taxas em % ao ano. Embaixo: mudança até o dia principal, em <span class="atomic">pontos-base.</span></p>';
+expect(many.html).toContain(COMPARED_CAPTION);
 expect(many.text).toContain("1 semana · 13/12/30");
 expect(many.text).toContain("1 ano · sem dado");
 expect(many.html).toContain('class="grid copom-grid many"');
@@ -191,7 +192,7 @@ expect(full.html).toMatch(/aria-pressed="false" disabled=""[^>]*>.*?1 mês/);
 
 const comparedDi = await open({ view: "many", kind: "di", compare: "7" });
 expect(comparedDi.html).toContain('class="copom-main di-dates"');
-expect(comparedDi.text).toContain("DI (estimativa): taxas em % ao ano.");
+expect(comparedDi.html).toContain(COMPARED_CAPTION);
 const comparedDiLines = chartNamed("Selic em degraus").lines;
 expect(comparedDiLines[0]).toMatchObject({ name: "20/12/30 · DI (estimativa)", endLabel: "20/12/30" });
 expect(comparedDi.text).toContain("13/12/30: sem dado. Nenhum contrato atinge a liquidez mínima para o ajuste neste dia.");

@@ -99,7 +99,7 @@ function Meetings({ choices, shown, compared, selic, listed, chosen }: CopomResu
   const table =
     choices.view === "one"
       ? { view: "one" as const, rows: dayMeetingRows(shown, listed, selic) }
-      : { view: "many" as const, kind: choices.kind, days: compared.map(({ day }) => day), rows: comparedMeetingRows(choices.kind, compared, listed, selic) };
+      : { view: "many" as const, days: compared.map(({ day }) => day), rows: comparedMeetingRows(choices.kind, compared, listed, selic) };
   return <MeetingsCard table={table} chosen={chosen.key} hasSplitMedian={hasSplitMedian(shown, listed, selic)} notes={missingDiNotes(shown, listed)} />;
 }
 
