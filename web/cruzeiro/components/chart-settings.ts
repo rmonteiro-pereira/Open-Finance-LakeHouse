@@ -128,7 +128,7 @@ export type ChartAnnotations = {
   endLabels?: EndLabelSettings;
   /** A dashed vertical line at one day, with its text above the plot. It is under the lines unless `overLines` is set. */
   dayMark?: { date: string; text: string; overLines?: boolean };
-  /** Paint the area between zero and the first line where the line is negative. */
+  /** Paint the area between zero and the first line where the line is below zero. It is for a line in basis points, and counts whole points as the texts do. */
   shadeBelowZero?: boolean;
   /** Least distance in pixels between dots, for dots that share a date or nearly do. */
   dotSpacing?: number;

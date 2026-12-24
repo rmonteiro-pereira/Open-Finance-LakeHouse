@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import { createElement as h } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { addressesAfterPicks, renderAtAddress } from "../test-support/browser-address.mjs";
+import { trackRequestedQuery } from "../domain/requested-query";
 import { BondPicker } from "./bond-picker";
 import { MeetingChoice } from "./meeting-choice";
-import { useShownPick } from "./use-shown-pick";
+import { AskedQuery, UrlContext } from "./url-controls";
+import { useMeetingChoice } from "./use-meeting-choice";
 
 const bonds = [
   ["a", "Título inventado 2040"],
@@ -42,22 +43,28 @@ test("the list of meetings shows the one of the page and writes the pick in the 
   expect(addressesAfterPicks(MeetingChoice, props, ["R2/2031"], { query })).toEqual([]);
 });
 
-test("a pick shows while the page loads, and the page decides again afterwards", () => {
-  function shownAfterPick(isPending) {
-    let shown;
-    let hasPicked = false;
-    function List() {
-      const [value, pick] = useShownPick("a", isPending);
-      shown = value;
-      if (!hasPicked) {
-        hasPicked = true;
-        pick("b");
-      }
-      return null;
-    }
-    renderToStaticMarkup(h(List));
-    return shown;
+test("while the page loads, the list shows the meeting asked for last with any control", () => {
+  const shownWith = (asked) =>
+    selectIn(renderAtAddress(h(AskedQuery.Provider, { value: asked }, h(MeetingChoice, { chosen: meetings[0], meetings, period: "Tudo" }))))[1].match(/value="([^"]+)" selected/)[1];
+  expect(shownWith({ meeting: "R3/2031" })).toBe("R3/2031");
+  expect(shownWith(null)).toBe("R1/2031");
+  // Another field was asked for, or a meeting that only the coming day has.
+  expect(shownWith({ day: "2030-12-20" })).toBe("R1/2031");
+  expect(shownWith({ meeting: "R8/2040" })).toBe("R1/2031");
+});
+
+test("every control that chooses a meeting tells the page what it asked for", () => {
+  const asked = [];
+  function ChooseTwice() {
+    const chooseMeeting = useMeetingChoice();
+    chooseMeeting("R2/2031");
+    chooseMeeting("R3/2031");
+    return null;
   }
-  expect(shownAfterPick(true)).toBe("b");
-  expect(shownAfterPick(false)).toBe("a");
+  const state = { requested: trackRequestedQuery({ day: "2030-12-20" }), startNavigation: (_navigate, query) => asked.push(query) };
+  renderAtAddress(h(UrlContext.Provider, { value: state }, h(ChooseTwice)));
+  expect(asked).toEqual([
+    { day: "2030-12-20", meeting: "R2/2031", page: undefined },
+    { day: "2030-12-20", meeting: "R3/2031", page: undefined },
+  ]);
 });
