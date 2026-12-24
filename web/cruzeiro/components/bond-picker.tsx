@@ -3,18 +3,22 @@
 import { useState } from "react";
 import { listWith, listWithout } from "../domain/rate-page-query";
 import { MAX_COMPARED_BONDS, MAX_OTHER_BONDS } from "../domain/treasury-bonds-query";
-import { Choice } from "./choice";
+import { NativeChoice } from "./native-choice";
 import { useUrlField } from "./url-controls";
 
 const ADD_BUTTON_ID = "add";
 const LIMIT_NOTE_ID = "limit";
+
+/** What the box says when every bond of the type is on the chart. */
+const NO_OTHER_BOND: [key: string, name: string][] = [["", "sem outro título"]];
 
 /** Adds one more bond of the same type to the chart of rates, and says why when no other fits. */
 export function BondPicker({ choices, comparedCount }: { choices: [key: string, name: string][]; comparedCount: number }) {
   const update = useUrlField();
   const [pickedKey, setPickedKey] = useState("");
   // A bond that was just added leaves the list, and then the first one left is offered.
-  const [key, name] = choices.find(([choice]) => choice === pickedKey) ?? choices[0] ?? ["", "sem outro título"];
+  const offered = choices.length ? choices : NO_OTHER_BOND;
+  const [key] = offered.find(([choice]) => choice === pickedKey) ?? offered[0];
   const isFull = comparedCount >= MAX_COMPARED_BONDS;
   const isUnavailable = isFull || !choices.length;
   function addPicked() {
@@ -23,7 +27,7 @@ export function BondPicker({ choices, comparedCount }: { choices: [key: string, 
   return (
     <div className="control" id="history-comparison">
       <div>Comparar com outro título</div>
-      <Choice label="Comparar com outro título" value={key} options={choices} onChange={setPickedKey} triggerText={name} disabled={isUnavailable} nativeFace id="add-bond" />
+      <NativeChoice id="add-bond" label="Comparar com outro título" value={key} options={offered} onChange={setPickedKey} disabled={isUnavailable} />
       {/* The button stays reachable when nothing fits, so that adding the last bond does not drop the keyboard focus. */}
       <button type="button" id={ADD_BUTTON_ID} aria-disabled={isUnavailable || undefined} data-unavailable={isUnavailable || undefined} aria-describedby={LIMIT_NOTE_ID} onClick={addPicked}>
         Adicionar

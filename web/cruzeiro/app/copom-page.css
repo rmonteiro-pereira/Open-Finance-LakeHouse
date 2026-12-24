@@ -50,7 +50,3 @@
     min-height: 44px;
   }
 }
-/* The focus ring follows the corners of the approved select. */
-.copom-screen .native-choice button {
-  border-radius: 6px;
-}

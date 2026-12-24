@@ -8,9 +8,3 @@
 .titles-screen .plot:has(> svg[data-decision-text="signs"]) ~ .decision-key [data-key="signs"] {
   display: inline;
 }
-/* The approved select fills its row on a narrow screen, and the trigger over it does too. */
-@media (max-width: 900px) {
-  .titles-screen .native-choice {
-    width: 100%;
-  }
-}

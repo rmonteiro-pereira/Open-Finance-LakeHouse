@@ -1,5 +1,5 @@
 import { mock } from "bun:test";
-import { createElement, Fragment } from "react";
+import { createElement, Fragment, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { UrlContext } from "../components/url-controls";
 import { trackRequestedQuery } from "../domain/requested-query";
@@ -13,17 +13,18 @@ export function renderAtAddress(element, { path = "/renda-fixa", query = {}, vis
   return renderToStaticMarkup(createElement(UrlContext.Provider, { value: state }, element));
 }
 
-function collectButtons(node, found) {
+function collectElements(tag, node, found) {
   if (Array.isArray(node)) {
-    for (const child of node) collectButtons(child, found);
+    for (const child of node) collectElements(tag, child, found);
     return;
   }
   if (!node?.props) return;
-  if (node.type === "button") found.push(node);
-  // A control made of another control shows its buttons only once that one is called.
-  if (typeof node.type === "function") collectButtons(node.type(node.props), found);
-  else collectButtons(node.props.children, found);
+  if (node.type === tag) found.push(node);
+  // A control made of another control shows its elements only once that one is called.
+  if (typeof node.type === "function") collectElements(tag, node.type(node.props), found);
+  else collectElements(tag, node.props.children, found);
 }
+const collectButtons = (node, found) => collectElements("button", node, found);
 
 /** The keys of the buttons of a control. A button whose key changes is made again, and the one in use then loses the keyboard focus. */
 export function buttonKeys(Control, props) {
@@ -63,5 +64,21 @@ export function addressesAfterClicks(Control, props, names, { query = {}, wrap =
     return null;
   }
   renderAtAddress(wrap(createElement(ClickedControl)), { query, visited });
+  return visited;
+}
+
+/** Pick these values, in order, in the only select of a control before any navigation completes. Returns the addresses asked for. */
+export function addressesAfterPicks(Control, props, values, { query = {} } = {}) {
+  const visited = [];
+  function PickedControl() {
+    const [hasPicked, setHasPicked] = useState(false);
+    const selects = [];
+    collectElements("select", createElement(Control, props), selects);
+    if (hasPicked) return null;
+    setHasPicked(true);
+    for (const value of values) selects[0].props.onChange({ target: { value } });
+    return null;
+  }
+  renderAtAddress(createElement(PickedControl), { query, visited });
   return visited;
 }
