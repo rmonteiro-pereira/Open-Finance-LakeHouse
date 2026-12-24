@@ -127,6 +127,8 @@ expect(four.text).toContain("0 pontos-base desde 18/11/2026");
 expect(four.text).not.toContain("01/10/2026");
 expect(charts[1].lines.map(({ name }) => name)).toEqual(["Prefixado 2032", "Prefixado 2028", "Prefixado 2029", "Prefixado 2031"]);
 expect(charts[1].legend).toBe(false);
+// Where the lines of compared bonds cross, the last bond added lies over the others.
+expect(charts[1].measures.lastLineOnTop).toBe(true);
 expect(four.html).toMatch(/<button type="button" id="add" aria-disabled="true" data-unavailable="true" aria-describedby="limit">/);
 expect(four.html).not.toMatch(/<table(?![^>]*aria-labelledby)/);
 
