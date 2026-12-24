@@ -1,5 +1,9 @@
-/** One SVG element as plain data, so the server and the browser can share the same drawing code. */
-export type Shape = { tag: keyof SVGElementTagNameMap; attributes: Record<string, string | number>; text?: string; children: Shape[] };
+/**
+ * One SVG element as plain data, so the server and the browser can share the same drawing code.
+ * With `isMoved`, the browser draws a text at the origin and then moves it to its `x` and `y`. A browser cuts the position of a text to 1/64 of a pixel but not a move,
+ * so this decides on which part of a pixel its letters fall.
+ */
+export type Shape = { tag: keyof SVGElementTagNameMap; attributes: Record<string, string | number>; text?: string; children: Shape[]; isMoved?: boolean };
 export type LabelSettings = { anchor?: string; size?: number; strong?: boolean; sans?: boolean; halo?: boolean };
 
 export function shape(tag: Shape["tag"], attributes: Shape["attributes"] = {}, text?: string): Shape {

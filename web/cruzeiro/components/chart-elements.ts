@@ -8,8 +8,9 @@ export function node<K extends keyof SVGElementTagNameMap>(tag: K, attributes: R
   return element;
 }
 /** Turn a described drawing into live elements, keeping its order. */
-export function svgElement({ tag, attributes, text, children }: Shape): SVGElement {
-  const element = node(tag, attributes, text);
+export function svgElement({ tag, attributes, text, children, isMoved }: Shape): SVGElement {
+  const placed = isMoved ? { ...attributes, x: 0, y: 0, transform: `translate(${attributes.x} ${attributes.y})` } : attributes;
+  const element = node(tag, placed, text);
   element.append(...children.map(svgElement));
   return element;
 }

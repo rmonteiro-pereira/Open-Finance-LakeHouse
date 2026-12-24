@@ -279,9 +279,12 @@ function drawColumnLink(svg: Shape, { line, end }: AnchoredLabel, { x, y }: Posi
 
 function drawLabelText(svg: Shape, { rows, width }: EndLabel, { x, y }: Position, placement: EndLabelPlacement) {
   const alignsRight = placement === "aboveBelow";
+  // The approved pages move the names of these placements to their place, and write the position of the others on the text.
+  const isMoved = placement !== "aboveBelow" && placement !== "columnAboveBelow";
   rows.forEach((text, index) => {
     const baseline = y + LABEL_SIZE + index * rowHeight(placement);
-    svg.children.push(labelShape(alignsRight ? x + width : x, baseline, text, { anchor: alignsRight ? "end" : "start", size: LABEL_SIZE, strong: true, halo: true }));
+    const label = labelShape(alignsRight ? x + width : x, baseline, text, { anchor: alignsRight ? "end" : "start", size: LABEL_SIZE, strong: true, halo: true });
+    svg.children.push({ ...label, isMoved });
   });
 }
 

@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { onTestPage } from "../test-support/page-elements.mjs";
+import { svgElement } from "./chart-elements";
 import { lineDrawing, seriesChartInput } from "./chart-rendering";
 import { chartSettings } from "./chart-settings";
 import { firstSeriesDrawing } from "./first-drawing";
@@ -235,4 +237,21 @@ test("a name that fits beside the plot does not narrow it, and a longer one stil
   // Twelve letters of 6.6 px, 12 px from the plot, end 2.8 px before the drawing does.
   expect(plotEnd("(estimativa)")).toBe(332 - 94);
   expect(plotEnd("(estimativas)")).toBeCloseTo(332 - (12 + 13 * 6.6 + 2), 6);
+});
+
+test("the browser moves the names to the place where the approved page moves its own, and writes the position on the others", () => {
+  const written = (placement) =>
+    onTestPage(() => {
+      const [name] = texts(drawingOf(841, [flatLine("Alta", 14, 0)], { endLabels: { placement } })).labels;
+      const { x, y, transform } = svgElement(name).attributes;
+      return { x: Number(x), y: Number(y), transform, place: name.attributes };
+    });
+  for (const placement of ["column", "atEnds"]) {
+    const { place, ...element } = written(placement);
+    expect(element).toEqual({ x: 0, y: 0, transform: `translate(${place.x} ${place.y})` });
+  }
+  for (const placement of ["aboveBelow", "columnAboveBelow"]) {
+    const { place, ...element } = written(placement);
+    expect(element).toEqual({ x: place.x, y: place.y, transform: undefined });
+  }
 });
