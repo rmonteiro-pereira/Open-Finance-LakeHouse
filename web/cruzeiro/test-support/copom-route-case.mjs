@@ -121,7 +121,7 @@ const lineNames = (chart) => chart.lines.map(({ name }) => name);
 function expectOneSetOfControls(html) {
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(html).toMatch(/<div(?: id="copom-results")?><div class="copom-main[^"]*"><div class="path-area[^"]*"><div class="controls" id="copom-controls">/);
+  expect(html).toMatch(/<div(?: id="copom-results")?><div class="copom-main[^"]*"[^>]*><div class="path-area[^"]*"><div class="controls" id="copom-controls">/);
 }
 
 const opening = await open();

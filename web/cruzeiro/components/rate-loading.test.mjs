@@ -108,6 +108,13 @@ test("a text whose lines hang on a pixel can keep the width of each digit", () =
   expect(visibleText(html)).toBe("tB mil, até EBEe");
 });
 
+test("buttons and options, which are as wide as their text, keep the width of each digit", () => {
+  const options = ["1 semana", "27/01/2027"];
+  for (const row of [h(LoadingOptions, { label: "Comparar com", options }), h(LoadingSelect, { options })]) {
+    expect(visibleText(renderToStaticMarkup(row))).toEndWith("t semanaEF/Bt/EBEF");
+  }
+});
+
 test("options with the same name keep keys of their own", () => {
   const keys = LoadingSelect({ options: ["27/01/2027", "27/01/2027", "1ª de 2028"] }).props.children.map(({ key }) => key);
   expect(new Set(keys).size).toBe(3);

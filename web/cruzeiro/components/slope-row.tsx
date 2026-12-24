@@ -32,7 +32,10 @@ type SlopeRowProps = {
 /** The table of slopes beside the history of the chosen one, with the decisions of the Copom at its foot. */
 export function SlopeRow({ slopesCard, summary, history, isLongHistory, decisions, decisionNote, emptyReason }: SlopeRowProps) {
   const row = useRef<HTMLDivElement>(null);
-  const height = useHeightBesideSlopes(row, isLongHistory ? LONG_HISTORY_HEIGHT : USUAL_HEIGHT);
+  const {
+    heights: [height],
+    isMeasured,
+  } = useHeightBesideSlopes(row, isLongHistory ? LONG_HISTORY_HEIGHT : USUAL_HEIGHT);
   const lines = useMemo(
     (): ChartLine[] => [{ key: "slope", name: "Inclinação", unit: "basis_points", points: dailyPoints(history), ...rateLineStyle(0, MAIN_LINE_WIDTH).line, sharp: true, hideEndDot: true }],
     [history],
@@ -41,7 +44,7 @@ export function SlopeRow({ slopesCard, summary, history, isLongHistory, decision
   const measures = useMemo(() => curveChartMeasures(height, { top: 15, right: 12, bottom: 55, left: 46 }), [height]);
   const isDrawn = hasValues(history.values);
   return (
-    <div className="curve-more slope-layout" ref={row}>
+    <div className="curve-more slope-layout" ref={row} data-unmeasured={!isMeasured || undefined}>
       {slopesCard}
       <section className="card">
         <h2>Histórico da inclinação</h2>

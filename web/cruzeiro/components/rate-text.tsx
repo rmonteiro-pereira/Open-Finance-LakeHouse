@@ -12,10 +12,10 @@ export function withoutDigits(text: string): string {
   return text.replace(/\d/g, "a");
 }
 
-/** For each digit from 0 to 9, the letter nearest to its width in Manrope. They are for a text whose line breaks hang on a pixel or less. */
+/** For each digit from 0 to 9, the letter nearest to its width in Manrope. They are for a box as wide as its text, and for a text whose line breaks hang on a pixel or less. */
 const LETTERS_AS_WIDE = "BtEcoeSFeS";
 
-function withLettersAsWide(text: string): string {
+export function withLettersAsWide(text: string): string {
   return text.replace(/\d/g, (digit) => LETTERS_AS_WIDE[Number(digit)]);
 }
 

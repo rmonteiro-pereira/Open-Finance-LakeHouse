@@ -9,7 +9,7 @@ import { missingDiNotes, type DayMeetingRow } from "../domain/meetings-table";
  * None of their digits reaches the page. Only the dates of the meetings are real.
  */
 
-/** The rows whose median falls between two decisions, which take one line more on a phone. They depend on the survey and not on the calendar. */
+/** Two rows whose median falls between two decisions, which take one line more on a phone. The survey decides how many there are. Only their number changes the height, so which rows they are does not matter. */
 const SPLIT_ROWS = [13, 14];
 
 export const SAMPLE_OUTLOOK: MeetingOutlook = {

@@ -1,10 +1,12 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useState, type RefObject } from "react";
 
 /** The charts are never lower than this when they follow the card beside them. */
 export const LEAST_SLOPE_PLOT = 150;
 const LEAST_HISTORY_PLOT = 220;
 
 type Heights = readonly number[];
+/** Until the browser measures the cards, before it paints them, the plots have their usual heights and the style sheet makes them fill the cards. */
+type RowHeights = { heights: Heights; isMeasured: boolean };
 
 function contentHeight(card: Element): number {
   return card.lastElementChild!.getBoundingClientRect().bottom - card.firstElementChild!.getBoundingClientRect().top;
@@ -20,27 +22,33 @@ function areEqual(first: Heights, second: Heights): boolean {
 }
 
 /** Measure the two cards of a row again whenever one of their parts changes. Cards that stand one above the other keep the usual heights. */
-function useRowHeights(row: RefObject<HTMLElement | null>, usual: Heights, measure: (left: Element, right: Element) => Heights): Heights {
-  const [heights, setHeights] = useState(usual);
-  useEffect(() => {
+function useRowHeights(row: RefObject<HTMLElement | null>, usual: Heights, measure: (left: Element, right: Element) => Heights): RowHeights {
+  const [measured, setMeasured] = useState<RowHeights>({ heights: usual, isMeasured: false });
+  useLayoutEffect(() => {
     if (!row.current) return;
     const [left, right] = row.current.children;
-    const observer = new ResizeObserver(() => {
+    const measureRow = () => {
       const isSideBySide = left.getBoundingClientRect().top === right.getBoundingClientRect().top;
       const next = isSideBySide ? measure(left, right) : usual;
-      setHeights((current) => (areEqual(current, next) ? current : next));
-    });
+      setMeasured((current) => {
+        const isSame = areEqual(current.heights, next);
+        if (isSame && current.isMeasured) return current;
+        return { heights: isSame ? current.heights : next, isMeasured: true };
+      });
+    };
+    measureRow();
+    const observer = new ResizeObserver(measureRow);
     for (const part of [left, right, ...left.children, ...right.children]) observer.observe(part);
     return () => observer.disconnect();
   }, [row, usual, measure]);
-  return heights;
+  return measured;
 }
 
 const measureBesideTable = (table: Element, chart: Element): Heights => [Math.max(LEAST_SLOPE_PLOT, contentHeight(table) - textHeight(chart))];
 
 /** The plot height that makes the chart on the right of a row end with the table on its left. `usual` has to be the same array between two drawings. */
-export function useHeightBesideSlopes(row: RefObject<HTMLElement | null>, usual: readonly [number]): number {
-  return useRowHeights(row, usual, measureBesideTable)[0];
+export function useHeightBesideSlopes(row: RefObject<HTMLElement | null>, usual: readonly [number]): RowHeights {
+  return useRowHeights(row, usual, measureBesideTable);
 }
 
 /** The usual heights of the charts of the histories row, left and right. */
@@ -60,6 +68,6 @@ function measureHistories(left: Element, right: Element): Heights {
 }
 
 /** The plot heights that make the two cards of the histories row end together. */
-export function useHistoryPlotHeights(row: RefObject<HTMLElement | null>): Heights {
+export function useHistoryPlotHeights(row: RefObject<HTMLElement | null>): RowHeights {
   return useRowHeights(row, HISTORY_PLOT_HEIGHTS, measureHistories);
 }

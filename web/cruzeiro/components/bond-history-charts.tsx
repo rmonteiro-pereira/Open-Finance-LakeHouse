@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { dailyPoints, hasValues } from "../domain/rate-history";
 import type { HistoryWindow } from "../domain/treasury-bond-history";
-import { usePricePlotHeight } from "./bond-card-heights";
+import { PRICE_PLOT_HEIGHT, usePricePlotHeight } from "./bond-card-heights";
 import { BOND_LINE_STYLES } from "./bond-line-styles";
 import { Chart, DecisionKey } from "./chart";
 import type { ChartAnnotations, ChartLine, DecisionMark, TooltipLine } from "./chart-settings";
@@ -51,6 +51,7 @@ export function BondHistoryCharts({ names, history, decisions, decisionNote, rat
   const priceCard = useRef<HTMLElement>(null);
   const [sharedMarker] = useState(createSharedMarker);
   const priceHeight = usePricePlotHeight(rateCard, priceCard);
+  const pricePlotHeight = priceHeight ?? PRICE_PLOT_HEIGHT;
   const isComparing = names.length > 1;
   const chart = useMemo(() => {
     const rates = rateLines(names, history);
@@ -68,7 +69,7 @@ export function BondHistoryCharts({ names, history, decisions, decisionNote, rat
     () => ({ ...rateChartMeasures(isComparing ? 420 : 340, { top: 20, right: isComparing ? NAMES_GUTTER : PLAIN_GUTTER, bottom: 74, left: 54 }), lastLineOnTop: true }),
     [isComparing],
   );
-  const priceMeasures = useMemo(() => rateChartMeasures(priceHeight, { top: 20, right: PLAIN_GUTTER, bottom: 36, left: 76 }), [priceHeight]);
+  const priceMeasures = useMemo(() => rateChartMeasures(pricePlotHeight, { top: 20, right: PLAIN_GUTTER, bottom: 36, left: 76 }), [pricePlotHeight]);
   const shared = { dateDomain: chart.dateDomain, dateAxis: RATE_DATE_AXIS, sharedMarker, legend: false, minusSign: true };
   const hasRates = history.rates.some((values) => values !== null && hasValues(values));
   const missing = <div className="plot">sem dado: não há cotação no período.</div>;
@@ -85,7 +86,7 @@ export function BondHistoryCharts({ names, history, decisions, decisionNote, rat
           </p>
         )}
       </section>
-      <section className="card" ref={priceCard}>
+      <section className="card" ref={priceCard} data-unmeasured={priceHeight === null || undefined}>
         {priceHeader}
         {hasValues(history.prices) ? <Chart title="Preço de venda por dia" lines={chart.prices} annotations={priceAnnotations} measures={priceMeasures} {...shared} /> : missing}
         <p className="meta" id="price-note">

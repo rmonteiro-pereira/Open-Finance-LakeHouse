@@ -34,12 +34,27 @@
     width: 15%;
   }
 }
-/* Beside the table of meetings the loading chart takes the height that the table leaves it, as the loaded one does after it measures the table (`copom-main.tsx`). */
+/*
+ * Beside the table of meetings a chart takes the height that the table leaves it: the loading one, and the loaded one until it measures the table (`copom-main.tsx`).
+ * The measured height is a whole number of pixels. A browser without `round` stays less than one pixel away from it. A height with a variable
+ * that a browser does not know is lost instead of falling back to the one before, so the rule asks first.
+ */
 @media (min-width: 1101px) {
-  .copom-screen .path-card .loading-plot {
+  .copom-screen .path-card .loading-plot,
+  .copom-screen .copom-main[data-unmeasured] #path-plot:has(> .plot) {
     flex: none;
     height: calc(100% - var(--loading-plot-texts-height));
     min-height: var(--loading-plot-least-height);
+  }
+  @supports (height: round(100% - 1px, 1px)) {
+    .copom-screen .path-card .loading-plot,
+    .copom-screen .copom-main[data-unmeasured] #path-plot:has(> .plot) {
+      height: round(100% - var(--loading-plot-texts-height), 1px);
+    }
+  }
+  .copom-screen .copom-main[data-unmeasured] #path-plot > .plot[data-reserve] {
+    height: 100%;
+    min-height: 0;
   }
 }
 .copom-screen .loading-chance {

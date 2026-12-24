@@ -102,9 +102,12 @@ type HistoriesRowProps = {
 /** The history of one maturity beside the forward rates of the day. The cards end together. */
 export function HistoriesRow({ historyHeader, history, emptyReason, forwardCaption, forwards, selicNote }: HistoriesRowProps) {
   const row = useRef<HTMLDivElement>(null);
-  const [historyHeight, forwardHeight] = useHistoryPlotHeights(row);
+  const {
+    heights: [historyHeight, forwardHeight],
+    isMeasured,
+  } = useHistoryPlotHeights(row);
   return (
-    <div className="curve-more" ref={row}>
+    <div className="curve-more" ref={row} data-unmeasured={!isMeasured || undefined}>
       <section className="card">
         {historyHeader}
         <MaturityChart history={history} height={historyHeight} emptyReason={emptyReason} />

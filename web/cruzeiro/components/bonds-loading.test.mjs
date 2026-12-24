@@ -12,7 +12,7 @@ import { AllBonds } from "./all-bonds";
 import { BondsLoading } from "./bonds-loading";
 import { BondsMarket } from "./bonds-market";
 import { BondSheet } from "./bond-sheet";
-import { withoutDigits } from "./rate-text";
+import { withLettersAsWide, withoutDigits } from "./rate-text";
 
 // The day, the comparison and the period that the approved loading page covers with bars.
 const { lastDay } = fixture;
@@ -33,7 +33,8 @@ function approvedBonds() {
 }
 const bonds = approvedBonds();
 
-const textOf = (html) => withoutDigits(html.replace(/<[^>]+>/g, ""));
+/** The text of a page as its loading bars write it: a button keeps the width of each digit. */
+const textOf = (html) => withoutDigits(html.replace(/<button.*?<\/button>/g, withLettersAsWide).replace(/<[^>]+>/g, ""));
 /** The part of the page from one mark to the next one. */
 function part(html, from, to) {
   const start = html.indexOf(from);

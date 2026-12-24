@@ -2,13 +2,13 @@ import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import type { RateFigure } from "../domain/rate-figure";
 import { DecisionKey } from "./chart";
 import { RateNumbers } from "./rate-numbers";
-import { RateText, withoutDigits, type CurveText } from "./rate-text";
+import { RateText, withLettersAsWide, type CurveText } from "./rate-text";
 
 type LoadingTextProps = {
   children: string;
   /** Keeps the words of the page whole, as on the loaded one. */
   Words?: typeof RateText | typeof CurveText;
-  /** Gives each digit its own width, for a text whose line breaks hang on a pixel. */
+  /** Gives each digit its own width, for a box as wide as its text or a text whose line breaks hang on a pixel. */
   keepsDigitWidths?: boolean;
 };
 
@@ -139,7 +139,7 @@ export function LoadingSelect({ id, options }: { id?: string; options: string[] 
   return (
     <select id={id} disabled>
       {options.map((option, index) => (
-        <option key={index}>{withoutDigits(option)}</option>
+        <option key={index}>{withLettersAsWide(option)}</option>
       ))}
     </select>
   );
@@ -158,11 +158,12 @@ export function LoadingChips({ id, chips }: { id: string; chips: { label: string
   );
 }
 
+/** A button is as wide as its text, so each digit keeps its width and the buttons after it stay in place. */
 function LoadingButton({ id, sample, children }: { id?: string; sample?: ReactNode; children: string }) {
   return (
     <button type="button" id={id} disabled>
       {sample}
-      <LoadingText>{children}</LoadingText>
+      <LoadingText keepsDigitWidths>{children}</LoadingText>
     </button>
   );
 }

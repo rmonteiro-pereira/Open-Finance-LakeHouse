@@ -15,7 +15,9 @@ export function todayInUtc(): string {
 
 /**
  * The day that the loaded page most likely shows: the last trading day before today, since the data of a day comes out after it.
- * New Year is the only holiday that is skipped, because it is the only one on which a bond matures.
+ * New Year is the only holiday that is skipped, because it is the only one on which a bond matures. After another holiday the day may be one too late,
+ * so a meeting held on its eve is missing from the list. The date in UTC changes at 21:00 in Brasília, so in the evening the day may be one ahead too.
+ * In both cases the page corrects itself when the data arrives.
  */
 export function likelyDataDay(today: string): string {
   let day = new Date(Date.parse(today) - DAY_IN_MILLISECONDS);

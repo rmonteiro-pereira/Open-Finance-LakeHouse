@@ -1,12 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { dateLabel, number, priceText, rateText, signedPoints } from "../domain/numbers";
 import { field } from "../domain/query";
 import type { BondChange } from "../domain/treasury-changes";
 import { Chart } from "./chart";
 import type { ChartAnnotations, ChartDot, ChartLine, ChartMeasures } from "./chart-settings";
-import { STACKED_MATURITY_PLOT_HEIGHT, useHeightBesideTable } from "./bond-card-heights";
+import { LEAST_MATURITY_PLOT_HEIGHT, STACKED_MATURITY_PLOT_HEIGHT, useHeightBesideTable } from "./bond-card-heights";
 import { RATE_DATE_AXIS, rateChartMeasures } from "./rate-chart-measures";
 import { RateText } from "./rate-text";
 import { useUrlField } from "./url-controls";
@@ -56,23 +56,23 @@ type MaturityCardProps = {
   bonds: BondChange[];
   chosenKey?: string;
   earlierDay?: string;
-  tableCard: RefObject<HTMLElement | null>;
   onPoint: (key: string | null) => void;
   onChoose: (key: string) => void;
 };
 
-/** One dot per bond at its maturity, joined to its rate on the earlier day. */
-function MaturityCard({ bonds, chosenKey, earlierDay, tableCard, onPoint, onChoose }: MaturityCardProps) {
+/** One dot per bond at its maturity, joined to its rate on the earlier day. The card of the table comes right after it. */
+function MaturityCard({ bonds, chosenKey, earlierDay, onPoint, onChoose }: MaturityCardProps) {
   const card = useRef<HTMLElement>(null);
-  const height = useHeightBesideTable(card, tableCard);
+  const height = useHeightBesideTable(card);
+  const plotHeight = height ?? LEAST_MATURITY_PLOT_HEIGHT;
   const lines = useMemo((): ChartLine[] => {
     const dots = bonds.flatMap(maturityDot);
     return [{ key: "bond_maturities", name: "Taxas por vencimento", unit: "percent", points: [], hideStroke: true, hideEndDot: true, dots }];
   }, [bonds]);
   const annotations = useMemo((): ChartAnnotations => ({ dotSpacing: 14, chosenDot: chosenKey, endLabels: { placement: "chosenDot" } }), [chosenKey]);
-  const measures = useMemo((): ChartMeasures => ({ ...rateChartMeasures(height, { top: 38, right: 20, bottom: 48, left: 46 }), mediumHeight: STACKED_MATURITY_PLOT_HEIGHT }), [height]);
+  const measures = useMemo((): ChartMeasures => ({ ...rateChartMeasures(plotHeight, { top: 38, right: 20, bottom: 48, left: 46 }), mediumHeight: STACKED_MATURITY_PLOT_HEIGHT }), [plotHeight]);
   return (
-    <section className="card" id="maturity-card" ref={card}>
+    <section className="card" id="maturity-card" ref={card} data-unmeasured={height === null || undefined}>
       <h2>Taxa por vencimento</h2>
       <MaturityKey earlierDay={earlierDay} />
       <div id="maturity-plot">
@@ -159,7 +159,6 @@ type BondsMarketProps = {
 /** The chart by maturity beside the table of the same bonds. Pointing at a dot lights its row. A type with a single bond has only the table. */
 export function BondsMarket({ bonds, chosenKey, earlierDay, reasons }: BondsMarketProps) {
   const [pointedKey, setPointedKey] = useState<string | null>(null);
-  const tableCard = useRef<HTMLElement>(null);
   const chooseBond = useBondChoice();
   // The chart is drawn again when its action changes, so it keeps one that calls the newest.
   const newestChoice = useRef(chooseBond);
@@ -171,8 +170,8 @@ export function BondsMarket({ bonds, chosenKey, earlierDay, reasons }: BondsMark
   const hasChart = quoted.length > 1;
   return (
     <div className={hasChart ? "title-market" : "title-market single"}>
-      {hasChart && <MaturityCard bonds={quoted} chosenKey={chosenKey} earlierDay={earlierDay} tableCard={tableCard} onPoint={setPointedKey} onChoose={choose} />}
-      <section className="card" id="title-table-card" ref={tableCard}>
+      {hasChart && <MaturityCard bonds={quoted} chosenKey={chosenKey} earlierDay={earlierDay} onPoint={setPointedKey} onChoose={choose} />}
+      <section className="card" id="title-table-card">
         <h2 id="title-table-heading">Quanto paga cada título</h2>
         <div id="title-table">
           {bonds.length ? <RateTable bonds={bonds} chosenKey={chosenKey} pointedKey={pointedKey} onChoose={choose} /> : <p className="meta">Sem dado: nenhum título deste tipo neste dia.</p>}

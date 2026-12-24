@@ -1,28 +1,35 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { SelicPathCard, type SelicPathProps } from "./selic-path-card";
 
 /** The chart of the path is never lower than this beside the table. */
 export const LEAST_PATH_PLOT = 520;
 /** What the card of the chart has around its plot, less what the card of the table has around its parts. */
 export const TEXTS_AROUND_PLOT = 211;
-/** The height beside a table of sixteen meetings, which is what most days list. The page reserves it until the table is measured. */
+/** The height beside a table of sixteen meetings, for a browser that cannot follow the table by its styles alone. */
 export const USUAL_PATH_PLOT = 570;
+/** What the style sheet needs to make the plot follow the table before it is measured. */
+const HEIGHTS_BESIDE_TABLE = { "--loading-plot-least-height": `${LEAST_PATH_PLOT}px`, "--loading-plot-texts-height": `${TEXTS_AROUND_PLOT}px` } as CSSProperties;
 
 function partsHeight(card: Element): number {
   const boxes = [...card.children].map((part) => part.getBoundingClientRect()).filter(({ height }) => height > 0);
   return boxes.length ? Math.max(...boxes.map(({ bottom }) => bottom)) - boxes[0].top : 0;
 }
 
-/** The height that makes the chart follow the table of meetings beside it. The parts of the table are measured, because the card itself is stretched to the row. */
-function useHeightBesideMeetings(row: RefObject<HTMLElement | null>): number {
-  const [height, setHeight] = useState(USUAL_PATH_PLOT);
+/**
+ * The height that makes the chart follow the table of meetings beside it. The parts of the table are measured, because the card itself is stretched to the row.
+ * It is null until the browser measures them, before it paints the page.
+ */
+function useHeightBesideMeetings(row: RefObject<HTMLElement | null>): number | null {
+  const [height, setHeight] = useState<number | null>(null);
   // Another day or another view can replace the parts of the table, so they are found again after every drawing.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const card = row.current?.querySelector("#meeting-card");
     if (!card) return;
-    const observer = new ResizeObserver(() => setHeight(Math.max(LEAST_PATH_PLOT, Math.round(partsHeight(card) - TEXTS_AROUND_PLOT))));
+    const measure = () => setHeight(Math.max(LEAST_PATH_PLOT, Math.round(partsHeight(card) - TEXTS_AROUND_PLOT)));
+    measure();
+    const observer = new ResizeObserver(measure);
     for (const part of card.children) observer.observe(part);
     return () => observer.disconnect();
   });
@@ -46,11 +53,13 @@ export function CopomMain({ controls, path, meetingsCard, empty }: CopomMainProp
   const row = useRef<HTMLDivElement>(null);
   const height = useHeightBesideMeetings(row);
   const isShortChart = path?.view === "many" && path.kind === "di";
+  // The short chart has a height of its own, whatever the table has.
+  const followsStyles = path !== undefined && height === null && !isShortChart;
   return (
-    <div className={isShortChart ? "copom-main di-dates" : "copom-main"} ref={row}>
+    <div className={isShortChart ? "copom-main di-dates" : "copom-main"} ref={row} data-unmeasured={followsStyles || undefined} style={followsStyles ? HEIGHTS_BESIDE_TABLE : undefined}>
       <div className={path ? "path-area card" : "path-area"}>
         {controls}
-        {path ? <SelicPathCard {...path} height={height} /> : empty}
+        {path ? <SelicPathCard {...path} height={height ?? USUAL_PATH_PLOT} /> : empty}
       </div>
       {meetingsCard}
     </div>
