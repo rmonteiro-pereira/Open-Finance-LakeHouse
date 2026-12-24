@@ -124,7 +124,7 @@ function LoadingChances({ meetings }: { meetings: string[] }) {
       {meetings.map((meeting, index) => (
         <section className="chance-card" key={meeting}>
           <h3>
-            <LoadingText digits="tabular">{meeting}</LoadingText>
+            <LoadingText digits="ofTrueText">{meeting}</LoadingText>
           </h3>
           <HiddenTable>
             <LoadingHeader names={["Decisão", "21/12/26", "19/11/26"]} />
@@ -161,10 +161,10 @@ function LoadingChanceHistory({ meetings }: { meetings: string[] }) {
     <section className="card">
       <div className="copom-heading">
         <h2>
-          <LoadingText digits="tabular">Como a chance mudou · 27/01/2027</LoadingText>
+          <LoadingText digits="ofTrueText">{`Como a chance mudou · ${meetings[0]}`}</LoadingText>
         </h2>
         <LoadingBlock className="options" id="chance-meetings">
-          <LoadingButtons names={meetings} />
+          <LoadingButtons names={meetings} digits="ofTrueText" />
         </LoadingBlock>
       </div>
       <LoadingNote>{CHANCE_HISTORY_NOTE}</LoadingNote>

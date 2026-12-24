@@ -51,12 +51,19 @@ test("the last meeting of the known calendar has the only card of chances, and l
   expect(datedOn("2027-12-10")).toEqual([]);
 });
 
-test("the opening sentence, the names of the cards and the title of the history keep the width of their tabular digits", () => {
-  const html = loadingOn("2026-12-22");
-  const sentence = html.split('class="reading"')[1].split("</p>")[0];
+test("the opening sentence keeps the width of its tabular digits", () => {
+  const sentence = loadingOn("2026-12-22").split('class="reading"')[1].split("</p>")[0];
   expect(sentence).toContain("Para a reunião de BR de janeiro de BRBR, as opções dão BR,B% de chance de manter a Selic em BR,BR%");
-  expect(html.match(/<h3><span class="loading-bar" aria-hidden="true"><span class="atomic">BR\/BR\/BRBR/g)).toHaveLength(3);
-  expect(html).toContain('Como a chance mudou · <span class="atomic">BR/BR/BRBR</span>');
+});
+
+test("the dates of the calendar have their exact width in the cards, in the title of the history and on its buttons, and are no text of the page", () => {
+  const html = loadingOn("2027-01-29");
+  const words = (part) => [...part.matchAll(/data-word="([^"]*)"/g)].map(([, word]) => word);
+  const nextMeetings = ["17/03/2027", "28/04/2027", "16/06/2027"];
+  expect([...html.matchAll(/<h3>(.*?)<\/h3>/g)].flatMap(([, title]) => words(title))).toEqual(nextMeetings);
+  const heading = html.split('<div class="copom-heading">')[1].split("</section>")[0];
+  expect(words(heading)).toEqual([nextMeetings[0], ...nextMeetings]);
+  expect(html.replace(/<[^>]+>/g, "")).not.toMatch(/\d/);
 });
 
 test("the mark before the note of the chances keeps its space and does not show", () => {
