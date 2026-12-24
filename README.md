@@ -929,6 +929,8 @@ The parts that make this behave like a system rather than a set of scripts:
     funds after 18 December 2026 will show as a jump in its price, and in the returns and averages of
     `mart_equity_daily`.
   - *The funds are private.* The publisher releases only the symbols under `tickers` of `b3_cotahist`.
+  - *The older history has one copy.* No collection asks Yahoo for these five funds any more, so their days up to
+    17 December 2026 live only in the bronze table of `yahoo_etf` and in silver. Keep that table in the backups.
 - **Post-build checks at the other end.** Each gold mart's `checks/*.sql` run against the freshly
   computed result *before* it overwrites the published table — plain SELECTs returning violating
   rows, in the same DuckDB connection that built the mart. They assert what fixture tests can't:

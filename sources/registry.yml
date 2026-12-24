@@ -701,7 +701,7 @@ series:
     # For the same reason, a split after `first_day` shows as a jump in the price.
     # FIXA11 is not in B3's files and stays with Yahoo. A page that shows these funds must name both sources, the day
     # of the change and this exception. It reads them here: `first_day`, and the symbols still listed in
-    # the series `source_before`.
+    # the series `source_before`. Until such a page exists, no code reads `source_before`.
     funds:
       first_day: "2026-12-18"
       source_before: yahoo_etf
