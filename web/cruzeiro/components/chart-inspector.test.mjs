@@ -31,6 +31,8 @@ test("a readout that says which value belongs to a place is asked, and the neare
 test("a line with its own width or dash shows a sample of itself, and the others a dot", () => {
   const solid = sampleOf({ color: "var(--d-c1)", width: 2.8 });
   expect(solid.tag).toBe("svg");
+  // The name under which the interest rate pages keep a sample on the line of its text. Without it the rule for drawings gives it a line of its own.
+  expect(solid.attributes.class).toBe("line-swatch");
   expect(solid.children[0].attributes).toMatchObject({ stroke: "var(--d-c1)", "stroke-width": "2.8" });
   const dashed = sampleOf({ color: "var(--d-c2)", dash: "8 4" });
   expect(dashed.children[0].attributes).toMatchObject({ "stroke-width": "2", "stroke-dasharray": "8 4" });

@@ -28,7 +28,7 @@ const USUAL_POINTER_GAP = 12;
 /** A line with its own dash or width shows a sample of itself in the tooltip, so that two lines can be told apart without their colours. The others show a dot. */
 function tooltipSwatch({ color = "", dash = "", width }: TooltipText): Element {
   if (dash || width !== undefined) {
-    const sample = node("svg", { width: 22, height: 10, "aria-hidden": "true", style: "flex:none" });
+    const sample = node("svg", { width: 22, height: 10, "aria-hidden": "true", class: "line-swatch", style: "flex:none" });
     sample.append(node("line", { x1: 0, x2: 22, y1: 5, y2: 5, stroke: color, "stroke-width": width ?? 2, "stroke-dasharray": dash }));
     return sample;
   }
