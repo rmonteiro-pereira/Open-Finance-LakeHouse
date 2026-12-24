@@ -48,6 +48,14 @@ const SAMPLE_FIGURES = [
 /** The row of a wrong forecast, which has a word under its number. */
 const MISSED_EVE_ROW = 1;
 
+/**
+ * The opening sentence of a typical day. Its lines may fill the page to a pixel, so these numbers were chosen for their widths alone.
+ * The first year is an odd one because the letter in place of a 7 moves closer to a comma than the 7 of the loaded sentence does.
+ */
+const SAMPLE_READING =
+  "Para a reunião de 27 de janeiro de 2067, as opções dão 71,6% de chance de manter a Selic em 14,75%. " +
+  "O Focus espera o próximo corte em agosto de 2027 e 14,57% no fim daquele ano; há 1 mês, esperava 14,87%. " +
+  "O DI embute 14,21% (estimativa) para a mesma reunião de dezembro, 99 pontos-base acima do Focus.";
 /** What the page says of the trades of each meeting shown, on the chosen day and on the earlier one. */
 const SAMPLE_TRADES = [
   ["Sem negócio em 21/12/26. Soma 99,9%.", "Comparação: 123.456 contratos em 19/11/26. Soma 99,9%."],
@@ -231,12 +239,7 @@ export function CopomLoading({ today = todayInUtc() }: { today?: string }) {
     <RateScreen
       current="copom"
       closing={<LoadingText>Focus de 18/12/2026: pesquisa do Banco Central com o mercado. DI futuro e opções da B3 de 21/12/2026.</LoadingText>}
-      reading={
-        <LoadingText>
-          Para a reunião de 27 de janeiro de 2027, as opções dão 88,8% de chance de manter a Selic em 10,00%. O Focus espera o próximo corte em agosto de 2027 e 10,25% no fim daquele ano; há 1 mês,
-          esperava 10,50%. O DI embute 11,11% (estimativa) para a mesma reunião de dezembro, 99 pontos-base acima do Focus.
-        </LoadingText>
-      }
+      reading={<LoadingText keepsDigitWidths>{SAMPLE_READING}</LoadingText>}
       loadingMessage="Carregando as previsões"
     >
       <LoadingNumbers figures={SAMPLE_FIGURES} />

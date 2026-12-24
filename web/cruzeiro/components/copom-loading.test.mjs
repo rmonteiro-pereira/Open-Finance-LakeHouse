@@ -50,3 +50,8 @@ test("the last meeting of the known calendar has the only card of chances, and l
   expect(countsOn("2027-12-10").rows).toBe(16);
   expect(datedOn("2027-12-10")).toEqual([]);
 });
+
+test("the opening sentence keeps the width of each digit, because its lines may fill the page to a pixel", () => {
+  const sentence = loadingOn("2026-12-22").split('class="reading"')[1].split("</p>")[0];
+  expect(sentence).toContain("as opções dão Ft,S% de chance de manter a Selic em to,Fe%");
+});
