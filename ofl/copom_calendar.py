@@ -74,7 +74,9 @@ def expected_back_by(
     """Last day a series on its yearly survey pause may stay silent, or None when it is not on one.
 
     The central bank stops asking for the Selic at the end of the year on the day of the year's last meeting.
-    A series that stopped before that day has no excuse, and neither has one whose year has no calendar.
+    So the last survey has to be on that day. An earlier one means that the collection stopped. A later one means that
+    the survey goes on: the meeting was rescheduled and the calendar does not know it. A year without a calendar has
+    no pause.
     """
     if series.survey_pause != "after_last_copom_meeting" or last_date is None:
         return None
@@ -85,7 +87,7 @@ def expected_back_by(
         if calendar.year == last_date.year
         for meeting in calendar.meetings
     ]
-    if not meeting_days or last_date < max(meeting_days):
+    if not meeting_days or last_date != max(meeting_days):
         return None
     return date(last_date.year + 1, LATEST_RETURN_MONTH, LATEST_RETURN_DAY)
 

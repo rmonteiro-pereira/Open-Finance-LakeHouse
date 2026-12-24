@@ -213,9 +213,9 @@ than five months ahead. The mart is not in the public snapshot yet (`UNRELEASED_
 
 The same list tells when a survey pauses. The central bank stops asking for the Selic at the end of the year on the day of the
 year's last meeting and starts again in January, with the new year. `focus_selic_fim_ano` carries
-`survey_pause: after_last_copom_meeting` in the registry, so once its data reach that day the public catalog gives it
+`survey_pause: after_last_copom_meeting` in the registry, so when its last survey is on that day the public catalog gives it
 `expected_back_by`, 20 January of the next year, and neither the alert nor the site calls it late until that day ends. The field
-is null for every other series, for data that stopped before the last meeting and for a year without a calendar.
+is null for every other series, for data that stopped before the last meeting or go on after it, and for a year without a calendar.
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).

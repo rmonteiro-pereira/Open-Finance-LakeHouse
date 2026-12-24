@@ -168,6 +168,7 @@ def _back_by(last_date: date | None, key="focus_selic_fim_ano", calendars=None) 
     return expected_back_by(load_registry().series[key], last_date, calendars)
 
 
+# The last days on which the central bank published the survey for the end of each year, read from its open data.
 @pytest.mark.parametrize(
     ("last_survey", "back_by"),
     [
@@ -185,6 +186,12 @@ def test_the_selic_year_end_survey_pauses_from_the_last_meeting_to_20_january(la
 
 @pytest.mark.parametrize("last_survey", [None, date(2026, 12, 8), date(2026, 11, 4)])
 def test_a_survey_that_stopped_before_the_last_meeting_is_not_on_a_pause(last_survey):
+    assert _back_by(last_survey) is None
+
+
+@pytest.mark.parametrize("last_survey", [date(2026, 12, 11), date(2026, 12, 31)])
+def test_a_survey_that_goes_on_after_the_listed_meeting_is_not_on_a_pause(last_survey):
+    """The meeting was rescheduled and nobody corrected the calendar: a collection that stops now is a fault."""
     assert _back_by(last_survey) is None
 
 
