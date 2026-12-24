@@ -75,13 +75,27 @@ export function selicOnDay({ decisions, meetingDates }: CopomDecisions, day: str
   return { ...selic, mayBeOutdated: meetingDates === null && selic.decision !== null && selic.decision === decisions?.at(-1) };
 }
 
-/** The Selic target in force. A decision counts from its first day in force, not from the evening of the meeting. */
-export function selicTargetSentence({ decision, missingReason, mayBeOutdated }: CheckedSelic): string {
+/** What a page says of the Selic target in force, in its own words, or why the target is not known. A decision counts from its first day in force, not from the evening of the meeting. */
+function selicSentence({ decision, missingReason, mayBeOutdated }: CheckedSelic, describe: (decision: CopomDecision) => string): string {
   if (missingReason === NO_DECISION) return "Selic meta: sem dado de decisão anterior neste arquivo.";
   if (!decision) return `Selic meta: sem dado. ${missingReason}`;
-  const since = decision.in_force_since ? ` desde ${dateLabel(decision.in_force_since)}` : "";
-  const sentence = `Selic meta: ${rateText(decision.selic_target)}${since}, objetivo do Copom para a taxa básica.`;
-  return mayBeOutdated ? `${sentence} ${NEWER_DECISION_UNCHECKED}` : sentence;
+  return mayBeOutdated ? `${describe(decision)} ${NEWER_DECISION_UNCHECKED}` : describe(decision);
+}
+
+/** The target and the day on which its level began, which may be some meetings ago. */
+export function selicLevelSentence(selic: CheckedSelic): string {
+  return selicSentence(selic, ({ selic_target, in_force_since }) => {
+    const since = in_force_since ? ` desde ${dateLabel(in_force_since)}` : "";
+    return `Selic meta: ${rateText(selic_target)}${since}, objetivo do Copom para a taxa básica.`;
+  });
+}
+
+/** The target and the meeting that decided it, which may only have kept the level. */
+export function selicMeetingSentence(selic: CheckedSelic): string {
+  return selicSentence(
+    selic,
+    ({ selic_target, meeting_date }) => `Selic meta: ${rateText(selic_target)}, decidida em ${dateLabel(meeting_date)} (Banco Central). É o objetivo do Copom para a taxa básica.`,
+  );
 }
 
 /** What a chart that starts on a day does not know about the decisions, or an empty text when it knows all of them. Null decisions could not be read. */

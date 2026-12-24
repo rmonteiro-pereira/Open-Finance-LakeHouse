@@ -131,7 +131,7 @@ function LoadingHistoriesRow() {
         <LoadingNote>O juro embutido de um vencimento ao seguinte, em % ao ano.</LoadingNote>
         <LoadingNote>18/12/26 18/11/26 Selic meta 13,75%</LoadingNote>
         <LoadingPlot height={310} phoneHeight={340} />
-        <LoadingNote>Selic meta: 13,75% desde 17/09/2026, objetivo do Copom para a taxa básica.</LoadingNote>
+        <LoadingNote>Selic meta: 13,75%, decidida em 09/12/2026 (Banco Central). É o objetivo do Copom para a taxa básica.</LoadingNote>
       </LoadingCard>
     </div>
   );

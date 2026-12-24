@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { getCopomDecisionsAt } from "../../server/copom-decisions";
 import { getTreasuryDayAt, getTreasuryReleaseAt, getUnquotedBondsAt } from "../../server/treasury-prices";
-import { selicOnDay, selicTargetSentence, type CopomDecisions } from "../domain/copom-decisions";
+import { selicOnDay, selicLevelSentence, type CopomDecisions } from "../domain/copom-decisions";
 import { dateLabel } from "../domain/numbers";
 import type { Query } from "../domain/query";
 import { closedDayNotice, COMPARISON_DISTANCES, publishedDayBefore, selectDay, shownDay, type DaySelection } from "../domain/rate-page-query";
@@ -45,7 +45,7 @@ type DayData = {
 const UNREAD_BONDS_NOTE = "Podem faltar nesta página títulos que o Tesouro vende sem publicar taxa nem preço: não foi possível ler agora as vendas deles.";
 
 function typeNote(type: BondType, copom: CopomDecisions, day: string): string {
-  const target = type === "selic" ? ` ${selicTargetSentence(selicOnDay(copom, day))}` : "";
+  const target = type === "selic" ? ` ${selicLevelSentence(selicOnDay(copom, day))}` : "";
   return `${TYPE_NOTES[type]}${target} Só comparamos taxas do mesmo tipo.`;
 }
 

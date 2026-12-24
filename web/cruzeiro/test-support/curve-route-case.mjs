@@ -144,7 +144,7 @@ expect(chartNamed("Inclinação por dia").annotations.decisions.marks.map(({ dat
 expect(opening.text).toContain("Há 1 ano: os dados desta fonte começam em 18/11/2026.");
 expect(opening.text).toContain("18/12/2026: sem dado para 10 menos 5 anos;");
 expect(opening.text).toContain("curva invertida. ");
-expect(opening.text).toContain("Selic meta: 13,75% desde 10/12/2026, objetivo do Copom");
+expect(opening.text).toContain("Selic meta: 13,75%, decidida em 09/12/2026 (Banco Central). É o objetivo do Copom para a taxa básica.");
 expect(chartNamed("Juros a termo").lines.map(({ key }) => key)).toEqual(["chosen", "earlier", "target"]);
 expect(opening.text).toContain("até 18/12/2026. A Selic meta vem das decisões do Banco Central");
 
@@ -219,7 +219,9 @@ expect(chartNamed("Inclinação por dia").annotations.decisions.marks).toEqual([
 // Without the meeting dates the known rate stays, on the chart too, with a warning that it may be outdated.
 copom = { decisions, meetingDates: null };
 const unchecked = await open();
-expect(unchecked.text).toContain("Selic meta: 13,75% desde 10/12/2026, objetivo do Copom para a taxa básica. Não foi possível verificar agora se há uma decisão mais recente.");
+expect(unchecked.text).toContain(
+  "Selic meta: 13,75%, decidida em 09/12/2026 (Banco Central). É o objetivo do Copom para a taxa básica. Não foi possível verificar agora se há uma decisão mais recente.",
+);
 expect(chartNamed("Juros a termo").lines.map(({ key }) => key)).toContain("target");
 expect((await open({ day: "2026-11-18" })).text).not.toContain("Não foi possível verificar agora se há uma decisão mais recente.");
 

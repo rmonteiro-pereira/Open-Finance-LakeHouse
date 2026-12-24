@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { getCopomDecisionsAt } from "../../server/copom-decisions";
 import { getCurveDayAt, getCurveHistoryAt, getCurveReleasesAt, type CurveRelease, type CurveSourceRelease } from "../../server/rate-curve";
-import { decisionCoverageNote, decisionMarks, selicOnDay, selicTargetSentence, type CopomDecisions } from "../domain/copom-decisions";
+import { decisionCoverageNote, decisionMarks, selicOnDay, selicMeetingSentence, type CopomDecisions } from "../domain/copom-decisions";
 import { curveFigures, type CurveFigure } from "../domain/curve-figures";
 import { curveSummary, maturityHistory, PERIODS_BY_SOURCE, slopeHistory, type InstrumentDay } from "../domain/curve-history";
 import { calculationNotes } from "../domain/curve-notes";
@@ -163,7 +163,7 @@ function Histories({ release, choices, day, dayBefore, points, chosen, quotes, m
       emptyReason={curve === "nominal" ? null : missingRealReason}
       forwardCaption={`O juro embutido de um vencimento ao seguinte, em % ao ano.${SOURCE_TEXTS[source].forwardNote}`}
       forwards={{ day: day.day, steps: forwardSteps(day), earlierDay: earlier?.day, earlierSteps: earlierForwardSteps(day, earlier), selicTarget: selic.decision?.selic_target ?? null }}
-      selicNote={<CurveText>{selicTargetSentence(selic)}</CurveText>}
+      selicNote={<CurveText>{selicMeetingSentence(selic)}</CurveText>}
     />
   );
 }
