@@ -35,7 +35,7 @@ version: 1
 #
 # One `ofl ingest` command also has a total per host over all its series, and each request counts in both.
 # The total is (series collected from `handlers`) x `normal_requests` x `command_margin`, or, when that is more, one
-# series at its full `per_run` and the others at `normal_requests`. Today: SGS 180, Focus 24, B3 portal 32. Then
+# series at its full `per_run` and the others at `normal_requests`. Today: SGS 180, Focus 24, B3 portal 26. Then
 # each series in a back-fill adds its `per_backfill_run`. For a host without an entry the total is `default`.
 request_limits:
   default: 10                 # a normal run sends 1 to 3 requests to a host without its own entry
@@ -755,3 +755,8 @@ series:
     frequency: daily
     fact: instrument
     file: InstrumentsConsolidated
+    # Paused on 2026-12-24: B3 stopped publishing this file. The last one it served is of 11 November 2026, and
+    # every later date tested, from 13 November on, answers HTTP 400. The table already stored stays in use.
+    # To collect it again, B3 must serve the file and this status must go.
+    status: paused
+    unavailable_reason: "a B3 deixou de publicar o arquivo em novembro de 2026"

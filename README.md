@@ -143,7 +143,7 @@ Heavy deps are **extras**, so the core install stays light:
 
 ## Data coverage
 
-**55 registered series across 12 source handlers** (51 active; four ANBIMA series paused) — all driven from
+**55 registered series across 12 source handlers** (50 active; four ANBIMA series and the B3 instrument registry paused) — all driven from
 [`sources/registry.yml`](sources/registry.yml).
 
 | Domain | Series | What's in it |
@@ -156,7 +156,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `equities` | 4 | Yahoo ETF / commodity / currency families (11 symbols) + B3 COTAHIST official cash-market OHLCV |
 | `credit` | 3 | Total outstanding credit (SFN), household & corporate NPL rates |
 | `derivatives` | 2 | B3 open interest and settlement/price files (futures: DI1, DOL, IND, WIN, WDO, agribusiness) |
-| `reference` | 1 | B3 instrument registry → `dim_instrument` (expiry, multiplier, strike, ISIN) |
+| `reference` | 1 | B3 instrument registry → `dim_instrument` (expiry, multiplier, strike, ISIN); paused, B3 stopped publishing the file in November 2026 |
 
 | Handler | Series | Source |
 |---|---:|---|
@@ -241,6 +241,9 @@ Column-level detail and query recipes live in
 - **ANBIMA** series are paused because Feed API access is unavailable. They remain registered
   but are excluded from collection, public snapshots and freshness checks. Historical sandbox
   values are fictitious; real data requires production Feed API access.
+- The **B3 instrument registry** (`b3_instruments`) is paused since 24 December 2026, because B3 stopped publishing
+  the file in November. `dim_instrument` keeps the last snapshot stored. DI1 contracts missing from it take their
+  expiry from the contract code; any other contract listed later has no expiry until there is a new source.
 - B3 derivatives cover **futures segments only** (FINANCIAL + AGRIBUSINESS); history starts around
   **October 2019**, the public portal's earliest. Securities lending (`LoanBalance`) is gated to
   B3's paid tier and is not ingested.

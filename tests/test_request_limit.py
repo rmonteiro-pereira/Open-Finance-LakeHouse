@@ -341,7 +341,7 @@ def test_a_normal_command_sends_the_requests_its_total_is_derived_from(
 
 @pytest.mark.parametrize(
     ("host", "total"),
-    [("api.bcb.gov.br", 180), ("olinda.bcb.gov.br", 24), ("arquivos.b3.com.br", 32)],
+    [("api.bcb.gov.br", 180), ("olinda.bcb.gov.br", 24), ("arquivos.b3.com.br", 26)],
 )
 def test_the_totals_are_the_ones_the_registry_comment_states(host, total):
     assert REGISTRY.request_limits.command_limit_for(host, REGISTRY.active()) == total
@@ -429,7 +429,7 @@ def test_a_source_that_refuses_one_series_is_not_asked_for_the_others(monkeypatc
     )
     with pytest.raises(SourceRefusedError, match="HTTP 403"):
         cli.main(["ingest"])
-    b3_series = [series.key for series in REGISTRY.by_handler("b3_arquivos")]
+    b3_series = [series.key for series in REGISTRY.active() if series.handler == "b3_arquivos"]
     assert [s.key for s in asked if s.handler == "b3_arquivos"] == b3_series[:1]
     assert {s.handler for s in asked} == {s.handler for s in REGISTRY.active()}
     # The series that were not asked for are as absent as the refused one.

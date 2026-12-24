@@ -80,10 +80,10 @@ def _series_tasks(ofl_dags, handler):
 
 
 def test_the_b3_portal_is_not_asked_again_after_a_failure(ofl_dags):
-    first, second, third = _series_tasks(ofl_dags, "b3_arquivos")
-    assert [task.retries for task in (first, second, third)] == [0, 0, 0]
-    assert (second.waits_for, third.waits_for) == ({first.task_id}, {second.task_id})
-    assert {second.trigger_rule, third.trigger_rule} == {"all_success"}
+    first, second = _series_tasks(ofl_dags, "b3_arquivos")
+    assert [task.retries for task in (first, second)] == [0, 0]
+    assert second.waits_for == {first.task_id}
+    assert second.trigger_rule == "all_success"
     # The quotes feed the interest rate pages, so nothing else of B3 may hold them back.
     assert first.task_id == "ingest_b3_deriv_quotes"
 
