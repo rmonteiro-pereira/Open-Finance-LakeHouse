@@ -91,6 +91,20 @@ def test_yahoo_global_and_anbima_ima():
     assert not ima.is_active
 
 
+def test_five_index_funds_come_from_b3_and_fixa11_alone_from_yahoo():
+    reg = load_registry("sources/registry.yml")
+    b3 = reg.series["b3_cotahist"].extra
+    still_from_yahoo = reg.series[b3["funds"]["source_before"]]
+    assert still_from_yahoo.key == "yahoo_etf"
+    assert [entry["symbol"] for entry in still_from_yahoo.symbols] == ["FIXA11.SA"]
+    assert b3["funds"]["symbol_by_ticker"] == {
+        ticker: f"{ticker}.SA" for ticker in ("BOVA11", "IVVB11", "SMAL11", "NASD11", "SPXI11")
+    }
+    assert b3["funds"]["first_day"] == "2026-12-18"
+    # `tickers` is what the site may show, and the funds are private.
+    assert not set(b3["tickers"]) & set(b3["funds"]["symbol_by_ticker"])
+
+
 def test_reserves_use_the_daily_sgs_series():
     reg = load_registry("sources/registry.yml")
     reserves = reg.series["reservas_internacionais"]

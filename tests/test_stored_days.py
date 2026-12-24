@@ -19,7 +19,8 @@ from ofl.registry import load_registry
 from ofl.withdrawn_days import Withdrawal
 
 ETF = "yahoo_etf"
-FUNDS = [entry["symbol"] for entry in load_registry().series[ETF].symbols]
+# The registry lists one fund for this series. The rules count days per fund, so the tests give it three invented ones.
+FUNDS = ["AAAA11.SA", "BBBB11.SA", "CCCC11.SA"]
 THURSDAY, FRIDAY, MONDAY = date(2026, 12, 17), date(2026, 12, 18), date(2026, 12, 21)
 ONE_DAY_OF_EVERY_FUND = len(FUNDS)
 
@@ -80,8 +81,15 @@ def observations(values):
     return pl.DataFrame(columns, schema={"date": pl.Date, "value": pl.Float64})
 
 
+def registered(key):
+    series = load_registry().series[key]
+    if key != ETF:
+        return series
+    return series.model_copy(update={"symbols": [{"symbol": fund} for fund in FUNDS]})
+
+
 def land(key, frame, **options):
-    return landing.land_bronze(load_registry().series[key], frame, **options)
+    return landing.land_bronze(registered(key), frame, **options)
 
 
 def gauge(pushed, name="ofl_stored_days_not_sent", key=ETF):
@@ -98,7 +106,7 @@ def stored_days(frame, **only):
 
 def collect_yahoo(monkeypatch, frame):
     monkeypatch.setattr(yahoo, "fetch_yahoo", lambda _symbols: frame)
-    return run_ingestion(load_registry().series[ETF])
+    return run_ingestion(registered(ETF))
 
 
 def test_a_day_that_yahoo_stops_sending_stays_and_is_reported_until_it_comes_back(
@@ -262,6 +270,30 @@ def test_a_fund_that_left_the_registry_stays_without_an_alert(bronze, pushed):
     land(ETF, quotes(FRIDAY))
     assert stored_days(bronze(ETF), symbol="GONE11.SA") == [FRIDAY]
     assert gauge(pushed) == 0
+
+
+def test_the_funds_that_moved_to_b3_stay_in_the_yahoo_table_and_only_fixa11_alerts(bronze, pushed):
+    series = load_registry().series[ETF]
+    moved = list(load_registry().series["b3_cotahist"].extra["funds"]["symbol_by_ticker"].values())
+    landing.land_bronze(series, quotes(THURSDAY, FRIDAY, symbols=[*moved, "FIXA11.SA"]))
+
+    landing.land_bronze(series, quotes(THURSDAY, FRIDAY, MONDAY, symbols=["FIXA11.SA"]))
+    for fund in moved:
+        assert stored_days(bronze(ETF), symbol=fund) == [THURSDAY, FRIDAY]
+    assert gauge(pushed) == 0
+    assert gauge_date(pushed, "ofl_series_last_success_timestamp_seconds") == MONDAY
+
+    landing.land_bronze(series, quotes(THURSDAY, MONDAY, symbols=["FIXA11.SA"]))
+    assert gauge(pushed) == 1
+
+
+def test_a_series_that_keeps_every_share_still_reports_them_beside_its_funds(pushed):
+    series = load_registry().series["b3_cotahist"]
+    every_share = {key: value for key, value in series.extra.items() if key != "tickers"}
+    series = series.model_copy(update={"extra": every_share})
+    landing.land_bronze(series, quotes(THURSDAY, FRIDAY, symbols=["ANYS3"]))
+    landing.land_bronze(series, quotes(THURSDAY, symbols=["ANYS3"]))
+    assert gauge(pushed, key=series.key) == 1
 
 
 def test_the_newest_day_still_tells_the_freshness_when_the_source_drops_it(pushed):

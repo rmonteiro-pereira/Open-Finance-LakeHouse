@@ -279,6 +279,35 @@ def test_equity_slice_releases_only_b3_daily_prices(con, tmp_path, registry):
     assert hashlib.sha256((tmp_path / equity["path"]).read_bytes()).hexdigest() == equity["sha256"]
 
 
+def test_the_index_funds_of_b3_change_nothing_in_the_public_files(con, tmp_path, registry):
+    def published_files(folder):
+        manifest = _publish(con, folder, registry, run_id="r1")
+        del manifest["generated_at"]
+        files = {
+            path.relative_to(folder).as_posix(): path.read_bytes()
+            for path in (folder / "snapshots").rglob("*")
+            if path.is_file() and path.name != "manifest.json"
+        }
+        return manifest, files
+
+    before = published_files(tmp_path / "before")
+    symbol_by_ticker = registry.series["b3_cotahist"].extra["funds"]["symbol_by_ticker"]
+    for symbol in [*symbol_by_ticker, *symbol_by_ticker.values()]:
+        con.execute(
+            "INSERT INTO mart_equity_daily VALUES "
+            f"('{symbol}', DATE '2026-12-18', 'b3_cotahist', 10.0, 12.0, 9.0, 11.0, 500.0, 0.1)"
+        )
+    assert published_files(tmp_path / "after") == before
+
+
+def test_without_a_list_of_shares_no_b3_price_is_published(con, tmp_path, registry):
+    source = registry.series["b3_cotahist"]
+    without_list = {key: value for key, value in source.extra.items() if key != "tickers"}
+    series = registry.series | {source.key: source.model_copy(update={"extra": without_list})}
+    manifest = _publish(con, tmp_path, registry.model_copy(update={"series": series}), run_id="r1")
+    assert {"name": "mart_equity_daily", "reason": "empty"} in manifest["skipped"]
+
+
 def test_equity_mart_without_source_is_skipped_and_never_written(con, tmp_path, registry):
     con.execute("DROP TABLE mart_equity_daily")
     con.execute("CREATE TABLE mart_equity_daily AS SELECT 'PETR4' AS symbol, DATE '2024-02-01' AS date, 38.1 AS close")

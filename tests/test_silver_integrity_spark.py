@@ -254,6 +254,34 @@ def test_cotahist_dedup_keeps_older_known_fields_in_bronze(spark, lake):
     assert (row.open, row.close, row.volume, row.low) == (38.0, 40.0, 500.0, None)
 
 
+def test_a_fund_that_moved_from_yahoo_to_b3_has_one_history(spark, lake):
+    yahoo = lake / "bronze/security_price/yahoo_etf"
+    b3 = lake / "bronze/security_price/b3_cotahist"
+    last_yahoo_day, first_b3_day = date(2026, 12, 17), date(2026, 12, 18)
+    before_the_move, after_the_move = datetime(2026, 12, 18), datetime(2026, 12, 24)
+
+    def price(day, closing, source, loaded_at):
+        return ("BOVA11.SA", day, 10.0, 12.0, 9.0, closing, 500.0, source, loaded_at, source)
+
+    kept = price(last_yahoo_day, 10.5, "yahoo", before_the_move)
+    without_close = price(first_b3_day, None, "yahoo", before_the_move)
+    _write(spark, yahoo, [kept, without_close], silver._FACT_SECURITY_PRICE_DDL)
+    silver.conform_security_prices(spark, _registry("yahoo_etf"))
+
+    from_b3 = price(first_b3_day, 11.0, "b3_cotahist", after_the_move)
+    _write(spark, b3, [from_b3], silver._FACT_SECURITY_PRICE_DDL)
+    # Bronze may still hold Yahoo's row of that day, or have dropped it: silver ends the same.
+    for yahoo_rows in ([kept, without_close], [kept]):
+        _write(spark, yahoo, yahoo_rows, silver._FACT_SECURITY_PRICE_DDL)
+        silver.conform_security_prices(spark, _registry("yahoo_etf", "b3_cotahist"))
+        stored = spark.read.format("delta").load(str(lake / "silver/fact_security_price"))
+        history = [(row.date, row.close, row.source) for row in stored.orderBy("date").collect()]
+        assert history == [
+            (last_yahoo_day, 10.5, "yahoo"),
+            (first_b3_day, 11.0, "b3_cotahist"),
+        ]
+
+
 def test_empty_reserves_fetch_preserves_bronze_and_silver(monkeypatch, spark, lake):
     from ofl.ingestion import bacen, landing  # noqa: PLC0415 - Keep optional runtime tests local.
 
