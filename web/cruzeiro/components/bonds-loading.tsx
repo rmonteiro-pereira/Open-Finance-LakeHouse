@@ -175,7 +175,7 @@ function LoadingHistoryControls({ choices }: { choices: DayBond[] }) {
         <div>
           <LoadingText>Comparar com outro título</LoadingText>
         </div>
-        <LoadingSelect id="add-bond" options={choices.map(({ name }) => name)} />
+        <LoadingSelect id="add-bond" options={choices.map(({ name }) => name)} areTrueNames />
         <LoadingButtons names={["Adicionar"]} />
         <span className="meta" id="limit">
           <LoadingText>Até quatro títulos do mesmo tipo.</LoadingText>

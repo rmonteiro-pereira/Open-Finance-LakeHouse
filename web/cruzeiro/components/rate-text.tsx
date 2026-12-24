@@ -27,8 +27,8 @@ function withTabularLetters(text: string): string {
 }
 
 /**
- * The style of the digits of a text in Manrope. The site has tabular ones, which a title, an opening sentence and a list of the browser keep.
- * A rule of the style sheet that sets `font` in one piece brings the proportional ones back, as for small texts, buttons and the names in a table.
+ * The style of the digits of a text in Manrope. The site has tabular ones, which a title, an opening sentence and the list of meetings keep.
+ * A rule of the style sheet that sets `font` in one piece brings the proportional ones back, as for small texts, buttons, the names in a table and the list of bonds.
  */
 export type DigitStyle = "proportional" | "tabular";
 /**

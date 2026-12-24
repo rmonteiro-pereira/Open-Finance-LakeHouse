@@ -144,13 +144,18 @@ export function LoadingButtons({ names, digits }: { names: readonly string[]; di
   ));
 }
 
-/** The select of the browser, which is as wide as its longest option. */
-export function LoadingSelect({ id, options }: { id?: string; options: string[] }) {
+type LoadingSelectProps = {
+  id?: string;
+  options: string[];
+  /** The options are public names that are right. The browser then sizes the list by them, and they are no text of the page. */
+  areTrueNames?: boolean;
+};
+
+/** The select of the browser, which is as wide as its longest option. It takes the tabular digits of the page, unless its options are true names. */
+export function LoadingSelect({ id, options, areTrueNames }: LoadingSelectProps) {
   return (
     <select id={id} disabled>
-      {options.map((option, index) => (
-        <option key={index}>{withHiddenDigits(option, "tabular")}</option>
-      ))}
+      {options.map((option, index) => (areTrueNames ? <option key={index} label={option} /> : <option key={index}>{withHiddenDigits(option, "tabular")}</option>))}
     </select>
   );
 }

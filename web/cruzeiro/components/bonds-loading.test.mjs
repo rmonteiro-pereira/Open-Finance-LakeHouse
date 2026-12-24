@@ -81,7 +81,11 @@ function expectSameTables(loadingPage, dayBonds, openingCount) {
   const headOf = (html) => textOf(html.split("<div id=")[0]);
   expect(headOf(loadingList)).toBe(headOf(loadedList));
   expect(visibleText(loadingList)).toEndWith(withHiddenDigits(visibleText(loadedList).slice(-60), "proportional"));
-  expect(loadingPage.match(/<option>/g)).toHaveLength(openingCount - 1);
+  // The hidden list has the width of the loaded one, which offers every bond of the type but the chosen one.
+  const names = shown.filter(({ key }) => key !== chosenKey).map(({ name }) => name);
+  expect(names).toHaveLength(openingCount - 1);
+  const hiddenList = names.map((name) => `<option label="${name}"></option>`).join("");
+  expect(part(loadingPage, '<div class="controls loading-content" id="history-controls" aria-hidden="true" inert="">', "</select>")).toEndWith(`<select id="add-bond" disabled="">${hiddenList}`);
 }
 function groupsOf(html) {
   return html
