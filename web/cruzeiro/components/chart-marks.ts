@@ -1,4 +1,4 @@
-import { signedPoints, type Point } from "../domain/numbers";
+import { signedPoints, wholePoints, type Point } from "../domain/numbers";
 import { labelShape, shape, textWidth, type Shape } from "./chart-shapes";
 import type { ChartAnnotations, ChartDot, DecisionSettings, RangePoint, StepValues, ValueRange } from "./chart-settings";
 import type { Geometry, RenderLine } from "./chart-rendering";
@@ -116,16 +116,20 @@ export function drawValueRange(svg: Shape, { points, stepped }: ValueRange, geom
   });
 }
 
-/** Paint the space between zero and the parts of a line that are below it. */
+/**
+ * Paint the space between zero and the parts of a line of basis points that are below it. It counts whole points, as the texts of the page do.
+ * Where the line falls through zero, the area starts at the earlier point and not at the crossing, as in the approved page.
+ */
 export function drawBelowZero(svg: Shape, line: RenderLine, geometry: Geometry) {
   const zeroY = geometry.y(0);
-  const areas = lineSegments(line, geometry)
+  const wholeRows = line.rows.map(([date, value]): Point => [date, wholePoints(value)]);
+  const areas = lineSegments({ ...line, rows: wholeRows }, geometry)
     .filter(({ y1, y2 }) => y1 > zeroY || y2 > zeroY)
     .map(({ x1, y1, x2, y2 }) => {
       const crossing = x1 + ((x2 - x1) * (zeroY - y1)) / (y2 - y1);
       const start = y1 > zeroY ? x1 : crossing;
       const end = y2 > zeroY ? x2 : crossing;
-      return `M${start} ${zeroY}L${start} ${Math.max(zeroY, y1)}L${end} ${Math.max(zeroY, y2)}L${end} ${zeroY}Z`;
+      return `M${start} ${zeroY}L${x1} ${Math.max(zeroY, y1)}L${end} ${Math.max(zeroY, y2)}L${end} ${zeroY}Z`;
     });
   if (areas.length) svg.children.push(shape("path", { d: areas.join(""), fill: "var(--d-c2)", "fill-opacity": 0.24, stroke: "none" }));
 }

@@ -39,10 +39,45 @@
   background: var(--d-c2);
   opacity: 0.24;
 }
+/* Beside the table of slopes a chart fills its card: the loading one, and the loaded one until it measures both (`curve-card-heights.ts`). */
+@media (min-width: 1251px) {
+  .curve-page .slope-layout .loading-plot {
+    flex: 1 0 var(--loading-plot-least-height);
+  }
+  .curve-page .slope-layout[data-unmeasured] .plot[data-reserve] {
+    flex: 1 0 150px;
+    min-height: 0;
+  }
+}
+/* The two histories side by side end together, one pixel below the taller one with its usual height. */
+@media (min-width: 1101px) {
+  .curve-page .curve-more[data-unmeasured]:not(.slope-layout) .plot[data-reserve] {
+    flex: 1 0 calc(var(--plot-height) + 1px);
+  }
+  /*
+   * A maturity without a history has a message of 460 px in the place of its chart, and the measure counts the usual 260 px of the chart.
+   * So the forward rates end 200 px above their card, less the pixel of the rule before.
+   */
+  .curve-page .curve-more[data-unmeasured]:has(.plot-empty) .card:has(> .plot[data-reserve]) {
+    padding-bottom: calc(16px + 199px);
+  }
+}
 /* The buttons inside the tables keep their approved size. On a touch screen they grow to 44 px. */
 @media (pointer: coarse) {
   .curve-page :is(td, th) button {
     min-width: 44px;
     min-height: 44px;
   }
+}
+/* The history of the slope is narrow beside the table of slopes. */
+@media (min-width: 1251px) and (max-width: 1360px) {
+  .curve-page.curve-screen {
+    --waiting-signs: inline;
+    --waiting-changes: none;
+  }
+}
+/* The five years of the Tesouro have too many decisions for their changes to fit in any window. */
+.curve-page.curve-screen[data-source="tesouro"] {
+  --waiting-signs: inline;
+  --waiting-changes: none;
 }

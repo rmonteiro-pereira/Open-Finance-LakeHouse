@@ -21,6 +21,17 @@ const manrope = localFont({
   // Keep normal and nonbreaking spaces on the system font, as in the reference layout.
   declarations: [{ prop: "unicode-range", value: "U+0000-001F, U+0021-009F, U+00A1-10FFFF" }],
 });
+/**
+ * The space between words that Manrope itself has, for the interest rate pages, whose approved design uses it.
+ * With the same file and the same preload and fallback options as above, the build names one font file for both, so it is downloaded once.
+ */
+const manropeSpace = localFont({
+  src: "./fonts/Manrope.woff2",
+  weight: "400 800",
+  display: "swap",
+  adjustFontFallback: "Arial",
+  declarations: [{ prop: "unicode-range", value: "U+0020, U+00A0" }],
+});
 const geistMono = localFont({
   src: "./fonts/GeistMono.woff2",
   variable: "--font-geist-mono",
@@ -40,10 +51,17 @@ export const metadata: Metadata = {
   twitter: { card: "summary", title: "Cruzeiro", description: SITE_DESCRIPTION },
 };
 
+/** The name of a font alone. Its size-adjusted fallback has every letter, so it must not come before another font. */
+function fontName(fontFamily: string): string {
+  return fontFamily.split(",")[0];
+}
+
+const FONT_NAMES = { "--font-manrope-primary": fontName(manrope.style.fontFamily), "--font-manrope-space": fontName(manropeSpace.style.fontFamily) } as CSSProperties;
+
 /** Apply the shared fonts and saved theme to every Cruzeiro page. */
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${manrope.variable} ${geistMono.variable}`} style={{ "--font-manrope-primary": manrope.style.fontFamily.split(",")[0] } as CSSProperties} suppressHydrationWarning>
+    <html lang="pt-BR" className={`${manrope.variable} ${geistMono.variable}`} style={FONT_NAMES} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPLY_SAVED_THEME_SCRIPT }} />
       </head>

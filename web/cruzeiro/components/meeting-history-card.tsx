@@ -7,6 +7,7 @@ import { dailyPoints, hasValues } from "../domain/rate-history";
 import { Chart, DecisionKey } from "./chart";
 import type { ChartAnnotations, ChartLine, ChartMeasures, DecisionMark, RangePoint } from "./chart-settings";
 import { COPOM_DATE_AXIS } from "./copom-chart-measures";
+import { LineLegend } from "./line-legend";
 import { LineSwatch } from "./line-swatch";
 import { rateChartMeasures } from "./rate-chart-measures";
 import { RateText } from "./rate-text";
@@ -15,6 +16,12 @@ import { SELIC_LINE_STYLES } from "./selic-line-styles";
 
 /** The height beside the table of past decisions, and where the two cards stand one above the other. */
 export const HISTORY_PLOT_HEIGHTS = { wide: 300, stacked: 350 };
+
+export const MEETING_LEGEND = [
+  { name: FORECAST_NAMES.focus, sample: <LineSwatch {...SELIC_LINE_STYLES.focus.swatch} /> },
+  { name: FORECAST_NAMES.di, sample: <LineSwatch {...SELIC_LINE_STYLES.di.swatch} /> },
+  { name: "Faixa do Focus", sample: <FocusBandSample /> },
+];
 
 const MEASURES: ChartMeasures = {
   ...rateChartMeasures(HISTORY_PLOT_HEIGHTS.wide, { top: 24, right: 112, bottom: 80, left: 54 }),
@@ -61,18 +68,7 @@ export function MeetingHistoryCard({ header, history, note, decisions, decisionN
       <h2>História de uma reunião</h2>
       {header}
       <div className="legend">
-        <span>
-          <LineSwatch {...SELIC_LINE_STYLES.focus.swatch} />
-          {FORECAST_NAMES.focus}
-        </span>
-        <span>
-          <LineSwatch {...SELIC_LINE_STYLES.di.swatch} />
-          {FORECAST_NAMES.di}
-        </span>
-        <span>
-          <FocusBandSample />
-          Faixa do Focus
-        </span>
+        <LineLegend entries={MEETING_LEGEND} />
       </div>
       <p className="meta">
         <RateText>{note}</RateText>

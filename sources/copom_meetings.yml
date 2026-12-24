@@ -11,7 +11,8 @@
 #               Older years have no recorded announcement date
 #   notice    : the central bank's notice that announced it
 #
-# Once a year, when the central bank announces the next calendar (June in 2026), add that year here.
+# Once a year, when the central bank announces the next calendar (June in 2026), add that year here and run
+# `uv run python tools/build_copom_calendar.py`, which updates the copy of the site.
 # Never add a year without an announced calendar.
 calendars:
   - year: 2020

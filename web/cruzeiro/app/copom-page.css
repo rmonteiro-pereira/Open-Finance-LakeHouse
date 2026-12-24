@@ -28,26 +28,33 @@
     order: 2;
   }
 }
-/*
- * The two views share a row on a phone, with 4 px to spare in the approved page. The site takes its spaces from the font of the system,
- * where they are wider, and the seven spaces of these names would send the second button to a row of its own.
- * With larger letters or on a narrower phone the buttons still wrap.
- */
-@media (max-width: 600px) {
-  .copom-screen #copom-views button {
-    padding-inline: 8px;
-  }
-}
 /* "DI (estimativa)" is longer than the approved name of the column, which stands here beside every other one. */
 @media (min-width: 601px) and (max-width: 1100px), (min-width: 1351px) {
   .curve-screen.copom-screen #meeting-table:not(.many) th:nth-child(5) {
     width: 15%;
   }
 }
-/* The phone chart stands between 600 and 1100 px too, where the loading block has the height of a wide screen. */
-@media (min-width: 901px) and (max-width: 1100px) {
-  .copom-screen .path-card .loading-plot {
-    height: var(--loading-plot-phone-height);
+/*
+ * Beside the table of meetings a chart takes the height that the table leaves it: the loading one, and the loaded one until it measures the table (`copom-main.tsx`).
+ * The measured height is a whole number of pixels. A browser without `round` stays less than one pixel away from it. A height with a variable
+ * that a browser does not know is lost instead of falling back to the one before, so the rule asks first.
+ */
+@media (min-width: 1101px) {
+  .copom-screen .path-card .loading-plot,
+  .copom-screen .copom-main[data-unmeasured] #path-plot:has(> .plot) {
+    flex: none;
+    height: calc(100% - var(--loading-plot-texts-height));
+    min-height: var(--loading-plot-least-height);
+  }
+  @supports (height: round(100% - 1px, 1px)) {
+    .copom-screen .path-card .loading-plot,
+    .copom-screen .copom-main[data-unmeasured] #path-plot:has(> .plot) {
+      height: round(100% - var(--loading-plot-texts-height), 1px);
+    }
+  }
+  .copom-screen .copom-main[data-unmeasured] #path-plot > .plot[data-reserve] {
+    height: 100%;
+    min-height: 0;
   }
 }
 .copom-screen .loading-chance {
@@ -58,5 +65,12 @@
 @media (pointer: coarse) {
   .curve-screen.copom-screen #meeting-table button {
     min-height: 44px;
+  }
+}
+/* The history of a meeting is narrow beside the past decisions. */
+@media (min-width: 1101px) and (max-width: 1328px) {
+  .curve-screen.copom-screen {
+    --waiting-signs: inline;
+    --waiting-changes: none;
   }
 }

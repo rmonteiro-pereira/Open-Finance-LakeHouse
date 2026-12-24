@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { basisPointChange, number, rateText, shortDateLabel, shortMonthLabel, signedPoints } from "../domain/numbers";
 import type { CurvePoint, DayPoints } from "../domain/rate-curve";
-import { RateText } from "./rate-text";
+import { CurveText } from "./rate-text";
 
 /*
  * On a narrow screen each row is laid out as a grid, and a browser may then stop treating the elements as a table.
@@ -44,14 +44,14 @@ export function CurveDaysTable({ lines, against, onChooseAgainst, onChooseMaturi
   const showsContracts = lines.length <= MAX_DAYS_BESIDE_CONTRACTS && main.points.some(({ contracts }) => contracts !== null);
   const againstButton = (day: string): ReactNode => (
     <button type="button" aria-pressed={day === against} onClick={() => onChooseAgainst(day)}>
-      {shortDateLabel(day)}
+      <CurveText>{shortDateLabel(day)}</CurveText>
     </button>
   );
   return (
     <section className="card">
       <h2 id="table-title">Taxa e variação por vencimento</h2>
       <p id="table-caption" className="meta">
-        <RateText>{`% ao ano. Abaixo da taxa, quanto o juro mudou daquela data até ${shortDateLabel(main.day)}, em pontos-base.`}</RateText>
+        <CurveText>{`% ao ano. Abaixo da taxa, quanto o juro mudou daquela data até ${shortDateLabel(main.day)}, em pontos-base.`}</CurveText>
       </p>
       <table id="curve-table" className="grid" data-mode="many" role="table" aria-labelledby="table-title" aria-describedby="table-caption">
         <thead role="rowgroup">
@@ -60,7 +60,7 @@ export function CurveDaysTable({ lines, against, onChooseAgainst, onChooseMaturi
               Vencimento
             </th>
             <th scope="col" role="columnheader">
-              {shortDateLabel(main.day)}
+              <CurveText>{shortDateLabel(main.day)}</CurveText>
             </th>
             {earlier.map(({ day }) => (
               <th key={day} scope="col" role="columnheader" data-chosen={day === against || undefined}>
@@ -87,7 +87,7 @@ export function CurveDaysTable({ lines, against, onChooseAgainst, onChooseMaturi
               ))}
               {showsContracts && (
                 <td role="cell" className="traded">
-                  {number((point.contracts ?? 0) / 1000, 1)} mil
+                  {`${number((point.contracts ?? 0) / 1000, 1)} mil`}
                 </td>
               )}
             </tr>
@@ -96,7 +96,7 @@ export function CurveDaysTable({ lines, against, onChooseAgainst, onChooseMaturi
       </table>
       {note && (
         <p id="table-note" className="meta">
-          <RateText>{note}</RateText>
+          <CurveText>{note}</CurveText>
         </p>
       )}
     </section>

@@ -67,7 +67,7 @@ type PositionChoice = {
   chosenPosition?: string;
   onChoosePosition: ChoosePosition;
   /** The stop nearest to a horizontal place in the window. */
-  stopAt: (clientX: number) => number;
+  stopAt: (event: MouseEvent) => number;
   /** Show and hide the values at a horizontal position. */
   showAt: (x: number) => void;
   hide: () => void;
@@ -106,6 +106,6 @@ export function makePositionsChoosable(plot: HTMLElement, svg: SVGSVGElement, ch
     return { key, element, spoken, x: x(index) };
   });
   const groupName = `${name}. Use as setas para percorrer as posições e Enter para escolher uma.`;
-  const optionNear = (event: MouseEvent) => keys[stopAt(event.clientX)];
+  const optionNear = (event: MouseEvent) => keys[stopAt(event)];
   makeChoosable(plot, svg, { options, chosenKey: chosenPosition, groupName, optionNear, onChoose: onChoosePosition, showAt, hide }, focusedKey);
 }

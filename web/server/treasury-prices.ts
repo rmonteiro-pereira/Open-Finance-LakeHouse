@@ -1,3 +1,4 @@
+import { FAILED_READ_LIFE, readOrNull } from "./failed-read";
 import { scheduleBondWarmup } from "./warm-up";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
@@ -51,33 +52,51 @@ export async function getTreasuryHistoryAt(manifestPath: string, bondKey: string
   return packTreasuryHistory(history);
 }
 
-/** Cache the quoted bonds of one trade date. The caller asks only for days that the release lists. */
-export async function getTreasuryDayAt(manifestPath: string, day: string): Promise<DayBond[]> {
+/** Read a day or a history of the bonds page, or log which one failed and give null, so that the page keeps its controls. */
+function readBondsOrNull<Value>(read: () => Promise<Value>, about: { manifestPath: string; part: "day" | "history"; key: string }): Promise<Value | null> {
+  return readOrNull(read, { event: "treasury_table_unavailable", ...about });
+}
+
+/** Cache the quoted bonds of one trade date, or null when it could not be read. The caller asks only for days that the release lists. */
+export async function getTreasuryDayAt(manifestPath: string, day: string): Promise<DayBond[] | null> {
   "use cache";
   cacheLife("max");
-  const { quotes, bondDays } = await readTreasuryDay(manifestPath, day);
+  const read = await readBondsOrNull(() => readTreasuryDay(manifestPath, day), { manifestPath, part: "day", key: day });
+  if (read === null) {
+    cacheLife(FAILED_READ_LIFE);
+    return null;
+  }
+  const { quotes, bondDays } = read;
   const unknown = unknownProducts(quotes);
   if (unknown.length) console.warn(`The bonds page has no type for: ${unknown.join(", ")}`);
   return treasuryDay(quotes, bondDays);
 }
 
-/** The bonds that the Treasury was already selling on a day, never quoted and not matured. Their first sale stands for a first quote. */
-export async function getUnquotedBondsAt(manifestPath: string, bonds: TreasuryBond[], day: string): Promise<DayBond[]> {
+/** The history of one bond for the bonds page, or null when it could not be read. The cache entry is the one of the page of the bond, which shows an error instead. */
+export async function getBondHistoryOrNull(manifestPath: string, bondKey: string): Promise<BondHistoryRows | null> {
+  // This entry is cached elsewhere, so in production its error arrives without a message. Next logs the original beside it.
+  const packed = await readBondsOrNull(() => getTreasuryHistoryAt(manifestPath, bondKey), { manifestPath, part: "history", key: bondKey });
+  return packed === null ? null : treasuryHistory(packed, bondKey);
+}
+
+/** The bonds that the Treasury was already selling on a day, never quoted and not matured. Their first sale stands for a first quote. Null when one of their histories could not be read. */
+export async function getUnquotedBondsAt(manifestPath: string, bonds: TreasuryBond[], day: string): Promise<DayBond[] | null> {
   const candidates = bonds.filter((bond) => bond.quoteDate === null && bond.maturity > day);
-  const firstSales = await Promise.all(candidates.map((bond) => getFirstSaleAt(manifestPath, bond.key)));
+  const histories = await Promise.all(candidates.map((bond) => getBondHistoryOrNull(manifestPath, bond.key)));
+  if (histories.includes(null)) return null;
   return candidates.flatMap((bond, index) => {
-    const firstSale = firstSales[index];
+    const firstSale = firstSaleDate(histories[index]?.flows ?? []);
     return firstSale !== null && firstSale <= day ? (unquotedBond(bond) ?? []) : [];
   });
 }
 
-async function getFirstSaleAt(manifestPath: string, bondKey: string): Promise<string | null> {
-  const { flows } = treasuryHistory(await getTreasuryHistoryAt(manifestPath, bondKey), bondKey);
+function firstSaleDate(flows: TreasuryFlow[]): string | null {
   const saleDates = flows.filter((flow) => flow.sale_quantity !== null).map((flow) => flow.date);
   return saleDates.sort()[0] ?? null;
 }
 
 type QuoteHistoryPoint = Pick<TreasuryQuote, "date" | "yield" | "buy_rate" | "sell_price">;
+type BondHistoryRows = { quotes: QuoteHistoryPoint[]; flows: TreasuryFlow[] };
 type PackedHistory = {
   quotes: [string, number | null, number | null, number | null][];
   flows: [string, number | null, number | null, number | null, number | null, number | null][];
@@ -92,7 +111,7 @@ function packTreasuryHistory(history: { quotes: TreasuryQuote[]; flows: Treasury
 }
 
 /** Decode only one bond's full server-side history from the compact cached rows. */
-export function treasuryHistory(packed: string, bondKey: string): { quotes: QuoteHistoryPoint[]; flows: TreasuryFlow[] } {
+export function treasuryHistory(packed: string, bondKey: string): BondHistoryRows {
   const history: PackedHistory = JSON.parse(packed);
   return {
     quotes: history.quotes.map(([date, yieldRate, buyRate, sellPrice]) => ({ date, yield: yieldRate, buy_rate: buyRate, sell_price: sellPrice })),

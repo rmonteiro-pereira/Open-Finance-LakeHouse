@@ -2,7 +2,7 @@ import type { Point } from "../domain/numbers";
 import { number, signedPoints } from "../domain/numbers";
 import { label, node, svgElement } from "./chart-elements";
 import { chartInspector } from "./chart-inspector";
-import { monthText, windowKind } from "./chart-rendering";
+import { monthText, scaling, windowKind } from "./chart-rendering";
 import { datePosition, niceScale, dateTickIndexes } from "./chart-axes";
 import { CHANGE_BARS_HEIGHT, windowMeasures, type ChangeBarsSettings, type WindowKind } from "./chart-settings";
 import { labelShape, shape, type Shape } from "./chart-shapes";
@@ -119,7 +119,7 @@ export function changeBarsDrawing(width: number, { changes, dateDomain, measures
   const shift = Math.max(0, 52 - Math.min(...textPositions));
   const height = Math.max(CHANGE_BARS_HEIGHT, Math.max(...textPositions) + shift + 20);
   const spoken = changes.map(([date, value]) => `${monthText(date)}: ${signedPoints(value)}`).join(", ");
-  const svg = shape("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `${title}, ${subtitle}. ${spoken}` });
+  const svg = shape("svg", { width, height, ...scaling(width, height, measures?.keepsScale), role: "img", "aria-label": `${title}, ${subtitle}. ${spoken}` });
   svg.children.push(labelShape(left, 15, title, { strong: true, halo: true }));
   svg.children.push(labelShape(left, 31, subtitle));
   const zeroY = heightOf(0) + shift;

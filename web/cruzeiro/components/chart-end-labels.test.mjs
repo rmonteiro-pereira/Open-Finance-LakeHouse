@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { onTestPage } from "../test-support/page-elements.mjs";
+import { svgElement } from "./chart-elements";
 import { lineDrawing, seriesChartInput } from "./chart-rendering";
 import { chartSettings } from "./chart-settings";
 import { firstSeriesDrawing } from "./first-drawing";
@@ -218,4 +220,38 @@ test("the server writes the same labels as the browser", () => {
     const { share, dx } = written.find((item) => item.text === label.text);
     expect(Math.abs(left + (share / 100) * (right - left) + dx - label.attributes.x)).toBeLessThan(0.2);
   });
+});
+
+test("a name over a level line stands at the approved distance from it, and so does the lowest one under its own", () => {
+  const annotations = { endLabels: { placement: "aboveBelow" } };
+  const chart = { measures: { height: 460, margins: { top: 50, right: 12, bottom: 75, left: 52 }, scaleValues: [0] } };
+  const drawing = drawingOf(627, [flatLine("Alta", 14, 0), flatLine("Baixa", 8, 1)], annotations, chart);
+  const heightOf = (index) => Number(/ ([\d.]+)L/.exec(drawing.svg.children.filter((item) => item.attributes.class === "ln").at(-1 - index).attributes.d)[1]);
+  const [high, low] = [heightOf(0), heightOf(1)];
+  expect(labelTop(drawing, "Alta") - high).toBeCloseTo(-28, 6);
+  expect(labelTop(drawing, "Baixa") - low).toBeCloseTo(21, 6);
+});
+
+test("a name that fits beside the plot does not narrow it, and a longer one still gets its room", () => {
+  const plotEnd = (name) => drawingOf(332, [flatLine(name, 14, 0)], { endLabels: { placement: "atEnds" } }, { measures: { margins: { right: 94 } } }).right;
+  // Twelve letters of 6.6 px, 12 px from the plot, end 2.8 px before the drawing does.
+  expect(plotEnd("(estimativa)")).toBe(332 - 94);
+  expect(plotEnd("(estimativas)")).toBeCloseTo(332 - (12 + 13 * 6.6 + 2), 6);
+});
+
+test("the browser moves the names to the place where the approved page moves its own, and writes the position on the others", () => {
+  const written = (placement) =>
+    onTestPage(() => {
+      const [name] = texts(drawingOf(841, [flatLine("Alta", 14, 0)], { endLabels: { placement } })).labels;
+      const { x, y, transform } = svgElement(name).attributes;
+      return { x: Number(x), y: Number(y), transform, place: name.attributes };
+    });
+  for (const placement of ["column", "atEnds"]) {
+    const { place, ...element } = written(placement);
+    expect(element).toEqual({ x: 0, y: 0, transform: `translate(${place.x} ${place.y})` });
+  }
+  for (const placement of ["aboveBelow", "columnAboveBelow"]) {
+    const { place, ...element } = written(placement);
+    expect(element).toEqual({ x: place.x, y: place.y, transform: undefined });
+  }
 });

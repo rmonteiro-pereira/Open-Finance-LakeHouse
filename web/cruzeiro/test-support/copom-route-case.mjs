@@ -1,8 +1,9 @@
 // Every state of the Copom page, on made-up expectations.
 import { expect, mock } from "bun:test";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { copomDay, decision, forecast, outlook, price, pricedOutlook, UNPUBLISHED } from "./copom-days.mjs";
+import { expectLoadingHeights } from "./loading-heights.mjs";
+import { htmlWithWholeTexts } from "./whole-texts.mjs";
 
 mock.module("next/cache", () => ({ cacheLife() {} }));
 mock.module("next/navigation", () => ({ usePathname: () => "/renda-fixa/copom", useRouter: () => ({ push() {} }) }));
@@ -10,6 +11,12 @@ const charts = [];
 mock.module("../components/chart", () => ({
   Chart(props) {
     charts.push(props);
+    // The names under the plot and the marks of the Copom stay free while a value is read.
+    expect(props.measures.tooltipAtTop).toBe(true);
+    // The curves and the dots lie over the line under the pointer.
+    expect(props.measures.pointerLineUnder).toBe(true);
+    // A plot whose width is not a whole number of pixels does not shrink the drawing.
+    expect(props.measures.keepsScale).toBe(true);
     return createElement("div", { className: "plot" });
   },
   ChanceBar: ({ chance, earlier }) => createElement("svg", { "data-chance": chance, "data-earlier": earlier }),
@@ -100,10 +107,10 @@ async function resolved(node) {
   // Children written one by one need no key, so they are passed one by one again.
   return Array.isArray(props.children) ? createElement(node.type, props, ...props.children) : createElement(node.type, props);
 }
-async function open(query = {}) {
+async function open(query = {}, wholeWords = "withPunctuation") {
   for (const list of [charts, daysAsked, meetingsAsked]) list.length = 0;
   const page = await resolved(await route({ searchParams: Promise.resolve(query) }));
-  const html = renderToStaticMarkup(page);
+  const html = htmlWithWholeTexts(page, wholeWords);
   // The outermost part of a page with a day holds its canonical address. A state without results wraps it in a component of its own.
   const outermost = page.props.query ? page : page.type(page.props);
   return { html, text: html.replace(/<[^>]+>/g, ""), address: outermost.props.query };
@@ -114,12 +121,15 @@ const lineNames = (chart) => chart.lines.map(({ name }) => name);
 function expectOneSetOfControls(html) {
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(html).toMatch(/<div(?: id="copom-results")?><div class="copom-main[^"]*"><div class="path-area[^"]*"><div class="controls" id="copom-controls">/);
+  expect(html).toMatch(/<div(?: id="copom-results")?><div class="copom-main[^"]*"[^>]*><div class="path-area[^"]*"><div class="controls" id="copom-controls">/);
 }
 
 const opening = await open();
 expectOneSetOfControls(opening.html);
 expect(opening.html).toContain('class="curve-screen copom-screen"');
+// The row of the compared days keeps its space over the chart when one day has nothing to write in it.
+const EMPTY_DAYS_ROW = /<p id="path-reason"[^>]*><\/p><div id="copom-date-controls" class="curve-tags"><\/div><div id="path-plot">/;
+expect(opening.html).toMatch(EMPTY_DAYS_ROW);
 /** What the page tells the footer about its data. */
 const creditedSource = (html) => /<div class="curve-screen copom-screen"(?: data-source="([^"]*)")?/.exec(html)[1];
 expect(creditedSource(opening.html)).toBe("b3");
@@ -137,7 +147,7 @@ expect(path.annotations).toMatchObject({ chosenPosition: "R8/2031", dayMark: { d
 expect(opening.text).toContain("a estimativa por reunião inclui prêmio de risco");
 expect(opening.text).toContain("Entre duas decisões: a mediana do Focus caiu no meio");
 expect(opening.text).toContain("Em 2032, sem data de reunião divulgada: o DI fica sem dado.");
-expect(opening.html).toContain('aria-pressed="true">10/12/2031');
+expect(opening.html).toContain('aria-pressed="true"><span class="atomic">10/12/2031</span>');
 expect(opening.text).toContain("12 contratos em 20/12/30. Soma 99,0%.");
 expect(opening.html).toContain('data-chance="9"');
 expect(opening.text).toContain("Outras decisões");
@@ -170,7 +180,8 @@ const many = await open({ view: "many", compare: "7,30,91,365" });
 expectOneSetOfControls(many.html);
 expect(lineNames(chartNamed("Selic em degraus"))).toEqual(["20/12/30", "13/12/30", "02/05/30"]);
 expect(chartNamed("Selic em degraus").annotations.endLabels).toEqual({ placement: "column", keys: true });
-expect(many.text).toContain("Focus: taxas em % ao ano.");
+const COMPARED_CAPTION = '<p class="meta" id="meeting-caption">Taxas em % ao ano. Embaixo: mudança até o dia principal, em <span class="atomic">pontos-base.</span></p>';
+expect(many.html).toContain(COMPARED_CAPTION);
 expect(many.text).toContain("1 semana · 13/12/30");
 expect(many.text).toContain("1 ano · sem dado");
 expect(many.html).toContain('class="grid copom-grid many"');
@@ -185,7 +196,7 @@ expect(full.html).toMatch(/aria-pressed="false" disabled=""[^>]*>.*?1 mês/);
 
 const comparedDi = await open({ view: "many", kind: "di", compare: "7" });
 expect(comparedDi.html).toContain('class="copom-main di-dates"');
-expect(comparedDi.text).toContain("DI (estimativa): taxas em % ao ano.");
+expect(comparedDi.html).toContain(COMPARED_CAPTION);
 const comparedDiLines = chartNamed("Selic em degraus").lines;
 expect(comparedDiLines[0]).toMatchObject({ name: "20/12/30 · DI (estimativa)", endLabel: "20/12/30" });
 expect(comparedDi.text).toContain("13/12/30: sem dado. Nenhum contrato atinge a liquidez mínima para o ajuste neste dia.");
@@ -223,7 +234,7 @@ lost = nothingLost;
 const closed = await open({ day: "2030-12-15" });
 expect(closed.text).toContain("Sem pregão em 15/12/2030. Mostramos o último dia disponível: 13/12/2030.");
 
-const early = await open({ day: "2020-01-04", pinned: "2030-11-22" });
+const early = await open({ day: "2020-01-04", pinned: "2030-11-22" }, "none");
 expectOneSetOfControls(early.html);
 expect(early.text).toContain("Escolha um dia com dados publicados.");
 expect(early.text).toContain("Sem dado em 04/01/2020. Focus começa em 25/04/2030; DI e opções começam em 02/05/2030.");
@@ -239,6 +250,26 @@ expect(loading.text).toContain("Reunião por reunião");
 expect(loading.text).not.toMatch(/\d/);
 expect(loading.html).toContain('aria-busy="true"');
 expect(creditedSource(loading.html)).toBeUndefined();
+/** The blocks of every card in their order, by tag, class and, for a div, id. The chart, or the bar in its place, is a plot, and an empty message takes no space. */
+function blocksOf(html) {
+  const blocks = [];
+  function list(block) {
+    const id = block.getAttribute("id") ?? "";
+    const classes = (block.getAttribute("class") ?? "")
+      .split(" ")
+      .filter((name) => name && name !== "loading-content")
+      .join(".");
+    if (["path-reason", "notice"].includes(id)) return;
+    const name = block.tagName === "div" && id ? `div#${id}` : block.tagName;
+    blocks.push(id === "path-plot" || classes.endsWith("plot") ? "plot" : `${name}.${classes.replace("decision-key", "meta")}`);
+  }
+  new HTMLRewriter().on("#copom-results .card > *", { element: list }).transform(html);
+  return blocks;
+}
+// The history of one month starts after the first decision, so it has no note about the ones before.
+expect(blocksOf(loading.html)).toEqual(blocksOf((await open({ period: "1M" })).html));
+expectLoadingHeights(loading.html, charts);
+expect(loading.html.match(/<small>[^/]*errou/g)).toHaveLength(1);
 
 // A day of which nothing can be read keeps the day and the view on screen, in every view.
 const lastDay = TRADE_DAYS.at(-1);
@@ -294,7 +325,7 @@ expect(openData.text).not.toContain("uso não comercial; dados apenas na tela");
 expect(effectiveReads).toBe(readsBefore);
 expect(lineNames(chartNamed("Selic em degraus"))).toEqual(["Focus", "DI (estimativa)", "Selic decidida"]);
 expect((await open({ day: "2030-12-12" })).text).toContain("Sem pesquisa publicada em 12/12/2030. Mostramos a publicação anterior: 09/12/2030.");
-expect((await open({ day: "2020-01-04" })).text).toContain("A primeira pesquisa do Focus saiu em 29/04/2030.");
+expect((await open({ day: "2020-01-04" }, "none")).text).toContain("A primeira pesquisa do Focus saiu em 29/04/2030.");
 expect((await open({ view: "many", kind: "di" })).text).toContain("Sem dado: nenhuma das datas tem previsão do DI (estimativa).");
 
 // Without B3's rows the same rule holds: after the meeting the Selic is not known until its rate arrives, and on the day of the meeting the old one is in force.

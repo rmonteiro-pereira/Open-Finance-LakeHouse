@@ -1,6 +1,6 @@
 import type { CurveFigure } from "../domain/curve-figures";
 import { RateNumbers } from "./rate-numbers";
-import { RateText } from "./rate-text";
+import { CurveText } from "./rate-text";
 
 /** The five numbers of the curve, with the unit of the slope smaller than its number. */
 export function CurveNumbers({ figures }: { figures: CurveFigure[] }) {
@@ -8,7 +8,9 @@ export function CurveNumbers({ figures }: { figures: CurveFigure[] }) {
     const valueWithUnit = (
       <span className="slope-value">
         {value}
-        <em>{unit}</em>
+        <em>
+          <CurveText>{unit}</CurveText>
+        </em>
       </span>
     );
     return { ...figure, value: unit ? valueWithUnit : value };
@@ -17,7 +19,7 @@ export function CurveNumbers({ figures }: { figures: CurveFigure[] }) {
     <>
       <RateNumbers figures={drawn} />
       <p className="meta units">
-        <RateText>Variações em pontos-base: 100 pontos-base equivalem a 1 ponto percentual.</RateText>
+        <CurveText>Variações em pontos-base: 100 pontos-base equivalem a 1 ponto percentual.</CurveText>
       </p>
     </>
   );

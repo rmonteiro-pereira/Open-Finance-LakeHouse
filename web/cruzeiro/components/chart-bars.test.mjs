@@ -73,7 +73,13 @@ test("changes of near dates never touch, and the drawing grows to hold them", ()
 });
 
 test("one bar, or bars without any change, are drawn at real positions", () => {
-  for (const values of [[["2027-01-01", 12]], [["2027-01-01", 0], ["2029-01-01", 0]]]) {
+  for (const values of [
+    [["2027-01-01", 12]],
+    [
+      ["2027-01-01", 0],
+      ["2029-01-01", 0],
+    ],
+  ]) {
     const drawing = drawingOf(values);
     expect(JSON.stringify(drawing)).not.toMatch(/NaN|null|Infinity/);
     expect(drawing.attributes.height).toBe(210);
@@ -82,4 +88,9 @@ test("one bar, or bars without any change, are drawn at real positions", () => {
 
 test("the drawing tells its changes to people who hear it", () => {
   expect(drawingOf(changes).attributes["aria-label"]).toBe("Variação · pontos-base, contra 21/11/26. jan/27: +40, jan/29: −20, jan/31: 0");
+});
+
+test("the bars keep their scale with the chart above them, so that each stays under its date", () => {
+  expect(drawingOf(changes, 627, { measures: { ...settings.measures, keepsScale: true } }).attributes).not.toHaveProperty("viewBox");
+  expect(drawingOf(changes, 627).attributes.viewBox).toStartWith("0 0 627 ");
 });

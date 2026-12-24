@@ -1,6 +1,9 @@
 import { expect, mock } from "bun:test";
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { withoutDigits } from "../components/rate-text";
+import { expectLoadingHeights } from "./loading-heights.mjs";
+import { htmlWithWholeTexts } from "./whole-texts.mjs";
 
 mock.module("next/cache", () => ({ cacheLife() {} }));
 mock.module("next/navigation", () => ({ usePathname: () => "/renda-fixa/titulos", useRouter: () => ({ push() {} }) }));
@@ -8,6 +11,12 @@ const charts = [];
 mock.module("../components/chart", () => ({
   Chart(props) {
     charts.push(props);
+    // The names under the plot and the marks of the Copom stay free while a value is read.
+    expect(props.measures.tooltipAtTop).toBe(true);
+    // The curves and the dots lie over the line under the pointer.
+    expect(props.measures.pointerLineUnder).toBe(true);
+    // A plot whose width is not a whole number of pixels does not shrink the drawing.
+    expect(props.measures.keepsScale).toBe(true);
     return createElement("div", { className: "plot" });
   },
   DecisionKey: () => createElement("p", { className: "decision-key" }),
@@ -29,14 +38,19 @@ function dayBonds(day) {
   const bondDays = keys.map((key) => ({ trade_date: day, bond_key: key, business_days: 1261, first_quote_date: key === "LTN:2033-01-01" ? "2026-12-17" : "2020-01-02" }));
   return treasuryDay(quotes, hasNewMarts ? bondDays : []);
 }
+/** Which reads fail, as the readers say it: with null. */
+const nothingLost = { days: [], histories: [], unquoted: false };
+let lost = nothingLost;
 mock.module("../../server/treasury-prices", () => ({
   getTreasuryReleasePath: async () => "manifest.json",
   getTreasuryReleaseAt: async () => ({ bonds: [...bonds, reserve], quoteDays: DAYS }),
-  getTreasuryDayAt: async (_path, day) => dayBonds(day),
-  getUnquotedBondsAt: async () => [unquotedBond(reserve)],
-  getTreasuryHistoryAt: async () => "",
+  getTreasuryDayAt: async (_path, day) => (lost.days.includes(day) ? null : dayBonds(day)),
+  getUnquotedBondsAt: async () => (lost.unquoted ? null : [unquotedBond(reserve)]),
   // The oldest quote is from before the first day of the page, so no number of the page may count it.
-  treasuryHistory: () => ({ quotes: ["2026-10-01", ...DAYS].map((date) => ({ date, yield: date < DAYS[0] ? 20 : 13.5, buy_rate: 13.4, sell_price: date < DAYS[0] ? 999 : 800 })), flows: [] }),
+  getBondHistoryOrNull: async (_path, key) =>
+    lost.histories.includes(key)
+      ? null
+      : { quotes: ["2026-10-01", ...DAYS].map((date) => ({ date, yield: date < DAYS[0] ? 20 : 13.5, buy_rate: 13.4, sell_price: date < DAYS[0] ? 999 : 800 })), flows: [] },
 }));
 const decision = { meeting_date: "2026-12-16", effective_date: "2026-12-17", selic_target: 13.75, previous_target: 14, in_force_since: "2026-12-17" };
 let copom = { decisions: [decision], meetingDates: ["2026-12-16", "2027-01-27"] };
@@ -44,6 +58,9 @@ mock.module("../../server/copom-decisions", () => ({ getCopomDecisionsAt: async 
 const route = (await import("../app/renda-fixa/titulos/page")).default;
 const { BondsPage } = await import("../components/bonds-page");
 const { BondHistory } = await import("../components/bond-history");
+const { DayControl, DayState } = await import("../components/day-control");
+const { RateOptions } = await import("../components/rate-options");
+const { addressesAfterClicks } = await import("./browser-address.mjs");
 
 /** Run the asynchronous components inside a tree, which the static renderer cannot wait for. */
 async function resolved(node) {
@@ -55,10 +72,11 @@ async function resolved(node) {
   // Children written one by one need no key, so they are passed one by one again.
   return Array.isArray(props.children) ? createElement(node.type, props, ...props.children) : createElement(node.type, props);
 }
-async function open(query = {}) {
+async function open(query = {}, wholeWords = "withPunctuation") {
   charts.length = 0;
-  const html = renderToStaticMarkup(await resolved(await route({ searchParams: Promise.resolve(query) })));
-  return { html, text: html.replace(/<[^>]+>/g, "") };
+  const page = await resolved(await route({ searchParams: Promise.resolve(query) }));
+  const html = htmlWithWholeTexts(page, wholeWords);
+  return { page, html, text: html.replace(/<[^>]+>/g, "") };
 }
 
 const opening = await open();
@@ -93,7 +111,10 @@ expect(unreadable.text).toContain("Selic meta: sem dado. As decisões do Copom n
 expect(unreadable.text).toContain("Todos os títulos do dia · 8");
 expect((await open()).text).toContain("As decisões do Copom não estão disponíveis agora.");
 expect(charts[1].annotations.decisions.marks).toEqual([]);
-expect((await open({ type: "selic", day: "2020-01-04" })).text).toContain("As decisões do Copom não estão disponíveis agora.");
+expect((await open({ type: "selic", day: "2020-01-04" }, "none")).text).toContain("As decisões do Copom não estão disponíveis agora.");
+// The note of the type keeps no words whole on that day either, even with a rate to date.
+copom = { decisions: [{ ...decision, meeting_date: "2019-12-11", effective_date: "2019-12-12", in_force_since: "2019-12-12" }], meetingDates: [] };
+expect((await open({ type: "selic", day: "2020-01-04" }, "none")).text).toContain("13,75% desde 12/12/2019");
 // Without the meeting dates the known rate stays, with a warning that it may be outdated.
 copom = { decisions: [decision], meetingDates: null };
 expect((await open({ type: "selic" })).text).toContain("Selic meta: 13,75% desde 17/12/2026, objetivo do Copom para a taxa básica. Não foi possível verificar agora se há uma decisão mais recente.");
@@ -106,6 +127,8 @@ expect(four.text).toContain("0 pontos-base desde 18/11/2026");
 expect(four.text).not.toContain("01/10/2026");
 expect(charts[1].lines.map(({ name }) => name)).toEqual(["Prefixado 2032", "Prefixado 2028", "Prefixado 2029", "Prefixado 2031"]);
 expect(charts[1].legend).toBe(false);
+// Where the lines of compared bonds cross, the last bond added lies over the others.
+expect(charts[1].measures.lastLineOnTop).toBe(true);
 expect(four.html).toMatch(/<button type="button" id="add" aria-disabled="true" data-unavailable="true" aria-describedby="limit">/);
 expect(four.html).not.toMatch(/<table(?![^>]*aria-labelledby)/);
 
@@ -125,14 +148,125 @@ expect(missingType.html).not.toContain('id="bond-sheet"');
 
 const closed = await open({ day: "2026-12-20" });
 expect(closed.text).toContain("Sem cotação em 20/12/2026. Mostramos o dia anterior com dado: 18/12/2026.");
-const early = await open({ day: "2020-01-04" });
+const early = await open({ day: "2020-01-04" }, "none");
 expect(early.text).toContain("Sem dado em 04/01/2020. Os dados começam em 18/11/2026.");
 expect(early.text).toContain("Ir para o primeiro dia");
 expect(early.html).not.toContain('id="title-results"');
 
+/** The address asked for by one click on a control. The page holds its canonical address and the state of its day, inside a component of its own when it has no results. */
+function addressAfter(page, buttonName, Control = DayControl, props = { fieldName: "Dia dos títulos" }) {
+  const outermost = page.props.query ? page : page.type(page.props);
+  const { selection } = outermost.props.children.props;
+  const wrap = (control) => createElement(DayState, { selection, notice: "" }, control);
+  const [address] = addressesAfterClicks(Control, props, [buttonName], { query: outermost.props.query, wrap });
+  return Object.fromEntries(new URLSearchParams(address.split("?")[1]));
+}
+
+// A day that cannot be read keeps the controls, so that the reader can choose another one. So does the day that it is compared with.
+for (const day of ["2026-12-18", "2026-11-18"]) {
+  lost = { ...nothingLost, days: [day] };
+  const broken = await open({ type: "selic", distance: "30" });
+  expect(broken.text).toContain("Tesouro Direto: não foi possível ler as taxas agora.");
+  expect(broken.text).toContain("Tente de novo em alguns minutos, ou escolha outro dia ou outra comparação.");
+  expect(broken.html).toContain('id="day"');
+  expect(broken.html).toContain('value="18/12/2026"');
+  expect(broken.html).toMatch(/aria-pressed="true"[^>]*>Selic</);
+  expect(broken.text).toContain("Selic meta: 13,75% desde 17/12/2026");
+  expect(broken.html).not.toContain('id="title-results"');
+  expect(charts).toHaveLength(0);
+}
+// The next day still has the bonds of the address, without those that the release does not carry.
+lost = { ...nothingLost, days: ["2026-12-17"] };
+const badDay = await open({ day: "2026-12-17", bond: "LTN:2032-01-01", others: "LTN:2028-01-01,LTN:1999-01-01" });
+expect(addressAfter(badDay.page, "Dia seguinte")).toMatchObject({ bond: "LTN:2032-01-01", others: "LTN:2028-01-01" });
+expect(addressAfter(badDay.page, "Dia seguinte")).not.toHaveProperty("day");
+
+// The bonds without quotes can be missing alone, on every type. The page says that they may be, and does not count what it cannot know.
+lost = { ...nothingLost, unquoted: true };
+for (const type of ["prefixado", "selic"]) {
+  const withoutUnquoted = await open({ type });
+  expect(withoutUnquoted.text).toContain("Podem faltar nesta página títulos que o Tesouro vende sem publicar taxa nem preço: não foi possível ler agora as vendas deles.");
+  expect(withoutUnquoted.html).toContain('<h2 id="all-bonds-heading">Todos os títulos do dia</h2>');
+  expect(withoutUnquoted.text).toMatch(/títulos? (prefixados|Selic) com cotação/);
+}
+// One of them that the reader had chosen stays chosen. No other bond takes its place on the page or in the address.
+const unreadChoice = await open({ type: "selic", bond: reserve.key, day: "2026-12-17" });
+expect(unreadChoice.html).toContain('<h2 id="bond-name">Tesouro Reserva 2036</h2><p class="meta">Não foi possível ler agora as vendas deste título. Tente de novo em alguns minutos.</p></section>');
+expect(unreadChoice.html).not.toContain('data-selected="true"');
+expect(unreadChoice.html).not.toContain('class="title-histories"');
+expect(addressAfter(unreadChoice.page, "Dia seguinte").bond).toBe(reserve.key);
+const periods = { field: "period", label: "Período", value: "1A", options: [["5A", "5A"]] };
+expect(addressAfter(unreadChoice.page, "5A", RateOptions, periods)).toMatchObject({ bond: reserve.key, period: "5A" });
+
+/** The controls of the histories and the buttons that take a compared bond out. */
+function expectHistoryControls({ html }, comparedNames) {
+  expect(html).toContain('id="periods"');
+  // Before the cards and outside them in every state, so that a period button in use is not made again.
+  expect(html).toMatch(/<div class="controls" id="history-controls">.*<\/div><div class="title-histories">/);
+  expect(html).toContain('id="add"');
+  expect([...html.matchAll(/aria-label="Tirar ([^"]+)"/g)].map(([, name]) => name)).toEqual(comparedNames);
+}
+const unreadableNote = "não foi possível ler agora a história deste título";
+// A compared bond that cannot be read keeps its card and its button, and the others keep their lines and colours.
+const threeBonds = { bond: "LTN:2032-01-01", others: "LTN:2028-01-01,LTN:2029-01-01" };
+lost = nothingLost;
+await open(threeBonds);
+const [, usualRates] = charts;
+lost = { ...nothingLost, histories: ["LTN:2028-01-01"] };
+const withoutCompared = await open(threeBonds);
+expectHistoryControls(withoutCompared, ["Prefixado 2028", "Prefixado 2029"]);
+expect(withoutCompared.text).toContain(`Prefixado 2028indisponível${unreadableNote}`);
+expect(withoutCompared.text.split(unreadableNote)).toHaveLength(2);
+expect(charts).toHaveLength(3);
+expect(charts[1].lines).toEqual([usualRates.lines[0], usualRates.lines[2]]);
+expect(charts[1].annotations.tooltipLines.map(({ name }) => name)).toEqual(["Prefixado 2032", "Preço de venda", "Prefixado 2029"]);
+
+// Without the history of the chosen bond, the message takes the place of the charts and everything else stays.
+lost = { ...nothingLost, histories: ["LTN:2032-01-01"] };
+const withoutChosen = await open(threeBonds);
+expectHistoryControls(withoutChosen, ["Prefixado 2028", "Prefixado 2029"]);
+expect(withoutChosen.text).toContain("Não foi possível ler agora a história da taxa deste título. Tente de novo em alguns minutos.");
+expect(withoutChosen.text).toContain("Não foi possível ler agora a história do preço deste título. Tente de novo em alguns minutos.");
+expect(withoutChosen.text).not.toContain("sem cotação no período");
+expect(withoutChosen.text).toContain("Todos os títulos do dia · 8");
+expect(charts).toHaveLength(1);
+lost = nothingLost;
+
 const loading = await open({ state: "loading" });
 expect(loading.text).toContain("Carregando os títulos");
 expect(loading.text).not.toMatch(/\d/);
+
+/** The blocks of the page and of its cards in their order, by tag and class. The chart, or the bar in its place, is a plot. What takes no space is left out. */
+function blocksOf(html) {
+  const blocks = [];
+  function list(block) {
+    const id = block.getAttribute("id");
+    if (["notice", "missing-reasons"].includes(id)) return;
+    const classes = (block.getAttribute("class") ?? "").split(" ").filter((name) => name && name !== "loading-content");
+    blocks.push(id === "maturity-plot" || classes.some((name) => name.endsWith("plot")) ? "plot" : [block.tagName, ...classes].join("."));
+  }
+  new HTMLRewriter().on(".curve-screen > :not(.loading-status), #title-results > *, .control > *, .card > *, #bond-sheet > *", { element: list }).transform(html);
+  return blocks;
+}
+const idsOf = (html) => [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
+const notesOf = ({ html }) => [...html.slice(html.indexOf("calculation-columns")).matchAll(/<p>(.*?)<\/p>/g)].map(([, note]) => withoutDigits(note.replace(/<[^>]+>/g, "")));
+
+// A usual day: no bond without a comparison, and the decision in force on the first day drawn is known.
+const usualCopom = copom;
+copom = { ...copom, decisions: [{ ...decision, effective_date: DAYS[0], in_force_since: DAYS[0] }] };
+const usual = await open({ distance: "1" });
+copom = usualCopom;
+expect(blocksOf(usual.html).length).toBeGreaterThan(40);
+expectLoadingHeights(loading.html, charts);
+expect(blocksOf(loading.html)).toEqual(blocksOf(usual.html));
+expect(notesOf(loading)).toHaveLength(5);
+expect(notesOf(loading)).toEqual(notesOf(usual));
+
+// A style that finds a part of the loaded page by its id has to find the same part here.
+const styles = ["reference-rate-pages.css", "reference-bonds-page.css"].map((name) => readFileSync(new URL(`../app/${name}`, import.meta.url), "utf8")).join("");
+const styledIds = idsOf(usual.html).filter((id) => !["notice", "missing-reasons"].includes(id) && new RegExp(`#${id}\\b(?!-)`).test(styles));
+expect(styledIds.length).toBeGreaterThan(10);
+expect(styledIds.filter((id) => !idsOf(loading.html).includes(id))).toEqual([]);
 
 hasNewMarts = false;
 copom = { decisions: [], meetingDates: [] };

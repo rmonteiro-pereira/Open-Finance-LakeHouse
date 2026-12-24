@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { FORECAST_NAMES, type ForecastKind } from "../domain/copom-query";
+import { FORECAST_NAMES } from "../domain/copom-query";
 import type { ComparedMeetingRow, DayMeetingRow, MeetingRow } from "../domain/meetings-table";
 import { shortDateLabel } from "../domain/numbers";
 import { MeetingButton } from "./meeting-button";
-import { RateText } from "./rate-text";
+import { RateText, type TextWriter } from "./rate-text";
 
 /*
  * On a narrow screen the rows of several days are laid out as a grid, and a browser may then stop treating the elements as a table.
@@ -11,7 +11,7 @@ import { RateText } from "./rate-text";
  */
 
 export const DAY_CAPTION = "Taxas em % ao ano. Decisões em pontos percentuais; DI − Focus em pontos-base.";
-const COMPARED_CAPTION = "taxas em % ao ano. Embaixo: mudança até o dia principal, em pontos-base.";
+const COMPARED_CAPTION = "Taxas em % ao ano. Embaixo: mudança até o dia principal, em pontos-base.";
 export const SPLIT_MEDIAN_NOTE = "Entre duas decisões: a mediana do Focus caiu no meio, porque as respostas se dividem.";
 
 function HeaderCell({ className, children }: { className?: string; children: ReactNode }) {
@@ -23,58 +23,81 @@ function HeaderCell({ className, children }: { className?: string; children: Rea
 }
 
 /** The headers of one day. Where there is no room for every column, the small lines say what stands under each number. */
-export function DayHeader() {
+export function DayHeader({ Text = RateText }: { Text?: TextWriter }) {
   return (
     <thead role="rowgroup">
       <tr role="row">
-        <HeaderCell>Reunião</HeaderCell>
-        <HeaderCell className="desktop-cell">Decisão</HeaderCell>
         <HeaderCell>
-          Focus<small className="mobile-cell">menor a maior</small>
+          <Text>Reunião</Text>
         </HeaderCell>
-        <HeaderCell className="desktop-cell">Faixa</HeaderCell>
+        <HeaderCell className="desktop-cell">
+          <Text>Decisão</Text>
+        </HeaderCell>
         <HeaderCell>
-          {FORECAST_NAMES.di}
-          <small className="mobile-cell">diferença</small>
+          <Text>Focus</Text>
+          <small className="mobile-cell">
+            <Text>menor a maior</Text>
+          </small>
         </HeaderCell>
-        <HeaderCell className="desktop-cell">DI − Focus</HeaderCell>
+        <HeaderCell className="desktop-cell">
+          <Text>Faixa</Text>
+        </HeaderCell>
+        <HeaderCell>
+          <Text>{FORECAST_NAMES.di}</Text>
+          <small className="mobile-cell">
+            <Text>diferença</Text>
+          </small>
+        </HeaderCell>
+        <HeaderCell className="desktop-cell">
+          <Text>DI − Focus</Text>
+        </HeaderCell>
       </tr>
     </thead>
   );
 }
 
-function MeetingCell({ row, isChosen }: { row: MeetingRow; isChosen: boolean }) {
+function MeetingCell({ row, isChosen, Text = RateText }: { row: MeetingRow; isChosen: boolean; Text?: TextWriter }) {
   return (
     <td role="rowheader">
       <MeetingButton meeting={row.key} isChosen={isChosen}>
-        {row.name}
-        <small className="mobile-cell">{row.decision}</small>
+        <Text>{row.name}</Text>
+        <small className="mobile-cell">
+          <Text>{row.decision}</Text>
+        </small>
       </MeetingButton>
     </td>
   );
 }
 
-function DayCells({ row }: { row: DayMeetingRow }) {
+/** One meeting on one day. The small lines take the place of the columns that a narrow screen leaves out. */
+export function DayRow({ row, isChosen = false, Text = RateText }: { row: DayMeetingRow; isChosen?: boolean; Text?: TextWriter }) {
   return (
-    <>
+    <tr role="row" data-selected={isChosen || undefined}>
+      <MeetingCell row={row} isChosen={isChosen} Text={Text} />
       <td role="cell" className={row.hasDecision ? "desktop-cell" : "desktop-cell missing-value"}>
-        {row.decision}
+        <Text>{row.decision}</Text>
       </td>
       <td role="cell">
-        {row.median}
-        <small className="mobile-cell">{row.range}</small>
+        <Text>{row.median}</Text>
+        <small className="mobile-cell">
+          <Text>{row.range}</Text>
+        </small>
       </td>
       <td role="cell" className={row.hasRange ? "desktop-cell" : "desktop-cell missing-value"}>
-        {row.range}
+        <Text>{row.range}</Text>
       </td>
       <td role="cell">
-        {row.di}
-        {row.hasDi && <small className="mobile-cell">{row.difference}</small>}
+        <Text>{row.di}</Text>
+        {row.hasDi && (
+          <small className="mobile-cell">
+            <Text>{row.difference}</Text>
+          </small>
+        )}
       </td>
       <td role="cell" className="desktop-cell">
-        {row.difference}
+        <Text>{row.difference}</Text>
       </td>
-    </>
+    </tr>
   );
 }
 
@@ -84,7 +107,9 @@ function DayHeaders({ days }: { days: string[] }) {
       <tr role="row">
         <HeaderCell>Reunião</HeaderCell>
         {days.map((day) => (
-          <HeaderCell key={day}>{shortDateLabel(day)}</HeaderCell>
+          <HeaderCell key={day}>
+            <RateText>{shortDateLabel(day)}</RateText>
+          </HeaderCell>
         ))}
       </tr>
     </thead>
@@ -92,16 +117,11 @@ function DayHeaders({ days }: { days: string[] }) {
 }
 
 /** What the table lists: both forecasts on one day, or one of them on several days. */
-export type MeetingsTableRows = { view: "one"; rows: DayMeetingRow[] } | { view: "many"; kind: ForecastKind; days: string[]; rows: ComparedMeetingRow[] };
+export type MeetingsTableRows = { view: "one"; rows: DayMeetingRow[] } | { view: "many"; days: string[]; rows: ComparedMeetingRow[] };
 
 function TableRows({ table, chosen }: { table: MeetingsTableRows; chosen: string }) {
   if (table.view === "one") {
-    return table.rows.map((row) => (
-      <tr key={row.key} role="row" data-selected={row.key === chosen || undefined}>
-        <MeetingCell row={row} isChosen={row.key === chosen} />
-        <DayCells row={row} />
-      </tr>
-    ));
+    return table.rows.map((row) => <DayRow key={row.key} row={row} isChosen={row.key === chosen} />);
   }
   return table.rows.map((row) => (
     <tr key={row.key} role="row" data-selected={row.key === chosen || undefined}>
@@ -127,13 +147,11 @@ type MeetingsCardProps = {
 /** Every meeting ahead, with what each forecast says of it. */
 export function MeetingsCard({ table, chosen, hasSplitMedian, notes }: MeetingsCardProps) {
   const isMany = table.view === "many";
-  // The headers of several days are only dates, and a narrow screen hides them, so the caption names the forecast.
-  const caption = table.view === "many" ? `${FORECAST_NAMES[table.kind]}: ${COMPARED_CAPTION}` : DAY_CAPTION;
   return (
     <section className="card" id="meeting-card">
       <h2 id="meeting-title">Reunião por reunião</h2>
       <p className="meta" id="meeting-caption">
-        <RateText>{caption}</RateText>
+        <RateText>{isMany ? COMPARED_CAPTION : DAY_CAPTION}</RateText>
       </p>
       <table id="meeting-table" className={isMany ? "grid copom-grid many" : "grid copom-grid"} role="table" aria-labelledby="meeting-title" aria-describedby="meeting-caption">
         {isMany ? <DayHeaders days={table.days} /> : <DayHeader />}

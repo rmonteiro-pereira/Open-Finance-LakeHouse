@@ -83,6 +83,23 @@ chartTest("a click near a dot chooses it, and a click far from every dot chooses
   expect(chosen).toEqual(["2029-01-01", "2027-01-01"]);
 });
 
+chartTest("a click is read at the scale of the drawing, which may shrink with its plot or keep its size", () => {
+  const chosenBy = (shareOfPlace, keepsScale) => {
+    const chosen = [];
+    const plot = newPlot();
+    drawSeriesChart(plot, chartSettings({ title: "Taxas", lines: [{ ...line, dots }], measures: { keepsScale } }), { onChooseDot: (key) => chosen.push(key) });
+    const [svg] = plot.children;
+    const { cx, cy } = svg.querySelectorAll("[data-dot]")[1].attributes;
+    // The page gives the drawing half of its width.
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: svg.attributes.width / 2 });
+    svg.listeners.click({ target: svg, clientX: cx * shareOfPlace, clientY: cy * shareOfPlace });
+    return chosen;
+  };
+  expect(chosenBy(0.5, false)).toEqual(["2029-01-01"]);
+  expect(chosenBy(1, true)).toEqual(["2029-01-01"]);
+  expect(chosenBy(0.5, true)).toEqual([]);
+});
+
 chartTest("the focus stays on the same dot when the chart is drawn again", () => {
   const plot = newPlot();
   draw(plot, "2027-01-01", () => {}).options[2].focus();

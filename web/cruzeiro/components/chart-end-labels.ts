@@ -15,6 +15,12 @@ type Frame = Geometry & { width: number; height: number };
 const LABEL_SIZE = 11;
 /** How far the text reaches below its baseline, as a share of the font size. */
 const TEXT_DESCENT = 0.3;
+/** Browsers round the reach of a font to whole pixels, so a label of 11 px reaches 3 px below its baseline. */
+const LABEL_DESCENT = Math.round(LABEL_SIZE * 0.295);
+/** Names over and under the lines are kept apart with this much room around them, and the drawing ends the same distance after it. */
+const ROOM_AROUND_NAME = 2;
+/** A name moved away from the value axis takes this much for each character, a little more than the font does. */
+const ROOM_PER_CHARACTER = 6.7;
 const COLUMN_SPACE = 8;
 const BOTTOM_SPACE = 6;
 /** In a column above and below, how far the first row of a label is from the height of its line end, and the least distances. */
@@ -22,12 +28,16 @@ const ABOVE_END = 28;
 const BELOW_END = 18;
 const HIGHEST_BASELINE = 44;
 const LEAST_BASELINE_DISTANCE = 36;
+/** The distance from the plot to a name beside it, and the least one from the name to the edge of the drawing. */
+const NAME_OFFSET = 12;
+const EDGE_SPACE = 2;
 const NAMES_GUTTER = 112;
 const PLAIN_GUTTER = 18;
 
 const CLEARANCES: Record<"atEnds" | "aboveBelow" | "chosenDot", Clearance> = {
   atEnds: { text: 6, line: 5, point: 5 },
-  aboveBelow: { text: 4, line: 4, point: 10 },
+  // Counted from a box that already has its own room around it.
+  aboveBelow: { text: 2, line: 2, point: 8 },
   chosenDot: { text: 3, line: 2, point: 9 },
 };
 
@@ -68,7 +78,7 @@ export function endLabelTexts(lines: RenderLine[], annotations: ChartAnnotations
     return { ...observation, rows, width, height: rows.length * rowHeight(placement) };
   });
   const widest = Math.max(0, ...labels.map((label) => label.width));
-  return { labels, gutter: besidePlot(placement) ? Math.max(gutter, widest + 16) : gutter };
+  return { labels, gutter: besidePlot(placement) ? Math.max(gutter, NAME_OFFSET + widest + EDGE_SPACE) : gutter };
 }
 
 function labelledObservations(lines: RenderLine[], { endLabels, chosenDot }: ChartAnnotations) {
@@ -147,6 +157,20 @@ function textBox({ attributes, text = "" }: Shape): Box {
   return { x: starts[attributes["text-anchor"]], y: Number(attributes.y) - size, width, height: size * (1 + TEXT_DESCENT) };
 }
 
+/** The box of a name over or under the lines, with its room. It ends where the letters of the last row do, and not where the next row would start. */
+function roomAround({ rows, width }: AnchoredLabel, { x, y }: Position): Box {
+  const textHeight = LABEL_SIZE + (rows.length - 1) * rowHeight("aboveBelow") + LABEL_DESCENT;
+  return { x: x - ROOM_AROUND_NAME, y: y - ROOM_AROUND_NAME, width: width + 2 * ROOM_AROUND_NAME, height: textHeight + 2 * ROOM_AROUND_NAME };
+}
+
+/** The space of each row of a name over or under the lines. A short value leaves the place beside it free. */
+function rowBoxes({ rows, width }: AnchoredLabel, { x, y }: Position): Box[] {
+  return rows.map((text, index) => {
+    const rowWidth = textWidth(text, LABEL_SIZE);
+    return { x: x + width - rowWidth, y: y + index * rowHeight("aboveBelow"), width: rowWidth, height: LABEL_SIZE + LABEL_DESCENT };
+  });
+}
+
 /** Every place to try for one label, nearest first, already inside the drawing. */
 function placesToTry(placement: keyof typeof CLEARANCES, label: AnchoredLabel, lowest: boolean, frame: Frame): Position[] {
   if (placement === "atEnds") return placesBesideEnd(label, frame);
@@ -163,9 +187,11 @@ function placesBesideEnd({ end, width, height }: AnchoredLabel, frame: Frame): P
   return places.filter(({ y }) => y >= frame.top && y + height <= frame.bottom - BOTTOM_SPACE);
 }
 
-function placesAboveBelow({ end, width, height }: AnchoredLabel, lowest: boolean, frame: Frame): Position[] {
+function placesAboveBelow(label: AnchoredLabel, lowest: boolean, frame: Frame): Position[] {
+  const { end, width, rows } = label;
   // A short line ends near the value axis, so its label must not run over the axis numbers.
-  const x = Math.min(frame.width - 12, Math.max(frame.left + width + 4, end.x - 4)) - width;
+  const roomForName = Math.max(...rows.map((text) => text.length)) * ROOM_PER_CHARACTER;
+  const x = Math.min(frame.width - 12, Math.max(frame.left + roomForName + 4, end.x - 4)) - width;
   const direction = lowest ? 1 : -1;
   const start = end.y + (lowest ? 18 : -28) - LABEL_SIZE;
   const preferred: Position[] = [];
@@ -174,7 +200,10 @@ function placesAboveBelow({ end, width, height }: AnchoredLabel, lowest: boolean
     preferred.push({ x, y: start + direction * distance });
     if (distance) opposite.push({ x, y: start - direction * distance });
   }
-  return [...preferred, ...opposite].filter(({ y }) => y >= 2 && y + height <= frame.height - 2);
+  return [...preferred, ...opposite].filter((place) => {
+    const { y, height } = roomAround(label, place);
+    return y >= ROOM_AROUND_NAME && y + height <= frame.height - ROOM_AROUND_NAME;
+  });
 }
 
 function placesAroundDot({ end, width, height }: AnchoredLabel, frame: Frame): Position[] {
@@ -210,13 +239,14 @@ function freePlaces(placement: keyof typeof CLEARANCES, labels: AnchoredLabel[],
   const chosen: Position[] = [];
   for (const [index, label] of labels.entries()) {
     const places = placesToTry(placement, label, index === labels.length - 1, frame);
-    const boxAt = (place: Position): Box => ({ ...place, width: label.width, height: label.height });
+    const hasOwnRoom = placement === "aboveBelow";
+    const boxAt = (place: Position): Box => (hasOwnRoom ? roomAround(label, place) : { ...place, width: label.width, height: label.height });
     const free = places.find((place) => isClear(boxAt(place), { ...obstacles, texts }, clearance) && (placement !== "chosenDot" || isNearestTo(label.end, boxAt(place), obstacles.points)));
     // A label may cross a line when nothing else is left, because its outline keeps it readable. It never covers another text.
     const place = free ?? places.find((candidate) => !texts.some((other) => boxesTouch(boxAt(candidate), other, clearance.text)));
     if (!place) return stackedPlaces(labels, frame);
     chosen.push(place);
-    texts.push(boxAt(place));
+    texts.push(...(hasOwnRoom ? rowBoxes(label, place) : [boxAt(place)]));
   }
   return placement === "atEnds" ? orderedAtSharedEnds(labels, chosen, clearance) : chosen;
 }
@@ -249,9 +279,12 @@ function drawColumnLink(svg: Shape, { line, end }: AnchoredLabel, { x, y }: Posi
 
 function drawLabelText(svg: Shape, { rows, width }: EndLabel, { x, y }: Position, placement: EndLabelPlacement) {
   const alignsRight = placement === "aboveBelow";
+  // The approved pages move the names of these placements to their place, and write the position of the others on the text.
+  const isMoved = placement !== "aboveBelow" && placement !== "columnAboveBelow";
   rows.forEach((text, index) => {
     const baseline = y + LABEL_SIZE + index * rowHeight(placement);
-    svg.children.push(labelShape(alignsRight ? x + width : x, baseline, text, { anchor: alignsRight ? "end" : "start", size: LABEL_SIZE, strong: true, halo: true }));
+    const label = labelShape(alignsRight ? x + width : x, baseline, text, { anchor: alignsRight ? "end" : "start", size: LABEL_SIZE, strong: true, halo: true });
+    svg.children.push({ ...label, isMoved });
   });
 }
 

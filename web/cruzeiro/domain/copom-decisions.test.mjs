@@ -7,7 +7,8 @@ import {
   parseCopomDecisions,
   selicInForce,
   selicOnDay,
-  selicTargetSentence,
+  selicLevelSentence,
+  selicMeetingSentence,
   TARGET_NOT_PUBLISHED,
 } from "./copom-decisions";
 
@@ -16,7 +17,8 @@ const decisions = parseCopomDecisions([
   { meeting: "R6/2026", meeting_date: new Date("2026-09-16"), effective_date: new Date("2026-09-17"), selic_target: 13.75, previous_target: 14, in_force_since: new Date("2026-09-17") },
   { meeting: "R1/2020", meeting_date: "2020-02-05", effective_date: "2020-02-06", selic_target: 4.25, previous_target: null, in_force_since: null },
 ]);
-const targetOn = (day, copom = { decisions, meetingDates: [] }) => selicTargetSentence(selicOnDay(copom, day));
+const targetOn = (day, copom = { decisions, meetingDates: [] }) => selicLevelSentence(selicOnDay(copom, day));
+const meetingOn = (day, copom = { decisions, meetingDates: [] }) => selicMeetingSentence(selicOnDay(copom, day));
 
 test("the Selic target is dated from the start of its level, not from the last meeting", () => {
   expect(targetOn("2026-12-18")).toBe("Selic meta: 13,75% desde 17/09/2026, objetivo do Copom para a taxa básica.");
@@ -27,6 +29,18 @@ test("a decision does not count on the day of the meeting, before it is in force
   expect(targetOn("2026-09-16")).toBe("Selic meta: 4,25%, objetivo do Copom para a taxa básica.");
   expect(targetOn("2020-02-05")).toBe("Selic meta: sem dado de decisão anterior neste arquivo.");
   expect(targetOn("2026-12-18", { decisions: [], meetingDates: [] })).toBe("Selic meta: sem dado de decisão anterior neste arquivo.");
+});
+
+test("the other sentence names the meeting that decided the rate in force, even when it only kept the level", () => {
+  const sentence = (rate, meeting) => `Selic meta: ${rate}, decidida em ${meeting} (Banco Central). É o objetivo do Copom para a taxa básica.`;
+  expect(meetingOn("2026-12-10")).toBe(sentence("13,75%", "09/12/2026"));
+  // On the day of a meeting the decision before it is still in force.
+  expect(meetingOn("2026-12-09")).toBe(sentence("13,75%", "16/09/2026"));
+  expect(meetingOn("2026-09-16")).toBe(sentence("4,25%", "05/02/2020"));
+  expect(meetingOn("2026-12-18", { decisions, meetingDates: null })).toBe(`${sentence("13,75%", "09/12/2026")} Não foi possível verificar agora se há uma decisão mais recente.`);
+  // Without a known rate both sentences give the same reason.
+  expect(meetingOn("2020-02-05")).toBe("Selic meta: sem dado de decisão anterior neste arquivo.");
+  expect(meetingOn("2026-12-18", { decisions: null, meetingDates: [] })).toBe("Selic meta: sem dado. As decisões do Copom não estão disponíveis agora.");
 });
 
 test("the first meeting held after the last known decision is the one without a rate", () => {

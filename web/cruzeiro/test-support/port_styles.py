@@ -22,14 +22,8 @@ RATE_PAGE_SELECTORS = Path(__file__).parent / "rate-page-style-selectors.json"
 RATE_PAGE_SCOPE = ".curve-screen"
 BONDS_PAGE_SELECTORS = Path(__file__).parent / "bonds-page-style-selectors.json"
 BONDS_PAGE_SCOPE = ".titles-screen"
-# The page has the site's own select, which is a button, where the approved file has the browser's.
-BONDS_PAGE_RENAMED = {
-    ".titles-screen select": ".titles-screen button.select",
-    ".titles-screen #add-bond": ".titles-screen #history-comparison button.select",
-}
 COPOM_PAGE_SELECTORS = Path(__file__).parent / "copom-page-style-selectors.json"
 COPOM_PAGE_SCOPE = ".copom-screen"
-COPOM_PAGE_RENAMED = {".copom-screen select": ".copom-screen button.select"}
 CURVE_PAGE_SELECTORS = Path(__file__).parent / "curve-page-style-selectors.json"
 CURVE_PAGE_SCOPE = ".curve-page"
 # The approved page moves this row with a script on narrow screens. The site has it in both places, so it is a class.
@@ -159,9 +153,7 @@ def scoped_selectors(prelude: str, allowed: set[str]) -> list[str]:
     ]
 
 
-def own_page_selectors(
-    prelude: str, common: set[str], scope: str, renamed: dict[str, str]
-) -> list[str]:
+def own_page_selectors(prelude: str, common: set[str], scope: str) -> list[str]:
     """Keep the selectors with the class of a page, and limit the common ones it needs to that page.
 
     One class takes the place of another, so the approved cascade keeps its result.
@@ -169,7 +161,7 @@ def own_page_selectors(
     kept = []
     for selector in (" ".join(part.split()) for part in prelude.split(",")):
         if scope in selector:
-            kept.append(renamed.get(selector, selector))
+            kept.append(selector)
         elif selector in common and selector.startswith(RATE_PAGE_SCOPE):
             kept.append(selector.replace(RATE_PAGE_SCOPE, scope, 1))
         elif selector in common:
@@ -178,13 +170,13 @@ def own_page_selectors(
 
 
 def bonds_page_selectors(prelude: str, common: set[str]) -> list[str]:
-    """The selectors that the bonds page needs, with the site's own select in the place of the browser's."""
-    return own_page_selectors(prelude, common, BONDS_PAGE_SCOPE, BONDS_PAGE_RENAMED)
+    """The selectors that the bonds page needs."""
+    return own_page_selectors(prelude, common, BONDS_PAGE_SCOPE)
 
 
 def copom_page_selectors(prelude: str, common: set[str]) -> list[str]:
-    """The selectors that the Copom page needs, with the site's own select in the place of the browser's."""
-    return own_page_selectors(prelude, common, COPOM_PAGE_SCOPE, COPOM_PAGE_RENAMED)
+    """The selectors that the Copom page needs."""
+    return own_page_selectors(prelude, common, COPOM_PAGE_SCOPE)
 
 
 def curve_page_selectors(prelude: str, allowed: set[str]) -> list[str]:

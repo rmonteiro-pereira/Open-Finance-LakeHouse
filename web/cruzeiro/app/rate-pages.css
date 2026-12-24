@@ -1,3 +1,6 @@
+.curve-screen {
+  --font-sans: var(--font-sans-with-space);
+}
 /*
  * Loading state of the rate pages. The approved page measures each text in the browser and lays a bar over it.
  * Here the bar is the background of the text itself, so the server can send it with the right size and line breaks.
@@ -9,9 +12,23 @@
   box-decoration-break: clone;
   user-select: none;
 }
+/* A public name or date is drawn in the colour of its bar, so the bar has its exact width and the word is no text of the page. */
+.curve-screen .loading-bar .drawn-word::before {
+  content: attr(data-word);
+}
 .curve-screen .loading-content .loading-bar,
 .curve-screen .loading-content input {
   visibility: visible;
+}
+/* The sample of a line is a bar too. */
+.curve-screen .loading-content .line-swatch {
+  visibility: visible;
+  background: var(--d-grid);
+  border-radius: 3px;
+  animation: loading-pulse 2s ease-in-out infinite;
+}
+.curve-screen .loading-content .line-swatch line {
+  visibility: hidden;
 }
 /* A disabled control is drawn faded, which would also fade its bar. */
 .curve-screen .loading-content button,
@@ -28,15 +45,45 @@
   display: block;
   height: var(--loading-plot-height);
 }
-@media (max-width: 900px) {
+/* The charts change their height in the same windows (`windowKind` in `chart-rendering.ts`). */
+@media (max-width: 1100px) {
+  .curve-screen .loading-plot {
+    height: var(--loading-plot-medium-height);
+  }
+}
+@media (max-width: 599.98px) {
   .curve-screen .loading-plot {
     height: var(--loading-plot-phone-height);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .curve-screen .loading-content input {
+  .curve-screen .loading-content :is(input, .line-swatch) {
     animation: none;
   }
+}
+
+/*
+ * The key of the decisions explains changes, or signs where the changes would touch. A chart says which of them it wrote only once it is drawn.
+ * While it loads, or waits to come near the window, the key shows the text that the chart will need, so that nothing moves while the reader scrolls.
+ * With the eight decisions of a year the changes touch in a plot of less than about 396 px between its axes. Each page names the windows where its chart is that narrow.
+ */
+.curve-screen {
+  --waiting-signs: none;
+  --waiting-changes: inline;
+}
+@media (max-width: 599.98px) {
+  .curve-screen {
+    --waiting-signs: inline;
+    --waiting-changes: none;
+  }
+}
+.curve-screen .loading-plot ~ .decision-key [data-key="signs"],
+.curve-screen .plot:not(:has(svg)) ~ .decision-key [data-key="signs"] {
+  display: var(--waiting-signs);
+}
+.curve-screen .loading-plot ~ .decision-key [data-key="numbers"],
+.curve-screen .plot:not(:has(svg)) ~ .decision-key [data-key="numbers"] {
+  display: var(--waiting-changes);
 }
 
 /* A button that is off but still reachable by keyboard looks like a disabled one. The arrows at the end of the published days do not. */

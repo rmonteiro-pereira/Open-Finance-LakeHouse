@@ -10,6 +10,11 @@ const EXPLANATION =
   "A soma pode diferir de 100%; os preços podem não seguir a ordem das decisões.";
 const KEY = "Barra e valor em negrito: dia escolhido. Traço e valor ao lado: comparação. Decisões em pontos percentuais.";
 
+/** The tick that stands for the earlier day on each bar. */
+export function ChanceKeySample() {
+  return <span className="chance-key" aria-hidden="true" />;
+}
+
 /** The title and the texts above the chances, which are the same while the page loads. */
 export function ChancesFrame({ notes = [], children }: { notes?: ReactNode[]; children: ReactNode }) {
   return (
@@ -31,13 +36,19 @@ function MeetingChances({ card, day, earlierDay }: { card: ChanceCard; day: stri
   const titleId = `chances-${card.meeting.key.replace("/", "-")}`;
   return (
     <section className="chance-card">
-      <h3 id={titleId}>{name}</h3>
+      <h3 id={titleId}>
+        <RateText>{name}</RateText>
+      </h3>
       <table aria-labelledby={titleId}>
         <thead>
           <tr>
             <th scope="col">Decisão</th>
-            <th scope="col">{shortDateLabel(day)}</th>
-            <th scope="col">{earlierDay ? shortDateLabel(earlierDay) : "Antes"}</th>
+            <th scope="col">
+              <RateText>{shortDateLabel(day)}</RateText>
+            </th>
+            <th scope="col">
+              <RateText>{earlierDay ? shortDateLabel(earlierDay) : "Antes"}</RateText>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -90,7 +101,8 @@ export function ChancesCard({ missingReason, meetings, cards, day, earlierDay }:
   }
   const key = (
     <>
-      <span className="chance-key" aria-hidden="true" /> {KEY}
+      <ChanceKeySample />
+      {` ${KEY}`}
     </>
   );
   return (

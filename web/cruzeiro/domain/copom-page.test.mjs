@@ -274,12 +274,12 @@ test("the history has only the surveys already published, each on its own day", 
 
 test("the note of the history says why the DI is missing", () => {
   expect(meetingHistoryNote(NEXT, "29/01/2031", { focus: false, b3: false })).toBe(
-    "29/01/2031. Faixa: menor e maior resposta do Focus. DI começa no primeiro pregão disponível; dias sem liquidez deixam espaços.",
+    "29/01/2031. Faixa: menor e maior resposta do Focus. A estimativa pelo DI começa quando a data da reunião é anunciada; dias sem liquidez deixam espaços.",
   );
   expect(meetingHistoryNote({ key: "R1/2032", date: null }, "1ª de 2032", { focus: false, b3: false })).toContain("o calendário de reuniões de 2032 não foi divulgado");
   expect(meetingHistoryNote(NEXT, "29/01/2031", { focus: false, b3: true })).toContain("O DI futuro da B3 não está disponível agora.");
   const withoutFocus = meetingHistoryNote(NEXT, "29/01/2031", { focus: true, b3: false });
-  expect(withoutFocus).toContain("O Focus não está disponível agora. DI começa");
+  expect(withoutFocus).toContain("O Focus não está disponível agora. A estimativa pelo DI começa");
   expect(withoutFocus).not.toContain("resposta do Focus");
 });
 

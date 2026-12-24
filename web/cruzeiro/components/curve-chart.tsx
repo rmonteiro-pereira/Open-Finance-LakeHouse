@@ -23,7 +23,9 @@ export type DrawnCurve = {
 
 const KEY_SEPARATOR = "|";
 const DATE_AXIS = curveDateAxis(60);
-const PHONE_MEASURES = { height: 370 };
+/** The heights of the main chart, on a phone and in every other window. */
+export const MAIN_PLOT_HEIGHTS = { usual: 460, phone: 370 };
+const PHONE_MEASURES = { height: MAIN_PLOT_HEIGHTS.phone };
 const LEFT_MARGIN = 52;
 /** Names in a column stand right of the plot. Names over and under the lines need no room there. */
 const COLUMN_MARGIN = 88;
@@ -36,7 +38,7 @@ function dotKey(lineKey: string, pointKey: string): string {
 /** The measures of the main chart, which the bars under it share to keep each bar under its date. */
 export function mainChartMeasures(namesInColumn: boolean): ChartMeasures {
   const margins = { top: 50, right: namesInColumn ? COLUMN_MARGIN : PLAIN_MARGIN, bottom: 75, left: LEFT_MARGIN };
-  return { ...curveChartMeasures(460, margins), lastLineOnTop: true };
+  return { ...curveChartMeasures(MAIN_PLOT_HEIGHTS.usual, margins), lastLineOnTop: true };
 }
 const MEASURES = { columnAboveBelow: mainChartMeasures(true), aboveBelow: mainChartMeasures(false) };
 

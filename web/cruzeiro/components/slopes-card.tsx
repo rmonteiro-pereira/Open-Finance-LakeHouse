@@ -1,18 +1,13 @@
 import { isInverted, missingSlopeReasons, SLOPE_NAMES, SLOPES, slopeOn, type SlopeColumn, type SlopeName } from "../domain/curve-slope";
 import { shortDateLabel, signedPoints } from "../domain/numbers";
-import { RateText } from "./rate-text";
+import { CurveText } from "./rate-text";
 import { SlopeChoice } from "./slope-choice";
 
 function SlopeCell({ slope }: { slope: number | null }) {
   return (
     <td role="cell">
-      {slope === null ? "sem dado" : signedPoints(slope)}
-      {isInverted(slope) && (
-        <>
-          {" "}
-          <span className="inverted">invertida</span>
-        </>
-      )}
+      {slope === null ? "sem dado" : `${signedPoints(slope)}${isInverted(slope) ? " " : ""}`}
+      {isInverted(slope) && <span className="inverted">invertida</span>}
     </td>
   );
 }
@@ -38,7 +33,7 @@ export function SlopesCard({ chosen, day, columns, firstDay }: SlopesCardProps) 
             <tr role="row">
               {headers.map((header) => (
                 <th key={header} scope="col" role="columnheader">
-                  <RateText>{header}</RateText>
+                  <CurveText>{header}</CurveText>
                 </th>
               ))}
             </tr>
@@ -58,11 +53,11 @@ export function SlopesCard({ chosen, day, columns, firstDay }: SlopesCardProps) 
           </tbody>
         </table>
         <p className="meta">
-          <RateText>Valores em pontos-base. Escolha um trecho para acompanhar sua história.</RateText>
+          <CurveText>Valores em pontos-base. Escolha um trecho para acompanhar sua história.</CurveText>
         </p>
         {missingSlopeReasons(columns, firstDay).map((reason) => (
           <p className="meta" key={reason}>
-            <RateText>{reason}</RateText>
+            <CurveText>{reason}</CurveText>
           </p>
         ))}
       </div>

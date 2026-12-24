@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useLayoutEffect, useMemo, useState, useTransition, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { queryHref, type ParsedQuery, type Query } from "../domain/query";
 import type { RatePageQuery } from "../domain/rate-page-query";
 import { trackRequestedQuery, type RequestedQuery } from "../domain/requested-query";
@@ -9,7 +9,9 @@ import { Tabs } from "@base-ui/react/tabs";
 import { Choice } from "./choice";
 
 /** The query the controls build on, and how they start a navigation so that its end can be noticed. */
-export const UrlContext = createContext<{ requested: RequestedQuery; startNavigation: (navigate: () => void) => void } | null>(null);
+export const UrlContext = createContext<{ requested: RequestedQuery; startNavigation: (navigate: () => void, asked: Query) => void } | null>(null);
+/** The last query asked for while the server answers it, and null when no navigation is waiting. */
+export const AskedQuery = createContext<Query | null>(null);
 const NavigationPending = createContext(false);
 const periodNames: Record<string, string> = {
   "6M": "Últimos 6 meses",
@@ -20,7 +22,12 @@ const periodNames: Record<string, string> = {
 /** Share canonical server-parsed URL values with every interactive control. */
 export function UrlState({ query, children }: { query: ParsedQuery | RatePageQuery; children: ReactNode }) {
   const [requested] = useState(() => trackRequestedQuery(query));
-  const [isPending, startNavigation] = useTransition();
+  const [asked, setAsked] = useState<Query | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const startNavigation = useCallback((navigate: () => void, query: Query) => {
+    setAsked(query);
+    startTransition(navigate);
+  }, []);
   const value = useMemo(() => ({ requested, startNavigation }), [requested, startNavigation]);
   // The query on screen counts only once every navigation has ended, because an earlier answer can arrive while a later one is pending.
   // The end is noticed by itself too: a navigation may finish on the query it started from. The back button changes the query with nothing pending.
@@ -29,7 +36,9 @@ export function UrlState({ query, children }: { query: ParsedQuery | RatePageQue
   }, [isPending, query, requested]);
   return (
     <UrlContext.Provider value={value}>
-      <NavigationPending.Provider value={isPending}>{children}</NavigationPending.Provider>
+      <NavigationPending.Provider value={isPending}>
+        <AskedQuery.Provider value={isPending ? asked : null}>{children}</AskedQuery.Provider>
+      </NavigationPending.Provider>
     </UrlContext.Provider>
   );
 }
@@ -50,9 +59,10 @@ export function useUrlField() {
     if (value === null) return;
     const updates: Record<string, string> = { ...Object.fromEntries(cleared.map((name) => [name, ""])), [field]: value };
     if (!["page", "tab", "period", "comparison", "second", "selected", "marked", "columns", "highlight"].includes(field)) updates.page = "";
-    const href = queryHref(pathname, requested.request(updates), {});
+    const asked = requested.request(updates);
+    const href = queryHref(pathname, asked, {});
     const navigate = () => router.push(href, { scroll: false });
-    if (state) state.startNavigation(navigate);
+    if (state) state.startNavigation(navigate, asked);
     else navigate();
   };
 }

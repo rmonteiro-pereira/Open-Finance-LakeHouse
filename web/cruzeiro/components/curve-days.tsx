@@ -15,6 +15,7 @@ import { RateOptions } from "./rate-options";
 import { useCurveChoice } from "./use-curve-choice";
 
 const BAR_MEASURES = mainChartMeasures(true);
+const CURVE_OPTIONS = CURVE_NAMES.map((name) => [name, CURVE_LABELS[name]] as const);
 
 /** One curve on several days. */
 export type CurveOnDays = {
@@ -40,13 +41,12 @@ export function CurveDays({ curve, chosenKey, lines, distances, pinned, missing,
     () => lines.map(({ day, points }, place): DrawnCurve => ({ curve, key: day, name: dateLabel(day), endName: shortDateLabel(day), style: dayLineStyle(place), points })),
     [curve, lines],
   );
-  const curveOptions = CURVE_NAMES.map((name) => [curveAddress(name, chosenKey), CURVE_LABELS[name]] as const);
   return (
     <CurveCardChart
       title={`${CURVE_LABELS[curve]} em várias datas`}
       toolbar={
         <>
-          <RateOptions id="curve-controls" field="curve" label="Curva" value={curveAddress(curve, chosenKey)} options={curveOptions} />
+          <RateOptions id="curve-controls" field="curve" label="Curva" value={curve} options={CURVE_OPTIONS} addressOf={(name) => curveAddress(name, chosenKey)} />
           <PinDayButton day={days[0]} pinned={pinned} comparedCount={days.length} />
           {days.length >= MAX_COMPARED_DAYS && <LineLimitNote id="line-limit" counting="lines" />}
         </>

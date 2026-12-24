@@ -7,6 +7,7 @@ import { dailyPoints, hasValues } from "../domain/rate-history";
 import { Chart } from "./chart";
 import type { ChartAnnotations, ChartLine, ChartMeasures } from "./chart-settings";
 import { COPOM_DATE_AXIS } from "./copom-chart-measures";
+import { LineLegend } from "./line-legend";
 import { LineSwatch } from "./line-swatch";
 import { rateChartMeasures } from "./rate-chart-measures";
 import { MAIN_LINE_WIDTH, rateLineStyle } from "./rate-line-styles";
@@ -22,6 +23,8 @@ const GROUPS = [
   { key: "keep", name: "Manter", style: rateLineStyle(1, MAIN_LINE_WIDTH) },
   { key: "hike", name: "Subir", style: rateLineStyle(2, MAIN_LINE_WIDTH) },
 ] as const;
+
+export const CHANCE_LEGEND = GROUPS.map(({ name, style }) => ({ name, sample: <LineSwatch {...style.swatch} /> }));
 
 const MEASURES: ChartMeasures = { ...rateChartMeasures(CHANCE_PLOT_HEIGHT, { top: 24, right: 112, bottom: 42, left: 54 }), scaleValues: [0, 100], lastLineOnTop: true };
 const PHONE_MEASURES = { margins: { right: 94 } };
@@ -69,12 +72,7 @@ export function ChanceHistoryCard({ chosen, meetings, history, missingReason }: 
       </div>
       <p className="meta">{CHANCE_HISTORY_NOTE}</p>
       <div className="legend">
-        {GROUPS.map(({ key, name, style }) => (
-          <span key={key}>
-            <LineSwatch {...style.swatch} />
-            {name}
-          </span>
-        ))}
+        <LineLegend entries={CHANCE_LEGEND} />
       </div>
       {isDrawn ? <ChanceChart history={history} /> : <div className="plot">{missingReason ?? "sem dado: não há valores desta reunião no período escolhido."}</div>}
     </section>

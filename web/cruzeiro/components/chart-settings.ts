@@ -128,7 +128,7 @@ export type ChartAnnotations = {
   endLabels?: EndLabelSettings;
   /** A dashed vertical line at one day, with its text above the plot. It is under the lines unless `overLines` is set. */
   dayMark?: { date: string; text: string; overLines?: boolean };
-  /** Paint the area between zero and the first line where the line is negative. */
+  /** Paint the area between zero and the first line where the line is below zero. It is for a line in basis points, and counts whole points as the texts do. */
   shadeBelowZero?: boolean;
   /** Least distance in pixels between dots, for dots that share a date or nearly do. */
   dotSpacing?: number;
@@ -197,6 +197,15 @@ export type ChartMeasures = {
   margins?: ChartMargins;
   /** Where the line under the pointer starts. */
   pointerTop?: number;
+  /** Keep the tooltip at the top of the drawing and beside the line under the pointer, clear of the texts under the plot. The style sheet places it without this. */
+  tooltipAtTop?: boolean;
+  /** Draw the line under the pointer first, so that the curves and the dots lie over it. It covers them without this. */
+  pointerLineUnder?: boolean;
+  /**
+   * Keep one unit of the drawing as one pixel. Without this the drawing shrinks with its plot, and a plot of 626.5 px,
+   * whose drawing is 627 px wide, would show everything at its right end half a pixel too far to the left.
+   */
+  keepsScale?: boolean;
   scale?: ValueScale;
   /** Values the scale has to reach besides those of the lines. */
   scaleValues?: number[];

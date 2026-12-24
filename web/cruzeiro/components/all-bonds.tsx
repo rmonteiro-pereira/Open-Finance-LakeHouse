@@ -18,7 +18,7 @@ function BondRow({ bond, isChosen }: { bond: ListedBond; isChosen: boolean }) {
       <td role="rowheader">
         <Link prefetch={false} href={treasuryBondPath(bond.key)}>
           <span>{bond.name}</span>
-          {bond.code && <span className="bond-code"> · {bond.code}</span>}
+          {bond.code && <span className="bond-code">{` · ${bond.code}`}</span>}
         </Link>
         <small>
           <RateText>{dateLabel(bond.maturity)}</RateText>
@@ -76,13 +76,14 @@ function BondGroupTable({ group, chosenKey }: { group: BondGroup; chosenKey?: st
 
 /**
  * Every bond of the day, by type, including those that the Treasury sells without a quote.
+ * `count` is left out when some bonds may be missing.
  * It is a browser component because its values are several times smaller than its rows written out in the page data.
  */
-export function AllBonds({ columns, count, chosenKey }: { columns: BondGroup[][]; count: number; chosenKey?: string }) {
+export function AllBonds({ columns, count, chosenKey }: { columns: BondGroup[][]; count?: number; chosenKey?: string }) {
   const unquoted = columns.flatMap((groups) => groups.flatMap(({ bonds }) => bonds.filter((bond) => !bond.isQuoted)));
   return (
     <section className="card">
-      <h2 id="all-bonds-heading">Todos os títulos do dia · {count}</h2>
+      <h2 id="all-bonds-heading">{count === undefined ? "Todos os títulos do dia" : `Todos os títulos do dia · ${count}`}</h2>
       <p className="meta">O nome abre a página do título.</p>
       <div id="all-bonds">
         {columns.map((groups, index) => (
@@ -95,7 +96,7 @@ export function AllBonds({ columns, count, chosenKey }: { columns: BondGroup[][]
       </div>
       {unquoted.map((bond) => (
         <p className="meta" key={bond.key}>
-          {bond.name}: o Tesouro publica as vendas, mas não a taxa nem o preço.
+          {`${bond.name}: o Tesouro publica as vendas, mas não a taxa nem o preço.`}
         </p>
       ))}
     </section>

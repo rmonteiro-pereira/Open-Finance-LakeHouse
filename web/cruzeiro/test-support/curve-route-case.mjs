@@ -1,6 +1,7 @@
 import { expect, mock } from "bun:test";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { expectLoadingHeights } from "./loading-heights.mjs";
+import { htmlWithWholeTexts } from "./whole-texts.mjs";
 
 mock.module("next/cache", () => ({ cacheLife() {} }));
 mock.module("next/navigation", () => ({ usePathname: () => "/renda-fixa/curva", useRouter: () => ({ push() {} }) }));
@@ -9,13 +10,19 @@ const bars = [];
 mock.module("../components/chart", () => ({
   Chart(props) {
     charts.push(props);
+    // The names under the plot and the marks of the Copom stay free while a value is read.
+    expect(props.measures.tooltipAtTop).toBe(true);
+    // The curves and the dots lie over the line under the pointer.
+    expect(props.measures.pointerLineUnder).toBe(true);
+    // A plot whose width is not a whole number of pixels does not shrink the drawing.
+    expect(props.measures.keepsScale).toBe(true);
     return createElement("div", { className: "plot" });
   },
   ChangeBars(props) {
     bars.push(props);
     return createElement("div", { className: "plot" });
   },
-  DecisionKey: ({ children }) => createElement("p", { className: "decision-key" }, children),
+  DecisionKey: ({ sample, opening }) => createElement("p", { className: "decision-key" }, sample, opening),
 }));
 
 const DAYS = ["2026-11-18", "2026-12-11", "2026-12-17", "2026-12-18"];
@@ -97,7 +104,7 @@ async function resolved(node) {
 async function open(query = {}) {
   charts.length = 0;
   bars.length = 0;
-  const html = renderToStaticMarkup(await resolved(await route({ searchParams: Promise.resolve(query) })));
+  const html = htmlWithWholeTexts(await resolved(await route({ searchParams: Promise.resolve(query) })), "alone");
   // Every state names its source, because the footer credits the one that the page names.
   expect(html).toMatch(/class="curve-screen curve-page" data-source="(di|tesouro)" aria-busy="(true|false)"/);
   return { html, text: html.replace(/<[^>]+>/g, "") };
@@ -138,7 +145,7 @@ expect(chartNamed("Inclinação por dia").annotations.decisions.marks.map(({ dat
 expect(opening.text).toContain("Há 1 ano: os dados desta fonte começam em 18/11/2026.");
 expect(opening.text).toContain("18/12/2026: sem dado para 10 menos 5 anos;");
 expect(opening.text).toContain("curva invertida. ");
-expect(opening.text).toContain("Selic meta: 13,75% desde 10/12/2026, objetivo do Copom");
+expect(opening.text).toContain("Selic meta: 13,75%, decidida em 09/12/2026 (Banco Central). É o objetivo do Copom para a taxa básica.");
 expect(chartNamed("Juros a termo").lines.map(({ key }) => key)).toEqual(["chosen", "earlier", "target"]);
 expect(opening.text).toContain("até 18/12/2026. A Selic meta vem das decisões do Banco Central");
 
@@ -191,7 +198,7 @@ const loading = await open({ state: "loading" });
 expect(loading.text).toContain("Carregando as taxas");
 expect(loading.text).toContain("Taxas por prazo");
 expect(loading.text).not.toMatch(/\d/);
-expect(idsOf(loading.html).filter((id) => id.startsWith("day"))).toEqual(["day", "day-under-chart"]);
+expect(idsOf(loading.html).filter((id) => id.startsWith("day"))).toEqual(["day", "day-under-chart", "day-under-chart-last"]);
 expectUniqueIds(loading.html);
 
 // The meeting of 9 December was held and its rate is not published yet, so the old one is not drawn as the Selic in force.
@@ -213,7 +220,9 @@ expect(chartNamed("Inclinação por dia").annotations.decisions.marks).toEqual([
 // Without the meeting dates the known rate stays, on the chart too, with a warning that it may be outdated.
 copom = { decisions, meetingDates: null };
 const unchecked = await open();
-expect(unchecked.text).toContain("Selic meta: 13,75% desde 10/12/2026, objetivo do Copom para a taxa básica. Não foi possível verificar agora se há uma decisão mais recente.");
+expect(unchecked.text).toContain(
+  "Selic meta: 13,75%, decidida em 09/12/2026 (Banco Central). É o objetivo do Copom para a taxa básica. Não foi possível verificar agora se há uma decisão mais recente.",
+);
 expect(chartNamed("Juros a termo").lines.map(({ key }) => key)).toContain("target");
 expect((await open({ day: "2026-11-18" })).text).not.toContain("Não foi possível verificar agora se há uma decisão mais recente.");
 
@@ -258,6 +267,25 @@ expect(futures.text).toContain("a tela usa contratos de juro real (DAP) com mais
 expect(chartNamed("Taxas por vencimento").lines[0].dots[1].details).toEqual(["Prefixada: 21,00% · 34.567 contratos"]);
 expect(chartNamed("Taxas por vencimento").lines[2].dots[0].details).toEqual(["Inflação implícita: 11,00%"]);
 expect(chartNamed("Taxa do vencimento por dia").annotations.tooltipLines[0].noteAt("2026-12-18")).toBe(" · 34.567 contratos");
+
+/** The blocks of the results in their order, by tag, id and class. The bar of a chart stands for its plot. */
+function blocksOf(html) {
+  const blocks = [];
+  function list(block) {
+    const id = block.getAttribute("id") ?? "";
+    const classes = (block.getAttribute("class") ?? "").split(" ").filter((name) => name && name !== "loading-content");
+    const hasStyledId = block.tagName === "div" && id;
+    blocks.push(classes.some((name) => name === "plot" || name === "loading-plot") ? "plot" : [block.tagName, hasStyledId ? `#${id}` : "", ...classes.map((name) => `.${name}`)].join(""));
+  }
+  new HTMLRewriter().on("#results > *, #results > * > .card, #results .card > *", { element: list }).transform(html);
+  return blocks;
+}
+// The decisions are known again, so the chart of the slope has its usual key.
+copom = { decisions, meetingDates: ["2026-12-09", "2027-01-27"] };
+const usual = blocksOf((await open()).html);
+expectLoadingHeights(loading.html, charts);
+expect(usual.length).toBeGreaterThan(40);
+expect(blocksOf(loading.html)).toEqual(usual);
 
 // The page of the Tesouro, which credits only the Tesouro, has no number of a contract, even when the release has them.
 const withoutTreasury = releases.tesouro;

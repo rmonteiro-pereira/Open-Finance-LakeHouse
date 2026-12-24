@@ -49,13 +49,13 @@ function biggestChangeSentence(moves: Move[]): string {
   return ` A maior ${direction} foi no ${names}: ${[...rates].join("; ")}, ${size}.`;
 }
 
-/** The first sentence of the page: what changed in the bonds of one type. */
-export function openingSentence(type: BondType, bonds: BondChange[], distance: ComparisonDistance): string {
+/** The first sentence of the page: what changed in the bonds of one type. It says that it counts only those with quotes when there are others, or may be. */
+export function openingSentence(type: BondType, bonds: BondChange[], distance: ComparisonDistance, hasUnreadBonds = false): string {
   const moves = bonds.filter((bond): bond is Move => bond.change !== null);
   if (!moves.length) return `Sem dado para comparar os títulos ${BOND_TYPE_NAMES[type]} neste intervalo.`;
   const interval = COMPARISON_DISTANCES.find(([days]) => days === distance)![1];
   const typeName = type === "prefixado" ? "prefixados" : BOND_TYPE_NAMES[type];
-  const typeWords = typeName + (bonds.some((bond) => !bond.isQuoted) ? " com cotação" : "");
+  const typeWords = typeName + (hasUnreadBonds || bonds.some((bond) => !bond.isQuoted) ? " com cotação" : "");
   if (bonds.length > 1) return directionSentence(moves, interval, typeWords) + biggestChangeSentence(moves);
   const [{ change, earlierRate, rate }] = moves;
   const verb = directionWord(change, { fall: "caiu", rise: "subiu", none: "ficou igual" });

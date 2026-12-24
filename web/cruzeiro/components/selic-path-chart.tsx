@@ -6,6 +6,7 @@ import { dateLabel, shortDateLabel, type Point } from "../domain/numbers";
 import { TODAY, type DayPath, type ManyPaths, type PathPlace } from "../domain/selic-path";
 import { Chart } from "./chart";
 import type { ChartAnnotations, ChartLine, ChartMeasures, EndLabelSettings, NamedPositions } from "./chart-settings";
+import { RATE_CHART_READING } from "./rate-chart-measures";
 import { MAIN_LINE_WIDTH, rateLineStyle, type LineStyle } from "./rate-line-styles";
 import { SELIC_LINE_STYLES } from "./selic-line-styles";
 
@@ -14,7 +15,7 @@ export const PATH_PARTS = ["decided", "focus", "band", "di"] as const;
 export type PathPart = (typeof PATH_PARTS)[number];
 
 /** The height where the cards of the row stand one above the other. */
-const STACKED_HEIGHT = 440;
+export const STACKED_PATH_PLOT = 440;
 /** The DI covers few meetings, so its comparison between days needs less height. */
 const COMPARED_DI_HEIGHT = 380;
 const PHONE_MEASURES = { margins: { right: 96 } };
@@ -24,6 +25,7 @@ function pathMeasures(height: number, stackedHeight: number): ChartMeasures {
     height,
     mediumHeight: stackedHeight,
     margins: { top: 30, right: 120, bottom: 66, left: 42 },
+    ...RATE_CHART_READING,
     scale: "halfPoint",
     gridColor: "var(--d-border)",
     valueText: { size: 10, gap: 7 },
@@ -48,7 +50,7 @@ type PathChartProps = {
   onChooseMeeting: (key: string) => void;
 };
 
-function PathChart({ lines, places, annotations, height, stackedHeight = STACKED_HEIGHT, onChooseMeeting }: PathChartProps) {
+function PathChart({ lines, places, annotations, height, stackedHeight = STACKED_PATH_PLOT, onChooseMeeting }: PathChartProps) {
   const measures = useMemo(() => pathMeasures(height, stackedHeight), [height, stackedHeight]);
   const phoneMeasures = useMemo(() => ({ ...PHONE_MEASURES, height: stackedHeight }), [stackedHeight]);
   const axis = useMemo(() => meetingAxis(places), [places]);
@@ -114,5 +116,5 @@ export function ManyPathsChart({ paths, kind, chosenMeeting, height, onChooseMee
     return { lines, places: [{ key: TODAY }, ...paths.meetingPlaces], annotations };
   }, [paths, kind, chosenMeeting]);
   const isDi = kind === "di";
-  return <PathChart {...drawing} height={isDi ? COMPARED_DI_HEIGHT : height} stackedHeight={isDi ? COMPARED_DI_HEIGHT : STACKED_HEIGHT} onChooseMeeting={onChooseMeeting} />;
+  return <PathChart {...drawing} height={isDi ? COMPARED_DI_HEIGHT : height} stackedHeight={isDi ? COMPARED_DI_HEIGHT : STACKED_PATH_PLOT} onChooseMeeting={onChooseMeeting} />;
 }

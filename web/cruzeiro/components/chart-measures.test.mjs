@@ -95,7 +95,8 @@ test("a value exactly on a step ends the axis there", () => {
 });
 
 test("a half-point scale leaves room around the values and widens its steps for distant ones", () => {
-  const scaleOf = (values) => valueTexts(drawingOf(chart({ lines: [{ ...line, points: values.map((value, index) => [`2025-01-0${index + 1}`, value]) }], measures: { ...measures, scale: "halfPoint" } })));
+  const scaleOf = (values) =>
+    valueTexts(drawingOf(chart({ lines: [{ ...line, points: values.map((value, index) => [`2025-01-0${index + 1}`, value]) }], measures: { ...measures, scale: "halfPoint" } })));
   expect(scaleOf([14.25, 15])).toEqual(["14,0%", "14,5%", "15,0%", "15,5%"]);
   expect(scaleOf([10.5, 15])).toEqual(["10%", "11%", "12%", "13%", "14%", "15%", "16%"]);
 });
@@ -202,7 +203,12 @@ test("a chart without a medium height is the same in a medium and in a wide wind
     const { lines, options } = seriesChartInput(chartSettings(props), kind);
     return JSON.stringify(lineDrawing(841, lines, options));
   };
-  const charts = [chart(), chart({ measures: undefined, annotations: undefined, dateAxis: undefined }), { title: "Histórico inventado", lines: [line] }, { title: "Pequeno", lines: [line], compact: true }];
+  const charts = [
+    chart(),
+    chart({ measures: undefined, annotations: undefined, dateAxis: undefined }),
+    { title: "Histórico inventado", lines: [line] },
+    { title: "Pequeno", lines: [line], compact: true },
+  ];
   charts.forEach((props) => expect(drawn("medium", props)).toBe(drawn("wide", props)));
   expect(firstSeriesDrawing(chart(), 841)).not.toContain("data-medium-height");
   expect(firstSeriesDrawing(chart({ measures: { ...measures, mediumHeight: 350 } }), 841)).toContain('<div class="first-drawing" data-medium-height>');
@@ -217,4 +223,11 @@ test("a phone window has its own measures, in the browser and in the server's fi
   const [phoneVersion, wideVersion] = html.split("data-size=").slice(1);
   expect(phoneVersion).toContain('height="370"');
   expect(wideVersion).toContain('height="300"');
+});
+
+test("a drawing that keeps its scale has no box to shrink with, and every other one still has it", () => {
+  const scaled = drawingOf(chart(), 627).svg.attributes;
+  const kept = drawingOf(chart({ measures: { ...measures, keepsScale: true } }), 627).svg.attributes;
+  expect(scaled.viewBox).toBe("0 0 627 300");
+  expect(kept).toEqual({ width: 627, height: 300, role: "img", "aria-label": "Taxa inventada" });
 });

@@ -3,6 +3,7 @@
 import { useCallback, useId, useState, type CSSProperties, type ReactNode } from "react";
 import { ChartPlot, useVisiblePlot } from "./chart-plot";
 import { CHANGE_BARS_HEIGHT, chartSettings, isHistoryChart, lineColor, windowMeasures, type ChangeBarsSettings, type ChartInteractions, type ChartLine, type SeriesChartProps } from "./chart-settings";
+import { RateText, type TextWriter } from "./rate-text";
 import { shiftMonths, type Point } from "../domain/numbers";
 
 /** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
@@ -157,15 +158,30 @@ export function Chart({ firstDrawing, onChooseDot, onPointDot, onChoosePosition,
   );
 }
 
+type DecisionKeyProps = {
+  /** The sample of something else that the chart marks. */
+  sample?: ReactNode;
+  /** What the sample means, which comes before the text of the decisions. */
+  opening?: string;
+  /** Keeps the words of the page whole. */
+  Text?: TextWriter;
+};
+
 /**
  * Explains the decisions marked under a chart. It has one text for changes and one for signs, and the style sheet shows the one that the drawing uses.
- * It has to come right after the chart. Its children come first, for what else the chart marks.
+ * It has to come right after the chart.
  */
-export function DecisionKey({ children }: { children?: ReactNode }) {
+export function DecisionKey({ sample, opening = "", Text = RateText }: DecisionKeyProps) {
+  const start = `${opening}Marcas no pé: Copom.`;
   return (
     <p className="meta decision-key">
-      {children}Marcas no pé: Copom. <span data-key="signs">▲ subiu, ▼ caiu, – manteve. A mudança em pontos-base aparece ao apontar a data.</span>
-      <span data-key="numbers">Mudança da Selic em pontos-base.</span>
+      {sample}
+      <span data-key="signs">
+        <Text>{`${start} ▲ subiu, ▼ caiu, – manteve. A mudança em pontos-base aparece ao apontar a data.`}</Text>
+      </span>
+      <span data-key="numbers">
+        <Text>{`${start} Mudança da Selic em pontos-base.`}</Text>
+      </span>
     </p>
   );
 }
@@ -182,16 +198,15 @@ export function ChangeBars({ changes, dateDomain, measures, phoneMeasures, title
 
 /**
  * The chance of one decision as a bar from 0 to 100, with a tick at an earlier chance.
- * It is hidden from assistive technology: write both numbers beside it.
+ * It is hidden from assistive technology: write both numbers beside it. Its parts are boxes, whose edges a browser puts on whole pixels, and its style belongs to the Copom page.
  */
 export function ChanceBar({ chance, earlier = null }: { chance: number | null; earlier?: number | null }) {
   const share = (value: number) => `${Math.max(0, Math.min(100, value))}%`;
   return (
-    <svg width="100%" height={10} aria-hidden="true" style={{ display: "block", marginTop: 3, overflow: "visible" }}>
-      <rect width="100%" height={10} fill="var(--d-elev)" />
-      {chance !== null && <rect width={share(chance)} height={10} fill="var(--d-c3)" />}
-      {earlier !== null && <rect x={share(earlier)} y={-3} width={2} height={16} fill="var(--d-text)" />}
-    </svg>
+    <span className="chance-bar" aria-hidden="true">
+      <i style={{ width: share(chance ?? 0) }} />
+      {earlier !== null && <em style={{ left: share(earlier) }} />}
+    </span>
   );
 }
 
