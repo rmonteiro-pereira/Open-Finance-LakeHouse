@@ -87,7 +87,6 @@ calendars:
       - { date: 2026-11-04 }
       - { date: 2026-12-09 }
   - year: 2027
-    # The announcement date comes from press reports: the notice itself has not been read yet. It should be at
     # https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?numero=45452&tipo=Comunicado
     published: 2026-06-23
     notice: "Comunicado 45.452"
