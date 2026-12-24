@@ -14,6 +14,8 @@ export type SeriesCard = {
   value: string;
   valueNote: string;
   date: string;
+  /** When a series on a planned pause returns; absent for every other card. */
+  returnNote?: string | null;
   change: string;
   changeValue: number | null;
   /** What the change measures, shown under it on narrow screens. */
@@ -45,6 +47,7 @@ export function seriesCard(row: CatalogRow): SeriesCard {
     value: index ? show(row, row.latest[1]).replace(" índice", "") : show(row, row.latest[1]),
     valueNote: index ? "índice" : row.unit === "percent_per_year" ? "a.a." : "",
     date: row.latest[0],
+    returnNote: row.returnNote,
     change: signedChange(row.annualChange, row.unit.startsWith("percent") ? " p.p." : "%"),
     changeValue: row.annualChange,
     changeNote: "Em 12 meses",

@@ -6,6 +6,7 @@ import { compressors } from "hyparquet-compressors";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 import { waitForOtherWork, type EquityColumns } from "../cruzeiro/domain/equity-rows";
+import { isOnPlannedPause } from "../cruzeiro/domain/series";
 
 import {
   isTreasuryQuoteSlice,
@@ -59,6 +60,8 @@ export type Series = {
   rows: number | null;
   first_date: string | null;
   last_date: string | null;
+  /** Last day of a planned pause of the source, when the series is on one. Older snapshots do not have the field. */
+  expected_back_by?: string | null;
 };
 
 /** One time series as parallel arrays: epoch milliseconds and values. */
@@ -169,6 +172,7 @@ export function status(series: Series, asOf: string): Status {
   if (series.redistribution === "private") return "withheld";
   if (series.redistribution === "derived") return "listed only";
   if (!series.last_date) return "no data";
+  if (isOnPlannedPause(series, asOf)) return "fresh";
   const ageDays = (Date.parse(asOf) - Date.parse(series.last_date)) / 86_400_000;
   return ageDays <= (MAX_AGE_DAYS[series.frequency] ?? 75) ? "fresh" : "late";
 }

@@ -29,6 +29,10 @@ function CatalogChange({ item }: { item: CatalogRow }) {
   return <ChangeLabel value={item.annualChange} text={text} />;
 }
 
+function CatalogState({ item }: { item: CatalogRow }) {
+  return <StateBadge ok={item.onTime}>{item.returnNote ?? undefined}</StateBadge>;
+}
+
 function CatalogCell({ item, column, publication }: { item: CatalogRow; column: string; publication: string }) {
   if (column === "source") return item.sourceLabel;
   if (column === "family")
@@ -55,7 +59,7 @@ function CatalogCell({ item, column, publication }: { item: CatalogRow; column: 
   if (column === "change") return <CatalogChange item={item} />;
   if (column === "trend") return <Sparkline points={item.trend} label={item.label} change={item.annualChange} seriesKey={item.key} />;
   if (column === "seen") return publication.replace(/\/\d{4}/, "").replace(" ", "\u00a0");
-  return <StateBadge ok={item.onTime} />;
+  return <CatalogState item={item} />;
 }
 
 function columnClass(column: string) {
@@ -132,7 +136,7 @@ export function CatalogCards({ rows, query }: { rows: CatalogRow[]; query: Query
           </div>
           <Sparkline points={item.trend} label={item.label} change={item.annualChange} seriesKey={item.key} />
           <div className="val">
-            <StateBadge ok={item.onTime} />
+            <CatalogState item={item} />
           </div>
         </CatalogPick>
       ))}

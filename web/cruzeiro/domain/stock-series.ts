@@ -55,5 +55,6 @@ export function stockAsSeries(company: StockCompany, points: Point[]): DisplaySe
     missing: 0,
     age: 0,
     onTime: true,
+    returnNote: null,
   };
 }

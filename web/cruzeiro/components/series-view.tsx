@@ -4,7 +4,7 @@ import { ChangeLabel } from "./change-label";
 import { FollowButton } from "./member-controls";
 import { SeriesLayout } from "./series-layout";
 import type { DisplaySeries } from "../domain/series";
-import { YEAR_END_NOTE, comparisonForecastNote, isYearEndForecast, show } from "../domain/series";
+import { comparisonForecastNote, isYearEndForecast, show, yearEndNote } from "../domain/series";
 import { change12, dateLabel, extremes, formatChange, monthlyChanges, monthlyBarChanges, monthlyRows, number, periodPoints, periodStart, publicationLabel, shortMonthLabel, yearTotal, type Period } from "../domain/numbers";
 import { NO_COMPARISON, field } from "../domain/query";
 import { Chart } from "./chart";
@@ -144,7 +144,7 @@ function HistoryCard({ item, series, period, query, publication }: { item: Displ
       </div>
       {incompatible && !lines[0].points.length && <p role="status">{comparisonUnavailable([{ ...item, points: periodPoints(item.points, period) }, comparison])}</p>}
       <Chart {...chart} firstDrawing={firstSeriesDrawing(chart, WIDE_PLOT.column)} />
-      {isYearEndForecast(item.key) && <p className="meta">{YEAR_END_NOTE}</p>}
+      {isYearEndForecast(item.key) && <p className="meta">{yearEndNote(item)}</p>}
       {forecastNote && <p className="meta focus-note">{forecastNote}</p>}
       <div className="foot">
         <Formula item={item} publication={publication} />
@@ -216,7 +216,7 @@ function Related({ series, period }: { series: DisplaySeries[]; period: Period }
                 </span>
               </div>
               <Chart title={item.label} lines={[chartLine(item, period, COMPACT_POINT_CAP)]} compact />
-              {key.startsWith("focus_") && <p className="meta">Em janeiro, a previsão passa a se referir ao fim do novo ano.</p>}
+              {key.startsWith("focus_") && <p className="meta">{yearEndNote(item)}</p>}
             </div>
           </div>,
         ];
@@ -358,6 +358,7 @@ export function SeriesView({ item, series, period, query, generatedAt }: { item:
               <span>
                 Último valor de {observationDate(item, latest[0])}
                 {item.key === "selic_meta" && latestDecision && ` · desde ${dateLabel(latestDecision.date)}`}
+                {item.returnNote && ` · ${item.returnNote}`}
               </span>
             </div>
           </div>

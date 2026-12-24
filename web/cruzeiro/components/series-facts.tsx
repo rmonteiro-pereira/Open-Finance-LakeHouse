@@ -4,13 +4,17 @@ import type { DisplaySeries } from "../domain/series";
 import { monthText } from "./chart-rendering";
 import { dateLabel } from "../domain/numbers";
 
+function updateCheck(item: DisplaySeries): string {
+  if (!item.onTime) return `Atualização atrasada: ${item.age} dias, prazo de ${item.deadline}`;
+  return item.returnNote ? `Atualizada no prazo: ${item.returnNote}` : "Atualizada no prazo";
+}
 /** Public quality results derived from the actual release. */
 export function qualityChecks(item: DisplaySeries): [boolean, string][] {
   return [
     [item.empty === 0, item.empty ? `${item.empty} valores vazios` : "Sem valores vazios"],
     [item.missing === 0, item.missing ? `${item.missing} meses ausentes no período` : "Sem lacunas no período"],
     [item.repeated === 0, item.repeated ? `${item.repeated} datas repetidas` : "Sem datas repetidas"],
-    [item.onTime, item.onTime ? "Atualizada no prazo" : `Atualização atrasada: ${item.age} dias, prazo de ${item.deadline}`],
+    [item.onTime, updateCheck(item)],
   ];
 }
 /** Text and symbol communicate state independently of colour. */

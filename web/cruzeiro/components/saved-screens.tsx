@@ -113,7 +113,10 @@ function SeriesRow({ item, card, busy, onUnfollow }: { item: FollowedSeries; car
               {card.value}
               {card.valueNote ? ` ${card.valueNote}` : ""}
             </b>
-            <div className="meta">{dateLabel(card.date)}</div>
+            <div className="meta">
+              {dateLabel(card.date)}
+              {card.returnNote && ` · ${card.returnNote}`}
+            </div>
           </div>
           <div className="saved-series-change">
             <ChangeLabel value={card.changeValue} text={card.change} />
