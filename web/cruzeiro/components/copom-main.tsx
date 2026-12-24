@@ -3,6 +3,10 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { SelicPathCard, type SelicPathProps } from "./selic-path-card";
 
+// Send table values across the browser boundary instead of every rendered cell.
+export { MeetingsCard } from "./meetings-card";
+export { DecisionEvesCard } from "./decision-eves-card";
+
 /** The chart of the path is never lower than this beside the table. */
 export const LEAST_PATH_PLOT = 520;
 /** What the card of the chart has around its plot, less what the card of the table has around its parts. */
