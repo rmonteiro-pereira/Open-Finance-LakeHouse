@@ -19,6 +19,7 @@ from ofl.transform.gold.runner import (
     register_bond_families,
     register_copom_meetings,
     register_di_expiries,
+    register_futures_expiries,
 )
 
 FIXED_INCOME_FIXTURES = Path(__file__).parent / "fixtures" / "fixed_income"
@@ -122,6 +123,7 @@ def con():
     c.register("fact_derivatives_quote", dq.to_arrow())
     c.register("dim_instrument", inst.to_arrow())
     register_di_expiries(c)
+    register_futures_expiries(c)
     return c
 
 
@@ -333,6 +335,7 @@ def di_con():
     c.register("fact_open_interest", oi.to_arrow())
     c.register("dim_instrument", inst.to_arrow())
     register_di_expiries(c)
+    register_futures_expiries(c)
     return c
 
 
@@ -418,6 +421,7 @@ QUOTES_AROUND_THE_REGISTER = [
     (LISTED_LATER_DAY, "DI1Z27", 13.0),
     (LISTED_LATER_DAY, "DI1F29", 12.0),
     (LISTED_LATER_DAY, "DOLZ27", 5000.0),
+    (LISTED_LATER_DAY, "ICFK28", 300.0),
 ]
 
 UNREADABLE_REGISTER = """
@@ -484,8 +488,70 @@ def test_the_gold_build_keeps_di_contracts_missing_from_the_register(monkeypatch
     futures = con.execute("SELECT symbol, maturity, days_to_maturity FROM mart_futures_curve").fetchall()
     assert ("DI1H25", date(2025, 3, 5), 49) in futures
     assert ("DI1Z27", date(2027, 12, 1), 365) in futures
-    # Only DI1 follows the rule: another future missing from the register stays without a maturity.
-    assert ("DOLZ27", None, None) in futures
+    assert ("DOLZ27", date(2027, 12, 1), 365) in futures
+    # No rule covers coffee, so a coffee future missing from the register stays without a maturity.
+    assert ("ICFK28", None, None) in futures
+
+
+def _futures_curve_of(symbols: list[str], register: list[tuple[str, str, date]]) -> dict[str, tuple]:
+    """Asset and maturity of each quoted symbol, with an invented register and no open interest."""
+    empty = pl.lit(None, dtype=pl.Float64)
+    names = ("last_price", "settlement_price", "settlement_rate", "ref_price", "contracts", "notional")
+    quotes = pl.DataFrame({"symbol": symbols}).with_columns(
+        pl.lit(LISTED_LATER_DAY).alias("date"),
+        pl.lit("FINANCIAL").alias("segment"),
+        *[empty.alias(name) for name in names],
+    )
+    open_interest_schema = {
+        "symbol": pl.String,
+        "date": pl.Date,
+        "asset": pl.String,
+        "expiration_code": pl.String,
+        "open_interest": pl.Float64,
+        "open_interest_var": pl.Float64,
+    }
+    instruments = pl.DataFrame(register, schema=["symbol", "asset", "expiration_date"], orient="row").with_columns(
+        pl.lit(1.0).alias("contract_multiplier"),
+        pl.lit("BRL").alias("trading_ccy"),
+    )
+    con = duckdb.connect()
+    con.register("fact_derivatives_quote", quotes.to_arrow())
+    con.register("fact_open_interest", pl.DataFrame(schema=open_interest_schema).to_arrow())
+    con.register("dim_instrument", instruments.to_arrow())
+    register_di_expiries(con)
+    register_futures_expiries(con)
+    rows = con.execute(runner._model_sql("mart_futures_curve")).fetchall()
+    columns = [column[0] for column in con.description]
+    asset, symbol, maturity = (columns.index(name) for name in ("asset", "symbol", "maturity"))
+    assert len(rows) == len(symbols)
+    return {row[symbol]: (row[asset], row[maturity]) for row in rows}
+
+
+def test_a_new_strike_takes_the_date_its_month_has_in_the_register():
+    future_expiry, option_expiry = date(2027, 5, 20), date(2027, 4, 9)
+    register = [("ICFK27", "ICF", future_expiry), ("ICFK27C030000", "ICF", option_expiry), ("ICFK27P030000", "ICF", option_expiry)]
+    curve = _futures_curve_of(["ICFK27", "ICFK27C039000", "ICFK27P039000", "ICFN27C039000"], register)
+    assert curve == {
+        "ICFK27": ("ICF", future_expiry),
+        "ICFK27C039000": ("ICF", option_expiry),
+        "ICFK27P039000": ("ICF", option_expiry),
+        "ICFN27C039000": (None, None),
+    }
+
+
+def test_the_register_of_the_month_wins_over_the_rule():
+    registered = date(2027, 1, 5)
+    curve = _futures_curve_of(["DOLF27C005550", "DOLG27C005550"], [("DOLF27C005000", "DOL", registered)])
+    assert curve == {"DOLF27C005550": ("DOL", registered), "DOLG27C005550": ("DOL", date(2027, 2, 1))}
+
+
+def test_a_month_with_two_dates_in_the_register_answers_nothing():
+    register = [("ICFK27C030000", "ICF", date(2027, 4, 9)), ("ICFK27C031000", "ICF", date(2027, 4, 12))]
+    assert _futures_curve_of(["ICFK27C039000"], register) == {"ICFK27C039000": (None, None)}
+
+
+def test_a_code_of_another_shape_keeps_its_row_without_a_date():
+    assert _futures_curve_of(["SCSH701"], [("SCSG701", "SCS", date(2027, 2, 1))]) == {"SCSH701": (None, None)}
 
 
 def test_the_register_wins_over_the_rule_and_the_difference_is_logged(monkeypatch):
@@ -516,7 +582,7 @@ def test_an_unreadable_register_does_not_stop_the_other_marts(monkeypatch):
     skipped = [fields["error"] for event, fields in warnings if event == "di_expiry_comparison_skipped"]
     assert len(skipped) == 1
     assert "register file is gone" in skipped[0]
-    assert con.execute("SELECT count(*) FROM mart_open_interest").fetchone() == (3,)
+    assert con.execute("SELECT count(*) FROM mart_open_interest").fetchone() == (4,)
 
 
 def test_a_register_that_agrees_with_the_rule_logs_no_difference(monkeypatch):

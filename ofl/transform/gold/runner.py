@@ -13,6 +13,7 @@ from ofl.bond_identity import bond_family_table
 from ofl.config import get_settings
 from ofl.copom_calendar import copom_meeting_table
 from ofl.di_contract import di_expiry_table
+from ofl.futures_expiry import futures_expiry_table
 from ofl.platform.io import delta_storage_options, gold_uri, silver_uri
 from ofl.platform.logging import get_logger
 
@@ -76,6 +77,7 @@ class GoldCheckError(RuntimeError):
 # `dim_bond_family` is not a silver table: it comes from ofl/bond_identity.py (see register_bond_families).
 # `dim_copom_meeting` is not one either: it comes from ofl/copom_calendar.py (see register_copom_meetings).
 # `dim_di_expiry` is not one either: it comes from ofl/di_contract.py (see register_di_expiries).
+# `dim_futures_expiry` is not one either: it comes from ofl/futures_expiry.py (see register_futures_expiries).
 _SILVER_TABLES = [
     "fact_observation",
     "dim_series",
@@ -197,6 +199,11 @@ def register_di_expiries(con: duckdb.DuckDBPyConnection) -> None:
     con.register("dim_di_expiry", di_expiry_table().to_arrow())
 
 
+def register_futures_expiries(con: duckdb.DuckDBPyConnection) -> None:
+    """Expose the expiry a rule gives to each contract month as ``dim_futures_expiry``."""
+    con.register("dim_futures_expiry", futures_expiry_table().to_arrow())
+
+
 def warn_of_di_expiry_disagreements(con: duckdb.DuckDBPyConnection) -> None:
     """Log every DI1 contract whose registered expiry differs from the one computed from its code.
 
@@ -300,5 +307,6 @@ def run_gold(write: bool = True) -> dict[str, int]:
     register_bond_families(con)
     register_copom_meetings(con)
     register_di_expiries(con)
+    register_futures_expiries(con)
     warn_of_di_expiry_disagreements(con)
     return execute_models(con, write=write, skip_on_error=True)
