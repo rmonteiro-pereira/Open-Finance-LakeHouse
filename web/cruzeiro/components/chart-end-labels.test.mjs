@@ -219,3 +219,13 @@ test("the server writes the same labels as the browser", () => {
     expect(Math.abs(left + (share / 100) * (right - left) + dx - label.attributes.x)).toBeLessThan(0.2);
   });
 });
+
+test("a name over a level line stands at the approved distance from it, and so does the lowest one under its own", () => {
+  const annotations = { endLabels: { placement: "aboveBelow" } };
+  const chart = { measures: { height: 460, margins: { top: 50, right: 12, bottom: 75, left: 52 }, scaleValues: [0] } };
+  const drawing = drawingOf(627, [flatLine("Alta", 14, 0), flatLine("Baixa", 8, 1)], annotations, chart);
+  const heightOf = (index) => Number(/ ([\d.]+)L/.exec(drawing.svg.children.filter((item) => item.attributes.class === "ln").at(-1 - index).attributes.d)[1]);
+  const [high, low] = [heightOf(0), heightOf(1)];
+  expect(labelTop(drawing, "Alta") - high).toBeCloseTo(-28, 6);
+  expect(labelTop(drawing, "Baixa") - low).toBeCloseTo(21, 6);
+});
