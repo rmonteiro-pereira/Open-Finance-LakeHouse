@@ -56,14 +56,25 @@ test("the opening sentence keeps the width of its tabular digits", () => {
   expect(sentence).toContain("Para a reunião de BR de janeiro de BRBR, as opções dão BR,B% de chance de manter a Selic em BR,BR%");
 });
 
+const drawnWords = (html) => [...html.matchAll(/data-word="([^"]*)"/g)].map(([, word]) => word);
+
 test("the dates of the calendar have their exact width in the cards, in the title of the history and on its buttons, and are no text of the page", () => {
   const html = loadingOn("2027-01-29");
-  const words = (part) => [...part.matchAll(/data-word="([^"]*)"/g)].map(([, word]) => word);
   const nextMeetings = ["17/03/2027", "28/04/2027", "16/06/2027"];
-  expect([...html.matchAll(/<h3>(.*?)<\/h3>/g)].flatMap(([, title]) => words(title))).toEqual(nextMeetings);
+  expect([...html.matchAll(/<h3>(.*?)<\/h3>/g)].flatMap(([, title]) => drawnWords(title))).toEqual(nextMeetings);
   const heading = html.split('<div class="copom-heading">')[1].split("</section>")[0];
-  expect(words(heading)).toEqual([nextMeetings[0], ...nextMeetings]);
+  expect(drawnWords(heading)).toEqual([nextMeetings[0], ...nextMeetings]);
   expect(html.replace(/<[^>]+>/g, "")).not.toMatch(/\d/);
+});
+
+test("only the name of a meeting is drawn with its real digits, never an invented number", () => {
+  for (const today of ["2026-12-22", "2027-01-29"]) {
+    const html = loadingOn(today);
+    const names = sampleMeetings(today).rows.map(({ name }) => name);
+    expect(drawnWords(html)).not.toHaveLength(0);
+    expect(drawnWords(html).filter((word) => !names.includes(word))).toEqual([]);
+    expect(html).not.toContain("<option label");
+  }
 });
 
 test("the mark before the note of the chances keeps its space and does not show", () => {

@@ -81,4 +81,7 @@ test("the notes and the numbers above a history are those of the loaded page", (
 
 test("no digit of a sample reaches the page", () => {
   expect(visibleText(page)).not.toMatch(/\d/);
+  // The style sheet can draw a word from an attribute, which is only for public names. This page has none.
+  expect(page).not.toContain("data-word");
+  expect(page).not.toContain("<option label");
 });

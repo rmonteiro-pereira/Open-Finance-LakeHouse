@@ -32,7 +32,8 @@ function takeOutOfFlow(plot: HTMLElement) {
 /**
  * Start charts near the viewport and skip the copy hidden by responsive CSS.
  * `reservedHeights` names the heights that the page keeps for the chart. When they change, the cards around it move in the same frame,
- * so a chart that is already on the page is drawn again before the browser paints, and does not wait for its turn.
+ * so a chart that is already on the page is drawn again without waiting for its turn. After a choice on the page, as another day, type or bond,
+ * that is before the browser paints. After a new window size or a late font the old drawing may show for a frame, over a box that has its new height.
  */
 export function useVisiblePlot(load: Load, redrawOnResize = true, reservedHeights = "") {
   const plot = useRef<HTMLDivElement>(null);
@@ -70,7 +71,7 @@ export function useVisiblePlot(load: Load, redrawOnResize = true, reservedHeight
     const resize = new ResizeObserver(() => {
       if (redrawOnResize || !element.clientWidth || !drawnWidth) schedulePaint(paint);
     });
-    /** The renderer is in memory after the first drawing, so the second one comes before the browser paints. */
+    /** The renderer is in memory after the first drawing, so the second one does not wait for a download. */
     async function start(run: (paint: Paint) => void) {
       const loaded = await load();
       if (!active) return;
