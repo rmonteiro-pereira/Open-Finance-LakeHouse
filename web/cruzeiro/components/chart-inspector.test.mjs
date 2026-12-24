@@ -66,3 +66,15 @@ test("every other chart leaves the height of its tooltip to the style sheet and 
   expect(tooltipPlace(307).left).toBe("319px");
   expect(tooltipPlace(390).left).toBe("320px");
 });
+
+test("the line under the pointer lies under the drawing where the chart asks, and over it on every other one", () => {
+  const drawingWith = (config) =>
+    onTestPage(() => {
+      const svg = new PageElement("svg", 400);
+      svg.append(new PageElement("circle"));
+      chartInspector(new PageElement("div", 400), svg, { width: 400, top: 0, bottom: 100, x: () => 200, count: 1, name: "Taxas", describe: () => [], ...config });
+      return svg.children.map(({ tag }) => tag);
+    });
+  expect(drawingWith({ pointerLineUnder: true })).toEqual(["line", "circle"]);
+  expect(drawingWith({})).toEqual(["circle", "line"]);
+});

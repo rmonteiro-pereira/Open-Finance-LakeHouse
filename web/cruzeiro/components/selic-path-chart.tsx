@@ -6,6 +6,7 @@ import { dateLabel, shortDateLabel, type Point } from "../domain/numbers";
 import { TODAY, type DayPath, type ManyPaths, type PathPlace } from "../domain/selic-path";
 import { Chart } from "./chart";
 import type { ChartAnnotations, ChartLine, ChartMeasures, EndLabelSettings, NamedPositions } from "./chart-settings";
+import { RATE_CHART_READING } from "./rate-chart-measures";
 import { MAIN_LINE_WIDTH, rateLineStyle, type LineStyle } from "./rate-line-styles";
 import { SELIC_LINE_STYLES } from "./selic-line-styles";
 
@@ -24,7 +25,7 @@ function pathMeasures(height: number, stackedHeight: number): ChartMeasures {
     height,
     mediumHeight: stackedHeight,
     margins: { top: 30, right: 120, bottom: 66, left: 42 },
-    tooltipAtTop: true,
+    ...RATE_CHART_READING,
     scale: "halfPoint",
     gridColor: "var(--d-border)",
     valueText: { size: 10, gap: 7 },

@@ -227,7 +227,8 @@ export function lineDrawing(width: number, lines: RenderLine[], options: DrawOpt
   drawMarksOverLines(svg, parts, { placedLabels: placedLabels?.labels ?? [], defaultEndLabels });
   const { positions } = dateAxis;
   const stops = positions ?? dates.map((date) => ({ date, name: dateLabel(date) }));
-  return { svg, left, right, dots, positions, inspector: { width, top: measures.pointerTop ?? top, bottom, tooltipAtTop: measures.tooltipAtTop, name, ...chartReadout(parts, stops) } };
+  const { pointerTop = top, tooltipAtTop, pointerLineUnder } = measures;
+  return { svg, left, right, dots, positions, inspector: { width, top: pointerTop, bottom, tooltipAtTop, pointerLineUnder, name, ...chartReadout(parts, stops) } };
 }
 
 /** Mark the date that people read in the other charts of the group. */

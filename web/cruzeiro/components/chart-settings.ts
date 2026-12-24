@@ -199,6 +199,8 @@ export type ChartMeasures = {
   pointerTop?: number;
   /** Keep the tooltip at the top of the drawing and beside the line under the pointer, clear of the texts under the plot. The style sheet places it without this. */
   tooltipAtTop?: boolean;
+  /** Draw the line under the pointer first, so that the curves and the dots lie over it. It covers them without this. */
+  pointerLineUnder?: boolean;
   scale?: ValueScale;
   /** Values the scale has to reach besides those of the lines. */
   scaleValues?: number[];

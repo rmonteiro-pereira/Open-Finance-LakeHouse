@@ -10,6 +10,8 @@ mock.module("../components/chart", () => ({
     charts.push(props);
     // The names under the plot and the marks of the Copom stay free while a value is read.
     expect(props.measures.tooltipAtTop).toBe(true);
+    // The curves and the dots lie over the line under the pointer.
+    expect(props.measures.pointerLineUnder).toBe(true);
     return createElement("div", { className: "plot" });
   },
   DecisionKey: () => createElement("p", { className: "decision-key" }),

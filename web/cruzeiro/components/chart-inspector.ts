@@ -8,6 +8,8 @@ export type Inspector = {
   bottom: number;
   /** Set by the `tooltipAtTop` of the measures. */
   tooltipAtTop?: boolean;
+  /** Set by the `pointerLineUnder` of the measures. */
+  pointerLineUnder?: boolean;
   x: (index: number) => number;
   count: number;
   /** Where each value sits, when the chart is a scatter of dots instead of values in order from left to right. */
@@ -44,7 +46,8 @@ function besidePointer(pointerX: number, tipWidth: number, plotWidth: number): n
 /** Inspect the published values with pointer or keyboard. The result lets other controls of the chart show the values too. `onShow` receives the value shown, or null when it is hidden. */
 export function chartInspector(plot: HTMLElement, svg: SVGSVGElement, config: Inspector, onShow: (index: number | null) => void = () => {}) {
   const cross = node("line", { y1: config.top, y2: config.bottom, stroke: "var(--d-strong)", "stroke-width": 1, visibility: "hidden" });
-  svg.append(cross);
+  if (config.pointerLineUnder) svg.prepend(cross);
+  else svg.append(cross);
   const tip = document.createElement("div");
   tip.className = "tip";
   tip.hidden = true;

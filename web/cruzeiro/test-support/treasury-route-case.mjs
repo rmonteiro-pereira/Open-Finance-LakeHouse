@@ -14,8 +14,8 @@ const chartRenders = [];
 mock.module("../components/chart", () => ({
   Chart(props) {
     chartRenders.push(props);
-    // These pages keep the tooltip where it was before the interest rate pages had their own place for it.
-    expect(props.measures?.tooltipAtTop).toBeUndefined();
+    // These pages are read as they were before the interest rate pages had their own way.
+    for (const name of ["tooltipAtTop", "pointerLineUnder"]) expect(props.measures?.[name]).toBeUndefined();
     return createElement("div", { className: "plot" });
   },
 }));
