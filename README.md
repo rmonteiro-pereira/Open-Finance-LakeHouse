@@ -253,8 +253,8 @@ Column-level detail and query recipes live in
 - Annualized rates (`over`, `cdi_anual`) legitimately reach ~173%/yr in the 1994–97 stabilization;
   the sanity bounds are set to preserve that history, not clip it.
 - `value` units differ by series — always read `dim_series.unit` before putting two series on one axis.
-- **CI gates the tests, not the lint.** `.github/workflows/tests.yml` runs the offline suite and separate local Spark integrity
-  checks: `ruff` and `mypy` are configured in `pyproject.toml` but no workflow runs them, and
+- **CI gates the tests, not the lint.** `.github/workflows/tests.yml` runs the offline suite, separate local Spark integrity
+  checks, and the DAG tests with Airflow installed: `ruff` and `mypy` are configured in `pyproject.toml` but no workflow runs them, and
   `ruff check .` currently exits non-zero. So the badge means "the offline suite passes", not
   "the tree is lint-clean". Turning the lint into a real gate is tracked as its own change,
   because it is a large mechanical diff that would drown any review it shared a PR with.
