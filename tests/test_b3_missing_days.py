@@ -407,17 +407,18 @@ def test_the_registry_checks_both_histories_and_asks_only_the_quotes_for_contrac
     assert groups == {QUOTES: GROUPS, "b3_oi": None}
 
 
-def test_open_interest_is_expected_from_the_28th_because_b3_is_closed_on_the_24th(bronze, pushed):
+def test_open_interest_is_checked_from_its_first_loaded_day_without_the_two_days_b3_lacks(bronze, pushed):
     open_interest = load_registry().series["b3_oi"]
-    first_expected_day = date(2026, 12, 28)
-    # On the 29th the file of the 28th may still be on its way, and no earlier day is expected.
-    report_missing_days(open_interest, date(2026, 12, 29))
-    assert missing_gauge(pushed, "b3_oi")[1] == 0
+    # By Monday 3 August the file of Thursday 30 July is due, and nothing is stored in this test.
+    report_missing_days(open_interest, date(2026, 8, 3))
+    sessions = trading_days(date(2025, 12, 19), date(2026, 7, 30))
+    assert {date(2026, 6, 11), date(2026, 7, 30)} <= set(sessions)
+    assert missing_gauge(pushed, "b3_oi")[1] == len(sessions) - 2
 
-    report_missing_days(open_interest, date(2026, 12, 30))
-    assert missing_gauge(pushed, "b3_oi")[1] == 1
     first_missing = pushed["b3_oi"]["ofl_missing_trading_days_first_timestamp_seconds"][1]
-    assert datetime.fromtimestamp(first_missing, UTC).date() == first_expected_day
+    assert datetime.fromtimestamp(first_missing, UTC).date() == date(2025, 12, 19)
+    last_missing = pushed["b3_oi"]["ofl_missing_trading_days_last_timestamp_seconds"][1]
+    assert datetime.fromtimestamp(last_missing, UTC).date() == date(2026, 7, 29)
 
 
 def test_a_series_without_a_first_day_in_the_registry_is_not_checked(portal, bronze, pushed):

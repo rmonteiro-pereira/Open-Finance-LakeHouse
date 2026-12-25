@@ -46,3 +46,8 @@ absences:
       - 2026-07-27
       - 2026-07-28
       - 2026-08-18
+  - file: DerivativesOpenPosition
+    reason: "B3's portal has no file for the day: it answered 400 both times it was asked on 2026-12-23"
+    days:
+      - 2026-06-11
+      - 2026-07-30

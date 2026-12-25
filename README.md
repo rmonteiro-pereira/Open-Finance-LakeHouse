@@ -948,8 +948,7 @@ The parts that make this behave like a system rather than a set of scripts:
   after the next session has ended, because B3 does not say when its files come out. Nothing is loaded again
   by itself: the log line `b3_missing_days` gives the command, such as
   `OFL_B3_WINDOW=2026-10-19..2026-12-02 ofl ingest --series b3_deriv_quotes`. A day that B3's own file lacks
-  goes in `sources/b3_known_absences.yml`, with the reason. `b3_oi` is checked for whole days only, from
-  24 December 2026 on.
+  goes in `sources/b3_known_absences.yml`, with the reason. `b3_oi` is checked for whole days only.
 - **Delta housekeeping.** A `maintain()` routine compacts and `ZORDER`s the conformed fact by
   `(series_id, date)` and `VACUUM`s old files — implemented and callable, not yet on a schedule,
   because at this scale it isn't earning its run time.
