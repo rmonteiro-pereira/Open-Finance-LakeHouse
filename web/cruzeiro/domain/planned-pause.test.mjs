@@ -8,7 +8,7 @@ function release(asOf, key, lastDate, pause) {
     { date: "2026-12-04", value: 13.75 },
     { date: lastDate, value: 13.75 },
   ];
-  const terms = { name: key, domain: "rates", source: "bacen_focus", unit: "percent_per_year", frequency: "weekly", redistribution: "open" };
+  const terms = { name: key, domain: "rates", source: "bacen_focus", unit: "percent_per_year", frequency: "weekly", freshness_limit_days: 10, redistribution: "open" };
   const item = { key, ...terms, rows: 2, first_date: "2026-12-04", last_date: lastDate, ...pause };
   return prepareSeries({ manifest: { generated_at: `${asOf}T09:00:00+00:00` }, catalog: [item], observations: { [key]: observations }, tables: {} })[0];
 }

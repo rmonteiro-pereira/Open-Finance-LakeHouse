@@ -48,7 +48,6 @@ export function stockAsSeries(company: StockCompany, points: Point[]): DisplaySe
     first_date: points[0]?.[0] ?? null,
     last_date: points.at(-1)?.[0] ?? null,
     layer: "ouro",
-    deadline: 0,
     points,
     empty: 0,
     repeated: 0,

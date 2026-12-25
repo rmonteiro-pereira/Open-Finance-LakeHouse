@@ -377,6 +377,7 @@ def _catalog(registry: Registry, stats: dict[str, tuple[int, str, str]]) -> dict
                 "last_date": last,
                 # Until this day the silence of the series is a planned pause of its source, not lateness.
                 "expected_back_by": back_by.isoformat() if back_by else None,
+                "freshness_limit_days": s.freshness_limit_days,
             }
         )
     return {"schema_version": SCHEMA_VERSION, "series": series}

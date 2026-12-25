@@ -42,7 +42,7 @@ def test_every_active_series_has_a_limit():
     ("changes", "seconds"),
     [
         ({}, 7 * DAY),
-        ({"frequency": "monthly"}, 115 * DAY),
+        ({"frequency": "monthly"}, 75 * DAY),
         ({"freshness_sla": "10d"}, 10 * DAY),
         ({"freshness_sla": "72h"}, 3 * DAY),
         ({"frequency": "unknown"}, None),

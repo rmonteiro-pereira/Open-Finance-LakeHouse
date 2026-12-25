@@ -5,7 +5,7 @@ import { monthText } from "./chart-rendering";
 import { dateLabel } from "../domain/numbers";
 
 function updateCheck(item: DisplaySeries): string {
-  if (!item.onTime) return `Atualização atrasada: ${item.age} dias, prazo de ${item.deadline}`;
+  if (!item.onTime) return `Atualização atrasada: ${item.age} dias, prazo de ${item.freshness_limit_days}`;
   return item.returnNote ? `Atualizada no prazo: ${item.returnNote}` : "Atualizada no prazo";
 }
 /** Public quality results derived from the actual release. */

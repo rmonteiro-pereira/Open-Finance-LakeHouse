@@ -315,10 +315,18 @@ def test_the_catalog_says_until_when_a_paused_survey_may_stay_silent(con, tmp_pa
     assert read["focus_selic_fim_ano"] == "2027-01-20"
 
 
-def test_a_catalog_from_before_the_pause_field_is_still_read(con, tmp_path, registry):
+def test_the_catalog_carries_the_freshness_limit_of_the_registry(con, tmp_path, registry):
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+    catalog = Catalog.model_validate_json((tmp_path / manifest["catalog"]).read_text())
+    limits = {row.key: row.freshness_limit_days for row in catalog.series}
+    assert (limits["ipca"], limits["ibc_br"], limits["selic"]) == (75, 115, 7)
+    assert None not in limits.values()
+
+
+def test_a_catalog_from_before_the_lateness_fields_is_still_read(con, tmp_path, registry):
     manifest = _publish(con, tmp_path, registry, run_id="r1")
     catalog = json.loads((tmp_path / manifest["catalog"]).read_text())
     for row in catalog["series"]:
-        del row["expected_back_by"]
+        del row["expected_back_by"], row["freshness_limit_days"]
     read = Catalog.model_validate_json(json.dumps(catalog))
-    assert {row.expected_back_by for row in read.series} == {None}
+    assert {(row.expected_back_by, row.freshness_limit_days) for row in read.series} == {(None, None)}

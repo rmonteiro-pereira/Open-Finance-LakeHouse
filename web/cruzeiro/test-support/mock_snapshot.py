@@ -84,6 +84,7 @@ def catalog_item(item: dict) -> dict:
         },
         "name": item["name_en"],
         "expected_back_by": item.get("expected_back_by"),
+        "freshness_limit_days": item.get("freshness_limit_days"),
         "redistribution": "open",
         "attribution": item.get("attribution")
         or {
