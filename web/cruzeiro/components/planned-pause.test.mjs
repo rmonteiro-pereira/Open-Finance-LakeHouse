@@ -92,8 +92,14 @@ test("the catalog says it in the table, the phone cards and the drawer", async (
 
 test("the panel says it under the value and does not call the source late", async () => {
   const text = await panel(december);
-  expect(text).toContain(`previsão para o fim de 2026 · ${RETURN}`);
+  expect(text).toContain(`previsão de 09/12/2026 para o fim de 2026 · ${RETURN}`);
   expect(text).not.toContain("atrasada");
+});
+
+test("the panel dates the forecast in the range list too", async () => {
+  const text = await panel(december);
+  const rangeList = text.slice(text.indexOf("Perto da máxima ou da mínima"));
+  expect(rangeList).toContain("· previsão de 09/12/2026");
 });
 
 test("the followed series say it beside the last date", async () => {
