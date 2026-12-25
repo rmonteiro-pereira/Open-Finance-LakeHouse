@@ -1,17 +1,26 @@
 # ruff: noqa: PLR2004
 """Real signed tokens and bounded local realm HTTP responses."""
 
+import base64
+import hashlib
+import hmac
 import json
 from datetime import UTC, datetime
 
 import jwt
 import pytest
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from pydantic import ValidationError
 
 from ofl.cruzeiro.config import IdentitySettings
 from ofl.cruzeiro.identity import IdentityKeysUnavailable, InvalidIdentity
 from tests.cruzeiro.realm import token
+
+
+def _segment(value: bytes) -> str:
+    """Encode one part of a hand-built token."""
+    return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
 
 
 def test_verified_identity_only_and_leeway(realm, signing_key):
@@ -62,13 +71,57 @@ def test_algorithm_confusion_and_forgery_refused(realm, signing_key, algorithm, 
     else:
         credential = jwt.encode(
             claims,
-            "" if algorithm == "none" else "attacker-secret",
+            "" if algorithm == "none" else "attacker-secret-long-enough-for-hs256",
             algorithm=algorithm,
             headers={"kid": "current"},
         )
     with pytest.raises(InvalidIdentity):
         verifier.verify(credential)
     assert credential not in caplog.text
+
+
+def test_public_key_reused_as_shared_secret_refused(realm, signing_key):
+    verifier, _ = realm
+    claims = jwt.decode(token(signing_key, verifier), options={"verify_signature": False})
+    public_der = signing_key.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    header = {"alg": "HS256", "typ": "JWT", "kid": "current"}
+    # Signed by hand because the token library refuses to sign with a public key.
+    signing_input = ".".join(_segment(json.dumps(part).encode()) for part in (header, claims))
+    signature = hmac.new(public_der, signing_input.encode(), hashlib.sha256).digest()
+    with pytest.raises(InvalidIdentity):
+        verifier.verify(f"{signing_input}.{_segment(signature)}")
+
+
+def test_other_rsa_algorithm_from_the_realm_key_refused(realm, signing_key):
+    verifier, _ = realm
+    claims = jwt.decode(token(signing_key, verifier), options={"verify_signature": False})
+    credential = jwt.encode(claims, signing_key, algorithm="RS512", headers={"kid": "current"})
+    with pytest.raises(InvalidIdentity):
+        verifier.verify(credential)
+
+
+def test_unknown_critical_header_refused(realm, signing_key):
+    verifier, _ = realm
+    claims = jwt.decode(token(signing_key, verifier), options={"verify_signature": False})
+    credential = jwt.encode(
+        claims,
+        signing_key,
+        algorithm="RS256",
+        headers={"kid": "current", "crit": ["unknown-policy"], "unknown-policy": "required"},
+    )
+    with pytest.raises(InvalidIdentity):
+        verifier.verify(credential)
+
+
+def test_deeply_nested_header_refused(realm):
+    verifier, state = realm
+    # Small enough to fit in the request header the server accepts.
+    header = b'{"alg":"RS256","kid":' + b"[" * 20_000 + b"]" * 20_000 + b"}"
+    with pytest.raises(InvalidIdentity):
+        verifier.verify(f"{_segment(header)}.{_segment(b'{}')}.{_segment(b'signature')}")
+    assert state["calls"] == 0
 
 
 def test_only_signature_keys_accepted(realm, signing_key):
