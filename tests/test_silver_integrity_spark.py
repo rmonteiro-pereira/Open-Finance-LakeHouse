@@ -151,6 +151,31 @@ def test_reserves_reconcile_complete_daily_snapshot_and_retry(spark, lake):
         }
 
 
+@pytest.mark.parametrize("announced_rows", [2, 3], ids=["whole load", "a value came empty"])
+def test_reserves_day_kept_from_an_older_load_needs_a_whole_newest_load(spark, lake, announced_rows):
+    key = "reservas_internacionais"
+    target = lake / "silver/fact_observation"
+    _observations(spark, target, [(key, date(2024, 1, 1), 1.0), (key, date(2025, 1, 2), 2.0)])
+    schema = (
+        silver._FACT_OBSERVATION_DDL + ", sgs_id INT, snapshot_complete BOOLEAN, snapshot_rows LONG"
+    )
+    older, newer = datetime(2026, 12, 4), datetime(2026, 12, 5)
+    kept_from_a_load_of_three = (key, date(2025, 1, 2), 20.0, "bacen_sgs", older, "older", 13621, True, 3)
+    newest_load = [
+        (key, date(2025, 1, day), value, "bacen_sgs", newer, "newer", 13621, True, announced_rows)
+        for day, value in [(1, 10.0), (3, 30.0)]
+    ]
+    bronze = lake / "bronze/observation" / key
+    _write(spark, bronze, [kept_from_a_load_of_three, *newest_load], schema)
+
+    silver.conform_observations(spark, _registry(key))
+    rows = spark.read.format("delta").load(str(target)).collect()
+    reconciled = {"2025-01-01": 10.0, "2025-01-02": 20.0, "2025-01-03": 30.0}
+    as_before = {"2024-01-01": 1.0, "2025-01-02": 2.0}
+    expected = reconciled if announced_rows == len(newest_load) else as_before
+    assert {row.date.isoformat(): row.value for row in rows} == expected
+
+
 @pytest.mark.parametrize(
     "state", ["missing", "empty", "legacy", "wrong_id", "incomplete", "truncated"]
 )

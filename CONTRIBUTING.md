@@ -98,6 +98,11 @@ The registry is the point of the design:
 - A new **series** from a source that already has a handler is a one-entry change in
   `sources/registry.yml`.
 - A new **kind** of source is one new handler.
+- A new **fact** also needs an entry in `DAY_RULES_BY_FACT` (`ofl/ingestion/stored_days.py`): the columns that
+  tell the instruments of a day apart, and the column without which a row is of no use.
+
+A handler that asks for a whole history calls `land_bronze` with its default mode. If it asks for only some dates, it
+passes them as `predicate`, or the older stored days would be reported as not sent.
 
 A handler sends every request with `get` or `post` from `ofl.platform.http`, never with `requests` or
 another library directly: that is where requests are counted, and `tests/test_counted_requests_only.py`

@@ -1,0 +1,27 @@
+# Stored days that a person took out on purpose, with the reason.
+#
+# A collection never erases a stored day by itself: a day that the source stops sending stays, and raises an alert.
+# When such a day is wrong, list it here. The next collection of the series that brings data takes it out of bronze,
+# and the day raises no alert. Keep the entry afterwards: it is the record of why the day is gone.
+#
+# Every landing of every series reads this file, so one invalid entry stops them all until it is corrected.
+#
+# Only a day that the source no longer sends can be withdrawn. While the source sends it, the day is stored as it
+# comes, and each run logs `withdrawn_days_still_sent`. A symbol that the series does not know is logged as
+# `withdrawn_symbols_unknown`. A series that only appends, such as b3_oi, is not changed by this file.
+# A series that asks for some years only, such as b3_cotahist, is changed in those years. Delete an older day by hand.
+# Silver and gold are not touched: see the README.
+#
+#   series : the key of the series in registry.yml
+#   symbol : the fund, bond or meeting, written as in the log line `stored_days_not_sent` (a bond is its name and
+#            its maturity, such as "Tesouro Prefixado 2029-01-01"); leave it out to withdraw the day of all of them
+#   reason : what was wrong with the day
+#   days   : the dates to take out
+#
+# Example:
+#   - series: yahoo_etf
+#     symbol: "BOVA11.SA"
+#     reason: "Yahoo had sent a quote for a holiday, and corrected it"
+#     days:
+#       - 2026-12-25
+withdrawals: []

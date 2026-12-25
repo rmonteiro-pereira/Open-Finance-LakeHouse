@@ -880,7 +880,8 @@ The parts that make this behave like a system rather than a set of scripts:
   nonnull corrections still replace earlier values, and never-known fields remain null.
   Other price providers retain their existing update policy. Daily international reserves
   replace obsolete dates only from a nonempty SGS 13621 bronze snapshot carrying complete
-  ingestion provenance and a matching row count. Missing, legacy or incomplete reserves
+  ingestion provenance, whose newest load has the row count it announced. A day that bronze keeps
+  from an older complete load stays in silver too. Missing, legacy or incomplete reserves
   bronze is skipped, preserving silver until a full ingest succeeds. Reserves ingestion requires
   a nonempty response for every SGS window through the configured `start_date`; a 200 empty list
   or 404 in any window fails before overwriting bronze. This conservative rule also rejects an
@@ -889,6 +890,30 @@ The parts that make this behave like a system rather than a set of scripts:
   the same state.
 - **Data contracts at the door.** Pandera validates every bronze write; a violation fails that
   series only, records a DQ metric, and withholds its asset so silver never sees bad data.
+- **A stored day is never lost to a shorter answer.** Most collectors ask for the whole history. The days
+  that came replace the stored ones, and a stored day that did not come stays, with its own `ingested_at` and
+  `load_id`. A complete day also stays when the source sends it again without its main value, such as the
+  close of a fund; a complete revision replaces it. A day counts per fund, per bond and maturity, or per
+  Copom meeting, so one fund missing from an answer loses nothing either. An empty answer writes nothing.
+  Everything happens in one Delta commit. The B3 instrument register, which is a snapshot, and a Demab rebuild
+  with `from_month` still replace the table.
+  - *An incomplete day is not kept.* A complete day that disappears is a loss to be reported, while a day stored
+    without its main value that the source takes back was only sent too early, so it leaves the table with the
+    log line `days_taken_back` and is not counted. While the source still sends it, it stays as sent, until a complete answer replaces it. The main value of each fact is in
+    `DAY_RULES_BY_FACT` (`ofl/ingestion/stored_days.py`).
+  - *The alert.* `ofl_stored_days_not_sent` counts the complete stored days that the last answer lacked or brought
+    incomplete, one per fund, bond or meeting, with `ofl_stored_days_not_sent_first_timestamp_seconds` and
+    `..._last_timestamp_seconds` beside it. The task stays green. The alert service needs the rule
+    `max by (series) (ofl_stored_days_not_sent) > 0`. The alert clears by itself when the source sends the days
+    complete, and the log line `stored_days_not_sent` names the newest 20. A fund taken out of the registry keeps
+    its days and is not counted.
+  - *Taking a day out on purpose.* List it in [`sources/withdrawn_days.yml`](sources/withdrawn_days.yml) with the
+    reason. The next collection that brings data takes it out of bronze, and it raises no alert. Every
+    landing reads the file, so an invalid entry, such as an unknown series, stops them all until it is corrected. The
+    log line `withdrawn_days_still_sent` tells of a listed day that the source still sends, which stays stored, and
+    `withdrawn_symbols_unknown` of a symbol that the series does not have. A series that only appends is not
+    changed, and neither is a day older than the years that a series asks for: delete such a day by hand. Silver merges and never deletes a day, except for the reserves, so a withdrawn day must also be deleted from the silver table. Gold
+    follows silver on its next build.
 - **Post-build checks at the other end.** Each gold mart's `checks/*.sql` run against the freshly
   computed result *before* it overwrites the published table — plain SELECTs returning violating
   rows, in the same DuckDB connection that built the mart. They assert what fixture tests can't:

@@ -10,7 +10,7 @@ import polars as pl
 import pytest
 from pandera.errors import SchemaError
 
-from ofl.ingestion import bacen_focus
+from ofl.ingestion import bacen_focus, landing
 from ofl.ingestion.bacen_focus import parse_meeting_expectations, survey_publication_date
 from ofl.registry import load_registry
 
@@ -34,9 +34,11 @@ class _Answer:
 
 
 @pytest.fixture
-def collect(monkeypatch):
+def collect(monkeypatch, tmp_path):
     """Run the registered series against stubbed answers; gives the landed frame and the requested URLs."""
     landed = []
+    monkeypatch.setattr(landing, "bronze_uri", lambda _fact, key: str(tmp_path / key))
+    monkeypatch.setattr(landing, "delta_storage_options", dict)
     monkeypatch.setattr(
         deltalake, "write_deltalake", lambda _uri, table, **_options: landed.append(table)
     )

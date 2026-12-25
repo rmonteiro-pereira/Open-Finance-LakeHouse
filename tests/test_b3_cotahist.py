@@ -9,7 +9,7 @@ from deltalake import DeltaTable
 from structlog.testing import capture_logs
 
 from ofl import cli
-from ofl.ingestion import b3_cotahist, landing, run_ingestion
+from ofl.ingestion import b3_cotahist, landing, run_ingestion, stored_days
 from ofl.ingestion.b3_cotahist import parse_cotahist
 from ofl.platform.http import SourceRefusedError
 from ofl.registry import load_registry
@@ -161,7 +161,9 @@ class _Site:
         name = request.url.rsplit("/", 1)[-1]
         self.asked.append(name)
         waiting = self.answers.get(name)
-        answer = waiting.pop(0) if waiting else (200, _zip_of(_record()))
+        # A yearly file holds days of its own year, and the store refuses any other.
+        good_file = _record().replace("20240305", f"{name[-8:-4]}0305")
+        answer = waiting.pop(0) if waiting else (200, _zip_of(good_file))
         if isinstance(answer, Exception):
             raise answer
         response = requests.Response()
@@ -228,7 +230,7 @@ def test_a_passing_error_is_tried_three_times(site, stored_rows, passing_error):
     site.answers = {FILES[1]: [passing_error, passing_error]}
     _collect()
     assert site.asked == [FILES[0], FILES[1], FILES[1], FILES[1], FILES[2]]
-    assert stored_rows()["symbol"].to_list() == ["PETR4"]
+    assert "PETR4" in stored_rows()["symbol"].to_list()
 
 
 def test_an_error_that_lasts_fails_the_run_and_leaves_the_stored_rows(site, stored_rows):
@@ -316,6 +318,14 @@ def files(monkeypatch):
 
 
 @pytest.fixture
+def not_sent(monkeypatch):
+    """The stored days that each run reports as not sent."""
+    reported = []
+    monkeypatch.setattr(stored_days, "record_stored_days_not_sent", lambda _series, days: reported.append(days))
+    return reported
+
+
+@pytest.fixture
 def collect_on(monkeypatch, tmp_path):
     """Run the registered series on an invented day; gives the days stored afterwards."""
     monkeypatch.delenv("OFL_PUSHGATEWAY_URL", raising=False)
@@ -348,11 +358,20 @@ def test_the_oldest_year_stays_and_the_last_sessions_arrive_when_the_year_change
     assert collect_on(DAY_AFTER) == [*before, last_session, FIRST_SESSION]
 
 
-def test_a_year_that_is_asked_for_again_is_replaced_and_not_repeated(files, collect_on):
-    collect_on(DECEMBER_31)
-    corrected_day = date(2026, 3, 6)
-    files.sessions[2026] = [corrected_day]
-    assert collect_on(DECEMBER_31) == [date(2024, 3, 5), date(2025, 3, 5), corrected_day]
+def test_a_day_that_leaves_its_yearly_file_stays_and_none_is_repeated(files, collect_on, not_sent):
+    before = collect_on(DECEMBER_31)
+    new_day = date(2026, 3, 6)
+    files.sessions[2026] = [new_day]
+    assert collect_on(DECEMBER_31) == [*before, new_day]
+    assert not_sent[-1] == [date(2026, 3, 5)]
+
+
+def test_a_yearly_file_without_our_stocks_keeps_the_year_and_is_reported(files, collect_on, not_sent):
+    before = collect_on(DECEMBER_31)
+    files.sessions[2025] = []
+    # On 1 January 2024 is no longer asked for, so only the day of 2025 counts.
+    assert collect_on(JANUARY_1) == before
+    assert not_sent[-1] == [date(2025, 3, 5)]
 
 
 @pytest.mark.parametrize("today", [JANUARY_1, FIRST_SESSION, DAY_AFTER, LAST_DAY_OF_THE_MARGIN])

@@ -219,10 +219,14 @@ def _read_quotes(name: str, extra: dict, *, may_be_missing: bool) -> pl.DataFram
     return _select(parse_cotahist(raw), extra)
 
 
-def _years_brought(df: pl.DataFrame) -> str:
-    """Delta predicate for the years that have rows in ``df``, so that no other stored year is replaced."""
-    years = df["date"].dt.year().unique().sort().to_list()
-    return " OR ".join(f"(date >= DATE '{y}-01-01' AND date <= DATE '{y}-12-31')" for y in years) or "false"
+def _years_asked_for(names: list[str]) -> str:
+    """Delta predicate for the years of the yearly files ``names``, so that no other stored year is touched.
+
+    A year counts even when its file is not published yet or came without these tickers: its stored prices then stay
+    and are reported, instead of passing for a year nobody asked for.
+    """
+    years = [name.removeprefix("COTAHIST_A").removesuffix(".ZIP") for name in names]
+    return " OR ".join(f"(date >= DATE '{year}-01-01' AND date <= DATE '{year}-12-31')" for year in years)
 
 
 def ingest_b3_cotahist(series: Series) -> dict:
@@ -242,8 +246,8 @@ def ingest_b3_cotahist(series: Series) -> dict:
     )
     df = df.unique(subset=["symbol", "date"], keep="last").sort("symbol", "date")
 
-    # Annual files replace the years they bring, and older stored years stay; a daily pull appends the new day.
+    # Annual files bring the years asked for again, and older stored years stay; a daily pull appends the new day.
     annual = bool(extra.get("years")) or extra.get("years_back") is not None
     mode = "overwrite" if annual else "append"
     log.info("b3_cotahist_fetched", series=series.key, files=len(frames), rows=df.height, mode=mode)
-    return land_bronze(series, df, mode=mode, predicate=_years_brought(df) if annual else None)
+    return land_bronze(series, df, mode=mode, predicate=_years_asked_for(names) if annual else None)

@@ -19,6 +19,9 @@ table) and the OpenLineage job name:
     ofl_series_freshness_limit_seconds          how old that date may be (from the registry)
     ofl_missing_trading_days                    trading days a B3 series lacks (0 = none)
     ofl_missing_trading_days_first_timestamp_seconds, ..._last_timestamp_seconds   which ones
+    ofl_stored_days_not_sent                    complete stored days that the last answer lacked, or brought
+                                                without their main value (0 = none), once per fund, bond or meeting
+    ofl_stored_days_not_sent_first_timestamp_seconds, ..._last_timestamp_seconds   which ones
     ofl_dq_passed / ofl_dq_failed               1/0 — last contract verdict for the series
     ofl_ingest_failed                           1/0 — last run failed, after retries when it was a task of its own
 
@@ -115,13 +118,26 @@ def record_missing_days(series: Series, missing: list[date]) -> None:
     Pushed after every run, so the count goes back to zero by itself once the days arrive. The dates are values
     and not labels: as labels, a gap that grows by one day would look like a new alert every day.
     """
-    labels = _labels(series)
-    first = _epoch(min(missing)) if missing else 0
-    last = _epoch(max(missing)) if missing else 0
-    body = _line("ofl_missing_trading_days", len(missing), labels)
-    body += _line("ofl_missing_trading_days_first_timestamp_seconds", first, labels)
-    body += _line("ofl_missing_trading_days_last_timestamp_seconds", last, labels)
-    _push(series.key, body)
+    _push(series.key, _days_lines("ofl_missing_trading_days", missing, _labels(series)))
+
+
+def record_stored_days_not_sent(series: Series, days: list[date]) -> None:
+    """Set how many complete stored days the answer lacked or brought incomplete, and the first and the last of them.
+
+    Pushed after every run that replaces days, which is a success all the same, so the count goes back to zero by
+    itself once the source sends them complete. The dates are values, as in :func:`record_missing_days`.
+    """
+    _push(series.key, _days_lines("ofl_stored_days_not_sent", days, _labels(series)))
+
+
+def _days_lines(name: str, days: list[date], labels: dict[str, str]) -> str:
+    """The count of ``days`` as the gauge ``name``, with the first and the last of them beside it."""
+    first = _epoch(min(days)) if days else 0
+    last = _epoch(max(days)) if days else 0
+    body = _line(name, len(days), labels)
+    body += _line(f"{name}_first_timestamp_seconds", first, labels)
+    body += _line(f"{name}_last_timestamp_seconds", last, labels)
+    return body
 
 
 def _epoch(day: date) -> float:
