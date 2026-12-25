@@ -199,7 +199,9 @@ bracketed linear interpolation, never extrapolated) and reads the curve's shape 
 (2s10s/1s5s/6m2y slopes, normal/flat/inverted label) — so curves are comparable across
 trade dates even as listed expirations roll. A DI1 contract missing from B3's instrument register takes its expiry
 from its code, the first business day of the month ([`ofl/di_contract.py`](ofl/di_contract.py)); the register wins where it
-has the contract, and the gold run logs `di_expiry_disagrees_with_register` when the two dates differ.
+has the contract, and the gold run logs `di_expiry_disagrees_with_register` when the two dates differ. In
+`mart_futures_curve`, any other missing contract takes the date its month already has in the register, then the one a
+rule gives ([`ofl/futures_expiry.py`](ofl/futures_expiry.py)); without either, it has no maturity.
 
 Federal bond marts share one `bond_key`, the bond family and the maturity (`NTN-B:2035-05-15`). The family is the bond's product, not
 the raw acronym. Tesouro Direto products are mapped to their family in [`ofl/bond_identity.py`](ofl/bond_identity.py), so `mart_yield_curve`
@@ -243,7 +245,8 @@ Column-level detail and query recipes live in
   values are fictitious; real data requires production Feed API access.
 - The **B3 instrument registry** (`b3_instruments`) is paused since 24 December 2026, because B3 stopped publishing
   the file in November. `dim_instrument` keeps the last snapshot stored. DI1 contracts missing from it take their
-  expiry from the contract code; any other contract listed later has no expiry until there is a new source.
+  expiry from the contract code. Others take it from the register's own month or from a rule, where one is confirmed.
+  New months of assets without a rule, such as coffee, soybean, gold, currency pairs and single-stock futures, have none.
 - B3 derivatives cover **futures segments only** (FINANCIAL + AGRIBUSINESS); history starts around
   **October 2019**, the public portal's earliest. Securities lending (`LoanBalance`) is gated to
   B3's paid tier and is not ingested.
