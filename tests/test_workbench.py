@@ -3,7 +3,7 @@
 import hashlib
 import io
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -13,9 +13,10 @@ pytest.importorskip("psycopg")
 from ofl.documents.periods import HEADER_CHARACTERS
 from ofl.research.archive import index_text, item_identity
 from ofl.research.db import digest
-from ofl.research.library import _letter_candidates, date_interval, sync_library
+from ofl.research.library import _letter_batches, date_interval, sync_library
 from ofl.research.macro import catalog, export_series, series_query, sync_macro
 from ofl.research.search import search
+from ofl.research.worker import run_once
 from tests.test_research import research  # noqa: F401
 
 
@@ -39,6 +40,44 @@ class LibraryFixture:
             for k, v in sorted(self.blobs.items())
             if k.startswith(prefix)
         ]
+
+    def pages(self, prefix):
+        yield self.objects(prefix)
+
+
+class ListedBucket:
+    """An S3 client stand-in that lists its objects in key order, a few per page."""
+
+    page_size = 3
+
+    def __init__(self, blobs):
+        self.blobs = blobs
+        self.reads = []
+        self.unreadable = set()
+
+    def get_paginator(self, operation):
+        assert operation == "list_objects_v2"
+        return self
+
+    def paginate(self, *, Bucket, Prefix):  # noqa: N803 - the S3 client's own names
+        keys = sorted(key for key in self.blobs if key.startswith(Prefix))
+        # S3 answers an empty prefix with one page that has no contents.
+        for start in range(0, len(keys) or 1, self.page_size):
+            page = keys[start : start + self.page_size]
+            yield {"Contents": [self._listed(key) for key in page]} if page else {}
+
+    def _listed(self, key):
+        checksum = hashlib.sha256(self.blobs[key]).hexdigest()
+        # The collector names each batch after its day, so the last part orders them.
+        day = int(key.split("/")[3][-2:])
+        return {"Key": key, "ETag": checksum, "LastModified": datetime(2026, 1, day, tzinfo=UTC)}
+
+    def get_object(self, *, Bucket, Key):  # noqa: N803 - the S3 client's own names
+        self.reads.append(Key)
+        if Key in self.unreadable:
+            raise OSError("connection reset")
+        body = self.blobs[Key]
+        return {"ContentLength": len(body), "Body": io.BytesIO(body)}
 
 
 def news(
@@ -182,6 +221,99 @@ def test_bad_news_has_no_partial_batch_publication(research):
         sync_library(db, store, "news", source=LibraryFixture({key: payload.encode()}))
     assert not db.rows("SELECT id FROM items")
     assert not db.rows("SELECT * FROM library_entries")
+
+
+def news_batch(source, day):
+    """One collector object holding one story of its own."""
+    row = news(
+        source=source, title=f"Notícia {source} {day}", fetched=f"2026-01-{day:02}T12:00:00Z"
+    )
+    row["link"] = f"https://example.org/{source}/{day}"
+    key = f"news/items/{source}/2026-01-{day:02}/120000.jsonl"
+    return key, json.dumps(row).encode()
+
+
+def serve_bucket(monkeypatch, bucket):
+    import boto3
+
+    monkeypatch.setattr(boto3, "client", lambda *_args, **_kwargs: bucket)
+
+
+def run_library_job(db, store, **payload):
+    """Queue a sync as the schedule does and let the worker run it."""
+    job_id = db.enqueue("library_sync", payload)
+    assert run_once(db, store, lane="default")
+    job = db.rows("SELECT state,error,progress FROM jobs WHERE id=%s", (job_id,))[0]
+    return job["state"], job["error"], (job["progress"] or {}).get("result")
+
+
+def sync_counts(result):
+    return result["processed"], result["unchanged"], result["remaining"]
+
+
+def test_scheduled_news_import_keeps_up_with_a_library_over_the_object_limit(research, monkeypatch):
+    db, store = research
+    # Two sources interleave in time, so the newest objects are spread over the pages.
+    odd_days = [news_batch("first-source", day) for day in (1, 3, 5, 7)]
+    even_days = [news_batch("second-source", day) for day in (2, 4, 6, 8)]
+    bucket = ListedBucket(dict(odd_days + even_days))
+    serve_bucket(monkeypatch, bucket)
+    db.settings.bridge_object_limit = 5
+    newest_first = [
+        key for pair in zip(reversed(even_days), reversed(odd_days), strict=True) for key, _ in pair
+    ]
+
+    expected_counts = [(3, 0, 5), (3, 3, 2), (2, 6, 0), (0, 8, 0)]
+    for expected in expected_counts:
+        state, error, result = run_library_job(db, store, kind="news", limit=3)
+        assert (state, error) == ("done", None)
+        assert sync_counts(result) == expected
+    # Every object was read once, newest first, and none twice.
+    assert bucket.reads == newest_first
+    assert len(db.rows("SELECT id FROM items")) == len(bucket.blobs)
+
+    late_key, late_body = news_batch("first-source", 9)
+    bucket.blobs[late_key] = late_body
+    _state, _error, result = run_library_job(db, store, kind="news", limit=3)
+    assert sync_counts(result) == (1, 8, 0)
+    assert bucket.reads == [*newest_first, late_key]
+
+
+def test_news_import_over_the_object_limit_retries_only_what_failed(research, monkeypatch):
+    db, store = research
+    batches = [news_batch("first-source", day) for day in range(1, 8)]
+    bucket = ListedBucket(dict(batches))
+    serve_bucket(monkeypatch, bucket)
+    db.settings.bridge_object_limit = 5
+    failing = batches[3][0]
+    bucket.unreadable.add(failing)
+
+    state, error, _result = run_library_job(db, store, kind="news", limit=20)
+    assert state == "failed" and "1 failed inputs" in error
+    assert len(db.rows("SELECT id FROM items")) == len(batches) - 1
+
+    bucket.unreadable.clear()
+    bucket.reads.clear()
+    state, _error, result = run_library_job(db, store, kind="news", limit=20)
+    assert state == "done"
+    assert sync_counts(result) == (1, 6, 0)
+    assert bucket.reads == [failing]
+
+
+def test_selected_news_collection_stays_under_the_object_limit(research, monkeypatch):
+    db, store = research
+    large = [news_batch("first-source", day) for day in range(1, 8)]
+    small = [news_batch("second-source", day) for day in (1, 2)]
+    bucket = ListedBucket(dict(large + small))
+    serve_bucket(monkeypatch, bucket)
+    db.settings.bridge_object_limit = 5
+
+    state, error, _result = run_library_job(db, store, kind="news", collection="first-source")
+    assert state == "failed" and "object limit" in error
+    assert bucket.reads == []
+    state, _error, result = run_library_job(db, store, kind="news", collection="second-source")
+    assert state == "done"
+    assert sync_counts(result) == (2, 0, 0)
 
 
 def test_letter_original_is_verified_and_date_is_not_invented(research):
@@ -369,6 +501,46 @@ def fund_letters_manifest(letters, manager="test-manager"):
     return blobs
 
 
+def numbered_letters(manager, count):
+    """Distinct letters of one manager, each with its own original."""
+    return fund_letters_manifest(
+        [
+            (
+                f"%PDF-1.7\nsynthetic letter {number} of {manager}\n".encode(),
+                f"https://example.org/{manager}/letter-{number}.pdf",
+                f"Letter {number}",
+            )
+            for number in range(count)
+        ],
+        manager=manager,
+    )
+
+
+def test_letters_over_the_object_limit_are_imported_manager_by_manager(research):
+    db, store = research
+    managers = ("manager-a", "manager-b", "manager-c")
+    source = LibraryFixture(
+        {key: body for manager in managers for key, body in numbered_letters(manager, 2).items()}
+    )
+    db.settings.bridge_object_limit = 5
+    counts = [
+        sync_counts(sync_library(db, store, "letters", limit=4, source=source)) for _ in range(3)
+    ]
+    assert counts == [(4, 0, 2), (2, 4, 0), (0, 6, 0)]
+    originals = [key for key in source.reads if key.startswith("letters/files/")]
+    assert len(originals) == len(set(originals)) == 6
+    assert len(db.rows("SELECT id FROM items")) == 6
+
+
+def test_one_manager_over_the_object_limit_is_refused(research):
+    db, store = research
+    db.settings.bridge_object_limit = 5
+    source = LibraryFixture(numbered_letters("manager-a", 6))
+    with pytest.raises(ValueError, match="manager-a exceed object limit"):
+        sync_library(db, store, "letters", collection="manager-a", source=source)
+    assert not db.rows("SELECT id FROM items")
+
+
 def _letter_titles(db):
     return sorted(row["title"] for row in db.rows("SELECT title FROM items"))
 
@@ -448,7 +620,7 @@ def test_first_page_is_read_only_for_letters_no_other_source_names_a_fund_for():
     )
     db = FirstPageReads()
     source = LibraryFixture(fund_letters_manifest([named, unnamed, undated]))
-    _letter_candidates(db, source, None, latest_year=2026)
+    list(_letter_batches(db, source, None, latest_year=2026))
     expected = [
         item_identity("manager_letter", digest(["test-manager", letter[1]]))
         for letter in (undated, unnamed)

@@ -1,11 +1,14 @@
 """Bridge existing private collectors into the research catalog; never crawl websites."""
 
+import heapq
 import io
 import json
 import re
 from calendar import monthrange
+from collections import deque
 from dataclasses import dataclass
 from datetime import date, datetime
+from itertools import islice
 from urllib.parse import urlsplit
 
 from psycopg.types.json import Jsonb
@@ -33,6 +36,10 @@ from .db import digest, lock_item
 COLLECTION = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 SHA = re.compile(r"^[a-f0-9]{64}$")
 TIERS = {"official", "feed_fulltext", "headline_only"}
+
+
+def _newest_first(listed):
+    return listed["modified"], listed["key"]
 
 
 class LibrarySource:
@@ -72,23 +79,31 @@ class LibrarySource:
         finally:
             result["Body"].close()
 
-    def objects(self, prefix):
-        found = []
+    def pages(self, prefix):
+        """Every object under a prefix, one listing page at a time and in key order.
+
+        Nothing is kept between pages, so a prefix of any size can be walked."""
         for page in self.client.get_paginator("list_objects_v2").paginate(
             Bucket=self.settings.library_bucket,
             Prefix=prefix,
         ):
-            for item in page.get("Contents", []):
-                found.append(
-                    {
-                        "key": item["Key"],
-                        "signature": item["ETag"],
-                        "modified": str(item["LastModified"]),
-                    }
-                )
-                if len(found) > self.settings.bridge_object_limit:
-                    raise ValueError("library scope exceeds object limit; select a collection")
-        return sorted(found, key=lambda row: (row["modified"], row["key"]), reverse=True)
+            yield [
+                {
+                    "key": item["Key"],
+                    "signature": item["ETag"],
+                    "modified": str(item["LastModified"]),
+                }
+                for item in page.get("Contents", [])
+            ]
+
+    def objects(self, prefix):
+        """The objects under a prefix, newest first; refuses a prefix over the object limit."""
+        found = []
+        for page in self.pages(prefix):
+            found.extend(page)
+            if len(found) > self.settings.bridge_object_limit:
+                raise ValueError("library scope exceeds object limit")
+        return sorted(found, key=_newest_first, reverse=True)
 
 
 def date_interval(raw):
@@ -301,13 +316,15 @@ def _first_pages(db, letters):
 
 
 def _manifest_letters(db, source, collection):
-    """Every stored letter in the selected manifests, as (manager, url, row)."""
-    letters = []
+    """The stored letters of each selected manifest in turn, as (manager, url, row).
+
+    The object limit bounds one manager's letters, not the whole library, which only grows."""
     manifests = source.objects("letters/manifest/" + (collection + ".jsonl" if collection else ""))
     for obj in manifests:
         manager = obj["key"].removeprefix("letters/manifest/").removesuffix(".jsonl")
         if not COLLECTION.fullmatch(manager) or (collection and manager != collection):
             continue
+        letters = []
         raw = source.read(obj["key"], db.settings.bridge_metadata_bytes)
         for line in raw.decode().splitlines():
             if not line.strip():
@@ -319,8 +336,8 @@ def _manifest_letters(db, source, collection):
                 raise ValueError("stored letter requires a valid checksum")
             letters.append((manager, source_url(row.get("url")), row))
             if len(letters) > db.settings.bridge_object_limit:
-                raise ValueError("letter scope exceeds object limit; select a manager")
-    return letters
+                raise ValueError(f"letters of manager {manager} exceed object limit")
+        yield letters
 
 
 @dataclass
@@ -358,10 +375,10 @@ def _load_first_pages(db, letters):
         letter.first_page_loaded = True
 
 
-def _dated_letters(db, source, collection, *, latest_year):
-    """Every stored letter, with page-chrome titles replaced and its period derived."""
+def _dated_letters(db, stored, *, latest_year):
+    """The stored letters, with page-chrome titles replaced and their periods derived."""
     letters = []
-    for manager, url, row in _manifest_letters(db, source, collection):
+    for manager, url, row in stored:
         link_text = str(row.get("title") or "")
         titled = {**row, "title": link_title(link_text, url)}
         letters.append(_StoredLetter(manager, url, titled, link_text))
@@ -401,8 +418,8 @@ def _add_fund_names(db, letters):
             letter.row["title"] = titled_with_fund(letter.row["title"], fund)
 
 
-def _letter_candidates(db, source, collection, *, latest_year):
-    """One sync candidate per stored letter, with its derived title and period.
+def _letter_batches(db, source, collection, *, latest_year):
+    """Sync candidates for each manager's stored letters, with derived titles and periods.
 
     Manifests written before page-chrome link texts were replaced still hold them, many
     titles name a month without its year, and a manager with several funds gives their
@@ -413,12 +430,13 @@ def _letter_candidates(db, source, collection, *, latest_year):
     processed, when its manager starts publishing for a second fund, or when a new year
     begins. The derived title and period are part of the signature, so only letters they
     change are synced again."""
-    letters = _dated_letters(db, source, collection, latest_year=latest_year)
-    _add_fund_names(db, letters)
-    return [
-        _letter_candidate(letter.manager, letter.url, letter.row, letter.period)
-        for letter in letters
-    ]
+    for stored in _manifest_letters(db, source, collection):
+        letters = _dated_letters(db, stored, latest_year=latest_year)
+        _add_fund_names(db, letters)
+        yield [
+            _letter_candidate(letter.manager, letter.url, letter.row, letter.period)
+            for letter in letters
+        ]
 
 
 def _letter_candidate(manager, url, row, period):
@@ -445,6 +463,46 @@ def _save_entry(con, kind, key, signature, detail):
     )
 
 
+def _news_batches(source, collection):
+    """News objects as sync candidates.
+
+    The whole library only grows, so it is walked page by page and has no object limit.
+    A selected collection is loaded whole and stays under the limit."""
+    policies = getattr(source, "news_tiers", {})
+    prefix = "news/items/"
+    pages = [source.objects(f"{prefix}{collection}/")] if collection else source.pages(prefix)
+    for page in pages:
+        for candidate in page:
+            publisher = candidate["key"].removeprefix(prefix).split("/", 1)[0]
+            # A policy change must sync the publisher's objects again.
+            candidate["signature"] = digest(
+                [
+                    candidate["signature"],
+                    "collector-bridge-v1",
+                    policies.get(publisher, "headline_only"),
+                ]
+            )
+        yield page
+
+
+def _pending(db, kind, batches, result):
+    """The candidates not synced yet, counted as remaining; the others count as unchanged.
+
+    Sync entries are looked up per batch, so memory does not grow with the library."""
+    for batch in batches:
+        rows = db.rows(
+            "SELECT source_key,signature FROM library_entries WHERE kind=%s AND source_key=ANY(%s)",
+            (kind, [candidate["key"] for candidate in batch]),
+        )
+        done = {row["source_key"]: row["signature"] for row in rows}
+        for candidate in batch:
+            if done.get(candidate["key"]) == candidate["signature"]:
+                result["unchanged"] += 1
+                continue
+            result["remaining"] += 1
+            yield candidate
+
+
 def sync_library(
     db, store, kind, *, limit=20, collection=None, source=None, heartbeat=lambda _: None
 ):
@@ -453,31 +511,23 @@ def sync_library(
     if collection and not COLLECTION.fullmatch(collection):
         raise ValueError("invalid collection")
     source = source or LibrarySource(db.settings)
-    done = {
-        row["source_key"]: row
-        for row in db.rows("SELECT * FROM library_entries WHERE kind=%s", (kind,))
-    }
     result = {"kind": kind, "processed": 0, "items": 0, "unchanged": 0, "errors": 0, "remaining": 0}
-    if kind == "news":
-        prefix = "news/items/" + (collection + "/" if collection else "")
-        candidates = source.objects(prefix)
-    else:
-        candidates = _letter_candidates(db, source, collection, latest_year=date.today().year)
     policies = getattr(source, "news_tiers", {}) if kind == "news" else {}
+    # The scan makes one short query per batch, so they share a connection.
+    with db.session():
+        if kind == "news":
+            pending = _pending(db, kind, _news_batches(source, collection), result)
+            # Only limit candidates are held at a time, however many are pending.
+            candidates = heapq.nlargest(limit, pending, key=_newest_first)
+        else:
+            batches = _letter_batches(db, source, collection, latest_year=date.today().year)
+            pending = _pending(db, kind, batches, result)
+            candidates = list(islice(pending, limit))
+            # The other managers are still walked, to count what remains for later runs.
+            deque(pending, maxlen=0)
+    result["remaining"] -= len(candidates)
     for candidate in candidates:
         key, signature = candidate["key"], candidate["signature"]
-        if kind == "news":
-            publisher = key.removeprefix("news/items/").split("/", 1)[0]
-            signature = digest(
-                [signature, "collector-bridge-v1", policies.get(publisher, "headline_only")]
-            )
-        old = done.get(key)
-        if old and old["signature"] == signature:
-            result["unchanged"] += 1
-            continue
-        if result["processed"] + result["errors"] >= limit:
-            result["remaining"] += 1
-            continue
         try:
             if kind == "news":
                 raw = source.read(key, db.settings.bridge_metadata_bytes)
