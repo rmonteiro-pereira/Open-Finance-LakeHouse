@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { comparisonUnavailable, compareSeries } from "../domain/comparison";
-import type { DisplaySeries } from "../domain/series";
+import { yearEndNoteOf, type DisplaySeries } from "../domain/series";
 import { field, type ParsedQuery } from "../domain/query";
 import { STOCK_SOURCE_LINE, stockCodeFromKey } from "../domain/stock-series";
 import { monthText } from "./chart-rendering";
@@ -29,6 +29,8 @@ export function Comparison({ series, query }: { series: DisplaySeries[]; query: 
   const window = query.window ?? "24";
   const returnsOnly = items.every((item) => ["selic", "ipca", "inpc", "usd_brl", "usd_brl_compra", "eur_brl"].includes(item.key) || stockCodeFromKey(item.key) !== null);
   const hasStock = items.some((item) => stockCodeFromKey(item.key) !== null);
+  const hasYearEndForecast = selected.some((key) => key.startsWith("focus_") && key.endsWith("fim_ano"));
+  const forecastNote = yearEndNoteOf(series.filter((item) => selected.includes(item.key)));
   const noun = returnsOnly ? "Retorno" : "Variação";
   return (
     <>
@@ -92,7 +94,7 @@ export function Comparison({ series, query }: { series: DisplaySeries[]; query: 
                     </span>
                   ))}
                 </div>
-                {selected.some((key) => key.startsWith("focus_") && key.endsWith("fim_ano")) && <p className="meta focus-note">Em janeiro, a previsão passa a se referir ao fim do novo ano.</p>}
+                {hasYearEndForecast && <p className="meta focus-note">{forecastNote}</p>}
                 <ComparisonChart items={items} mode={mode} highlight={highlighted} firstDrawing={firstComparisonDrawing(items, mode, highlighted, WIDE_PLOT.column)} />
                 <div className="foot">
                   <details className="formula-inline">

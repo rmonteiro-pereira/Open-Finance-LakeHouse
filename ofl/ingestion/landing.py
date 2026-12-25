@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Literal
 
 import polars as pl
 
+from ofl.copom_calendar import expected_back_by
 from ofl.ingestion.stored_days import (
     log_days_taken_back,
     report_days_not_sent,
@@ -33,8 +34,8 @@ log = get_logger(__name__)
 Mode = Literal["overwrite", "append", "replace"]
 
 
-def _newest_stored_epoch(series: Series, written: pl.DataFrame, *, whole_table: bool) -> float | None:
-    """Latest observation *data* date of the table, as UTC epoch seconds (for freshness alerts).
+def _newest_stored_date(series: Series, written: pl.DataFrame, *, whole_table: bool) -> date | None:
+    """Latest observation *data* date of the table (for freshness alerts).
 
     ``written`` holds the newest date only when it is the ``whole_table``. A load of old days must not make
     the series look stale, so the table is read again from the newest written date on.
@@ -50,7 +51,7 @@ def _newest_stored_epoch(series: Series, written: pl.DataFrame, *, whole_table: 
         newest = None if stored is None else stored["date"].max()
     if newest is None:
         return None
-    return datetime(newest.year, newest.month, newest.day, tzinfo=timezone.utc).timestamp()
+    return date(newest.year, newest.month, newest.day)
 
 
 def _open_bronze(series: Series) -> DeltaTable | None:
@@ -128,7 +129,7 @@ def land_bronze(
 
     ``run_failed`` says that the run fails after landing what it has, so its failure alert must stay.
     """
-    from ofl.platform.metrics import record_ingest_success
+    from ofl.platform.metrics import record_ingest_success, start_of_day_epoch
 
     withdrawals = [withdrawal for withdrawal in load_withdrawals() if withdrawal.series == series.key]
     load_id = uuid.uuid4().hex
@@ -164,8 +165,13 @@ def land_bronze(
 
     # Healthy run: refresh per-series freshness (data date) and clear gauges.
     whole_table = mode != "append" and predicate is None and not nothing_came
-    last_obs_epoch = _newest_stored_epoch(series, written, whole_table=whole_table)
-    record_ingest_success(series, last_obs_epoch=last_obs_epoch, run_failed=run_failed)
+    last_date = _newest_stored_date(series, written, whole_table=whole_table)
+    record_ingest_success(
+        series,
+        last_obs_epoch=start_of_day_epoch(last_date) if last_date else None,
+        expected_back_by=expected_back_by(series, last_date),
+        run_failed=run_failed,
+    )
     if mode != "append":
         report_days_not_sent(series, settled.kept)
     return result

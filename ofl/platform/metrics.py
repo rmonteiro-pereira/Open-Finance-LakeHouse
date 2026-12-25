@@ -18,7 +18,8 @@ series key is the universal join across Prometheus, OpenMetadata (bronze/{series
 table) and the OpenLineage job name:
 
     ofl_series_last_success_timestamp_seconds   latest landed *data* date (not wall-clock).
-    ofl_series_freshness_limit_seconds          how old that date may be (from the registry).
+    ofl_series_freshness_limit_seconds          how old that date may be (from the registry, or to the end
+                                                of a planned pause of the source).
     ofl_missing_trading_days                    trading days a B3 series lacks (0 = none).
     ofl_missing_trading_days_first_timestamp_seconds, ..._last_timestamp_seconds   which ones.
     ofl_stored_days_not_sent                    complete stored days that the last answer lacked, or brought
@@ -49,7 +50,7 @@ from __future__ import annotations
 import os
 import time
 import urllib.request
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from ofl.platform.logging import get_logger
@@ -126,11 +127,24 @@ def record_ingest_finished(series: Series) -> None:
     _push(series.key, _line("ofl_ingest_finished_timestamp_seconds", time.time(), _labels(series)))
 
 
-def record_ingest_success(series: Series, *, last_obs_epoch: float | None, run_failed: bool = False) -> None:
+def _freshness_limit(series: Series, last_obs_epoch: float, expected_back_by: date | None) -> int | None:
+    """How old the newest data date may be, stretched to the end of the day the series must be back."""
+    limit = series.freshness_limit_seconds
+    if limit is None or expected_back_by is None:
+        return limit
+    first_late_day = expected_back_by + timedelta(days=1)
+    return max(limit, int(start_of_day_epoch(first_late_day) - last_obs_epoch))
+
+
+def record_ingest_success(
+    series: Series, *, last_obs_epoch: float | None, expected_back_by: date | None = None, run_failed: bool = False
+) -> None:
     """Mark the landed data healthy: refresh freshness, clear failure/dq gauges.
 
     A run that landed some days but ends as a failure passes ``run_failed``, and the failure gauge is left as it
     is. Clearing it and raising it again would look like a new alert on every such run.
+
+    ``expected_back_by`` is the last day of a planned pause of the source: until it ends, the series is not late.
     """
     labels = _labels(series)
     body = _line("ofl_dq_passed", 1, labels)
@@ -139,8 +153,9 @@ def record_ingest_success(series: Series, *, last_obs_epoch: float | None, run_f
         body += _line("ofl_ingest_failed", 0, labels)
     if last_obs_epoch is not None:
         body += _line("ofl_series_last_success_timestamp_seconds", last_obs_epoch, labels)
-        if series.freshness_limit_seconds is not None:
-            body += _line("ofl_series_freshness_limit_seconds", series.freshness_limit_seconds, labels)
+        limit = _freshness_limit(series, last_obs_epoch, expected_back_by)
+        if limit is not None:
+            body += _line("ofl_series_freshness_limit_seconds", limit, labels)
     _push(series.key, body)
 
 
@@ -174,15 +189,16 @@ def record_stored_days_not_sent(series: Series, days: list[date]) -> None:
 
 def _days_lines(name: str, days: list[date], labels: dict[str, str]) -> str:
     """The count of ``days`` as the gauge ``name``, with the first and the last of them beside it."""
-    first = _epoch(min(days)) if days else 0
-    last = _epoch(max(days)) if days else 0
+    first = start_of_day_epoch(min(days)) if days else 0
+    last = start_of_day_epoch(max(days)) if days else 0
     body = _line(name, len(days), labels)
     body += _line(f"{name}_first_timestamp_seconds", first, labels)
     body += _line(f"{name}_last_timestamp_seconds", last, labels)
     return body
 
 
-def _epoch(day: date) -> float:
+def start_of_day_epoch(day: date) -> float:
+    """Start of ``day`` in UTC, as epoch seconds."""
     return datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp()
 
 

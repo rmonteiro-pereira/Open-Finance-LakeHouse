@@ -8,7 +8,7 @@ import pytest
 from pyarrow import parquet
 
 from ofl.attribution import attribution
-from ofl.cruzeiro.snapshot_contract import Manifest
+from ofl.cruzeiro.snapshot_contract import Catalog, Manifest
 from ofl.publish import (
     MART_INPUTS,
     UNRELEASED_MARTS,
@@ -298,3 +298,27 @@ def test_manifest_with_the_slice_is_accepted_by_the_api_contract(con, tmp_path, 
     assert equity.redistribution == "derived"
     assert equity.download is False
     assert manifest["run_id"] == "r1"
+
+
+def test_the_catalog_says_until_when_a_paused_survey_may_stay_silent(con, tmp_path, registry):
+    con.execute(
+        "INSERT INTO fact_observation VALUES "
+        "('focus_selic_fim_ano', DATE '2026-12-09', 13.75), "
+        "('focus_cambio_fim_ano', DATE '2026-12-09', 5.4)"
+    )
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+    text = (tmp_path / manifest["catalog"]).read_text()
+    back_by = {row["key"]: row["expected_back_by"] for row in json.loads(text)["series"]}
+    assert back_by.pop("focus_selic_fim_ano") == "2027-01-20"
+    assert set(back_by.values()) == {None}
+    read = {row.key: row.expected_back_by for row in Catalog.model_validate_json(text).series}
+    assert read["focus_selic_fim_ano"] == "2027-01-20"
+
+
+def test_a_catalog_from_before_the_pause_field_is_still_read(con, tmp_path, registry):
+    manifest = _publish(con, tmp_path, registry, run_id="r1")
+    catalog = json.loads((tmp_path / manifest["catalog"]).read_text())
+    for row in catalog["series"]:
+        del row["expected_back_by"]
+    read = Catalog.model_validate_json(json.dumps(catalog))
+    assert {row.expected_back_by for row in read.series} == {None}

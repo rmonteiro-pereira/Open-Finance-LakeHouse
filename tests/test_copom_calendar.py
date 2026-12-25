@@ -7,8 +7,14 @@ import duckdb
 import polars as pl
 import pytest
 
-from ofl.copom_calendar import YearCalendar, copom_meeting_table, load_copom_calendars
+from ofl.copom_calendar import (
+    YearCalendar,
+    copom_meeting_table,
+    expected_back_by,
+    load_copom_calendars,
+)
 from ofl.platform import metrics
+from ofl.registry import load_registry
 from ofl.transform.gold.runner import execute_models, register_copom_meetings
 
 # The central bank's own list of decisions from 2020 on.
@@ -156,3 +162,59 @@ def test_a_rate_change_at_an_unlisted_meeting_withholds_the_mart(failed_checks):
     connection = _connection(_daily_target(date(2026, 12, 23)), unlisted_meeting=date(2026, 9, 16))
     assert execute_models(connection, write=False, models=[MART]) == {}
     assert failed_checks == [(MART, CHECK)]
+
+
+def _back_by(last_date: date | None, key="focus_selic_fim_ano", calendars=None) -> date | None:
+    return expected_back_by(load_registry().series[key], last_date, calendars)
+
+
+# The last days on which the central bank published the survey for the end of each year, read from its open data.
+@pytest.mark.parametrize(
+    ("last_survey", "back_by"),
+    [
+        (date(2021, 12, 8), date(2022, 1, 20)),
+        (date(2022, 12, 7), date(2023, 1, 20)),
+        (date(2023, 12, 13), date(2024, 1, 20)),
+        (date(2024, 12, 11), date(2025, 1, 20)),
+        (date(2025, 12, 10), date(2026, 1, 20)),
+        (date(2026, 12, 9), date(2027, 1, 20)),
+    ],
+)
+def test_the_selic_year_end_survey_pauses_from_the_last_meeting_to_20_january(last_survey, back_by):
+    assert _back_by(last_survey) == back_by
+
+
+@pytest.mark.parametrize("last_survey", [None, date(2026, 12, 8), date(2026, 11, 4)])
+def test_a_survey_that_stopped_before_the_last_meeting_is_not_on_a_pause(last_survey):
+    assert _back_by(last_survey) is None
+
+
+@pytest.mark.parametrize("last_survey", [date(2026, 12, 11), date(2026, 12, 31)])
+def test_a_survey_that_goes_on_after_the_listed_meeting_is_not_on_a_pause(last_survey):
+    """The meeting was rescheduled and nobody corrected the calendar: a collection that stops now is a fault."""
+    assert _back_by(last_survey) is None
+
+
+@pytest.mark.parametrize("first_survey", [date(2025, 1, 2), date(2027, 1, 4)])
+def test_the_pause_ends_with_the_first_survey_of_january(first_survey):
+    assert _back_by(first_survey) is None
+
+
+def test_a_rescheduled_last_meeting_moves_the_start_of_the_pause():
+    rescheduled = [
+        YearCalendar(year=2026, meetings=[{"date": "2026-11-04"}, {"date": "2026-12-16"}])
+    ]
+    assert _back_by(date(2026, 12, 9), calendars=rescheduled) is None
+    assert _back_by(date(2026, 12, 16), calendars=rescheduled) == date(2027, 1, 20)
+
+
+def test_a_year_without_a_calendar_has_no_pause():
+    only_2025 = [YearCalendar(year=2025, meetings=[{"date": "2025-12-10"}])]
+    assert _back_by(date(2026, 12, 9), calendars=only_2025) is None
+    assert _back_by(date(2026, 12, 9), calendars=[]) is None
+
+
+@pytest.mark.parametrize("key", ["focus_cambio_fim_ano", "focus_ipca_12m", "selic_meta"])
+def test_the_other_series_never_pause(key):
+    assert _back_by(date(2026, 12, 9), key=key) is None
+    assert _back_by(date(2026, 12, 31), key=key) is None
