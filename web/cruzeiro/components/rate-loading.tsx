@@ -1,0 +1,79 @@
+import type { CSSProperties, ReactNode } from "react";
+import { RateNumbers } from "./rate-numbers";
+
+/** A grey bar with the size and line breaks of the text it stands for. Digits are replaced, so no number reaches the page before the data. */
+export function LoadingText({ children }: { children: string }) {
+  return (
+    <span className="loading-bar" aria-hidden="true">
+      {children.replace(/\d/g, "n")}
+    </span>
+  );
+}
+
+/** A grey block with the height of a chart, which may differ on the phone. */
+export function LoadingPlot({ height, phoneHeight = height }: { height: number; phoneHeight?: number }) {
+  const style = { "--loading-plot-height": `${height}px`, "--loading-plot-phone-height": `${phoneHeight}px` } as CSSProperties;
+  return <span className="loading-bar loading-plot" aria-hidden="true" style={style} />;
+}
+
+/** The strip of five numbers while it loads. The sample texts set the size of each bar. */
+export function LoadingNumbers({ figures }: { figures: { name: string; value: string; changes?: string; notes: string[] }[] }) {
+  return (
+    <RateNumbers
+      figures={figures.map(({ name, value, changes, notes }) => ({
+        name: <LoadingText>{name}</LoadingText>,
+        value: <LoadingText>{value}</LoadingText>,
+        changes: changes && <LoadingText>{changes}</LoadingText>,
+        notes: notes.map((note) => <LoadingText key={note}>{note}</LoadingText>),
+      }))}
+    />
+  );
+}
+
+/** Row of controls that keeps its place while the page loads and cannot be reached by keyboard or screen reader. */
+export function LoadingControls({ children }: { children: ReactNode }) {
+  return (
+    <div className="controls loading-content" aria-hidden="true" inert>
+      {children}
+    </div>
+  );
+}
+
+/** The day control inside `LoadingControls`. */
+export function LoadingDay() {
+  return (
+    <div className="control">
+      <span>
+        <LoadingText>Dia</LoadingText>
+      </span>
+      <LoadingButton>←</LoadingButton>
+      <input id="day" type="text" disabled />
+      <LoadingButton>→</LoadingButton>
+      <LoadingButton>Último dia</LoadingButton>
+    </div>
+  );
+}
+
+/** A named row of options inside `LoadingControls`. */
+export function LoadingOptions({ label, options }: { label: string; options: string[] }) {
+  return (
+    <div className="control">
+      <span>
+        <LoadingText>{label}</LoadingText>
+      </span>
+      <div className="options">
+        {options.map((option) => (
+          <LoadingButton key={option}>{option}</LoadingButton>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LoadingButton({ children }: { children: string }) {
+  return (
+    <button type="button" disabled>
+      <LoadingText>{children}</LoadingText>
+    </button>
+  );
+}

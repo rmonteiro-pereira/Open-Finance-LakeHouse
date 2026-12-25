@@ -1,0 +1,330 @@
+.curve-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-family: var(--font-sans);
+}
+.curve-screen h1 {
+  font-size: 24px;
+  line-height: 1.3;
+}
+.curve-screen h2 {
+  font-size: 16px;
+  line-height: 1.4;
+}
+.curve-screen .tabs a {
+  padding: 8px 2px;
+  color: var(--d-muted);
+  font-size: 14px;
+}
+.curve-screen .tabs a[aria-current] {
+  color: var(--d-text);
+  font-weight: 600;
+  border-bottom: 2px solid;
+  border-image: linear-gradient(90deg, var(--d-accent), var(--d-c5)) 1;
+}
+.curve-screen p {
+  font-family: var(--font-sans);
+}
+.curve-screen .reading {
+  font-size: 16px;
+  line-height: 1.6;
+  max-width: 125ch;
+  text-wrap: pretty;
+}
+.curve-screen .meta {
+  font: 13px/1.55 var(--font-sans);
+  color: var(--d-muted);
+}
+:where(.curve-screen) .numbers {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-block: 1px solid var(--d-border);
+}
+:where(.curve-screen) .numbers article {
+  padding: 12px 16px;
+  border-right: 1px solid var(--d-border);
+  text-align: left;
+}
+:where(.curve-screen) .numbers article:first-child {
+  padding-left: 0;
+}
+:where(.curve-screen) .numbers article:last-child {
+  border-right: 0;
+}
+:where(.curve-screen) .numbers article > span {
+  display: block;
+  font-size: 13px;
+}
+:where(.curve-screen) .numbers b {
+  display: block;
+  font: 600 26px/1.5 var(--font-mono);
+  margin: 3px 0;
+  text-align: left;
+}
+:where(.curve-screen) .numbers small {
+  display: block;
+  font: 12px/1.55 var(--font-sans);
+  color: var(--d-muted);
+}
+:where(.curve-screen) .numbers .number-changes {
+  color: var(--d-text);
+  margin-bottom: 5px;
+}
+.curve-screen .units {
+  margin-top: -8px;
+}
+:where(.curve-screen) .controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+:where(.curve-screen) .control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+:where(.curve-screen) .control > span {
+  font-size: 12px;
+  color: var(--d-muted);
+  margin-right: 2px;
+}
+.curve-screen button,
+.curve-screen input {
+  font: 500 13px/1.4 var(--font-sans);
+  color: var(--d-text);
+  background: var(--d-surface);
+  border: 1px solid var(--d-border);
+  border-radius: 7px;
+  padding: 7px 10px;
+  min-height: 36px;
+  cursor: pointer;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.curve-screen input {
+  cursor: text;
+}
+:where(.curve-screen) #day {
+  width: 108px;
+  font-family: var(--font-mono);
+  padding-inline: 7px;
+}
+.curve-screen button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.curve-screen :focus-visible {
+  outline: 3px solid var(--d-accent);
+  outline-offset: 3px;
+}
+.curve-screen .options {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--d-border);
+  border-radius: 10px;
+  background: var(--d-surface);
+}
+.curve-screen .options button {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--d-muted);
+  font-weight: 600;
+  padding: 5px 10px;
+}
+.curve-screen .options button:hover {
+  color: var(--d-text);
+  background: var(--d-elev);
+}
+.curve-screen .options button[aria-pressed="true"] {
+  background: var(--d-brand-fill);
+  color: var(--d-on-brand);
+}
+:where(.curve-screen) .curve-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.curve-screen .curve-tags button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--d-muted);
+  background: var(--d-surface);
+  padding: 6px 9px;
+}
+.curve-screen .curve-tags button[aria-pressed="true"] {
+  color: var(--d-text);
+  border-color: var(--d-strong);
+  background: var(--d-elev);
+}
+:where(.curve-screen) .curve-tags svg {
+  flex: 0 0 22px;
+}
+:where(.curve-screen) .curve-tags time {
+  font: 11px var(--font-mono);
+}
+:where(.curve-screen) #notice:empty {
+  display: none;
+}
+.curve-screen .card {
+  min-width: 0;
+  padding: 16px;
+}
+.curve-screen svg {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+:where(.curve-screen) #periods {
+  margin: 8px 0;
+}
+:where(.curve-screen) .calculation-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 32px;
+}
+:where(.curve-screen) .calculation-columns p {
+  font: 13px/1.7 var(--font-sans);
+  margin: 0;
+  color: var(--d-muted);
+}
+:where(.curve-screen) #empty {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+:where(.curve-screen) #empty p {
+  font-size: 14px;
+}
+:where(.curve-screen) #empty button {
+  width: fit-content;
+}
+.curve-screen {
+  position: relative;
+}
+:where(.curve-screen) .loading-content {
+  visibility: hidden;
+}
+:where(.curve-screen) .loading-status {
+  position: absolute;
+  right: 0;
+  top: 0;
+  color: var(--d-muted);
+  font-size: 13px;
+}
+:where(.curve-screen) .loading-bar {
+  position: absolute;
+  background: var(--d-grid);
+  border-radius: 3px;
+  animation: loading-pulse 2s ease-in-out infinite;
+}
+@keyframes loading-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.curve-screen) .loading-bar {
+    animation: none;
+  }
+}
+@media (max-width: 1250px) {
+  :where(.curve-screen) .controls {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 900px) {
+  .curve-screen {
+    gap: 14px;
+  }
+  .curve-screen .reading {
+    font-size: 15px;
+  }
+  :where(.curve-screen) .numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :where(.curve-screen) .numbers article,
+  :where(.curve-screen) .numbers article:first-child {
+    padding: 12px;
+  }
+  :where(.curve-screen) .numbers article:nth-child(even) {
+    border-right: 0;
+  }
+  :where(.curve-screen) .numbers article:last-child {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--d-border);
+  }
+  :where(.curve-screen) .numbers b {
+    font-size: 25px;
+  }
+  .curve-screen button,
+  .curve-screen input {
+    min-height: 44px;
+  }
+  :where(.curve-screen) .controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  :where(.curve-screen) .control {
+    display: flex;
+    width: 100%;
+  }
+  :where(.curve-screen) .control > span {
+    width: 100%;
+  }
+  :where(.curve-screen) .control .options {
+    display: flex;
+    width: 100%;
+  }
+  :where(.curve-screen) .control .options button {
+    flex: 1 0 auto;
+  }
+  :where(.curve-screen) #day {
+    flex: 1;
+    width: 108px;
+  }
+  :where(.curve-screen) .curve-tags button {
+    flex: 1 0 auto;
+    justify-content: flex-start;
+  }
+  .curve-screen .card {
+    padding: 14px;
+  }
+  :where(.curve-screen) .calculation-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+:where(.curve-screen) #periods {
+  width: fit-content;
+}
+.curve-screen .atomic {
+  display: inline-block;
+}
+@media (max-width: 900px) {
+  .curve-screen .curve-tags button {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .curve-screen .curve-tags button time {
+    font-size: 11px;
+  }
+}
+.curve-screen .line-swatch {
+  display: inline-block;
+  width: 22px;
+  height: 10px;
+  flex: 0 0 22px;
+  vertical-align: middle;
+  margin-right: 5px;
+}
+:where(.curve-screen) .curve-tags .line-swatch {
+  margin-right: 0;
+}

@@ -1,0 +1,58 @@
+/*
+ * Loading state of the rate pages. The approved page measures each text in the browser and lays a bar over it.
+ * Here the bar is the background of the text itself, so the server can send it with the right size and line breaks.
+ */
+.curve-screen .loading-bar {
+  position: static;
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  user-select: none;
+}
+.curve-screen .loading-content .loading-bar,
+.curve-screen .loading-content input {
+  visibility: visible;
+}
+/* A disabled control is drawn faded, which would also fade its bar. */
+.curve-screen .loading-content button,
+.curve-screen .loading-content input {
+  opacity: 1;
+}
+.curve-screen .loading-content input {
+  background: var(--d-grid);
+  border-color: transparent;
+  border-radius: 3px;
+  animation: loading-pulse 2s ease-in-out infinite;
+}
+.curve-screen .loading-plot {
+  display: block;
+  height: var(--loading-plot-height);
+}
+@media (max-width: 900px) {
+  .curve-screen .loading-plot {
+    height: var(--loading-plot-phone-height);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .curve-screen .loading-content input {
+    animation: none;
+  }
+}
+
+/* The tabs and the desktop buttons keep their approved size. On a touch screen only the area that answers grows to 44 px. */
+@media (pointer: coarse) {
+  .curve-screen :is(.tabs a, .options button, .control button, .curve-tags button) {
+    position: relative;
+  }
+  .curve-screen :is(.tabs a, .options button, .control button, .curve-tags button)::after {
+    content: "";
+    position: absolute;
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    height: 100%;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+}
