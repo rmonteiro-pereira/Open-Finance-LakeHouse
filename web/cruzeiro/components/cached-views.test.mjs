@@ -35,3 +35,16 @@ for (const view of ["cached-series-view.tsx", "cached-catalog.tsx"]) {
     }
   });
 }
+
+test("the Parquet writer belongs only to test support", async () => {
+  const web = path.resolve(import.meta.dir, "../..");
+  const glob = new Bun.Glob("**/*.{ts,tsx,mjs,js}");
+  for (const folder of ["server", "cruzeiro/app", "cruzeiro/components", "cruzeiro/domain"]) {
+    for await (const relative of glob.scan(path.join(web, folder))) {
+      if (relative.endsWith(".test.mjs")) continue;
+      const source = readFileSync(path.join(web, folder, relative), "utf8");
+      expect(source).not.toContain("hyparquet-writer");
+      expect(source).not.toContain("rate-weight-release");
+    }
+  }
+});

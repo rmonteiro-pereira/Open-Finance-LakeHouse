@@ -99,3 +99,17 @@ test("the decisions are read only from the open table of the central bank's targ
   for (const change of [{ redistribution: "derived" }, { download: false }, { inputs: ["selic_meta", "b3_oi"] }, { name: "mart_fx" }]) expect(isCopomDecisionMart({ ...mart, ...change })).toBe(false);
   expect(() => parseCopomDecisions([{ meeting: "R8/2026", meeting_date: "2026-12-09", effective_date: "2026-12-10", selic_target: "13.75", previous_target: null, in_force_since: null }])).toThrow();
 });
+
+test("decision transport restores the visible marks and excludes decisions outside the period", async () => {
+  const { encodeDecisionMarks, decodeDecisionMarks, decisionMarks } = await import("./copom-decisions");
+  const decisions = [
+    { effective_date: "2024-02-29", selic_target: 8, previous_target: 8 },
+    { effective_date: "2024-12-31", selic_target: 7.75, previous_target: 8 },
+    { effective_date: "2025-02-12", selic_target: 8.25, previous_target: 7.75 },
+  ];
+  for (const rows of [null, [], decisions.slice(0, 1), decisions]) {
+    for (const firstDay of ["2024-01-01", "2024-12-01", "2026-01-01"]) {
+      expect(decodeDecisionMarks(encodeDecisionMarks(rows, firstDay, "2025-01-01"))).toEqual(decisionMarks(rows, firstDay, "2025-01-01"));
+    }
+  }
+});

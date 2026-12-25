@@ -1,6 +1,6 @@
-import { encodeHistory } from "../domain/history-days";
+import { encodeCurveHistory } from "../domain/curve-history";
+import { encodeDecisionMarks } from "../domain/copom-decisions";
 import { encodeBondHistory } from "../domain/treasury-bond-history";
-// Until the browser measures the card beside a chart, the style sheet gives the plot its final height, whatever the number of rows.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
@@ -13,6 +13,8 @@ import { heightAfter, LEAST_MATURITY_PLOT_HEIGHT } from "./bond-card-heights";
 import { CARD_BORDER, HISTORY_PLOT_HEIGHTS, LEAST_SLOPE_PLOT } from "./curve-card-heights";
 import { HistoriesRow } from "./histories-row";
 import { SlopeRow } from "./slope-row";
+
+// Until the browser measures the card beside a chart, the style sheet gives the plot its final height, whatever the number of rows.
 
 const ROWS_OF_JANUARY = 24;
 const BONDS_OF_JANUARY = 9;
@@ -82,7 +84,15 @@ test("the chart by maturity follows the 9 bonds of January from the first frame"
 test("the price chart ends with the card of the rates from the first frame", () => {
   const history = { days: ["2027-01-04", "2027-01-05"], rates: [[10, 11]], prices: [500, 501] };
   const html = renderAtAddress(
-    h(BondHistoryCharts, { names: ["Prefixado 2032"], history: encodeBondHistory(history), decisions: [], decisionNote: "", rateHeader: null, priceHeader: null, priceNote: "" }),
+    h(BondHistoryCharts, {
+      names: ["Prefixado 2032"],
+      history: encodeBondHistory(history),
+      decisions: encodeDecisionMarks([], "2027-01-04", "2027-01-05"),
+      decisionNote: "",
+      rateHeader: null,
+      priceHeader: null,
+      priceNote: "",
+    }),
   );
   expect(html.match(/<section class="card"( data-unmeasured="true")?>/g)).toEqual(['<section class="card">', '<section class="card" data-unmeasured="true">']);
   const card = ".titles-screen .title-histories > .card[data-unmeasured]";
@@ -92,12 +102,22 @@ test("the price chart ends with the card of the rates from the first frame", () 
 
 test("both rows of the curve page fill their cards from the first frame", () => {
   const values = { days: ["2027-01-04", "2027-01-05"], values: [10, 11] };
-  const slopes = renderAtAddress(h(SlopeRow, { slopesCard: h("section"), summary: null, history: encodeHistory(values), isLongHistory: false, decisions: [], decisionNote: "", emptyReason: null }));
+  const slopes = renderAtAddress(
+    h(SlopeRow, {
+      slopesCard: h("section"),
+      summary: null,
+      history: encodeCurveHistory(values),
+      isLongHistory: false,
+      decisions: encodeDecisionMarks([], "2027-01-04", "2027-01-05"),
+      decisionNote: "",
+      emptyReason: null,
+    }),
+  );
   expect(slopes).toStartWith('<div class="curve-more slope-layout" data-unmeasured="true">');
   expect(ruleOf("curve", 1251, ".curve-page .slope-layout[data-unmeasured] .plot[data-reserve]")).toBe(`flex: 1 0 ${LEAST_SLOPE_PLOT}px; min-height: 0;`);
   const forwards = { day: "2027-01-05", steps: [], earlierSteps: [], selicTarget: null };
   const histories = renderAtAddress(
-    h(HistoriesRow, { historyHeader: null, history: encodeHistory({ ...values, name: "jan/29", curve: "nominal" }), emptyReason: null, forwardCaption: "", forwards, selicNote: "" }),
+    h(HistoriesRow, { historyHeader: null, history: encodeCurveHistory({ ...values, name: "jan/29", curve: "nominal" }), emptyReason: null, forwardCaption: "", forwards, selicNote: "" }),
   );
   expect(histories).toStartWith('<div class="curve-more" data-unmeasured="true">');
   expect(ruleOf("curve", 1101, ".curve-page .curve-more[data-unmeasured]:not(.slope-layout) .plot[data-reserve]")).toBe("flex: 1 0 calc(var(--plot-height) + 1px);");
@@ -107,7 +127,7 @@ test("beside a maturity without a history the forward rates do not fill the row"
   const history = { days: ["2027-01-05"], values: [null], name: "jan/29", curve: "nominal" };
   const steps = [{ start: "2027-01-05", end: "2028-01-03", rate: 10 }];
   const forwards = { day: "2027-01-05", steps, earlierSteps: [], selicTarget: null };
-  const html = renderAtAddress(h(HistoriesRow, { historyHeader: null, history: encodeHistory(history), emptyReason: null, forwardCaption: "", forwards, selicNote: "" }));
+  const html = renderAtAddress(h(HistoriesRow, { historyHeader: null, history: encodeCurveHistory(history), emptyReason: null, forwardCaption: "", forwards, selicNote: "" }));
   expect(html).toMatch(/^<div class="curve-more" data-unmeasured="true"><section class="card"><div class="plot plot-empty">.*<div class="plot" [^>]*data-reserve/);
   const [, emptyHeight] = readFileSync(new URL("../app/reference-curve-page.css", import.meta.url), "utf8").match(/\.plot-empty \{\s*min-height: (\d+)px/);
   const room = Number(emptyHeight) - HISTORY_PLOT_HEIGHTS[0] - CARD_BORDER;
