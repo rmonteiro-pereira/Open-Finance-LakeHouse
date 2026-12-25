@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { rangePosition } from "../domain/comparison";
-import { show, type DisplaySeries } from "../domain/series";
+import { isYearEndForecast, show, yearEndSurvey, type DisplaySeries } from "../domain/series";
 import { change12, dateLabel, extremes, formatChange, periodPoints, type Period } from "../domain/numbers";
 import { type ParsedQuery } from "../domain/query";
 import { ChangeLabel } from "./change-label";
@@ -25,7 +25,7 @@ function Indicators({ series }: { series: DisplaySeries[] }) {
     <div className="kpis" style={{ "--indicator-count": series.length } as CSSProperties}>
       {series.map((item, index) => {
         const color = ({ usd_brl: 5, reservas_internacionais: 4 } as Record<string, number>)[item.key] ?? index + 1;
-        const focus = item.key.startsWith("focus_") && item.key.endsWith("fim_ano");
+        const focus = isYearEndForecast(item.key);
         const change = change12(item.points, item.unit.startsWith("percent"));
         const trend = periodPoints(item.points, "1A");
         const style = { "--k": `var(--d-c${color})` } as CSSProperties;
@@ -35,7 +35,7 @@ function Indicators({ series }: { series: DisplaySeries[] }) {
             <b>{show(item, item.points.at(-1)![1])}</b>
             <small>
               {focus ? (
-                `previsão para o fim de ${item.last_date!.slice(0, 4)}${item.returnNote ? ` · ${item.returnNote}` : ""}`
+                `${yearEndSurvey(item)}${item.returnNote ? ` · ${item.returnNote}` : ""}`
               ) : (
                 <>
                   <ChangeLabel value={change} text={formatChange(change, item.unit.startsWith("percent"))} /> em 12 meses
@@ -81,6 +81,7 @@ function RangeRanking({ series, period }: { series: DisplaySeries[]; period: Per
               <b>{item.label}</b>
               <small>
                 {show(item, minimum[1]).replaceAll(" ", "\u00a0")} a {show(item, maximum[1]).replaceAll(" ", "\u00a0")}
+                {isYearEndForecast(item.key) && ` · ${yearEndSurvey(item)}`}
               </small>
             </div>
             <div className="track">

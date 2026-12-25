@@ -1,6 +1,6 @@
 import type { Attribution, CatalogIndex, PublicSnapshot, PublicSeries } from "../../server/snapshot";
 import { familyNames, frequencyNames, seriesMetadata, sourceNames, unitNames } from "./metadata";
-import { change12, formatValue, monthlyRows, type Point, shiftMonths, periodPoints } from "./numbers";
+import { change12, dateLabel, formatValue, monthlyRows, type Point, shiftMonths, periodPoints } from "./numbers";
 
 /** A public series and the observations available in its release. */
 export type DisplaySeries = PublicSeries & {
@@ -232,6 +232,14 @@ export function catalogRow(item: DisplaySeries): CatalogRow {
 /** A year-end Focus forecast changes its target year in January. */
 export function isYearEndForecast(key: string): boolean {
   return key.startsWith("focus_") && key.endsWith("fim_ano");
+}
+
+/** Which year a year-end forecast is about and the day of its survey, so that a paused forecast is not read as today's. */
+export function yearEndSurvey(item: Pick<DisplaySeries, "last_date" | "returnNote">): string {
+  const year = item.last_date!.slice(0, 4);
+  const dayAndMonth = dateLabel(item.last_date).slice(0, 5);
+  const lastOfYear = item.returnNote ? ", a última do ano" : "";
+  return `previsão para o fim de ${year}, pesquisa de ${dayAndMonth}${lastOfYear}`;
 }
 
 /** The sentence the approved screens show beside a year-end Focus forecast. */

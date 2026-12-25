@@ -6,6 +6,7 @@ import { prepareSeries } from "../domain/series";
 mock.module("next/navigation", () => ({ useRouter: () => ({ push() {}, replace() {} }), usePathname: () => "/series", useSearchParams: () => new URLSearchParams() }));
 
 const RETURN = "volta em janeiro, com 2027";
+const LAST_SURVEY = "previsão para o fim de 2026, pesquisa de 09/12, a última do ano";
 const SENTENCE = "Em janeiro, a previsão passa a se referir ao fim do novo ano.";
 const SELIC = "Selic — expectativa para o fim do ano";
 
@@ -92,8 +93,14 @@ test("the catalog says it in the table, the phone cards and the drawer", async (
 
 test("the panel says it under the value and does not call the source late", async () => {
   const text = await panel(december);
-  expect(text).toContain(`previsão para o fim de 2026 · ${RETURN}`);
+  expect(text).toContain(`${LAST_SURVEY} · ${RETURN}`);
   expect(text).not.toContain("atrasada");
+});
+
+test("the panel dates the forecast in the range list too", async () => {
+  const text = await panel(december);
+  const rangeList = text.slice(text.indexOf("Perto da máxima ou da mínima"));
+  expect(rangeList).toContain(`· ${LAST_SURVEY}`);
 });
 
 test("the followed series say it beside the last date", async () => {
