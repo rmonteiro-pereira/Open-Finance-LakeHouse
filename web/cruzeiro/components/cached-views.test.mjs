@@ -48,3 +48,10 @@ test("the Parquet writer belongs only to test support", async () => {
     }
   }
 });
+
+test("the browser code of the interest rate pages does not bring the validation library", async () => {
+  const entrypoints = ["bonds-market", "bond-history-charts", "copom-main", "curve-market", "histories-row", "meeting-history-card", "selic-path-card", "slope-row"];
+  const build = await Bun.build({ entrypoints: entrypoints.map((name) => path.join(import.meta.dir, `${name}.tsx`)), target: "browser", packages: "external" });
+  expect(build.success).toBe(true);
+  for (const output of build.outputs) expect(await output.text()).not.toMatch(/from\s*"zod"/);
+});

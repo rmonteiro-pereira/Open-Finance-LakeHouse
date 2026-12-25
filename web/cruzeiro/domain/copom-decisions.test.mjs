@@ -1,16 +1,6 @@
 import { expect, test } from "bun:test";
-import {
-  decisionCoverageNote,
-  decisionMarks,
-  isCopomDecisionMart,
-  meetingWithoutRate,
-  parseCopomDecisions,
-  selicInForce,
-  selicOnDay,
-  selicLevelSentence,
-  selicMeetingSentence,
-  TARGET_NOT_PUBLISHED,
-} from "./copom-decisions";
+import { isCopomDecisionMart, parseCopomDecisions } from "./copom-decision-rows";
+import { decisionCoverageNote, decisionMarks, meetingWithoutRate, selicInForce, selicOnDay, selicLevelSentence, selicMeetingSentence, TARGET_NOT_PUBLISHED } from "./copom-decisions";
 
 const decisions = parseCopomDecisions([
   { meeting: "R8/2026", meeting_date: new Date("2026-12-09"), effective_date: new Date("2026-12-10"), selic_target: 13.75, previous_target: 13.75, in_force_since: new Date("2026-09-17") },
