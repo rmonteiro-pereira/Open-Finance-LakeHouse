@@ -75,6 +75,9 @@ class Series(BaseModel):
     def _check_freshness_budget(cls, budget: str | None) -> str | None:
         if budget is not None and not re.fullmatch(r"[1-9]\d*[hd]", budget):
             raise ValueError(f"freshness_sla must be hours or days, such as '72h' or '10d', not {budget!r}")
+        # The public catalog gives the limit in whole days, so part of a day would be lost there.
+        if budget is not None and int(budget[:-1]) * SECONDS_PER_UNIT[budget[-1]] % SECONDS_PER_UNIT["d"]:
+            raise ValueError(f"freshness_sla must be whole days, such as '72h' or '10d', not {budget!r}")
         return budget
 
     @property

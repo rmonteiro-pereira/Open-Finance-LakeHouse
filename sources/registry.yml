@@ -426,7 +426,8 @@ series:
     unit: brl_million
     frequency: monthly
     fact: observation
-    # November 2026 came out on 15 December, when the newest value, of October, was 75 days old.
+    # This limit rests on one known release: November 2026 came out on 15 December, when the newest value, of October, was 75 days old.
+    # Ipea shows no earlier days. The daily check keeps the new ones, to review the limit in March 2027.
     freshness_sla: "90d"
 
   # --------------------------------------------------------------- credit ----
