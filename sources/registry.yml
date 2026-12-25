@@ -14,7 +14,7 @@
 #   category   : interest_rate | price_index | exchange_rate | fiscal | ...
 #   unit       : percent | percent_per_year | index | brl | brl_million | ...
 #   frequency  : daily | monthly | quarterly | annual
-#   fact       : observation | security_price | treasury | treasury_flow | bond_trade  (target silver fact)
+#   fact       : observation | security_price | treasury | treasury_flow | bond_trade | copom_expectation  (target silver fact)
 #   <handler-specific keys>:  sgs_id / symbols / dataset_id / ...
 #   max_value  : optional sanity bound used by quality contracts
 #   start_date : optional ISO floor for the backfill walk (per-series override of
@@ -23,6 +23,36 @@
 #                default under `defaults:`); decides what `ofl publish` exports
 # =============================================================================
 version: 1
+
+# Most requests one run may send to one host. The next one is refused and the source fails.
+# One run is one source collected once, or one `ofl letters` / `ofl news` command.
+# Retries, pages and redirects count. `per_backfill_run` applies only when the run asks for a back-fill:
+# OFL_B3_WINDOW for one command, or `start`, `from_month` or `years` in a series below. Take those three out
+# once the back-fill has landed: while one stays in this file, every run of that series keeps the higher limit.
+#
+# One `ofl ingest` command also has a total per host over all its series, and each request counts in both.
+# The total is (series collected from `handlers`) x `normal_requests` x `command_margin`, or, when that is more, one
+# series at its full `per_run` and the others at `normal_requests`. Today: SGS 180, Focus 24, B3 portal 32. Then
+# each series in a back-fill adds its `per_backfill_run`. For a host without an entry the total is `default`.
+request_limits:
+  default: 10                 # a normal run sends 1 to 3 requests to a host without its own entry
+  command_margin: 1.5         # half as many again as a normal day; a site failing on every series is stopped
+  # A letters run lists each site first: robots.txt and up to 17 pages is 18, doubled for redirects and rounded up.
+  # `ofl letters collect --limit N` adds 2 requests for each of its N downloads (20 when not given).
+  letters_listing: 40
+  hosts:
+    # 4 windows of 10 years since 1994, each tried up to 3 times, is 12; one more window is 15.
+    api.bcb.gov.br: { per_run: 15, normal_requests: 4, handlers: [bacen_sgs] }
+    # The yearly forecasts take about 4 pages of 10,000 rows (estimated); three times that.
+    olinda.bcb.gov.br: { per_run: 12, normal_requests: 4, handlers: [bacen_focus] }
+    # The news lane reads 5 feeds and robots.txt, which is 6; twice that.
+    www.bcb.gov.br: { per_run: 12 }
+    # 2 monthly files a day; the history is 288 files in Dec 2026 and grows by 12 a year.
+    www4.bcb.gov.br: { per_run: 6, per_backfill_run: 400, normal_requests: 2, handlers: [bacen_demab] }
+    # 3 days, 2 requests each, up to 3 tries, is 18; the portal keeps about 262 weekdays, which is 524 requests.
+    arquivos.b3.com.br: { per_run: 20, per_backfill_run: 800, normal_requests: 6, handlers: [b3_arquivos] }
+    # 3 yearly files a day, each tried up to 3 times, is 9; every year since 1986 is 41 files.
+    bvmf.bmfbovespa.com.br: { per_run: 10, per_backfill_run: 60, normal_requests: 3, handlers: [b3_cotahist] }
 
 defaults:
   table_format: delta
@@ -446,6 +476,21 @@ series:
     horizon: current_year
     base_calculo: 0
     value_field: Mediana
+  focus_selic_por_reuniao:
+    domain: rates
+    handler: bacen_focus
+    name: "Focus — Selic expected after each Copom meeting"
+    category: expectation
+    unit: percent_per_year
+    frequency: weekly          # computed daily, published once a week
+    fact: copom_expectation
+    max_value: 100.0
+    # A Friday survey stays the newest one for 12 days when Carnival delays the next publication.
+    freshness_sla: "13d"
+    start_date: "2025-11-17"   # first survey day the interest rate pages need
+    resource: ExpectativasMercadoSelic
+    indicador: Selic
+    base_calculo: 0            # answers of the last 30 days
   focus_cambio_fim_ano:
     domain: fx
     handler: bacen_focus
@@ -484,7 +529,6 @@ series:
     unit: mixed
     frequency: daily
     fact: treasury_flow
-    freshness_sla: "5d"
     dataset_id: "f30db6e4-6123-416c-b094-be8dfc823601"
     resource_name: "Recompras"
     flow: buyback
@@ -496,7 +540,6 @@ series:
     unit: mixed
     frequency: daily
     fact: treasury_flow
-    freshness_sla: "5d"
     dataset_id: "f0468ecc-ae97-4287-89c2-6d8139fb4343"
     resource_name: "Vendas"
     flow: sale
@@ -511,7 +554,6 @@ series:
     unit: mixed
     frequency: daily
     fact: bond_trade
-    freshness_sla: "5d"
     months_back: 1
   b3:
     domain: market
@@ -558,7 +600,6 @@ series:
     fact: observation
     status: paused
     unavailable_reason: "sem acesso"
-    freshness_sla: "5d"
     ima_code: "IMA-B"
   anbima_ima_b5:
     domain: market
@@ -570,7 +611,6 @@ series:
     fact: observation
     status: paused
     unavailable_reason: "sem acesso"
-    freshness_sla: "5d"
     ima_code: "IMA-B 5"
   anbima_irf_m:
     domain: market
@@ -582,7 +622,6 @@ series:
     fact: observation
     status: paused
     unavailable_reason: "sem acesso"
-    freshness_sla: "5d"
     ima_code: "IRF-M"
 
   # ------------------------------------------------------------- equities ----
@@ -649,7 +688,6 @@ series:
     unit: price
     frequency: daily
     fact: security_price
-    freshness_sla: "5d"
     # Annual backfill of a blue-chip watchlist (round lot, cash market). Each
     # COTAHIST_A{year}.ZIP is the full year for ALL securities; the tickers filter
     # keeps the bronze table tight. Drop `tickers` to land the whole round-lot
@@ -669,17 +707,12 @@ series:
   # ("YYYY-MM-DD..YYYY-MM-DD") or a `start:`/`end:` here; steady-state daily pulls
   # the last `lookback_days` weekdays. (LoanBalance/BTB is NOT here — it 400s on
   # the public endpoint; gated to the paid Up2Data tier.)
-  b3_oi:
-    domain: derivatives
-    handler: b3_arquivos
-    name: "B3 derivatives open interest (DerivativesOpenPosition)"
-    category: derivative
-    unit: contracts
-    frequency: daily
-    fact: open_interest
-    freshness_sla: "5d"
-    file: DerivativesOpenPosition
-    lookback_days: 3
+  # After each run of a series with `history_from`, the days stored since then are compared with B3's trading
+  # days, and each of its `contract_groups`, if it lists any, must be there. The quotes start at the first
+  # session whose files were counted by hand;
+  # B3 keeps about 12 months, so an older day could not be loaded again anyway. Days that B3's own file lacks
+  # are in b3_known_absences.yml.
+  # The daily tasks of this handler run in the order below and stop at the first failure: the quotes come first.
   b3_deriv_quotes:
     domain: derivatives
     handler: b3_arquivos
@@ -688,12 +721,27 @@ series:
     unit: price
     frequency: daily
     fact: derivatives_quote
-    freshness_sla: "5d"
     file: TradeInformationConsolidated
     lookback_days: 3
+    history_from: "2025-12-19"
+    contract_groups: [DI1, DAP, CPM]
+  b3_oi:
+    domain: derivatives
+    handler: b3_arquivos
+    name: "B3 derivatives open interest (DerivativesOpenPosition)"
+    category: derivative
+    unit: contracts
+    frequency: daily
+    fact: open_interest
+    file: DerivativesOpenPosition
+    lookback_days: 3
+    # Whole days only, from the first weekday after the check began. Nobody has counted the earlier days, nor
+    # which contracts B3's own file lacks. B3 is closed on the 24th, so the first day expected is the 28th.
+    history_from: "2026-12-24"
   # Instrument registry (listed) — the dimension that resolves expiry, multiplier,
   # strike and ISIN for every contract. Snapshot: the handler always pulls the
-  # latest available day and overwrites (kept full-universe so any fact joins).
+  # latest available day and overwrites (kept full-universe so any listed contract
+  # joins). DI1 contracts missing from it get their expiry from ofl/di_contract.py.
   b3_instruments:
     domain: reference
     handler: b3_arquivos
@@ -702,5 +750,4 @@ series:
     unit: none
     frequency: daily
     fact: instrument
-    freshness_sla: "5d"
     file: InstrumentsConsolidated

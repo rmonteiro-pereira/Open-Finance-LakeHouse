@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from ofl.bond_identity import bond_family_table
 from ofl.config import get_settings
 from ofl.copom_calendar import copom_meeting_table
+from ofl.di_contract import di_expiry_table
 from ofl.platform.io import delta_storage_options, gold_uri, silver_uri
 from ofl.platform.logging import get_logger
 
@@ -74,6 +75,7 @@ class GoldCheckError(RuntimeError):
 # `fact_derivatives_quote` / `fact_open_interest` joined to `dim_instrument`.
 # `dim_bond_family` is not a silver table: it comes from ofl/bond_identity.py (see register_bond_families).
 # `dim_copom_meeting` is not one either: it comes from ofl/copom_calendar.py (see register_copom_meetings).
+# `dim_di_expiry` is not one either: it comes from ofl/di_contract.py (see register_di_expiries).
 _SILVER_TABLES = [
     "fact_observation",
     "dim_series",
@@ -176,6 +178,47 @@ def register_copom_meetings(con: "duckdb.DuckDBPyConnection") -> None:
     con.register("dim_copom_meeting", copom_meeting_table().to_arrow())
 
 
+DI_EXPIRY_DISAGREEMENTS = """
+    SELECT
+        registered.symbol,
+        registered.expiration_date AS registered_expiry,
+        computed.expiration_date AS computed_expiry
+    FROM dim_instrument registered
+    LEFT JOIN dim_di_expiry computed USING (symbol)
+    WHERE registered.asset = 'DI1'
+      AND registered.expiration_date IS NOT NULL
+      AND registered.expiration_date IS DISTINCT FROM computed.expiration_date
+    ORDER BY registered.symbol
+"""
+
+
+def register_di_expiries(con: duckdb.DuckDBPyConnection) -> None:
+    """Expose the expiry of every DI1 contract code as ``dim_di_expiry``."""
+    con.register("dim_di_expiry", di_expiry_table().to_arrow())
+
+
+def warn_of_di_expiry_disagreements(con: duckdb.DuckDBPyConnection) -> None:
+    """Log every DI1 contract whose registered expiry differs from the one computed from its code.
+
+    A difference means the rule or the holiday calendar is wrong, and then so are the contracts missing from the register.
+    This is not one of the ``CHECKS`` because those withhold the mart, and here the register's date, which the marts use, is still good.
+    A register that cannot be read skips the comparison and leaves the build running.
+    """
+    import duckdb
+
+    try:
+        disagreements = con.execute(DI_EXPIRY_DISAGREEMENTS).to_arrow_table()
+    except duckdb.Error as exc:
+        log.warning("di_expiry_comparison_skipped", error=str(exc))
+        return
+    if disagreements.num_rows:
+        log.warning(
+            "di_expiry_disagrees_with_register",
+            contracts=disagreements.num_rows,
+            sample=disagreements.slice(0, 5).to_pylist(),
+        )
+
+
 def register_silver(con: "duckdb.DuckDBPyConnection") -> None:
     """Expose silver Delta tables as DuckDB views the SQL models reference by name.
 
@@ -256,4 +299,6 @@ def run_gold(write: bool = True) -> dict[str, int]:
     register_silver(con)
     register_bond_families(con)
     register_copom_meetings(con)
+    register_di_expiries(con)
+    warn_of_di_expiry_disagreements(con)
     return execute_models(con, write=write, skip_on_error=True)

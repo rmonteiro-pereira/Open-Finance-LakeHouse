@@ -16,19 +16,28 @@ series key is the universal join across Prometheus, OpenMetadata (bronze/{series
 table) and the OpenLineage job name:
 
     ofl_series_last_success_timestamp_seconds   latest landed *data* date (not wall-clock)
+    ofl_series_freshness_limit_seconds          how old that date may be (from the registry)
+    ofl_missing_trading_days                    trading days a B3 series lacks (0 = none)
+    ofl_missing_trading_days_first_timestamp_seconds, ..._last_timestamp_seconds   which ones
     ofl_dq_passed / ofl_dq_failed               1/0 — last contract verdict for the series
-    ofl_ingest_failed                           1/0 — last run failed after retries
+    ofl_ingest_failed                           1/0 — last run failed, after retries when it was a task of its own
 
 The grouping key is just ``series`` (one Pushgateway group per series). Pushes use
 POST so same-named metrics are replaced while the others in the group survive — a
 later success POST resets the failure/dq gauges to 0 without clobbering the
 freshness timestamp.
+
+The date and its limit travel together, so one alert rule serves every series. The gateway
+keeps a group until someone deletes it: delete the group of a series that is retired or
+paused, or it goes stale and alerts for ever. A series that never succeeded has no date, so
+only ``ofl_ingest_failed`` can tell of it.
 """
 
 from __future__ import annotations
 
 import os
 import urllib.request
+from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING
 
 from ofl.platform.logging import get_logger
@@ -72,14 +81,21 @@ def _push(series_key: str, body: str) -> None:
         log.warning("pushgateway_push_failed", series=series_key, error=str(exc))
 
 
-def record_ingest_success(series: Series, *, last_obs_epoch: float | None) -> None:
-    """Mark the series healthy: refresh freshness, clear failure/dq gauges."""
+def record_ingest_success(series: Series, *, last_obs_epoch: float | None, run_failed: bool = False) -> None:
+    """Mark the landed data healthy: refresh freshness, clear failure/dq gauges.
+
+    A run that landed some days but ends as a failure passes ``run_failed``, and the failure gauge is left as it
+    is. Clearing it and raising it again would look like a new alert on every such run.
+    """
     labels = _labels(series)
     body = _line("ofl_dq_passed", 1, labels)
     body += _line("ofl_dq_failed", 0, labels)
-    body += _line("ofl_ingest_failed", 0, labels)
+    if not run_failed:
+        body += _line("ofl_ingest_failed", 0, labels)
     if last_obs_epoch is not None:
         body += _line("ofl_series_last_success_timestamp_seconds", last_obs_epoch, labels)
+        if series.freshness_limit_seconds is not None:
+            body += _line("ofl_series_freshness_limit_seconds", series.freshness_limit_seconds, labels)
     _push(series.key, body)
 
 
@@ -91,6 +107,25 @@ def record_dq_failure(series: Series, *, check: str, breaches: int = 0) -> None:
     if breaches:
         body += _line("ofl_dq_rows_failed", breaches, labels)
     _push(series.key, body)
+
+
+def record_missing_days(series: Series, missing: list[date]) -> None:
+    """Set how many trading days ``series`` lacks, and the first and the last of them.
+
+    Pushed after every run, so the count goes back to zero by itself once the days arrive. The dates are values
+    and not labels: as labels, a gap that grows by one day would look like a new alert every day.
+    """
+    labels = _labels(series)
+    first = _epoch(min(missing)) if missing else 0
+    last = _epoch(max(missing)) if missing else 0
+    body = _line("ofl_missing_trading_days", len(missing), labels)
+    body += _line("ofl_missing_trading_days_first_timestamp_seconds", first, labels)
+    body += _line("ofl_missing_trading_days_last_timestamp_seconds", last, labels)
+    _push(series.key, body)
+
+
+def _epoch(day: date) -> float:
+    return datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp()
 
 
 def record_gold_check_failure(mart: str, *, check: str, violations: int) -> None:
@@ -127,7 +162,16 @@ def record_gold_checks_passed(mart: str) -> None:
 
 
 def record_ingest_failure(series: Series, *, reason: str) -> None:
-    """Flag an ingest run failure (from the Airflow on_failure_callback)."""
+    """Flag an ingest run failure.
+
+    A one-series task is flagged by the Airflow ``on_failure_callback``, after its last retry. A command that
+    collects several series flags each failed one itself, because the callback sees only the command. It leaves
+    out a contract breach, which :func:`record_dq_failure` has already flagged.
+
+    The command and the callback never flag the same failure of a series: ``reason`` is a label, so a second push
+    with another reason would look like a new alert. :func:`record_ingest_success` clears the gauge whatever its
+    reason was, the next time the series lands.
+    """
     labels = {**_labels(series), "reason": reason}
     _push(series.key, _line("ofl_ingest_failed", 1, labels))
 
@@ -136,3 +180,13 @@ def record_ingest_failure_raw(series_key: str, *, reason: str) -> None:
     """Failure path when the series can't be resolved against the registry."""
     labels = {"source": "unknown", "domain": "unknown", "cadence": "unknown", "reason": reason}
     _push(series_key, _line("ofl_ingest_failed", 1, labels))
+
+
+def record_task_success(task_key: str) -> None:
+    """Clear the gauge of a task that is not a series, such as silver, gold or the full rebuild.
+
+    A push replaces every value of the same metric name in the group, so the gauge goes to zero whatever
+    reason :func:`record_ingest_failure_raw` had given it.
+    """
+    labels = {"source": "unknown", "domain": "unknown", "cadence": "unknown"}
+    _push(task_key, _line("ofl_ingest_failed", 0, labels))

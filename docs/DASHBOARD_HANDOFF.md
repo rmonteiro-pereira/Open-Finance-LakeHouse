@@ -138,6 +138,10 @@ Build custom views from these. Grain and columns:
 `date DATE, acronym STRING, bond_family STRING, selic_code STRING, isin STRING, issue_date DATE, maturity DATE, bond_key STRING, trades BIGINT, quantity BIGINT, value DOUBLE, value_is_derived BOOLEAN, price_min/avg/max/backing DOUBLE, par_value DOUBLE, rate_min/avg/max DOUBLE, brokered_trades BIGINT, brokered_quantity BIGINT, source, ingested_at, load_id`
 - Grain: `(selic_code, maturity, date)`; `isin` is blank on some rows. Rates are null where the source leaves them blank. `value` is derived (quantity x `price_avg`) when `value_is_derived`.
 
+### `fact_copom_expectation` — Selic expected after each Copom meeting (Focus survey)
+`date DATE, meeting STRING, median DOUBLE, minimum DOUBLE, maximum DOUBLE, mean DOUBLE, std_dev DOUBLE, respondents BIGINT, published_date DATE, source STRING, ingested_at TIMESTAMP, load_id STRING`
+- Grain: `(date, meeting)`. `date` is the survey day and `meeting` the survey's name for the meeting, `R1/2027` for the first of 2027 (same name in `mart_copom_decisions`). `published_date` is the scheduled publication date, the first business day of the week after the survey; it is not read from the source. Use only surveys with `published_date` up to day X to show day X. The values are the latest revision, so a revised one may differ from what was public that day. The series is not in the public snapshot or its catalog yet.
+
 ### `fact_security_price` — daily OHLCV (equities, ETFs, indices, FX, commodities)
 `symbol STRING, date DATE, open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE, volume DOUBLE, source STRING, ingested_at TIMESTAMP, load_id STRING`
 - Grain: `(symbol, date)`. Sources: `yahoo` (global + BR ETFs/commodities/FX), `b3` (Ibovespa index), `b3_cotahist` (official B3 cash-market equities).
@@ -152,7 +156,7 @@ Build custom views from these. Grain and columns:
 
 ### `dim_instrument` — B3 instrument registry (latest snapshot, the contract dimension)
 `symbol STRING, asset STRING, asset_desc STRING, segment STRING, market STRING, security_category STRING, expiration_date DATE, expiration_code STRING, isin STRING, cfi_code STRING, option_type STRING, contract_multiplier DOUBLE, round_lot DOUBLE, trading_ccy STRING, strike DOUBLE, option_style STRING, underlying STRING, date DATE, source STRING, ingested_at TIMESTAMP`
-- Grain: `symbol` (latest day). Join to the derivatives facts on `symbol` for maturity, multiplier, strike, ISIN. Full-universe (all segments), so any contract resolves.
+- Grain: `symbol` (latest day). Join to the derivatives facts on `symbol` for maturity, multiplier, strike, ISIN. Full-universe (all segments), but only the contracts listed on the snapshot day: one that expired before or was listed later is absent. The gold marts then compute the expiry of a DI1 contract from its code; other contracts have no maturity.
 
 ### `dim_series` — business metadata for every series (the catalog as a table)
 `series_id STRING, name STRING, domain STRING, source STRING, category STRING, unit STRING, frequency STRING, fact STRING`
@@ -192,11 +196,12 @@ Build custom views from these. Grain and columns:
 
 `domain` → `series_id` (what it is). Query `dim_series` for the live list. All land
 in `fact_observation` unless marked **[T]** (fact_treasury), **[S]** (fact_security_price),
-**[OI]** (fact_open_interest), **[DQ]** (fact_derivatives_quote) or **[I]** (dim_instrument).
+**[OI]** (fact_open_interest), **[DQ]** (fact_derivatives_quote), **[CE]** (fact_copom_expectation) or **[I]** (dim_instrument).
 
 - **rates:** `selic` (Selic over, daily), `cdi` (CDI daily), `over` (Selic annualized),
   `selic_meta` (Copom target), `tlp`, `cdi_anual` (CDI annualized base-252), `tr`,
-  `poupanca`, `focus_selic_fim_ano` (Focus survey: Selic, end-of-year median).
+  `poupanca`, `focus_selic_fim_ano` (Focus survey: Selic, end-of-year median),
+  `focus_selic_por_reuniao` **[CE]** (Focus survey: Selic per Copom meeting).
 - **inflation:** `ipca`, `ipca_15`, `inpc`, `igp_m`, `igp_di`, `igp_10`, `ipc_fipe`,
   `ipca_nucleo_ms`/`_ma`/`_dp`/`_ex3` (IPCA cores), `focus_ipca_12m` (Focus: 12m-ahead IPCA).
 - **fx:** `usd_brl` (PTAX sell), `eur_brl`, `usd_brl_compra` (PTAX buy), `focus_cambio_fim_ano`.
@@ -227,7 +232,8 @@ in `fact_observation` unless marked **[T]** (fact_treasury), **[S]** (fact_secur
   BTB (`LoanBalance`) is **not** ingested — it's gated to B3's paid Up2Data tier.
 - For the DI curve, `fact_derivatives_quote.settlement_rate` (or `mart_futures_curve`)
   is the daily ajuste in **% p.a.**; `last_price` is the last traded rate. Use
-  `dim_instrument.expiration_date` (already in `mart_futures_curve` as `maturity`).
+  `mart_futures_curve.maturity`: it is `dim_instrument.expiration_date`, or the expiry computed
+  from the code for a DI1 contract missing from the register.
 
 ---
 

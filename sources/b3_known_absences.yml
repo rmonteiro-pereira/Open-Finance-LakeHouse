@@ -1,0 +1,48 @@
+# Trading days on which B3's own file lacked some contracts, so no collection can bring them.
+#
+# The daily collection compares the days it stored with B3's trading days (ofl/b3_trading_days.py) and raises an
+# alert for each missing one. A day listed here raises none. Add a day only after opening B3's file for it: a day
+# that was merely not collected is loaded again with OFL_B3_WINDOW instead.
+#
+# A holiday created by a new law: ofl/business_calendar.py does not know it yet, so the day would alert. List it
+# here for each B3 file, without a contract_group and with the law as the reason. Take the entry out in the change
+# that corrects the calendar: from then on it is not a trading day, and this file is refused while it lists one.
+#
+#   file           : the B3 file name, as in `file:` of the series in registry.yml
+#   contract_group : how the symbols of the missing contracts start; leave it out when B3 gave no file that day
+#   reason         : what was seen, and the cause when it is known
+#   days           : trading days only
+absences:
+  - file: TradeInformationConsolidated
+    contract_group: DAP
+    reason: "B3's file came without any DAP contract; B3 gave no cause"
+    days:
+      - 2026-03-09
+      - 2026-03-10
+      - 2026-06-24
+      - 2026-07-20
+      - 2026-07-30
+      - 2026-09-16
+      - 2026-11-30
+      - 2026-12-15
+  - file: TradeInformationConsolidated
+    contract_group: CPM
+    reason: "B3's file came without any Copom option; B3 gave no cause"
+    days:
+      - 2026-03-13
+      - 2026-05-25
+      - 2026-05-28
+      - 2026-06-10
+      - 2026-06-24
+      - 2026-06-30
+      - 2026-07-01
+      - 2026-07-02
+      - 2026-07-08
+      - 2026-07-09
+      - 2026-07-20
+      - 2026-07-21
+      - 2026-07-23
+      - 2026-07-24
+      - 2026-07-27
+      - 2026-07-28
+      - 2026-08-18

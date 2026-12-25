@@ -90,10 +90,14 @@ updates the manifest without downloading the letters again. Body passages keep a
 of the title for jurisdiction tags, so run the jurisdiction backfill afterwards:
 
 ```sh
-ofl letters collect --manager SOURCE_ID
+ofl letters collect --manager SOURCE_ID              # at most 20 new letters; add --limit N for more
 ofl research sync --kind letters --collection SOURCE_ID --sync-limit 20
 ofl research tag-jurisdiction --limit 1000
 ```
+
+`ofl letters collect` downloads at most 20 new letters per manager; the rest are counted as
+`deferred` and wait for the next run. A first collection or a long backlog needs an explicit
+`--limit N`, which also raises the request limit of each site (see "Request limits" in the README).
 
 The bridge reads existing S3 objects only; it does not crawl source URLs. Configure
 `OFL_RESEARCH_LIBRARY_BUCKET` (default `documents`) and

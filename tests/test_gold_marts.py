@@ -11,7 +11,15 @@ from ofl.ingestion.bacen_demab import parse_negotiations
 from ofl.ingestion.tesouro_flows import BUYBACK, SALE, parse_flow
 from ofl.platform import metrics
 from ofl.transform.gold import runner
-from ofl.transform.gold.runner import GoldCheckError, _check_sql, _model_sql, execute_models, register_bond_families, register_copom_meetings
+from ofl.transform.gold.runner import (
+    GoldCheckError,
+    _check_sql,
+    _model_sql,
+    execute_models,
+    register_bond_families,
+    register_copom_meetings,
+    register_di_expiries,
+)
 
 FIXED_INCOME_FIXTURES = Path(__file__).parent / "fixtures" / "fixed_income"
 MONTHS = [(2024, m) for m in range(1, 13)] + [(2025, 1)]  # 13 monthly points
@@ -113,6 +121,7 @@ def con():
     c.register("fact_open_interest", oi.to_arrow())
     c.register("fact_derivatives_quote", dq.to_arrow())
     c.register("dim_instrument", inst.to_arrow())
+    register_di_expiries(c)
     return c
 
 
@@ -323,6 +332,7 @@ def di_con():
     c.register("fact_derivatives_quote", dq.to_arrow())
     c.register("fact_open_interest", oi.to_arrow())
     c.register("dim_instrument", inst.to_arrow())
+    register_di_expiries(c)
     return c
 
 
@@ -394,6 +404,126 @@ def test_di_curve_slope_pivot_and_shape(di_con):
     expected = _interp(1825, 13.5, 4259, 13.2, 10.0) - _interp(400, 15.0, 765, 14.4, 2.0)
     assert d3["slope_2s10s_pp"] == pytest.approx(expected, abs=1e-9)
     assert d3["curve_shape"] == "inverted"
+
+
+# --- contracts missing from the instrument register ----------------------------
+
+EXPIRED_DAY = date(2025, 1, 15)
+LISTED_LATER_DAY = date(2026, 12, 1)
+# Invented rates. The register below knows DI1F26, DI1F27 and DI1F29, and nothing else.
+QUOTES_AROUND_THE_REGISTER = [
+    (EXPIRED_DAY, "DI1H25", 12.0),
+    (EXPIRED_DAY, "DI1F26", 13.0),
+    (LISTED_LATER_DAY, "DI1F27", 14.0),
+    (LISTED_LATER_DAY, "DI1Z27", 13.0),
+    (LISTED_LATER_DAY, "DI1F29", 12.0),
+    (LISTED_LATER_DAY, "DOLZ27", 5000.0),
+]
+
+UNREADABLE_REGISTER = """
+    CREATE VIEW dim_instrument AS
+    SELECT symbol, error('register file is gone')::VARCHAR AS asset, date AS expiration_date
+    FROM fact_open_interest
+"""
+
+
+def _run_gold_with_register(monkeypatch, register: dict[str, date] | None) -> duckdb.DuckDBPyConnection:
+    """Run the whole gold build on invented quotes and return the connection that holds the marts.
+
+    With no ``register``, ``dim_instrument`` exists but fails when it is read.
+    """
+    dates, symbols, rates = zip(*QUOTES_AROUND_THE_REGISTER, strict=True)
+    unused = pl.lit(None, dtype=pl.Float64)
+    quotes = pl.DataFrame({"date": dates, "symbol": symbols, "settlement_rate": rates}).with_columns(
+        pl.lit("FINANCIAL").alias("segment"),
+        *[unused.alias(name) for name in ("last_price", "settlement_price", "ref_price", "contracts", "notional")],
+    )
+    open_interest = quotes.select(
+        "date",
+        "symbol",
+        "segment",
+        pl.col("symbol").str.head(3).alias("asset"),
+        pl.col("symbol").str.tail(3).alias("expiration_code"),
+        pl.lit(100.0).alias("open_interest"),
+        pl.lit(0.0).alias("open_interest_var"),
+    )
+
+    def register_invented_silver(con):
+        con.register("fact_derivatives_quote", quotes.to_arrow())
+        con.register("fact_open_interest", open_interest.to_arrow())
+        if register is None:
+            con.execute(UNREADABLE_REGISTER)
+            return
+        instruments = pl.DataFrame({"symbol": list(register), "expiration_date": list(register.values())}).with_columns(
+            pl.lit("DI1").alias("asset"),
+            pl.lit(1.0).alias("contract_multiplier"),
+            pl.lit("BRL").alias("trading_ccy"),
+        )
+        con.register("dim_instrument", instruments.to_arrow())
+
+    connection = duckdb.connect()
+    monkeypatch.setattr(duckdb, "connect", lambda: connection)
+    monkeypatch.setattr(runner, "configure_minio", lambda con: None)
+    monkeypatch.setattr(runner, "register_silver", register_invented_silver)
+    runner.run_gold(write=False)
+    return connection
+
+
+REGISTER = {"DI1F26": date(2026, 1, 2), "DI1F27": date(2027, 1, 4), "DI1F29": date(2029, 1, 2)}
+
+
+def test_the_gold_build_keeps_di_contracts_missing_from_the_register(monkeypatch):
+    con = _run_gold_with_register(monkeypatch, REGISTER)
+
+    points = con.execute("SELECT trade_date, tenor_label, lower_symbol, upper_symbol FROM mart_di_curve_points").fetchall()
+    # DI1H25 expired before the register and DI1Z27 was listed after it.
+    assert (EXPIRED_DAY, "6m", "DI1H25", "DI1F26") in points
+    assert (LISTED_LATER_DAY, "6m", "DI1F27", "DI1Z27") in points
+    assert (LISTED_LATER_DAY, "1y", "DI1Z27", "DI1F29") in points
+
+    futures = con.execute("SELECT symbol, maturity, days_to_maturity FROM mart_futures_curve").fetchall()
+    assert ("DI1H25", date(2025, 3, 5), 49) in futures
+    assert ("DI1Z27", date(2027, 12, 1), 365) in futures
+    # Only DI1 follows the rule: another future missing from the register stays without a maturity.
+    assert ("DOLZ27", None, None) in futures
+
+
+def test_the_register_wins_over_the_rule_and_the_difference_is_logged(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(runner.log, "warning", lambda event, **fields: warnings.append((event, fields)))
+    registered_expiry = date(2027, 1, 5)
+    con = _run_gold_with_register(monkeypatch, REGISTER | {"DI1F27": registered_expiry})
+
+    maturity = con.execute("SELECT maturity FROM mart_futures_curve WHERE symbol = 'DI1F27'").fetchone()
+    assert maturity == (registered_expiry,)
+    lower_tenor = con.execute("SELECT DISTINCT lower_tenor_years FROM mart_di_curve_points WHERE lower_symbol = 'DI1F27'").fetchall()
+    assert lower_tenor == [(pytest.approx(35 / 365.25),)]
+
+    disagreements = [fields for event, fields in warnings if event == "di_expiry_disagrees_with_register"]
+    assert disagreements == [
+        {
+            "contracts": 1,
+            "sample": [{"symbol": "DI1F27", "registered_expiry": registered_expiry, "computed_expiry": date(2027, 1, 4)}],
+        }
+    ]
+
+
+def test_an_unreadable_register_does_not_stop_the_other_marts(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(runner.log, "warning", lambda event, **fields: warnings.append((event, fields)))
+    con = _run_gold_with_register(monkeypatch, None)
+
+    skipped = [fields["error"] for event, fields in warnings if event == "di_expiry_comparison_skipped"]
+    assert len(skipped) == 1
+    assert "register file is gone" in skipped[0]
+    assert con.execute("SELECT count(*) FROM mart_open_interest").fetchone() == (3,)
+
+
+def test_a_register_that_agrees_with_the_rule_logs_no_difference(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(runner.log, "warning", lambda event, **fields: warnings.append(event))
+    _run_gold_with_register(monkeypatch, REGISTER)
+    assert "di_expiry_disagrees_with_register" not in warnings
 
 
 # --- post-build checks: each one must be able to fail -------------------------
@@ -476,8 +606,6 @@ def test_ipca_check_catches_value_drift(con):
 def test_a_new_mart_column_replaces_the_stored_schema(con, tmp_path, monkeypatch):
     """The stored equity mart predates `source`; the next run must overwrite it, not fail."""
     from deltalake import DeltaTable, write_deltalake
-
-    from ofl.transform.gold import runner
 
     monkeypatch.setattr(runner, "gold_uri", lambda name: str(tmp_path / name))
     monkeypatch.setattr(runner, "delta_storage_options", dict)

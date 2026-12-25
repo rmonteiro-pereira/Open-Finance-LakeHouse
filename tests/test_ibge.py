@@ -40,7 +40,7 @@ def test_fetch_reads_the_table_route(monkeypatch):
         seen["url"] = url
         return _Resp()
 
-    monkeypatch.setattr(ibge.requests, "get", _get)
+    monkeypatch.setattr(ibge.http, "get", _get)
     out = ibge.fetch_ibge(6381, 4099)
     assert "/agregados/6381/periodos/all/variaveis/4099" in seen["url"]
     assert out.height == 2

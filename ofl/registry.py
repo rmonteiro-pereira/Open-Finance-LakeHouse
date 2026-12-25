@@ -6,18 +6,33 @@ Airflow DAG generation, and the silver ``dim_series`` dimension all read from he
 
 from __future__ import annotations
 
+import math
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, field_validator
 
 _DEFAULT_REGISTRY = "sources/registry.yml"
 
 #: Redistribution tiers, least to most restrictive. See ``ofl.publish``.
 REDISTRIBUTION_TIERS = ("open", "derived", "private")
+
+SECONDS_PER_UNIT = {"h": 3_600, "d": 86_400}
+
+#: How old the newest data date may be before the series counts as late, when it sets no budget of its own.
+#: A date marks the start of its period, and slower series come out weeks after the period ends. The daily budget
+#: covers a holiday next to a weekend: after 23 December the next session can be the 28th, collected on the 29th.
+FRESHNESS_BY_FREQUENCY = {
+    "daily": "7d",
+    "weekly": "14d",
+    "monthly": "115d",
+    "quarterly": "200d",
+    "annual": "800d",
+}
 
 
 class Series(BaseModel):
@@ -40,10 +55,8 @@ class Series(BaseModel):
     max_value: float | None = None
     start_date: str | None = None  # ISO floor for the backfill walk (resolved from handler default)
     status: str = "active"  # active | planned | paused (kept in the registry, not collected)
-    # Optional per-series freshness budget (e.g. "40d", "72h") for the staleness
-    # alert. When unset, the alert rule falls back to a threshold keyed off
-    # `frequency` (daily/monthly/...). Irregular release-calendar series
-    # (divida_pib, reservas_internacionais, anbima, focus_*) should set this.
+    # Optional freshness budget (e.g. "40d", "72h") for the staleness alert, for a series
+    # whose releases do not fit the budget of its `frequency` in FRESHNESS_BY_FREQUENCY.
     freshness_sla: str | None = None
     # open | derived | private: what the public snapshot may carry. Resolved from the
     # handler default; a source nobody classified is private.
@@ -54,9 +67,76 @@ class Series(BaseModel):
     def is_active(self) -> bool:
         return self.status == "active"
 
+    @field_validator("freshness_sla")
+    @classmethod
+    def _check_freshness_budget(cls, budget: str | None) -> str | None:
+        if budget is not None and not re.fullmatch(r"[1-9]\d*[hd]", budget):
+            raise ValueError(f"freshness_sla must be hours or days, such as '72h' or '10d', not {budget!r}")
+        return budget
+
+    @property
+    def freshness_limit_seconds(self) -> int | None:
+        """How old the newest data date may be, or None for a frequency nobody gave a budget."""
+        budget = self.freshness_sla or FRESHNESS_BY_FREQUENCY.get(self.frequency)
+        return int(budget[:-1]) * SECONDS_PER_UNIT[budget[-1]] if budget else None
+
+
+class HostRequestLimit(BaseModel):
+    """Most requests one run may send to a host. A run that asked for a back-fill gets ``per_backfill_run``.
+
+    ``normal_requests`` and ``handlers`` say what a run usually sends and which series send it. They
+    give the limit of a command that collects several of those series.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    per_run: PositiveInt
+    per_backfill_run: PositiveInt | None = None
+    normal_requests: PositiveInt = 1
+    handlers: list[str] = Field(default_factory=list)
+
+
+class RequestLimits(BaseModel):
+    """Request limits per host, with one default for a host that has no entry."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    default: PositiveInt = 10
+    letters_listing: PositiveInt = 40
+    command_margin: float = Field(default=1.5, ge=1)
+    hosts: dict[str, HostRequestLimit] = Field(default_factory=dict)
+
+    def limit_for(self, host: str, *, backfill: bool = False) -> int:
+        limit = self.hosts.get(host)
+        if limit is None:
+            return self.default
+        if backfill and limit.per_backfill_run is not None:
+            return limit.per_backfill_run
+        return limit.per_run
+
+    def command_limit_for(self, host: str, targets: list[Series]) -> int:
+        """Limit of one command over ``targets``: their normal requests plus the margin.
+
+        It always leaves room for one series at its full ``per_run`` while the others run normally, so
+        a series that keeps retrying cannot get a healthy one refused.
+        """
+        limit = self.hosts.get(host)
+        if limit is None:
+            return self.default
+        series_on_host = sum(1 for series in targets if series.handler in limit.handlers)
+        with_margin = math.ceil(series_on_host * limit.normal_requests * self.command_margin)
+        other_series = max(series_on_host - 1, 0)
+        one_at_its_limit = other_series * limit.normal_requests + limit.per_run
+        return max(with_margin, one_at_its_limit)
+
+    def for_letters(self, downloads: int) -> RequestLimits:
+        """Limits of a letters run: the listing, then two requests per download because a link may redirect."""
+        return self.model_copy(update={"default": self.letters_listing + 2 * downloads})
+
 
 class Registry(BaseModel):
     version: int
+    request_limits: RequestLimits = Field(default_factory=RequestLimits)
     defaults: dict[str, Any] = Field(default_factory=dict)
     series: dict[str, Series]
 
@@ -133,4 +213,9 @@ def load_registry(path: str | None = None) -> Registry:
             s.redistribution = defaults.get(s.handler, {}).get("redistribution", "private")
         if s.redistribution not in REDISTRIBUTION_TIERS:
             raise ValueError(f"{s.key}: unknown redistribution tier {s.redistribution!r}")
-    return Registry(version=raw["version"], defaults=defaults, series=series)
+    return Registry(
+        version=raw["version"],
+        request_limits=raw.get("request_limits", {}),
+        defaults=defaults,
+        series=series,
+    )

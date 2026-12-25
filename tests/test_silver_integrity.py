@@ -111,7 +111,7 @@ def test_reserves_empty_window_preserves_existing_bronze(
         response._content = json.dumps(payload).encode()
         return response
 
-    monkeypatch.setattr(bacen.requests, "get", reply)
+    monkeypatch.setattr(bacen.http, "get", reply)
     with pytest.raises(RuntimeError, match="SGS series 13621.*empty"):
         bacen.ingest_bacen_sgs(series)
     assert DeltaTable(path).version() == previous_version

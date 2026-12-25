@@ -61,8 +61,42 @@ def collect_manager(
 ) -> dict:
     """Archive what is new for one manager. Returns counts by outcome."""
     manifest = store.load_manifest(backend, manager.id)
-    known_hashes = {row["sha256"] for row in manifest.values() if row.get("sha256")}
     counts: dict[str, int] = {}
+    try:
+        _archive_new_letters(
+            manager, manifest, counts, backend=backend, client=client, limit=limit, dry_run=dry_run
+        )
+    except BaseException:
+        # A run that stops halfway must still record what it fetched, or the next one downloads it again.
+        if not dry_run:
+            _save_after_failure(backend, manager.id, manifest)
+        raise
+    if not dry_run:
+        store.save_manifest(backend, manager.id, manifest)
+    log.info("letters_collected", manager=manager.id, **counts)
+    return counts
+
+
+def _save_after_failure(backend: store.Backend, manager_id: str, manifest: dict[str, dict]) -> None:
+    """Save the manifest of a failed run. A failed save is only logged, so the error that stopped the run survives."""
+    try:
+        store.save_manifest(backend, manager_id, manifest)
+    except Exception:
+        log.exception("letters_manifest_save_failed", manager=manager_id)
+
+
+def _archive_new_letters(
+    manager: Manager,
+    manifest: dict[str, dict],
+    counts: dict[str, int],
+    *,
+    backend: store.Backend,
+    client: PoliteClient,
+    limit: int | None,
+    dry_run: bool,
+) -> None:
+    """List and fetch one manager's letters, noting each outcome in ``manifest`` and ``counts`` as it happens."""
+    known_hashes = {row["sha256"] for row in manifest.values() if row.get("sha256")}
     fetched = 0
 
     def note(candidate: Candidate, status: str, **extra) -> None:
@@ -98,15 +132,7 @@ def collect_manager(
         for candidate in candidates:
             seen = manifest.get(candidate.url, {})
             if seen.get("status") in FINAL:
-                counts["already_seen"] = counts.get("already_seen", 0) + 1
-                # Letters stored before listing years were read get theirs without a new
-                # download; the research sync then adds the year to their titles. A page
-                # that stops showing years keeps the year already recorded.
-                known_year = seen.get("listing_year")
-                if candidate.listing_year not in (None, known_year):
-                    counts["listing_year_updated"] = counts.get("listing_year_updated", 0) + 1
-                    if not dry_run:
-                        seen["listing_year"] = candidate.listing_year
+                _count_already_seen(candidate, seen, counts, dry_run=dry_run)
                 continue
             keep, reason = is_letter(
                 candidate.url, candidate.title, listing_is_letters=candidate.listing_is_letters
@@ -135,10 +161,21 @@ def collect_manager(
             if fetched % SAVE_EVERY == 0:
                 store.save_manifest(backend, manager.id, manifest)
 
+
+def _count_already_seen(
+    candidate: Candidate, seen: dict, counts: dict[str, int], *, dry_run: bool
+) -> None:
+    """Count a letter archived before, and give its row the listing year when the page now shows one.
+
+    Letters stored before listing years were read get theirs without a new download; the research
+    sync then adds the year to their titles. A page that stops showing years keeps the year already recorded.
+    """
+    counts["already_seen"] = counts.get("already_seen", 0) + 1
+    if candidate.listing_year in (None, seen.get("listing_year")):
+        return
+    counts["listing_year_updated"] = counts.get("listing_year_updated", 0) + 1
     if not dry_run:
-        store.save_manifest(backend, manager.id, manifest)
-    log.info("letters_collected", manager=manager.id, **counts)
-    return counts
+        seen["listing_year"] = candidate.listing_year
 
 
 def coverage(managers: list[Manager], backend: store.Backend) -> list[dict]:

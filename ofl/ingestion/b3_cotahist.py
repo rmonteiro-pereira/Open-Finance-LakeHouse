@@ -16,13 +16,17 @@ VOLTOT likewise. We keep round-lot cash quotes only: TPMERC=010 + CODBDI=02.
 from __future__ import annotations
 
 import io
+import time
 import zipfile
+import zlib
 from datetime import date, timedelta
 
 import polars as pl
 import requests
 
 from ofl.ingestion.landing import land_bronze
+from ofl.platform import http
+from ofl.platform.http import REFUSAL_STATUSES, SourceRefusedError
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -33,6 +37,11 @@ BASE_URL = "https://bvmf.bmfbovespa.com.br/InstDados/SerHist"
 # Bare scripted requests are sometimes 403'd — send a browser-like UA.
 _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; ofl-lakehouse/1.0)"}
 
+# Airflow does not retry this source, so a passing error is tried again here.
+_TRIES = 3
+_PAUSE_SECONDS = 5
+_FIRST_SERVER_ERROR = 500
+_PAGE_START_BYTES = 200
 _NOT_FOUND = 404
 _SATURDAY = 5
 _NEW_YEAR_MARGIN = timedelta(days=7)
@@ -102,14 +111,46 @@ def _file_not_due(today: date) -> str | None:
     return None
 
 
-def _download(name: str, *, may_be_missing: bool = False) -> bytes | None:
-    """Fetch one file and return its text, or None for a missing file (404) that is not due yet."""
-    resp = requests.get(f"{BASE_URL}/{name}", headers=_HEADERS, timeout=180)
-    if resp.status_code == _NOT_FOUND and may_be_missing:
+def _is_web_page(answer: requests.Response) -> bool:
+    is_markup = answer.content[:_PAGE_START_BYTES].lstrip().startswith(b"<")
+    return is_markup or "text/html" in answer.headers.get("content-type", "")
+
+
+def _request_file(name: str, *, may_be_missing: bool) -> bytes | None:
+    """Ask once for a ZIP and unpack it. Raises ``SourceRefusedError`` when B3 will not serve it."""
+    answer = http.get(f"{BASE_URL}/{name}", headers=_HEADERS, timeout=180)
+    if answer.status_code in REFUSAL_STATUSES:
+        raise SourceRefusedError(f"B3 refused {name} with HTTP {answer.status_code}")
+    if answer.status_code == _NOT_FOUND and may_be_missing:
         return None
-    resp.raise_for_status()
-    with zipfile.ZipFile(io.BytesIO(resp.content)) as z:
-        return z.read(z.namelist()[0])  # one .TXT per ZIP
+    answer.raise_for_status()
+    if _is_web_page(answer):
+        # We have no record of such a page. A notice or a block is the likely cause, so asking again would insist.
+        raise SourceRefusedError(f"B3 sent a web page instead of {name}")
+    with zipfile.ZipFile(io.BytesIO(answer.content)) as archive:
+        return archive.read(archive.namelist()[0])  # one .TXT per ZIP
+
+
+def _is_final(error: Exception) -> bool:
+    """True for an HTTP answer that another try would not change, such as a file that does not exist."""
+    answer = getattr(error, "response", None)
+    return answer is not None and answer.status_code < _FIRST_SERVER_ERROR
+
+
+def _download(name: str, *, may_be_missing: bool = False) -> bytes | None:
+    """Fetch one file and return its text, or None for a missing file (404) that is not due yet.
+
+    Timeouts, server errors and damaged ZIPs are tried again with a growing pause.
+    """
+    for attempt in range(1, _TRIES):
+        try:
+            return _request_file(name, may_be_missing=may_be_missing)
+        except (requests.RequestException, zipfile.BadZipFile, zlib.error) as exc:
+            if _is_final(exc):
+                raise
+            log.warning("b3_cotahist_retry", file=name, attempt=attempt, error=type(exc).__name__)
+        time.sleep(_PAUSE_SECONDS * attempt)
+    return _request_file(name, may_be_missing=may_be_missing)
 
 
 def _parse_number(
@@ -187,6 +228,9 @@ def _years_brought(df: pl.DataFrame) -> str:
 def ingest_b3_cotahist(series: Series) -> dict:
     extra = series.extra
     names = _file_names(extra)
+    if extra.get("years"):
+        http.allow_backfill()
+    # Nothing is stored until every file that is due has arrived, so a refusal or an error leaves the stored rows as they were.
     not_due = _file_not_due(date.today())
     # Each file is filtered before the next one is read, so the memory peak is one year however many are requested.
     quotes = [_read_quotes(name, extra, may_be_missing=name == not_due) for name in names]

@@ -21,6 +21,9 @@ log = get_logger("ofl.cli")
 
 def _ingest(args: argparse.Namespace) -> int:
     from ofl.ingestion import run_ingestion
+    from ofl.platform.http import SourceRefusedError, ingest_command
+    from ofl.platform.metrics import record_ingest_failure
+    from ofl.quality.contracts import ContractBreach
 
     reg = load_registry()
     if args.series:
@@ -30,9 +33,28 @@ def _ingest(args: argparse.Namespace) -> int:
     else:
         targets = reg.active()
 
-    results = [run_ingestion(s) for s in targets]
+    results = []
+    failures = []
+    refused_handlers = set()
+    with ingest_command(reg.request_limits, targets):
+        for series in targets:
+            try:
+                if series.handler in refused_handlers:
+                    raise SourceRefusedError(f"{series.key}: not asked for, its source refused an earlier series")
+                results.append(run_ingestion(series))
+            except Exception as exc:  # one series must not stop the others
+                failures.append(exc)
+                if isinstance(exc, SourceRefusedError):
+                    refused_handlers.add(series.handler)
+                log.exception("ingest_series_failed", series=series.key, reason=type(exc).__name__)
+                # A one-series task is reported by its Airflow callback; over several series the callback knows only
+                # the command. A contract breach has already raised its own alert.
+                if not args.series and not isinstance(exc, ContractBreach):
+                    record_ingest_failure(series, reason=type(exc).__name__)
     landed = sum(1 for r in results if not r.get("skipped"))
-    log.info("ingest_done", requested=len(targets), landed=landed)
+    log.info("ingest_done", requested=len(targets), landed=landed, failed=len(failures))
+    if failures:
+        raise failures[0]
     return 0
 
 
@@ -179,6 +201,7 @@ def _letters(args: argparse.Namespace) -> int:
     from ofl.documents import letters, store
     from ofl.documents.http import PoliteClient
     from ofl.documents.sources import load_managers
+    from ofl.platform.http import RequestLimitExceeded
 
     managers = load_managers()
     if args.manager:
@@ -200,22 +223,28 @@ def _letters(args: argparse.Namespace) -> int:
             bytes=sum(r["bytes"] for r in rows),
         )
         return 0
-    client = PoliteClient(min_interval=args.interval)
+    limits = load_registry().request_limits.for_letters(downloads=args.limit)
+    client = PoliteClient(min_interval=args.interval, limits=limits)
     failed = 0
+    refused = 0
     for manager in managers:
         try:
             letters.collect_manager(
                 manager, backend=backend, client=client, limit=args.limit, dry_run=args.dry_run
             )
+        except RequestLimitExceeded:
+            refused += 1
+            log.exception("letters_request_limit", manager=manager.id)
         except Exception:  # one manager's site must not stop the others
             failed += 1
             log.exception("letters_manager_failed", manager=manager.id)
-    return 1 if failed == len(managers) else 0
+    return 1 if refused or failed == len(managers) else 0
 
 
 def _news(args: argparse.Namespace) -> int:
     from ofl.documents import news, store
     from ofl.documents.http import PoliteClient
+    from ofl.platform.http import RequestLimitExceeded
 
     sources = [s for s in news.load_sources() if s.enabled]
     if args.source:
@@ -224,14 +253,19 @@ def _news(args: argparse.Namespace) -> int:
             log.error("news_unknown_source", asked=args.source)
             return 2
     backend = store.default_backend()
-    client = PoliteClient(min_interval=args.interval)
-    totals = {"sources": len(sources), "new": 0, "failed": 0}
+    client = PoliteClient(min_interval=args.interval, limits=load_registry().request_limits)
+    totals = {"sources": len(sources), "new": 0, "failed": 0, "refused": 0}
     for source in sources:
-        counts = news.collect_source(source, backend=backend, client=client)
+        try:
+            counts = news.collect_source(source, backend=backend, client=client)
+        except RequestLimitExceeded:
+            totals["refused"] += 1
+            log.exception("news_request_limit", source=source.id)
+            continue
         totals["new"] += counts.get("new", 0)
         totals["failed"] += counts.get("failed", 0)
     log.info("news_run", **totals)
-    return 1 if totals["failed"] == len(sources) else 0
+    return 1 if totals["refused"] or totals["failed"] == len(sources) else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -298,7 +332,9 @@ def main(argv: list[str] | None = None) -> int:
     let = sub.add_parser("letters", help="archive manager letters (documents lane)")
     let.add_argument("action", choices=["collect", "coverage"])
     let.add_argument("--manager", action="append", help="manager id (repeatable); default: all")
-    let.add_argument("--limit", type=int, help="most downloads per manager in this run")
+    let.add_argument(
+        "--limit", type=int, default=20, help="most downloads per manager in this run (default 20)"
+    )
     let.add_argument("--interval", type=float, default=3.0, help="seconds between requests to a host")
     let.add_argument("--dry-run", action="store_true", help="list and classify, download nothing")
     let.set_defaults(func=_letters)

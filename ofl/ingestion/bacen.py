@@ -14,6 +14,7 @@ import polars as pl
 import requests
 
 from ofl.ingestion.landing import land_bronze
+from ofl.platform import http
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -45,7 +46,7 @@ def _get_window(series_id: int, start: date, end: date) -> tuple[str, list | Non
         "dataFinal": end.strftime(_BR_DATE),
     }
     try:
-        resp = requests.get(SGS_URL.format(series_id=series_id), params=params, timeout=60)
+        resp = http.get(SGS_URL.format(series_id=series_id), params=params, timeout=60)
     except requests.RequestException as exc:
         log.warning("sgs_window_error", series_id=series_id, error=str(exc))
         return "error", None
@@ -91,7 +92,9 @@ def fetch_sgs(
 
     while end >= floor:
         start = _with_year(end, max(floor.year, end.year - window_years + 1))
-        if start < floor or (require_complete and start.year == floor.year):
+        if start.year == floor.year:
+            # The last window reaches the floor at once. A window of one day here would walk the year day by
+            # day and stop at the first weekend, losing the start of the series.
             start = floor
         status, payload = _get_window(series_id, start, end)
 

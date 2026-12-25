@@ -9,10 +9,10 @@ from __future__ import annotations
 import io
 
 import polars as pl
-import requests
 
 from ofl.ingestion.brazilian_decimal import brazilian_decimal
 from ofl.ingestion.landing import land_bronze
+from ofl.platform import http
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -50,7 +50,7 @@ def _to_long(df: pl.DataFrame) -> pl.DataFrame:
 
 
 def _resource_url(dataset_id: str) -> str:
-    resp = requests.get(f"{CKAN}/package_show", params={"id": dataset_id}, headers=HEADERS, timeout=30)
+    resp = http.get(f"{CKAN}/package_show", params={"id": dataset_id}, headers=HEADERS, timeout=30)
     resp.raise_for_status()
     resources = resp.json()["result"]["resources"]
     csvs = [r for r in resources if str(r.get("format", "")).upper() == "CSV"]
@@ -60,7 +60,7 @@ def _resource_url(dataset_id: str) -> str:
 
 
 def fetch_tesouro(dataset_id: str) -> pl.DataFrame:
-    content = requests.get(_resource_url(dataset_id), headers=HEADERS, timeout=180).content
+    content = http.get(_resource_url(dataset_id), headers=HEADERS, timeout=180).content
     raw = pl.read_csv(io.BytesIO(content), separator=";", infer_schema_length=0)  # all Utf8
     return _to_long(raw)
 

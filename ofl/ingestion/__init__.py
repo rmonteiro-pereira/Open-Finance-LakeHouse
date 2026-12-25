@@ -2,7 +2,9 @@
 lands it in the bronze Delta layer.
 
 Adding a new source family = implement a handler ``ingest_<x>(series) -> dict``
-and register it in ``_HANDLERS``.
+and register it in ``_HANDLERS``. The handler sends its requests with ``ofl.platform.http``, which
+counts them against the ``request_limits`` of ``sources/registry.yml``; a host that needs more than
+the default gets an entry there. CONTRIBUTING.md has the steps.
 """
 
 from __future__ import annotations
@@ -19,8 +21,9 @@ from ofl.ingestion.ipea import ingest_ipea
 from ofl.ingestion.tesouro import ingest_tesouro
 from ofl.ingestion.tesouro_flows import ingest_tesouro_flows
 from ofl.ingestion.yahoo import ingest_yahoo
+from ofl.platform.http import collection_run
 from ofl.platform.logging import get_logger
-from ofl.registry import Series
+from ofl.registry import Series, load_registry
 
 log = get_logger(__name__)
 
@@ -45,4 +48,5 @@ def run_ingestion(series: Series) -> dict:
     if handler is None:
         log.warning("handler_not_implemented", series=series.key, handler=series.handler)
         return {"series": series.key, "skipped": True, "reason": "handler_not_implemented"}
-    return handler(series)
+    with collection_run(load_registry().request_limits):
+        return handler(series)

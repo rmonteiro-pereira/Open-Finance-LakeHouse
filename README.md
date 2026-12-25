@@ -42,7 +42,7 @@ flowchart LR
     end
 
     subgraph SILVER["silver/ — conformed star schema"]
-        F["fact_observation · fact_treasury<br/>fact_treasury_flow · fact_bond_trade<br/>fact_security_price<br/>fact_open_interest · fact_derivatives_quote"]
+        F["fact_observation · fact_treasury<br/>fact_treasury_flow · fact_bond_trade<br/>fact_copom_expectation<br/>fact_security_price<br/>fact_open_interest · fact_derivatives_quote"]
         D["dim_series · dim_date · dim_instrument<br/>series_metrics"]
     end
 
@@ -103,7 +103,10 @@ Design decisions worth calling out:
 
 - **Per-series isolation.** Every series is its own static task with its own bronze Asset and its
   own `on_failure_callback`. A failing API or a rejected data contract withholds exactly one asset
-  and raises exactly one individually-attributable alert — siblings keep running.
+  and raises exactly one individually-attributable alert — siblings keep running. B3's two sites are
+  the exception, the portal (`b3_arquivos`) and the yearly price files (`b3_cotahist`): the tasks of each run
+  one after the other, without Airflow retries, and stop at the first failure, so that a site is not asked
+  again on the day it refuses us. A refusal by one site does not stop the other.
 - **DAG per *handler*, not per domain.** The blast radius of an API outage, an expired token or a
   rate-limit is the *source*, so that is the DAG boundary.
 - **Silver/gold stay singletons** with `max_active_runs=1` and idempotent `MERGE`, so a bursty
@@ -139,13 +142,13 @@ Heavy deps are **extras**, so the core install stays light:
 
 ## Data coverage
 
-**54 registered series across 12 source handlers** (50 active; four ANBIMA series paused) — all driven from
+**55 registered series across 12 source handlers** (51 active; four ANBIMA series paused) — all driven from
 [`sources/registry.yml`](sources/registry.yml).
 
 | Domain | Series | What's in it |
 |---|---:|---|
 | `inflation` | 12 | IPCA, IPCA-15, INPC, IGP-M/DI/10, IPC-FIPE, 4 IPCA core measures, Focus 12m IPCA expectation |
-| `rates` | 9 | SELIC (over + Copom target), CDI (daily + annualized), TR, TLP, poupança, Focus end-of-year SELIC |
+| `rates` | 10 | SELIC (over + Copom target), CDI (daily + annualized), TR, TLP, poupança, Focus end-of-year SELIC and SELIC per Copom meeting |
 | `fiscal` | 8 | Gross (DBGG) & net (DLSP) debt/GDP, primary balance, international reserves, IBC-Br, IPEA GDP/debt series |
 | `market` | 11 | Tesouro Direto (every bond), Tesouro Direto buybacks and sales, BCB secondary-market bond trades, ANBIMA TPF + IMA-B / IMA-B 5 / IRF-M, Ibovespa, IBGE unemployment, global benchmarks (S&P 500, Nasdaq, VIX, US 10Y, DXY, Brent, EUR/USD, USD/MXN) |
 | `fx` | 4 | USD/BRL (PTAX buy & commercial), EUR/BRL, Focus end-of-year USD/BRL |
@@ -159,7 +162,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `bacen_sgs` | 30 | BACEN SGS open API (rates, inflation, FX, fiscal, credit) |
 | `anbima` | 4 | ANBIMA Feed API (OAuth) — paused because access is unavailable; excluded from collection, publication and freshness checks |
 | `yahoo` | 4 | Yahoo Finance (ETFs, commodities, currencies, global benchmarks) |
-| `bacen_focus` | 3 | BACEN Focus market-expectations survey (Olinda OData) |
+| `bacen_focus` | 4 | BACEN Focus market-expectations survey (Olinda OData) |
 | `ipea` | 3 | IPEAdata |
 | `b3_arquivos` | 3 | B3 public market-data portal (`arquivos.b3.com.br`) daily CSVs |
 | `tesouro_direto` | 1 | Tesouro Transparente CKAN dataset (indicative quotes, every bond) |
@@ -178,6 +181,7 @@ Heavy deps are **extras**, so the core install stays light:
 | `fact_treasury` | `(bond, maturity, date)` | Tesouro Direto + ANBIMA TPF |
 | `fact_treasury_flow` | `(bond_key, date, flow)` | Tesouro Direto buybacks and sales |
 | `fact_bond_trade` | `(selic_code, maturity, date)` | BCB Demab secondary-market trades |
+| `fact_copom_expectation` | `(date, meeting)` | Focus survey: Selic expected after each Copom meeting |
 | `fact_open_interest` | `(symbol, date)` | B3 derivatives open positions |
 | `fact_derivatives_quote` | `(symbol, date)` | B3 consolidated trades + daily settlement |
 | `dim_series` · `dim_date` · `dim_instrument` | — | Registry-derived catalog, 1980–2035 calendar, B3 contract registry |
@@ -192,7 +196,9 @@ Heavy deps are **extras**, so the core install stays light:
 The DI-curve pair resamples the DI1 futures strip onto a fixed tenor grid (6m–10y,
 bracketed linear interpolation, never extrapolated) and reads the curve's shape off it
 (2s10s/1s5s/6m2y slopes, normal/flat/inverted label) — so curves are comparable across
-trade dates even as listed expirations roll.
+trade dates even as listed expirations roll. A DI1 contract missing from B3's instrument register takes its expiry
+from its code, the first business day of the month ([`ofl/di_contract.py`](ofl/di_contract.py)); the register wins where it
+has the contract, and the gold run logs `di_expiry_disagrees_with_register` when the two dates differ.
 
 Federal bond marts share one `bond_key`, the bond family and the maturity (`NTN-B:2035-05-15`). The family is the bond's product, not
 the raw acronym. Tesouro Direto products are mapped to their family in [`ofl/bond_identity.py`](ofl/bond_identity.py), so `mart_yield_curve`
@@ -210,6 +216,13 @@ Selic target, read from SGS 432 (`selic_meta`). `in_force_since` is the start of
 The meeting dates are kept by hand in [`sources/copom_meetings.yml`](sources/copom_meetings.yml), with the day the central bank
 announced the 2027 calendar; add the next year when it is announced, or `tests/test_copom_calendar.py` fails once the list ends less
 than five months ahead. The mart is not in the public snapshot yet (`UNRELEASED_MARTS` in [`ofl/publish.py`](ofl/publish.py)).
+
+`fact_copom_expectation` keeps the Focus survey's median, minimum, maximum, mean, deviation and number of answers per survey day and
+meeting (`R1/2027`), from 2025-11-17. The central bank computes them daily but publishes them on the first business day of the next
+week. `published_date` is that scheduled day, not a date read from the source: filter on it to leave out surveys that were not public
+yet on a given day. The values are the latest revision, so a revised one may differ from what was public that day. Each run reads the
+whole period again, because revised or late rows are not marked; a row the central bank withdraws stays in silver. The series
+(`focus_selic_por_reuniao`) is not in the public snapshot or its catalog yet (`UNRELEASED_SERIES` in [`ofl/publish.py`](ofl/publish.py)).
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
@@ -260,7 +273,34 @@ Configuration is environment-driven — no secrets in code:
 | `OFL_REGISTRY` | Registry path override (defaults to `sources/registry.yml`) |
 | `OFL_SPARK_DRIVER_MEMORY` / `OFL_SPARK_JARS_PACKAGED` | Silver-lane Spark tuning |
 | `OPENLINEAGE_URL` / `OFL_PUSHGATEWAY_URL` | Lineage & metrics backends (optional; unset = no-op) |
-| `OFL_B3_WINDOW` | `YYYY-MM-DD..YYYY-MM-DD` backfill window for the B3 portal lane; fact tables replace only returned dates (also for registry `start`/`end`), preserving all others. Instruments remain a latest-day whole-table snapshot; daily fact runs append. |
+| `OFL_B3_WINDOW` | `YYYY-MM-DD..YYYY-MM-DD` backfill window for the B3 portal lane, which also raises its request limit to the back-fill one; fact tables replace only returned dates (also for registry `start`/`end`), preserving all others. Instruments remain a latest-day whole-table snapshot; daily fact runs append. |
+
+**Request limits.** Each run may send a source's site only so many requests, set per host under
+`request_limits` in [`sources/registry.yml`](sources/registry.yml); a host without an entry gets the
+default. One run is one source collected once, or one `ofl letters` / `ofl news` command. Retries, pages
+and redirects count. The request over the limit is refused with `RequestLimitExceeded`, naming the host,
+the limit and the count: that source lands nothing, the other sources still run, and the command exits with
+an error. The usual ingest failure alert follows in the daily DAG and in a command over several series.
+Letters, news and an `ofl ingest --series X` typed by hand send no metric, only the log and the exit code.
+
+An `ofl ingest` command that collects several series also has a total per host: the normal requests of those
+series and half as many again, with room for at least one of them to use its whole limit. Each request counts
+in the run and in the command. Any other error in one of the series does not stop the rest either: the
+command raises the first error once every series has run.
+
+A back-fill gets its own, higher limit only when asked for: `OFL_B3_WINDOW` or `start` for the B3 portal,
+`from_month` for the central bank's bond trades, `years` for COTAHIST. The last three live in the registry,
+so take them out once the back-fill has landed. `ofl letters collect` allows each site 40 requests to list
+its letters and 2 for each download, 20 downloads unless `--limit N` says otherwise. Yahoo series are not
+counted, because `yfinance` opens its own connections.
+
+The worst case, taking the central bank's SGS site as the example:
+
+| What runs | Most requests to `api.bcb.gov.br` |
+|---|---|
+| One series task of the daily DAG | 45: the limit of 15, on the first try and on two Airflow retries, each a new run |
+| All 30 series tasks on one day | 1,350, against 120 on a normal day |
+| `ofl_backfill`, or `ofl ingest` without options | 180: the command's total, and Airflow does not retry it |
 
 **Containers.** Two offline images (pods have no external egress), built from `docker/`:
 
@@ -861,12 +901,30 @@ The parts that make this behave like a system rather than a set of scripts:
   that mart, whose last good version stays, and the rest of the run and the publication go on. The
   metrics of a mart clear on its next build that passes.
 - **Per-series observability.** Ingest pods push `ofl_series_last_success_timestamp_seconds` (the
-  latest landed *data* date, not wall-clock), plus DQ and failure gauges, keyed by
+  latest landed *data* date, not wall-clock) with `ofl_series_freshness_limit_seconds` (how old it
+  may be: `freshness_sla` of the series, or the budget of its frequency in `ofl/registry.py`), plus DQ
+  and failure gauges, keyed by
   `{series, source, domain, cadence}` — the same series key joins Prometheus, OpenMetadata and the
   OpenLineage job name. Alerts fire per series, only after retries are exhausted.
 - **Resilient extractors.** The BACEN SGS lane walks the API's forced 10-year windows and dedups the
-  overlap; the B3 portal lane retries its two-step token handshake and skips holidays and
-  empty/malformed files instead of failing a multi-year backfill.
+  overlap; the B3 portal lane retries its two-step token handshake, logs why a day brought no data
+  (`no_file`, `empty_answer`, `unreadable_file`, `no_answer`) and goes on with the others. A refusal by B3
+  (HTTP 401, 403 or 429) stops the run, which fails after storing the days that arrived. The yearly price
+  files treat a web page sent instead of a ZIP as a refusal too, and store nothing unless every file that is due arrived;
+  timeouts, server errors and damaged ZIPs are tried 3 times.
+- **Missing trading days.** After each run, the days `b3_deriv_quotes` stored since its `history_from` are
+  compared with B3's trading days (`ofl/b3_trading_days.py`), and each must have DI1, DAP and CPM. The gauge
+  `ofl_missing_trading_days` counts what lacks, with the first and last dates beside it as
+  `ofl_missing_trading_days_first_timestamp_seconds` and `..._last_timestamp_seconds`. The alert service needs
+  the rule `max by (series) (ofl_missing_trading_days) > 0`. All open gaps of a series share that one alert,
+  which clears by itself once every missing day is stored or listed as absent at B3. A gap that grows while an
+  older one is open needs one more notice: the sender decides it, by keeping the largest count already
+  announced. The task stays green. A day is due only
+  after the next session has ended, because B3 does not say when its files come out. Nothing is loaded again
+  by itself: the log line `b3_missing_days` gives the command, such as
+  `OFL_B3_WINDOW=2026-10-19..2026-12-02 ofl ingest --series b3_deriv_quotes`. A day that B3's own file lacks
+  goes in `sources/b3_known_absences.yml`, with the reason. `b3_oi` is checked for whole days only, from
+  24 December 2026 on.
 - **Delta housekeeping.** A `maintain()` routine compacts and `ZORDER`s the conformed fact by
   `(series_id, date)` and `VACUUM`s old files — implemented and callable, not yet on a schedule,
   because at this scale it isn't earning its run time.
@@ -994,7 +1052,9 @@ Separate from the series pipeline: an archive of the letters and management repo
 Brazilian asset managers publish on their own sites. `sources/letters.yml` lists the
 managers and how each one publishes; `ofl letters collect` lists what is there, keeps what
 looks like a letter, and stores each PDF once (keyed by content hash) with a manifest per
-manager, so a second run only fetches what is new. `ofl letters coverage` reports what the
+manager, so a second run only fetches what is new. A run downloads at most 20 new letters per
+manager and leaves the rest for the next one, counted as `deferred`; `--limit N` changes that number.
+`ofl letters coverage` reports what the
 archive holds. A letter's title is the link text on the listing page, except when that
 text is a generic button ("Mais informações", "Leia aqui", "PDF"): then the PDF's file name
 becomes the title. On a listing page that groups letters under year headings ("2026",

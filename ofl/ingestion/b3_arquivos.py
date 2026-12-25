@@ -10,8 +10,10 @@ free (no auth, no recaptcha):
 - ``InstrumentsConsolidated``     -> ``fact: instrument``        (instrument snapshot/dim)
 
 Download is a two-step handshake: ``requestname`` returns a one-shot token, then
-``/api/download/?token=`` streams the file. A missing date (holiday / not yet
-published) returns HTTP 400 with no token — those dates are skipped, not fatal.
+``/api/download/?token=`` streams the file. A date without a file (holiday, or not yet
+published) returns HTTP 400 with no token. Such a day is logged with its reason and the
+others go on (``NoDataReason``); a refusal by B3 stops the run and fails it, after the
+days that did arrive are stored.
 
 Date window (per series ``extra`` or the ``OFL_B3_WINDOW`` env override):
 - ``OFL_B3_WINDOW="YYYY-MM-DD..YYYY-MM-DD"`` (env) or ``start:``/``end:`` (registry)
@@ -27,12 +29,18 @@ from __future__ import annotations
 import io
 import os
 import time
+from dataclasses import dataclass
 from datetime import date, timedelta
+from enum import StrEnum
 
 import polars as pl
 import requests
 
+from ofl.b3_trading_days import is_trading_day, last_day_with_a_file_due
+from ofl.ingestion.b3_missing_days import report_missing_days
 from ofl.ingestion.landing import land_bronze
+from ofl.platform import http
+from ofl.platform.http import REFUSAL_STATUSES, RequestLimitExceeded, SourceRefusedError
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -45,49 +53,108 @@ _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; ofl-lakehouse/1.0)"}
 # single-stock options (EQUITY CALL/PUT) are excluded by default — they multiply
 # the row count ~25x; add them to a series' `segments` list to opt in.
 _DEFAULT_SEGMENTS = ["FINANCIAL", "AGRIBUSINESS"]
+_INSTRUMENTS_FILE = "InstrumentsConsolidated"
 
 
 # --------------------------------------------------------------------------- io
-def _download(file_name: str, day: date, *, retries: int = 3) -> bytes | None:
-    """Fetch one daily file via the token handshake. ``None`` if unavailable.
+_BAD_REQUEST = 400
+_UNAUTHORIZED = 401
+_FORBIDDEN = 403
+_NOT_FOUND = 404
+_TOO_MANY_REQUESTS = 429
+_OK = 200
 
-    Resilient by design — over a multi-month walk the portal intermittently
-    returns 401 (a token races/expires) or times out. Such transients are retried
-    with linear backoff and, if still failing, the date is **skipped** (``None``)
-    rather than raising, so one bad response never aborts the whole backfill. A
-    genuine "no data" (non-200 requestname, missing token, empty body) skips at once.
+
+class NoDataReason(StrEnum):
+    """Why a day brought no data, as written in the log."""
+
+    NO_FILE = "no_file"  # B3 has no file for that date
+    EMPTY = "empty_answer"  # a file without content, as for dates older than B3 keeps
+    UNREADABLE = "unreadable_file"  # the layout is not the one the parser knows
+    NO_ANSWER = "no_answer"  # timeouts and server errors on every try
+
+
+class DayWithoutData(Exception):
+    """One day brought nothing. The other days of the run are still worth asking for."""
+
+    def __init__(self, reason: NoDataReason, detail: str = ""):
+        self.reason = reason
+        self.detail = detail
+        super().__init__(f"{reason}: {detail}" if detail else str(reason))
+
+
+class B3RefusedError(SourceRefusedError):
+    """B3 refused to serve us. Asking for more days would only insist, so the run must stop."""
+
+    def __init__(self, day: date, status: int):
+        self.day = day
+        self.status = status
+        super().__init__(f"B3 refused the file of {day} with HTTP {status}; the run stopped there")
+
+
+class B3NoAnswerError(RuntimeError):
+    """B3's portal answered none of the days, so the run brought nothing and is worth trying again."""
+
+
+class _WorthRetrying(Exception):
+    """An HTTP status that may change on the next try."""
+
+    def __init__(self, status: int):
+        self.status = status
+        super().__init__(f"HTTP {status}")
+
+
+def _request_token(file_name: str, day: date) -> str:
+    """First step of the handshake: ask for the file and get the one-shot token that downloads it."""
+    answer = http.get(
+        f"{BASE_URL}/requestname",
+        params={"fileName": file_name, "date": day.isoformat()},
+        headers=_HEADERS,
+        timeout=120,
+    )
+    if answer.status_code in REFUSAL_STATUSES:
+        raise B3RefusedError(day, answer.status_code)
+    if answer.status_code in {_BAD_REQUEST, _NOT_FOUND}:
+        raise DayWithoutData(NoDataReason.NO_FILE, f"HTTP {answer.status_code}")
+    if answer.status_code != _OK:
+        raise _WorthRetrying(answer.status_code)
+    token = (answer.json() or {}).get("token")
+    if not token:
+        raise DayWithoutData(NoDataReason.NO_FILE, "no token")
+    return token
+
+
+def _request_file(token: str, day: date) -> bytes:
+    """Second step of the handshake: exchange the token for the file."""
+    answer = http.get(f"{BASE_URL}/", params={"token": token}, headers=_HEADERS, timeout=300)
+    if answer.status_code in {_FORBIDDEN, _TOO_MANY_REQUESTS}:
+        raise B3RefusedError(day, answer.status_code)
+    if answer.status_code != _OK:  # a token may expire (401) before it is used, so ask for another one
+        raise _WorthRetrying(answer.status_code)
+    if not answer.content.strip():
+        raise DayWithoutData(NoDataReason.EMPTY)
+    return answer.content
+
+
+def _download(file_name: str, day: date, *, retries: int = 3) -> bytes:
+    """Fetch one daily file, or say why there is none.
+
+    Timeouts, server errors and expired tokens are tried again with a growing pause. Raises
+    ``DayWithoutData`` when only this day failed and ``B3RefusedError`` when B3 will not serve us.
     """
-    iso = day.isoformat()
-    for attempt in range(retries):
+    for attempt in range(1, retries + 1):
         try:
-            r = requests.get(
-                f"{BASE_URL}/requestname",
-                params={"fileName": file_name, "date": iso},
-                headers=_HEADERS,
-                timeout=120,
-            )
-            if r.status_code != 200:
-                return None
-            token = (r.json() or {}).get("token")
-            if not token:
-                return None
-            f = requests.get(f"{BASE_URL}/", params={"token": token}, headers=_HEADERS, timeout=300)
-            if f.status_code != 200:  # 401/5xx — transient; retry then skip
-                if attempt < retries - 1:
-                    time.sleep(1.5 * (attempt + 1))
-                    continue
-                return None
-            # Some dates return HTTP 200 with an EMPTY body (token issued but no
-            # file exists, e.g. older than the portal's ~12-month retention) — skip.
-            if not f.content or not f.content.strip():
-                return None
-            return f.content
-        except requests.RequestException:
-            if attempt < retries - 1:
-                time.sleep(1.5 * (attempt + 1))
-                continue
-            return None
-    return None
+            return _request_file(_request_token(file_name, day), day)
+        except (requests.RequestException, _WorthRetrying) as exc:
+            failure = exc
+        if attempt < retries:
+            time.sleep(1.5 * attempt)
+    if isinstance(failure, _WorthRetrying):
+        if failure.status == _UNAUTHORIZED:
+            raise B3RefusedError(day, _UNAUTHORIZED) from failure
+        raise DayWithoutData(NoDataReason.NO_ANSWER, f"HTTP {failure.status}") from failure
+    # The text of a connection error carries the address with its token, so only its type is kept.
+    raise DayWithoutData(NoDataReason.NO_ANSWER, type(failure).__name__) from failure
 
 
 def _read_csv(raw: bytes) -> pl.DataFrame:
@@ -224,69 +291,120 @@ def _resolve_window(extra: dict, *, allow_env: bool = True) -> tuple[list[date],
 
 
 # ----------------------------------------------------------------- handler ---
+@dataclass
+class _CollectedDays:
+    """What a run brought: how many days it asked for, a frame per day that arrived, and the error that must fail it at the end."""
+
+    asked: int
+    frames: list[pl.DataFrame]
+    failure: Exception | None = None
+
+
+def _collect_day(file_name: str, day: date) -> pl.DataFrame:
+    raw = _download(file_name, day)
+    try:
+        frame = _PARSERS[file_name](raw)
+    except Exception as exc:  # noqa: BLE001 - whatever the parser trips on, the file is unreadable
+        raise DayWithoutData(NoDataReason.UNREADABLE, str(exc)) from exc
+    if frame.is_empty():
+        raise DayWithoutData(NoDataReason.EMPTY, "a header without rows")
+    return frame
+
+
+def _collect_days(series: Series, file_name: str, dates: list[date]) -> _CollectedDays:
+    """Ask for each day in turn, logging why a day brought nothing. A refusal ends the walk."""
+    collected = _CollectedDays(asked=len(dates), frames=[])
+    last_day_due = last_day_with_a_file_due(date.today())
+    unanswered = 0
+    for day in dates:
+        try:
+            collected.frames.append(_collect_day(file_name, day))
+        except DayWithoutData as exc:
+            unanswered += exc.reason == NoDataReason.NO_ANSWER
+            # A holiday has no file, and the newest file may still be on its way.
+            expected = is_trading_day(day) and day <= last_day_due
+            report = log.warning if expected or exc.reason != NoDataReason.NO_FILE else log.info
+            report(
+                "b3_day_without_data",
+                series=series.key,
+                date=day.isoformat(),
+                reason=exc.reason.value,
+                detail=exc.detail,
+                expected=expected,
+            )
+        except (B3RefusedError, RequestLimitExceeded) as exc:
+            log.error("b3_run_stopped", series=series.key, date=day.isoformat(), reason="refused", detail=str(exc))
+            collected.failure = exc
+            return collected
+    if unanswered and not collected.frames:
+        collected.failure = B3NoAnswerError(f"B3's portal gave no answer for {unanswered} day(s) of {file_name}")
+    return collected
+
+
+def _land_history(series: Series, df: pl.DataFrame, *, is_backfill: bool, run_failed: bool) -> dict:
+    """Store the futures of the days that arrived. A back-fill replaces those days and no other."""
+    df = df.filter(pl.col("segment").is_in(series.extra.get("segments", _DEFAULT_SEGMENTS)))
+    if not is_backfill:
+        return land_bronze(series, df, mode="append", run_failed=run_failed)
+    returned_dates = df.get_column("date").drop_nulls().unique().sort().to_list()
+    date_literals = ", ".join(f"DATE '{day.isoformat()}'" for day in returned_dates)
+    predicate = f"date IN ({date_literals})" if returned_dates else "false"
+    return land_bronze(series, df, mode="overwrite", predicate=predicate, run_failed=run_failed)
+
+
+def _store_and_check(series: Series, collected: _CollectedDays, *, is_backfill: bool) -> dict:
+    """Store the days that arrived, then compare what is stored with B3's trading days."""
+    result = {"series": series.key, "skipped": True, "reason": "no_files"}
+    if collected.frames:
+        # Grain hygiene: one row per (symbol, date), latest wins within the run.
+        df = pl.concat(collected.frames, how="vertical_relaxed")
+        df = df.unique(subset=["symbol", "date"], keep="last").sort("symbol", "date")
+        log.info(
+            "b3_arquivos_fetched",
+            series=series.key,
+            file=series.extra["file"],
+            dates=collected.asked,
+            files=len(collected.frames),
+            rows=df.height,
+            backfill=is_backfill,
+        )
+        if series.extra["file"] == _INSTRUMENTS_FILE:
+            result = land_bronze(series, df, mode="overwrite")
+        else:
+            result = _land_history(series, df, is_backfill=is_backfill, run_failed=collected.failure is not None)
+    else:
+        log.warning("b3_arquivos_no_files", series=series.key, file=series.extra["file"], dates=collected.asked)
+    report_missing_days(series, date.today())
+    return result
+
+
 def ingest_b3_arquivos(series: Series) -> dict:
+    """Collect the days of one B3 file, store those that arrived, and only then fail when B3 refused the run."""
     extra = series.extra
     file_name = extra["file"]
-    parser = _PARSERS[file_name]
 
-    # The instrument file is a dimension: only the latest snapshot is meaningful,
-    # so we never walk a range — fetch the most recent available day and overwrite.
-    instruments = file_name == "InstrumentsConsolidated"
+    # The instrument file is a dimension: only the latest snapshot is meaningful, so it looks back a few
+    # weekdays (today's file may not be out yet) and never walks the range of a back-fill.
+    instruments = file_name == _INSTRUMENTS_FILE
     if instruments:
-        # Snapshot dimension: look back a few weekdays (not just today, whose file
-        # may not be published yet) and keep the latest — ignoring OFL_B3_WINDOW /
-        # start-end so it never walks the multi-month backfill range.
-        dates, is_backfill = _resolve_window(
-            {"lookback_days": extra.get("lookback_days", 3)}, allow_env=False
-        )
+        lookback = {"lookback_days": extra.get("lookback_days", 3)}
+        dates, is_backfill = _resolve_window(lookback, allow_env=False)
     else:
         dates, is_backfill = _resolve_window(extra)
+    if is_backfill:
+        http.allow_backfill()
 
-    frames: list[pl.DataFrame] = []
-    fetched = 0
-    skipped = 0
-    for d in dates:
-        raw = _download(file_name, d)
-        if raw is None:
-            continue
-        try:
-            frames.append(parser(raw))
-        except Exception as exc:  # noqa: BLE001 - one malformed file must not abort a multi-year walk
-            skipped += 1
-            log.warning("b3_arquivos_parse_skip", series=series.key, date=d.isoformat(), error=str(exc))
-            continue
-        fetched += 1
-
-    if not frames:  # every date was a holiday / not yet published — nothing to land
-        log.warning("b3_arquivos_no_files", series=series.key, file=file_name, dates=len(dates))
-        return {"series": series.key, "skipped": True, "reason": "no_files"}
-
-    df = pl.concat(frames, how="vertical_relaxed")
-
-    # Keep only the configured segments (futures by default) for the fact tables;
-    # the instrument dimension keeps every segment so any fact symbol resolves.
-    if not instruments:
-        segments = extra.get("segments", _DEFAULT_SEGMENTS)
-        df = df.filter(pl.col("segment").is_in(segments))
-
-    # Grain hygiene: one row per (symbol, date), latest wins within the run.
-    df = df.unique(subset=["symbol", "date"], keep="last").sort("symbol", "date")
-
-    # Only the snapshot replaces the whole table; backfills preserve other dates.
-    mode = "overwrite" if (instruments or is_backfill) else "append"
-    log.info(
-        "b3_arquivos_fetched",
-        series=series.key,
-        file=file_name,
-        dates=len(dates),
-        files=fetched,
-        skipped=skipped,
-        rows=df.height,
-        mode=mode,
-    )
-    if is_backfill and not instruments:
-        returned_dates = df.get_column("date").drop_nulls().unique().sort().to_list()
-        date_literals = ", ".join(f"DATE '{day.isoformat()}'" for day in returned_dates)
-        predicate = f"date IN ({date_literals})" if returned_dates else "false"
-        return land_bronze(series, df, mode=mode, predicate=predicate)
-    return land_bronze(series, df, mode=mode)
+    collected = _collect_days(series, file_name, dates)
+    if instruments and collected.failure:
+        # The days that did arrive may be older than the stored snapshot, which they would replace.
+        raise collected.failure
+    try:
+        result = _store_and_check(series, collected, is_backfill=is_backfill)
+    except Exception:
+        if collected.failure is None:
+            raise
+        # The refusal came first, and it is what keeps `ofl ingest` from asking B3 again.
+        log.exception("b3_store_or_check_failed", series=series.key)
+    if collected.failure:
+        raise collected.failure
+    return result

@@ -99,6 +99,20 @@ The registry is the point of the design:
   `sources/registry.yml`.
 - A new **kind** of source is one new handler.
 
+A handler sends every request with `get` or `post` from `ofl.platform.http`, never with `requests` or
+another library directly: that is where requests are counted, and `tests/test_counted_requests_only.py`
+refuses anything else. If a run of the new source normally sends more than about five requests, or several
+series share its site, give the host an entry under `request_limits` in `sources/registry.yml`:
+
+- `per_run`: the most a run may send, counting retries, with the sum behind it in a comment;
+- `normal_requests` and `handlers`: what a run sends when nothing fails and which handlers send it, for the
+  total of a command that collects several series;
+- `per_backfill_run`: only when the handler has a back-fill option. The handler then calls
+  `http.allow_backfill()` when that option is set, and only then.
+
+Add the site's answer to `_SourceSites` in `tests/test_request_limit.py`, which runs every active series
+offline and checks it against its limits.
+
 Counts in documentation must be derived from `load_registry()`, never hand-counted — the DAG
 docstring and the README both state numbers that have to stay true.
 

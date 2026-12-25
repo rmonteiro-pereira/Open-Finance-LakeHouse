@@ -8,6 +8,9 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 
+from ofl.platform.http import CountedSession, RequestCounter
+from ofl.registry import RequestLimits
+
 USER_AGENT = (
     "ofl-documents-archive/0.1 (personal research archive; "
     "+https://github.com/rmonteiro-pereira/Open-Finance-LakeHouse)"
@@ -19,10 +22,10 @@ class RobotsDisallowed(Exception):
 
 
 class PoliteClient:
-    def __init__(self, *, min_interval: float = 3.0, timeout: float = 60.0, session=None, sleep=time.sleep):
+    def __init__(self, *, min_interval: float = 3.0, timeout: float = 60.0, limits: RequestLimits | None = None, session=None, sleep=time.sleep):
         self.min_interval = min_interval
         self.timeout = timeout
-        self.session = session or requests.Session()
+        self.session = session or CountedSession(RequestCounter(limits or RequestLimits()))
         self.session.headers["User-Agent"] = USER_AGENT
         self._sleep = sleep
         self._last: dict[str, float] = {}

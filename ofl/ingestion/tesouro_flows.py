@@ -11,12 +11,12 @@ from __future__ import annotations
 import io
 
 import polars as pl
-import requests
 
 from ofl.bond_identity import bond_key, family_of_tesouro_product
 from ofl.ingestion.brazilian_decimal import brazilian_decimal
 from ofl.ingestion.landing import land_bronze
 from ofl.ingestion.tesouro import CKAN, HEADERS
+from ofl.platform import http
 from ofl.platform.logging import get_logger
 from ofl.registry import Series
 
@@ -114,7 +114,7 @@ def parse_flow(content: bytes, flow: str) -> pl.DataFrame:
 
 
 def _flow_csv_url(dataset_id: str, resource_name: str) -> str:
-    resp = requests.get(
+    resp = http.get(
         f"{CKAN}/package_show", params={"id": dataset_id}, headers=HEADERS, timeout=30
     )
     resp.raise_for_status()
@@ -140,7 +140,7 @@ def ingest_tesouro_flows(series: Series) -> dict:
             f"series '{series.key}' has handler tesouro_flows but no dataset_id or resource_name"
         )
 
-    response = requests.get(_flow_csv_url(dataset_id, resource_name), headers=HEADERS, timeout=180)
+    response = http.get(_flow_csv_url(dataset_id, resource_name), headers=HEADERS, timeout=180)
     response.raise_for_status()
     df = parse_flow(response.content, flow)
     log.info(

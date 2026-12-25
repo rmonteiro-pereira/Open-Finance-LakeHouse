@@ -4,7 +4,11 @@ import os
 import re
 from pathlib import Path, PurePosixPath
 
-from ofl.registry import sources_dir
+import pytest
+
+from ofl import cli
+from ofl.documents import letters, news, store
+from ofl.registry import load_registry, sources_dir
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RESEARCH_DOCKERFILE = REPO_ROOT / "docker" / "Dockerfile.research"
@@ -80,6 +84,41 @@ def test_research_image_contains_every_source_list_the_documents_lane_reads():
     required = source_lists_read_by_documents_lane()
     missing = sorted(
         name for name in required if copied.get(f"{IMAGE_SOURCES_DIR}/{name}") != f"sources/{name}"
+    )
+    assert not missing, f"copy into {IMAGE_SOURCES_DIR} in docker/Dockerfile.research: {missing}"
+
+
+def files_read_under_sources(monkeypatch) -> set[str]:
+    """Record the name of each file under ``sources/`` that is read from now on."""
+    names = set()
+    read_text = Path.read_text
+
+    def recording_read_text(path, *args, **kwargs):
+        if path.resolve().parent == REPO_ROOT / "sources":
+            names.add(path.name)
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", recording_read_text)
+    return names
+
+
+@pytest.mark.parametrize("command", ["letters", "news"])
+def test_research_image_contains_every_source_file_the_command_reads(monkeypatch, command):
+    monkeypatch.delenv("OFL_REGISTRY", raising=False)
+    monkeypatch.setattr(store, "default_backend", lambda: None)
+    monkeypatch.setattr(letters, "collect_manager", lambda *_args, **_options: {})
+    monkeypatch.setattr(news, "collect_source", lambda *_args, **_options: {})
+    # A registry cached by another test would hide that the command reads it.
+    load_registry.cache_clear()
+    names = files_read_under_sources(monkeypatch)
+
+    assert cli.main([command, "collect"]) == 0
+
+    # Guards the recording: each command reads its own list and the registry.
+    assert {f"{command}.yml", "registry.yml"} <= names
+    copied = files_copied_into_research_image()
+    missing = sorted(
+        name for name in names if copied.get(f"{IMAGE_SOURCES_DIR}/{name}") != f"sources/{name}"
     )
     assert not missing, f"copy into {IMAGE_SOURCES_DIR} in docker/Dockerfile.research: {missing}"
 

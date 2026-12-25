@@ -2,10 +2,10 @@
 
 Topology (data-aware, isolated per series, shared layers). The shape is derived
 from ``sources/registry.yml`` at parse time, so the counts below are whatever the
-registry currently yields — today 12 handlers / 54 registered series:
+registry currently yields — today 12 handlers / 55 registered series:
 
     ofl_ingest_<source>  (x12, one per HANDLER with >=1 active series)
-        ├─ one static task per series  --emit--> Asset(bronze/<series>)   (54 assets)
+        ├─ one static task per series  --emit--> Asset(bronze/<series>)   (55 assets)
         └─ ingest_done (runs when every series task has ended, pass or fail)
                                        --emit--> Asset(ingest/<source>)   (12 assets)
                                                       |
@@ -23,6 +23,9 @@ Granularity (committee decision, see ofl-pipeline-observability memory):
     on_failure_callback, so a failing series never blocks/masks its siblings and
     raises one individually-attributable alert. (Static tasks, not dynamic
     mapping: a KubernetesPodOperator can't emit per-map-index Asset events.)
+    B3's two sites are the exception, the portal (b3_arquivos) and the yearly files
+    (b3_cotahist): the tasks of each run in registry order, without retries, and
+    stop at the first failure, so that a site is not asked again after refusing us.
   * silver/gold stay shared singletons, scheduled by Asset events with
     max_active_runs=1 + idempotent MERGE, so partial/bursty bronze is safe.
   * silver runs ONCE per ingest wave: it waits for every source DAG to finish
@@ -40,6 +43,7 @@ pools must exist in Airflow (created via Helm values / `airflow pools set`).
 from __future__ import annotations
 
 import os
+from itertools import pairwise
 
 import pendulum
 from airflow import DAG
@@ -56,7 +60,7 @@ except ImportError:  # pragma: no cover - fallback for shims without AssetAny
 
 from ofl.registry import load_registry
 
-from _alerts import ofl_failure_alert
+from _alerts import ofl_clear_failure_alert, ofl_failure_alert
 
 # --- cluster wiring (override via Airflow env) --------------------------------
 # Two lane-specific images (see docker/): the slim image runs Polars ingest +
@@ -175,6 +179,11 @@ _DEFAULTS = {
 }
 
 
+# Sources that must not be asked again on the day they refuse us. Their tasks run one after the other, so a failure
+# holds back the rest, and Airflow does not retry them: their collectors already try passing errors again.
+_STOP_AT_THE_FIRST_FAILURE = {"b3_arquivos", "b3_cotahist"}
+
+
 def asset_bronze(series_key: str) -> Asset:
     """Per-series bronze asset — a failed series withholds only its own."""
     return Asset(f"lakehouse://bronze/{series_key}")
@@ -223,6 +232,7 @@ def _pod(
         kubernetes_conn_id=None,
         in_cluster=True,
         on_failure_callback=ofl_failure_alert,
+        on_success_callback=ofl_clear_failure_alert,
         get_logs=True,
         is_delete_operator_pod=True,
         # Provider default is 120 s; a busy node can take longer just to start the pod,
@@ -255,10 +265,16 @@ for handler in registry.handlers():
         # One independent task per series — no inter-task deps, so a failure or DQ
         # rejection on one series leaves the others untouched and emits only its
         # own bronze asset. Concurrency is bounded globally by the shared pool.
+        # The exception is a source in _STOP_AT_THE_FIRST_FAILURE.
+        stops_at_the_first_failure = handler in _STOP_AT_THE_FIRST_FAILURE
+        retries = 0 if stops_at_the_first_failure else _DEFAULTS["retries"]
         tasks = [
-            _pod(f"ingest_{s.key}", ["ingest", "--series", s.key], outlets=[asset_bronze(s.key)])
+            _pod(f"ingest_{s.key}", ["ingest", "--series", s.key], outlets=[asset_bronze(s.key)], retries=retries)
             for s in series
         ]
+        if stops_at_the_first_failure:
+            for earlier, later in pairwise(tasks):
+                earlier >> later
         # Marks the source as finished for this wave whatever the series outcomes were.
         done_asset = asset_ingest_done(handler)
         _ALL_INGEST_DONE.append(done_asset)
@@ -335,7 +351,8 @@ with DAG(
     default_args=_DEFAULTS,
     tags=["ofl", "backfill", "manual"],
 ) as backfill_dag:
-    ingest_all = _pod("ingest_all", ["ingest"], execution_timeout=_SPARK_TIMEOUT)
+    # A retry would start the request count again and collect every source a second time.
+    ingest_all = _pod("ingest_all", ["ingest"], execution_timeout=_SPARK_TIMEOUT, retries=0)
     silver = _pod(
         "silver",
         ["silver"],
