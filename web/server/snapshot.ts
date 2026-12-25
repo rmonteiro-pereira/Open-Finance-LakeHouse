@@ -23,7 +23,7 @@ import {
   treasuryFlowIdentities,
 } from "../cruzeiro/domain/treasury-rows";
 import { isSiteSlice, matchingRows, type PublishedTable, type RowFilter } from "../cruzeiro/domain/published-table";
-import { COPOM_DECISION_COLUMNS, isCopomDecisionMart, parseCopomDecisions, type CopomDecision } from "../cruzeiro/domain/copom-decisions";
+import { COPOM_DECISION_COLUMNS, isCopomDecisionMart, parseCopomDecisions, type CopomDecision } from "../cruzeiro/domain/copom-decision-rows";
 
 export type Tier = "open" | "derived" | "private";
 

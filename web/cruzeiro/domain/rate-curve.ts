@@ -99,3 +99,14 @@ export function curveOnDays([day, ...earlier]: CurveDay[], curve: CurveName): Da
 export function termRate(day: CurveDay | undefined, years: number, curve: CurveName): number | null {
   return day?.terms.find((term) => term.years === years)?.[curve] ?? null;
 }
+
+/** Fixed columns avoid repeating point field names across curves and compared days. */
+export type EncodedCurvePoint = [key: string, maturity: string, hasCoupons: boolean, rate: number, contracts: number | null];
+
+export function encodeCurvePoints(points: CurvePoint[]): EncodedCurvePoint[] {
+  return points.map(({ key, maturity, hasCoupons, rate, contracts }) => [key, maturity, hasCoupons, rate, contracts]);
+}
+
+export function decodeCurvePoints(points: EncodedCurvePoint[]): CurvePoint[] {
+  return points.map(([key, maturity, hasCoupons, rate, contracts]) => ({ key, maturity, hasCoupons, rate, contracts }));
+}

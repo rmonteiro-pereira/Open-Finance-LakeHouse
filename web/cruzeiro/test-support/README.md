@@ -101,14 +101,14 @@ Validação da revisão em 20/12/2026, contra o HEAD anterior `ed8ff9e475489328c
 
 Cada medida abaixo usa cinco contextos novos do Chromium, cache de navegador vazio, viewport de 900px de altura, tema claro e observação de `layout-shift` desde a navegação até depois da hidratação/fontes. O CLS usa a maior janela de sessão (intervalos de até 1s e duração de até 5s), sem eventos após entrada recente.
 
-| Rota | Largura | Mediana CLS | Máximo CLS |
-| --- | ---: | ---: | ---: |
-| `/series` | 390 | 0.000000 | 0.000000 |
-| `/comparar` | 390 | 0.070976 | 0.070976 |
-| `/renda-fixa` | 390 | 0.005613 | 0.005613 |
-| `/series` | 1440 | 0.072198 | 0.072198 |
-| `/comparar` | 1440 | 0.094494 | 0.094494 |
-| `/renda-fixa` | 1440 | 0.000000 | 0.000000 |
+| Rota          | Largura | Mediana CLS | Máximo CLS |
+| ------------- | ------: | ----------: | ---------: |
+| `/series`     |     390 |    0.000000 |   0.000000 |
+| `/comparar`   |     390 |    0.070976 |   0.070976 |
+| `/renda-fixa` |     390 |    0.005613 |   0.005613 |
+| `/series`     |    1440 |    0.072198 |   0.072198 |
+| `/comparar`   |    1440 |    0.094494 |   0.094494 |
+| `/renda-fixa` |    1440 |    0.000000 |   0.000000 |
 
 As oito capturas de página inteira de `/series`, `/series/ipca`, `/comparar` e `/acoes`, em 390/1440, têm zero pixels RGB alterados contra esse HEAD (sem máscaras nem tolerância). O caso `/series?page=3&selected=none` muda intencionalmente de linhas 6–10 para 16–20 no telefone; selecionar uma linha preserva `page=3&size=5`. Os testes de interação cobrem a mudança de comportamento dos seletores e de seguir/parar de seguir. A geometria do título, valor, ações e resumo de IPCA é idêntica antes/depois da hidratação nas larguras 390/1000/1440; os scripts externos foram bloqueados na leitura anterior à hidratação, mantendo a revelação inline do streaming. A varredura de texto nesses estados não encontrou recorte.
 
@@ -129,7 +129,19 @@ CURVE_FIXTURE=RASCUNHO/curva-di.json bun test web/cruzeiro/domain/curve-fixture.
 
 Com os dados da B3, o teste das frases de abertura aponta duas frases, uma em cada um de dois dias. Nelas há uma queda com meio ponto-base exato, que a página aprovada arredonda em direção a zero e o site, para longe de zero, como nas altas. É uma correção aceita; qualquer outra diferença é um defeito.
 
-`curve_snapshot.py TITULOS_HTML PASTA` acrescenta as quatro tabelas das curvas à publicação local de `bonds_snapshot.py`, com contratos de DI e DAP inventados. Sirva a pasta com `release-server.mjs`. `measure-curve-day.mjs PASTA di` e `measure-curve-day.mjs PASTA tesouro` medem a primeira visita, com limite de 2 segundos, em cinco situações: publicação nova sem preparo, publicação preparada, dias antigos fixados, durante o preparo da publicação seguinte e depois de reiniciar. Mostram também quanto o preparo demora e quantos pedidos faz. `versioned-release.mjs` serve a mesma pasta como uma publicação nova, para as medições da curva e do Copom. `kept-reads.mjs` faz o papel do cache do Next, que não existe fora dele, e `measure-bonds-page.mjs` mede os dados enviados ao navegador. Cada endereço indicado tem o limite de 60 kB, e basta um acima dele para falhar:
+`curve_snapshot.py TITULOS_HTML PASTA` acrescenta as quatro tabelas das curvas à publicação local de `bonds_snapshot.py`, com contratos de DI e DAP inventados. Sirva a pasta com `release-server.mjs`. `measure-curve-day.mjs PASTA di` e `measure-curve-day.mjs PASTA tesouro` medem a primeira visita, com limite de 2 segundos, em cinco situações: publicação nova sem preparo, publicação preparada, dias antigos fixados, durante o preparo da publicação seguinte e depois de reiniciar. Mostram também quanto o preparo demora e quantos pedidos faz. `versioned-release.mjs` serve a mesma pasta como uma publicação nova, para as medições da curva e do Copom. `kept-reads.mjs` faz o papel do cache do Next, que não existe fora dele, e `measure-bonds-page.mjs` mede os dados enviados ao navegador.
+
+`rate-page-data.mjs` serializa as páginas reais com React Flight, sem o enquadramento adicional do Next. `rate-page-addresses.mjs` exporta uma lista única de oito vistas e tetos por vista,
+incluindo Curva implícita em cinco anos e duas reuniões distintas do Copom. Os tetos ficam cerca de 5% acima da medida, sempre até 60.000 bytes. O teste verifica também 1.250 dias decodificados
+nas páginas de cinco anos e os limites de pedidos frios: 9 em Títulos com quatro títulos e dia antigo; 11 por fonte de Curva com quatro dias fixados.
+
+`rate-weight-release.mjs` nunca lê publicações: inventa calendários, vencimentos, reuniões e lacunas por regras fixas. São 1.250 dias de Tesouro e 248 de futuros, 73 títulos e 86 contratos.
+As taxas mudam todo dia pela fórmula de índice e identidade; inflação implícita e inclinações variam junto, com decimais longos calculados. Nenhuma observação é removida no transporte.
+O builder usa `hyparquet-writer@0.16.11`, dependência apenas de desenvolvimento de `web/`, com o mesmo `hyparquet@1.31.3` do leitor.
+Cada execução dos testes ou da medição de produção cria uma publicação numa pasta temporária, calcula a cobertura em memória e remove a pasta ao terminar.
+Os arquivos usam grupos de 8.192 linhas, estatísticas de colunas e as ordens por título/dia e dia/título do publicador. Nenhuma tabela é versionada.
+O CI executa o builder e o leitor real somente com Bun. Após o build, execute `bun web/cruzeiro/test-support/rate-page-weight-production.mjs` na raiz:
+um servidor verifica a mesma lista com `measure-bonds-page.mjs`, incluindo o enquadramento do Next e os tetos por vista. Para medir outros endereços (limite absoluto de 60 kB):
 
 ```sh
 bun web/cruzeiro/test-support/measure-bonds-page.mjs ORIGEM '/renda-fixa/curva' '/renda-fixa/curva?view=many' '/renda-fixa/curva?source=tesouro&period=5A'

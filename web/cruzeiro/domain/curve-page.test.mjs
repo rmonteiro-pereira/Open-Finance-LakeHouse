@@ -273,3 +273,32 @@ test("a source without published days has an address with its choices and no day
   expect(curvePageQuery(null, [], choices, "")).toMatchObject({ source: "di", view: "three", curve: "nominal" });
   expect(curvePageQuery(null, [], choices, "")).not.toHaveProperty("day");
 });
+
+test("curve transport rounds only computed histories and compacts decimal columns", async () => {
+  const { encodeCurveHistory, decodeCurveHistory } = await import("./curve-history");
+  const history = { days: ["2030-01-01", "2030-01-02", "2030-01-03"], values: [12.34499949999, 12.345678901234567, null] };
+  expect(decodeCurveHistory(encodeCurveHistory(history))).toEqual(history);
+  const encoded = encodeCurveHistory(history, { roundsComputedValues: true });
+  expect(typeof encoded.values).toBe("string");
+  expect(decodeCurveHistory(encoded).values).toEqual([12.3449995, 12.3456789, null]);
+});
+
+test("curve point columns preserve quotes, missing volume and coupon flags exactly", async () => {
+  const { encodeCurvePoints, decodeCurvePoints } = await import("./rate-curve");
+  const points = [
+    { key: "LTN:2030-01-01", maturity: "2030-01-01", rate: 12.34499949999, hasCoupons: false, contracts: null },
+    { key: "DI1F31", maturity: "2031-01-02", rate: 12.345678901234567, hasCoupons: true, contracts: 1234 },
+  ];
+  expect(decodeCurvePoints(encodeCurvePoints(points))).toEqual(points);
+  expect(decodeCurvePoints(encodeCurvePoints([]))).toEqual([]);
+});
+
+test("computed negative zero remains compact and tiny falls keep their text", async () => {
+  const { encodeCurveHistory, decodeCurveHistory, curveSummary } = await import("./curve-history");
+  const history = { days: Array.from({ length: 30 }, (_, index) => `2026-12-${String(index + 1).padStart(2, "0")}`), values: Array(30).fill(8.12345678) };
+  history.values[0] = -1e-12;
+  const encoded = encodeCurveHistory(history, { roundsComputedValues: true });
+  expect(typeof encoded.values).toBe("string");
+  const fall = { days: ["2026-12-01", "2026-12-02"], values: [8.1, 8.1 - 1e-12] };
+  expect(curveSummary(decodeCurveHistory(encodeCurveHistory(fall, { roundsComputedValues: true })), "rate")).toEqual(curveSummary(fall, "rate"));
+});

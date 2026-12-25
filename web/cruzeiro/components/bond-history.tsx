@@ -1,13 +1,13 @@
+import { encodeBondHistory } from "../domain/treasury-bond-history";
 import { getBondHistoryOrNull } from "../../server/treasury-prices";
-import { decisionCoverageNote, decisionMarks, type CopomDecision } from "../domain/copom-decisions";
+import { encodeDecisionMarks, decisionCoverageNote, type CopomDecision } from "../domain/copom-decisions";
 import { bondDisplayName, type TreasuryBond } from "../domain/treasury-bonds";
 import { BOND_PERIODS, comparedBondSummary, historyStartNote, historySummary, historyWindow, periodFirstDay, priceNote, quotesBetween } from "../domain/treasury-bond-history";
 import type { DayBond } from "../domain/treasury-day";
 import { PERIOD_NAMES, type HistoryPeriod } from "../domain/rate-history";
-import { ComparedBonds, type ComparedBond } from "./bond-comparison";
-import { BondHistoryCharts } from "./bond-history-charts";
+import type { ComparedBond } from "./bond-comparison";
+import { BondHistoryCharts, ComparedBonds, HistorySummary } from "./bond-history-charts";
 import { BondPicker } from "./bond-picker";
-import { HistorySummary } from "./history-summary";
 import { RateOptions } from "./rate-options";
 import { RateText } from "./rate-text";
 
@@ -107,8 +107,8 @@ export async function BondHistory({ releasePath, day, quoteDays, period, chosen,
       {controls}
       <BondHistoryCharts
         names={names}
-        history={history}
-        decisions={decisionMarks(decisions, firstDrawnDay, day)}
+        history={encodeBondHistory(history)}
+        decisions={encodeDecisionMarks(decisions, firstDrawnDay, day)}
         decisionNote={decisionCoverageNote(decisions, firstDrawnDay)}
         rateHeader={rateHeader}
         priceHeader={priceHeader}

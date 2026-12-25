@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CURVE_NAMES, type CurveName } from "../domain/rate-curve";
+import { CURVE_NAMES, decodeCurvePoints, type EncodedCurvePoint, type CurveName } from "../domain/rate-curve";
 import { CurveCard } from "./curve-card";
 import { CurveDays, CurveDaysChanges, type CurveOnDays } from "./curve-days";
 import { CurveDaysTable } from "./curve-days-table";
@@ -10,8 +10,8 @@ import { useCurveChoice } from "./use-curve-choice";
 
 /** What the main part of the page shows: three curves of one day, one curve on several days, or no chart at all. */
 export type MarketView =
-  | { view: "three"; curves: CurvesOfDay; table: ReactNode }
-  | { view: "many"; onDays: CurveOnDays }
+  | { view: "three"; curves: Omit<CurvesOfDay, "points"> & { points: Record<CurveName, EncodedCurvePoint[]> }; table: ReactNode }
+  | { view: "many"; onDays: Omit<CurveOnDays, "lines"> & { lines: { day: string; points: EncodedCurvePoint[] }[] } }
   /** `reason` says why, and is absent when the text at the top of the page already does. */
   | { view: "none"; reason?: ReactNode };
 
@@ -22,7 +22,7 @@ export function CurveMarket({ shown, narrowControls }: { shown: MarketView; narr
   const [askedAgainst, setAskedAgainst] = useState("");
   const choose = useCurveChoice();
   if (shown.view === "many") {
-    const { onDays } = shown;
+    const onDays: CurveOnDays = { ...shown.onDays, lines: shown.onDays.lines.map((line) => ({ ...line, points: decodeCurvePoints(line.points) })) };
     const earlier = onDays.lines.slice(1);
     const against = earlier.find(({ day }) => day === askedAgainst) ?? earlier[0];
     return (
@@ -35,10 +35,14 @@ export function CurveMarket({ shown, narrowControls }: { shown: MarketView; narr
     );
   }
   if (shown.view === "three") {
+    const curves: CurvesOfDay = {
+      ...shown.curves,
+      points: { nominal: decodeCurvePoints(shown.curves.points.nominal), real: decodeCurvePoints(shown.curves.points.real), implied: decodeCurvePoints(shown.curves.points.implied) },
+    };
     return (
       <div className="curve-main">
-        <CurveCard chart={<ThreeCurves curves={shown.curves} wanted={wantedCurves} onWant={setWantedCurves} />} narrowControls={narrowControls}>
-          <ThreeCurvesExplanation curves={shown.curves} wanted={wantedCurves} />
+        <CurveCard chart={<ThreeCurves curves={curves} wanted={wantedCurves} onWant={setWantedCurves} />} narrowControls={narrowControls}>
+          <ThreeCurvesExplanation curves={curves} wanted={wantedCurves} />
         </CurveCard>
         {shown.table}
       </div>
@@ -50,3 +54,11 @@ export function CurveMarket({ shown, narrowControls }: { shown: MarketView; narr
     </div>
   );
 }
+
+// Send table values across the browser boundary instead of every rendered cell.
+// Import from here, not from the file itself.
+export { CurveTermsTable } from "./curve-terms-table";
+export { SlopesCard } from "./slopes-card";
+export { CurveNumbers } from "./curve-numbers";
+export { CalculationNotes } from "./calculation-notes";
+export { HistorySummary } from "./history-summary";

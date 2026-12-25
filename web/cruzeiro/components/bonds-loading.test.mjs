@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import fixture from "../domain/bonds-fixture.json";
 import { likelyDataDay } from "../domain/loading-day";
 import { bondChanges } from "../domain/treasury-changes";
-import { bondColumns, bondsOfType, defaultBond, treasuryDay, unquotedBond } from "../domain/treasury-day";
+import { bondColumns, encodeBondColumns, bondsOfType, defaultBond, treasuryDay, unquotedBond } from "../domain/treasury-day";
 import { parseBondKey } from "../domain/treasury-bonds";
 import { renderAtAddress } from "../test-support/browser-address.mjs";
 import { AllBonds } from "./all-bonds";
@@ -68,7 +68,7 @@ function expectSameTables(loadingPage, dayBonds, openingCount) {
   const [loadedKey, loadingKey] = [market, loadingPage].map((html) => part(html, 'id="maturity-key"', "</div>"));
   expect(visibleText(loadingKey)).toBe(withHiddenDigits(visibleText(loadedKey), "proportional"));
 
-  const all = renderAtAddress(h(AllBonds, { columns: bondColumns(dayBonds), count: dayBonds.length, chosenKey }));
+  const all = renderAtAddress(h(AllBonds, { columns: encodeBondColumns(bondColumns(dayBonds)), count: dayBonds.length, chosenKey }));
   const [loadedList, loadingList] = [all, loadingPage].map((html) => part(html, "Todos os títulos do dia", '<section class="card calculation">'));
   const columnsOf = (html) => part(html, '<div id="all-bonds"', "<p").split("<div>").slice(1).map(groupsOf);
   expect(columnsOf(loadedList).flat(2)).not.toHaveLength(0);

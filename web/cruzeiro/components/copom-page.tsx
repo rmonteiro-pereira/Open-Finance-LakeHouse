@@ -1,7 +1,8 @@
+import { encodeHistory } from "../domain/history-days";
 import type { ReactNode } from "react";
 import { getCopomDayAt, getCopomReleaseAt, getEffectiveSelicAt, getMeetingRecordAt, type CopomRelease } from "../../server/copom-expectations";
 import { copomSources, meetingName, meetingsAhead, surveyPublishedBy, yearEndMeeting, type CopomDay, type CopomMeeting } from "../domain/copom-day";
-import { decisionCoverageNote, decisionMarks, DECISIONS_UNAVAILABLE, selicInForce } from "../domain/copom-decisions";
+import { decisionCoverageNote, encodeDecisionMarks, DECISIONS_UNAVAILABLE, selicInForce } from "../domain/copom-decisions";
 import { copomFigures, type FigureDay } from "../domain/copom-figures";
 import { copomNotes, targetGap } from "../domain/copom-notes";
 import { chosenChanceMeeting, chosenMeeting, COPOM_DISTANCES, copomPageDays, copomPageQuery, distanceName, FIGURE_DISTANCES, readCopomChoices, type CopomChoices } from "../domain/copom-query";
@@ -19,13 +20,11 @@ import { CalculationNotes } from "./calculation-notes";
 import { ChanceHistoryCard } from "./chance-history-card";
 import { ChancesCard } from "./chances-card";
 import { CopomControls } from "./copom-controls";
-import { CopomMain } from "./copom-main";
+import { CopomMain, MeetingsCard, DecisionEvesCard } from "./copom-main";
 import { DayNotice, DayState, EmptyDay } from "./day-control";
-import { DecisionEvesCard } from "./decision-eves-card";
 import { HistorySummary } from "./history-summary";
 import { MeetingChoice } from "./meeting-choice";
 import { MeetingHistoryCard } from "./meeting-history-card";
-import { MeetingsCard } from "./meetings-card";
 import { RateNumbers } from "./rate-numbers";
 import { RateScreen } from "./rate-screen";
 import { RateText } from "./rate-text";
@@ -114,7 +113,7 @@ function Chances({ shown, chanceDay, meetings, chances }: CopomResults) {
         <ChanceHistoryCard
           chosen={chances.meeting}
           meetings={missingReason ? [] : priced}
-          history={chanceHistory(chances.record, shown.day)}
+          history={encodeHistory(chanceHistory(chances.record, shown.day))}
           missingReason={chances.record.unavailable.b3 ? OPTIONS_UNAVAILABLE : null}
         />
       )}
@@ -143,9 +142,9 @@ function MeetingHistories({ release, choices, shown, listed, chosen, chosenRecor
     <div className="copom-more">
       <MeetingHistoryCard
         header={header}
-        history={history}
+        history={encodeHistory(history)}
         note={meetingHistoryNote(chosen, meetingName(chosen), chosenRecord.unavailable)}
-        decisions={decisionMarks(release.decisions, firstDay, day)}
+        decisions={encodeDecisionMarks(release.decisions, firstDay, day)}
         decisionNote={decisionCoverageNote(release.decisions, firstDay)}
       />
       <DecisionEvesCard eves={evesBefore(release.eves, day)} unavailable={evesUnavailable(release)} hasOptionsRelease={copomSources(release).b3} />

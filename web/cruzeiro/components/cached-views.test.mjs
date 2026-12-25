@@ -35,3 +35,23 @@ for (const view of ["cached-series-view.tsx", "cached-catalog.tsx"]) {
     }
   });
 }
+
+test("the Parquet writer belongs only to test support", async () => {
+  const web = path.resolve(import.meta.dir, "../..");
+  const glob = new Bun.Glob("**/*.{ts,tsx,mjs,js}");
+  for (const folder of ["server", "cruzeiro/app", "cruzeiro/components", "cruzeiro/domain"]) {
+    for await (const relative of glob.scan(path.join(web, folder))) {
+      if (relative.endsWith(".test.mjs")) continue;
+      const source = readFileSync(path.join(web, folder, relative), "utf8");
+      expect(source).not.toContain("hyparquet-writer");
+      expect(source).not.toContain("rate-weight-release");
+    }
+  }
+});
+
+test("the browser code of the interest rate pages does not bring the validation library", async () => {
+  const entrypoints = ["bonds-market", "bond-history-charts", "copom-main", "curve-market", "histories-row", "meeting-history-card", "selic-path-card", "slope-row"];
+  const build = await Bun.build({ entrypoints: entrypoints.map((name) => path.join(import.meta.dir, `${name}.tsx`)), target: "browser", packages: "external" });
+  expect(build.success).toBe(true);
+  for (const output of build.outputs) expect(await output.text()).not.toMatch(/from\s*"zod"/);
+});
