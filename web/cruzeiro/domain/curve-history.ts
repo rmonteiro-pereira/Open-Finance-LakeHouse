@@ -1,3 +1,5 @@
+import { encodeHistory, decodeHistory, type EncodedHistory } from "./history-days";
+import { encodeDecimalColumn, decodeDecimalColumn, type DecimalColumn } from "./decimal-columns";
 import { basisPointText, shiftDays } from "./numbers";
 import type { CurveName, CurveSource } from "./rate-curve";
 import { historySummaryItems, RATE_SUMMARY_TEXTS, type DailyValues, type HistoryPeriod, type SummaryItem, type SummaryTexts } from "./rate-history";
@@ -48,4 +50,20 @@ const SLOPE_SUMMARY_TEXTS: SummaryTexts = { written: basisPointText, change: (la
 /** The numbers above a history chart of the curve. The last one carries its day, because the page can be on a day without a value. */
 export function curveSummary(history: DailyValues, kind: "rate" | "slope"): SummaryItem[] {
   return historySummaryItems(history, kind === "rate" ? RATE_SUMMARY_TEXTS : SLOPE_SUMMARY_TEXTS, { datesLastValue: true });
+}
+
+export type EncodedCurveHistory<History extends DailyValues> = Omit<EncodedHistory<History>, "values"> & { values: DecimalColumn };
+
+/** Compact curve histories; only computed values may lose invisible decimal places. */
+export function encodeCurveHistory<History extends DailyValues>(history: History, { roundsComputedValues = false }: { roundsComputedValues?: boolean } = {}): EncodedCurveHistory<History> {
+  const values = history.values.map((value) => {
+    if (value === null) return null;
+    const rounded = roundsComputedValues ? Number(value.toFixed(8)) : value;
+    return Object.is(rounded, -0) ? 0 : rounded;
+  });
+  return { ...encodeHistory(history), values: encodeDecimalColumn(values) };
+}
+
+export function decodeCurveHistory<History extends DailyValues>(history: EncodedCurveHistory<History>): History {
+  return decodeHistory({ ...history, values: decodeDecimalColumn(history.values) } as EncodedHistory<History>);
 }

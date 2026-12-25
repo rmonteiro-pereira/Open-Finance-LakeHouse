@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, 
 import { SelicPathCard, type SelicPathProps } from "./selic-path-card";
 
 // Send table values across the browser boundary instead of every rendered cell.
+// Import from here, not from the file itself.
 export { MeetingsCard } from "./meetings-card";
 export { DecisionEvesCard } from "./decision-eves-card";
 

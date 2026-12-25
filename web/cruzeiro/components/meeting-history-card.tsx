@@ -1,8 +1,8 @@
 "use client";
 
 import { decodeHistory, type EncodedHistory } from "../domain/history-days";
-
 import { useMemo, type ReactNode } from "react";
+import { decodeDecisionMarks, type EncodedDecisionMarks } from "../domain/copom-decisions";
 import { FORECAST_NAMES } from "../domain/copom-query";
 import type { MeetingHistory } from "../domain/meeting-history";
 import { dailyPoints, hasValues } from "../domain/rate-history";
@@ -57,14 +57,15 @@ type MeetingHistoryCardProps = {
   header: ReactNode;
   history: EncodedHistory<MeetingHistory>;
   note: string;
-  decisions: DecisionMark[];
+  decisions: EncodedDecisionMarks;
   /** Which decisions are not known, or an empty text. */
   decisionNote: string;
 };
 
 /** What Focus and DI expected of one meeting over time. */
-export function MeetingHistoryCard({ header, history: encodedHistory, note, decisions, decisionNote }: MeetingHistoryCardProps) {
+export function MeetingHistoryCard({ header, history: encodedHistory, note, decisions: encodedDecisions, decisionNote }: MeetingHistoryCardProps) {
   const history = useMemo(() => decodeHistory<MeetingHistory>(encodedHistory), [encodedHistory]);
+  const decisions = useMemo(() => decodeDecisionMarks(encodedDecisions), [encodedDecisions]);
   const isDrawn = hasValues(history.median) || hasValues(history.di);
   return (
     <section className="card">

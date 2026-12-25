@@ -1,5 +1,5 @@
 import { encodeHistory, decodeHistoryDays, type EncodedHistory } from "./history-days";
-import { encodePublishedColumn, decodePublishedColumn, type PublishedColumn } from "./published-value-columns";
+import { encodeDecimalColumn, decodeDecimalColumn, type DecimalColumn } from "./decimal-columns";
 import { basisPointChange, basisPointText, dateLabel, priceText, rateText, shiftDays } from "./numbers";
 import { historySummaryItems, RATE_SUMMARY_TEXTS, type HistoryPeriod, type SummaryItem, type SummaryTexts } from "./rate-history";
 import type { DayBond } from "./treasury-day";
@@ -80,12 +80,12 @@ export function priceNote({ type, hasCoupon }: DayBond): string {
   return `${cause} ${coverage}`;
 }
 
-export type EncodedBondHistory = Omit<EncodedHistory<HistoryWindow>, "rates" | "prices"> & { rates: (PublishedColumn | null)[]; prices: PublishedColumn };
+export type EncodedBondHistory = Omit<EncodedHistory<HistoryWindow>, "rates" | "prices"> & { rates: (DecimalColumn | null)[]; prices: DecimalColumn };
 
 export function encodeBondHistory(history: HistoryWindow): EncodedBondHistory {
-  return { ...encodeHistory(history), rates: history.rates.map((values) => values && encodePublishedColumn(values)), prices: encodePublishedColumn(history.prices) };
+  return { ...encodeHistory(history), rates: history.rates.map((values) => values && encodeDecimalColumn(values)), prices: encodeDecimalColumn(history.prices) };
 }
 
 export function decodeBondHistory(history: EncodedBondHistory): HistoryWindow {
-  return { days: decodeHistoryDays(history.days), rates: history.rates.map((values) => (values === null ? null : decodePublishedColumn(values))), prices: decodePublishedColumn(history.prices) };
+  return { days: decodeHistoryDays(history.days), rates: history.rates.map((values) => (values === null ? null : decodeDecimalColumn(values))), prices: decodeDecimalColumn(history.prices) };
 }

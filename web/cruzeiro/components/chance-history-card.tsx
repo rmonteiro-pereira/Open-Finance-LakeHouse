@@ -1,7 +1,6 @@
 "use client";
 
 import { decodeHistory, type EncodedHistory } from "../domain/history-days";
-
 import { useMemo } from "react";
 import { meetingName, type CopomMeeting } from "../domain/copom-day";
 import type { ChanceHistory } from "../domain/meeting-history";
@@ -35,18 +34,16 @@ const ANNOTATIONS: ChartAnnotations = { endLabels: { placement: "atEnds" }, name
 function ChanceChart({ history }: { history: ChanceHistory }) {
   const lines = useMemo(
     () =>
-      GROUPS.map(
-        ({ key, name, style }): ChartLine => ({
-          key,
-          name,
-          unit: "percent",
-          valueDigits: 1,
-          points: dailyPoints({ days: history.days, values: history[key] }),
-          ...style.line,
-          sharp: true,
-          hideEndDot: true,
-        }),
-      ),
+      GROUPS.map(({ key, name, style }): ChartLine => ({
+        key,
+        name,
+        unit: "percent",
+        valueDigits: 1,
+        points: dailyPoints({ days: history.days, values: history[key] }),
+        ...style.line,
+        sharp: true,
+        hideEndDot: true,
+      })),
     [history],
   );
   return <Chart title="Chance por dia" lines={lines} annotations={ANNOTATIONS} measures={MEASURES} phoneMeasures={PHONE_MEASURES} dateAxis={COPOM_DATE_AXIS} legend={false} minusSign />;

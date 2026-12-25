@@ -2,7 +2,7 @@ import { encodeHistory } from "../domain/history-days";
 import type { ReactNode } from "react";
 import { getCopomDayAt, getCopomReleaseAt, getEffectiveSelicAt, getMeetingRecordAt, type CopomRelease } from "../../server/copom-expectations";
 import { copomSources, meetingName, meetingsAhead, surveyPublishedBy, yearEndMeeting, type CopomDay, type CopomMeeting } from "../domain/copom-day";
-import { decisionCoverageNote, decisionMarks, DECISIONS_UNAVAILABLE, selicInForce } from "../domain/copom-decisions";
+import { decisionCoverageNote, encodeDecisionMarks, DECISIONS_UNAVAILABLE, selicInForce } from "../domain/copom-decisions";
 import { copomFigures, type FigureDay } from "../domain/copom-figures";
 import { copomNotes, targetGap } from "../domain/copom-notes";
 import { chosenChanceMeeting, chosenMeeting, COPOM_DISTANCES, copomPageDays, copomPageQuery, distanceName, FIGURE_DISTANCES, readCopomChoices, type CopomChoices } from "../domain/copom-query";
@@ -144,7 +144,7 @@ function MeetingHistories({ release, choices, shown, listed, chosen, chosenRecor
         header={header}
         history={encodeHistory(history)}
         note={meetingHistoryNote(chosen, meetingName(chosen), chosenRecord.unavailable)}
-        decisions={decisionMarks(release.decisions, firstDay, day)}
+        decisions={encodeDecisionMarks(release.decisions, firstDay, day)}
         decisionNote={decisionCoverageNote(release.decisions, firstDay)}
       />
       <DecisionEvesCard eves={evesBefore(release.eves, day)} unavailable={evesUnavailable(release)} hasOptionsRelease={copomSources(release).b3} />

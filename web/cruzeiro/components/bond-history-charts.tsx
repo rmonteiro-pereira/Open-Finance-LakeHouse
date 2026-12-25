@@ -1,14 +1,14 @@
 "use client";
 
 import { decodeBondHistory, type EncodedBondHistory } from "../domain/treasury-bond-history";
-
+import { decodeDecisionMarks, type EncodedDecisionMarks } from "../domain/copom-decisions";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { dailyPoints, hasValues } from "../domain/rate-history";
 import type { HistoryWindow } from "../domain/treasury-bond-history";
 import { PRICE_PLOT_HEIGHT, usePricePlotHeight } from "./bond-card-heights";
 import { BOND_LINE_STYLES } from "./bond-line-styles";
 import { Chart, DecisionKey } from "./chart";
-import type { ChartAnnotations, ChartLine, DecisionMark, TooltipLine } from "./chart-settings";
+import type { ChartAnnotations, ChartLine, TooltipLine } from "./chart-settings";
 import { createSharedMarker } from "./chart-shared-marker";
 import { RATE_DATE_AXIS, rateChartMeasures } from "./rate-chart-measures";
 import { RateText } from "./rate-text";
@@ -21,7 +21,7 @@ type BondHistoryChartsProps = {
   /** The chosen bond first, then those compared with it. */
   names: string[];
   history: EncodedBondHistory;
-  decisions: DecisionMark[];
+  decisions: EncodedDecisionMarks;
   /** Which decisions are not known, or an empty text. A period without any decision is told apart from one without data by this note. */
   decisionNote: string;
   rateHeader: ReactNode;
@@ -48,7 +48,8 @@ function readings(rates: ChartLine[], [price]: ChartLine[]): TooltipLine[] {
 }
 
 /** The rate and the price in two charts that read the same date together. */
-export function BondHistoryCharts({ names, history: encodedHistory, decisions, decisionNote, rateHeader, priceHeader, priceNote }: BondHistoryChartsProps) {
+export function BondHistoryCharts({ names, history: encodedHistory, decisions: encodedDecisions, decisionNote, rateHeader, priceHeader, priceNote }: BondHistoryChartsProps) {
+  const decisions = useMemo(() => decodeDecisionMarks(encodedDecisions), [encodedDecisions]);
   const history = useMemo(() => decodeBondHistory(encodedHistory), [encodedHistory]);
   const rateCard = useRef<HTMLElement>(null);
   const priceCard = useRef<HTMLElement>(null);
@@ -100,5 +101,7 @@ export function BondHistoryCharts({ names, history: encodedHistory, decisions, d
   );
 }
 
+// Send table values across the browser boundary instead of every rendered cell.
+// Import from here, not from the file itself.
 export { ComparedBonds } from "./bond-comparison";
 export { HistorySummary } from "./history-summary";

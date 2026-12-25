@@ -1,3 +1,4 @@
+import { encodeHistoryDays, decodeHistoryDays } from "./history-days";
 import { z } from "zod";
 import type { Mart } from "../../server/snapshot";
 import type { DecisionMark } from "../components/chart-settings";
@@ -111,6 +112,22 @@ export function decisionMarks(decisions: CopomDecision[] | null, firstDay: strin
   return (decisions ?? []).flatMap(({ effective_date, selic_target, previous_target }) => {
     const change = basisPointChange(selic_target, previous_target);
     if (change === null || effective_date < firstDay || effective_date > lastDay) return [];
-    return [{ date: effective_date, change, detail: `Copom: Selic meta ${rateText(selic_target)}, ${basisPointText(change)}.` }];
+    return [{ date: effective_date, change, detail: decisionDetail(selic_target, change) }];
   });
+}
+
+export type EncodedDecisionMarks = { days: string; changes: number[]; targets: number[] };
+
+/** Send only the dates and numbers needed to recreate the visible decision annotations. */
+export function encodeDecisionMarks(decisions: CopomDecision[] | null, firstDay: string, lastDay: string): EncodedDecisionMarks {
+  const marks = (decisions ?? []).flatMap((decision) => decisionMarks([decision], firstDay, lastDay).map((mark) => ({ ...mark, target: decision.selic_target })));
+  return { days: encodeHistoryDays(marks.map((mark) => mark.date)), changes: marks.map((mark) => mark.change), targets: marks.map((mark) => mark.target) };
+}
+
+export function decodeDecisionMarks(encoded: EncodedDecisionMarks): DecisionMark[] {
+  return decodeHistoryDays(encoded.days).map((date, index) => ({ date, change: encoded.changes[index], detail: decisionDetail(encoded.targets[index], encoded.changes[index]) }));
+}
+
+function decisionDetail(target: number, change: number): string {
+  return `Copom: Selic meta ${rateText(target)}, ${basisPointText(change)}.`;
 }

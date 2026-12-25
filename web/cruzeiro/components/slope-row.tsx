@@ -1,11 +1,13 @@
 "use client";
 
-import { decodeHistory, type EncodedHistory } from "../domain/history-days";
+import { decodeCurveHistory, type EncodedCurveHistory } from "../domain/curve-history";
+
+import { decodeDecisionMarks, type EncodedDecisionMarks } from "../domain/copom-decisions";
 
 import { useMemo, useRef, type ReactNode } from "react";
 import { dailyPoints, hasValues, type DailyValues } from "../domain/rate-history";
 import { Chart, DecisionKey } from "./chart";
-import type { ChartAnnotations, ChartLine, DecisionMark } from "./chart-settings";
+import type { ChartAnnotations, ChartLine } from "./chart-settings";
 import { useHeightBesideSlopes } from "./curve-card-heights";
 import { curveChartMeasures, curveDateAxis } from "./curve-chart-measures";
 import { EmptyPlot } from "./empty-plot";
@@ -23,17 +25,18 @@ type SlopeRowProps = {
   /** The card with the table of slopes, whose height the chart follows. */
   slopesCard: ReactNode;
   summary: ReactNode;
-  history: EncodedHistory<DailyValues>;
+  history: EncodedCurveHistory<DailyValues>;
   isLongHistory: boolean;
-  decisions: DecisionMark[];
+  decisions: EncodedDecisionMarks;
   /** Which decisions are not known, or an empty text. */
   decisionNote: string;
   emptyReason: string | null;
 };
 
 /** The table of slopes beside the history of the chosen one, with the decisions of the Copom at its foot. */
-export function SlopeRow({ slopesCard, summary, history: encodedHistory, isLongHistory, decisions, decisionNote, emptyReason }: SlopeRowProps) {
-  const history = useMemo(() => decodeHistory<DailyValues>(encodedHistory), [encodedHistory]);
+export function SlopeRow({ slopesCard, summary, history: encodedHistory, isLongHistory, decisions: encodedDecisions, decisionNote, emptyReason }: SlopeRowProps) {
+  const decisions = useMemo(() => decodeDecisionMarks(encodedDecisions), [encodedDecisions]);
+  const history = useMemo(() => decodeCurveHistory<DailyValues>(encodedHistory), [encodedHistory]);
   const row = useRef<HTMLDivElement>(null);
   const {
     heights: [height],

@@ -5,7 +5,11 @@ export function encodeHistoryDays(days: string[]): string {
   if (!days.length) return "";
   const gaps = days
     .slice(1)
-    .map((day, index) => ((Date.parse(day) - Date.parse(days[index])) / DAY_MILLISECONDS).toString(36))
+    .map((day, index) => {
+      const gap = (Date.parse(day) - Date.parse(days[index])) / DAY_MILLISECONDS;
+      if (!Number.isInteger(gap)) throw new Error(`History gap from ${days[index]} to ${day} is not a whole number of days`);
+      return gap.toString(36);
+    })
     .map((gap) => (gap.length === 1 ? gap : `(${gap})`));
   return `${days[0]}${gaps.length ? ":" + gaps.join("") : ""}`;
 }

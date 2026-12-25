@@ -184,5 +184,7 @@ export function BondsMarket({ bonds, chosenKey, earlierDay, reasons }: BondsMark
   );
 }
 
+// Send table values across the browser boundary instead of every rendered cell.
+// Import from here, not from the file itself.
 export { BondSheet } from "./bond-sheet";
 export { CalculationNotes } from "./calculation-notes";
