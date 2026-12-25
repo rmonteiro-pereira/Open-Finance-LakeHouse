@@ -52,6 +52,8 @@ def _waits(key: str) -> list[Wait]:
         ("resultado_primario", 91, 18),
         ("ipea_nfsp_primario", 98, 11),
         ("ibge", 94, 21),
+        ("ipca", 72, 8),
+        ("inpc", 72, 8),
         ("ibc_br", 110, 15),
         ("ipea_pib", 75, 16),
         ("ipea_divida_liquida", 856, 13),

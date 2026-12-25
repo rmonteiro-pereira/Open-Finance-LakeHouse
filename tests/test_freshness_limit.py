@@ -52,8 +52,8 @@ def test_the_series_budget_comes_before_the_one_of_its_frequency(changes, second
     assert _series(**changes).freshness_limit_seconds == seconds
 
 
-@pytest.mark.parametrize("budget", ["5", "0d", "5 days", "-1d", ""])
-def test_a_budget_that_is_not_hours_or_days_is_refused(budget):
+@pytest.mark.parametrize("budget", ["5", "0d", "5 days", "-1d", "", "12h", "36h"])
+def test_a_budget_that_is_not_whole_days_is_refused(budget):
     with pytest.raises(ValidationError, match="freshness_sla"):
         _series(freshness_sla=budget)
 
