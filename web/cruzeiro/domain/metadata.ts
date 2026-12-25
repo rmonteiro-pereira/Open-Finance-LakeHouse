@@ -1,30 +1,28 @@
 /**
  * A deadline counts days from the date of the observation, which for a monthly number is the first day of its month.
- * These numbers come out a month or more after their month ends. The slowest is IBC-Br: September stays the newest until mid-December.
+ * Credit, public finance and unemployment come out about a month after their month ends, so in 2025 and 2026 the newest value was up to 94 days old.
+ * Ipea copies the public balance a week later, about 98 days. Longer waits, such as unemployment in September 2025, were delays of the source.
  */
-const LATE_MONTHLY_RELEASE_DAYS = 115;
-
-/** The IMF publishes the debt of a year in April of the next one, so the value dated January 2025 stays the newest until April 2027. */
-const YEARLY_DEBT_RELEASE_DAYS = 860;
+const NEXT_MONTH_RELEASE_DAYS = 105;
 
 /** Portuguese labels and publication deadlines for the public series. */
 export const seriesMetadata: Record<string, { display_name: string; sgs_code: number | null; deadline_days: number; layer: string }> = {
   credito_total: {
     display_name: "Crédito total",
     sgs_code: 20539,
-    deadline_days: LATE_MONTHLY_RELEASE_DAYS,
+    deadline_days: NEXT_MONTH_RELEASE_DAYS,
     layer: "prata",
   },
   divida_pib: {
     display_name: "Dívida pública bruta",
     sgs_code: 13762,
-    deadline_days: LATE_MONTHLY_RELEASE_DAYS,
+    deadline_days: NEXT_MONTH_RELEASE_DAYS,
     layer: "prata",
   },
   dlsp_pib: {
     display_name: "Dívida líquida do setor público",
     sgs_code: 4513,
-    deadline_days: LATE_MONTHLY_RELEASE_DAYS,
+    deadline_days: NEXT_MONTH_RELEASE_DAYS,
     layer: "prata",
   },
   eur_brl: {
@@ -54,25 +52,26 @@ export const seriesMetadata: Record<string, { display_name: string; sgs_code: nu
   ibc_br: {
     display_name: "IBC-Br — atividade econômica",
     sgs_code: 24364,
-    deadline_days: LATE_MONTHLY_RELEASE_DAYS,
+    // The slowest of the monthly series: November 2025 stayed the newest until 19 February 2026, 110 days.
+    deadline_days: 115,
     layer: "prata",
   },
   ibge: {
     display_name: "Desemprego",
     sgs_code: null,
-    deadline_days: LATE_MONTHLY_RELEASE_DAYS,
+    deadline_days: NEXT_MONTH_RELEASE_DAYS,
     layer: "prata",
   },
   inadimplencia_pf: {
     display_name: "Inadimplência de pessoas físicas",
     sgs_code: 21084,
-    deadline_days: LATE_MONTHLY_RELEASE_DAYS,
+    deadline_days: NEXT_MONTH_RELEASE_DAYS,
     layer: "prata",
   },
   inadimplencia_pj: {
     display_name: "Inadimplência de empresas",
     sgs_code: 21086,
-    deadline_days: LATE_MONTHLY_RELEASE_DAYS,
+    deadline_days: NEXT_MONTH_RELEASE_DAYS,
     layer: "prata",
   },
   inpc: {
@@ -120,19 +119,21 @@ export const seriesMetadata: Record<string, { display_name: string; sgs_code: nu
   ipea_divida_liquida: {
     display_name: "Dívida líquida do governo",
     sgs_code: null,
-    deadline_days: YEARLY_DEBT_RELEASE_DAYS,
+    // The IMF publishes the debt of a year in April of the next one, so the value dated January 2025 stays the newest until April 2027.
+    deadline_days: 860,
     layer: "prata",
   },
   ipea_nfsp_primario: {
     display_name: "Resultado primário do setor público",
     sgs_code: null,
-    deadline_days: LATE_MONTHLY_RELEASE_DAYS,
+    deadline_days: NEXT_MONTH_RELEASE_DAYS,
     layer: "prata",
   },
   ipea_pib: {
     display_name: "PIB a preços correntes",
     sgs_code: null,
-    deadline_days: LATE_MONTHLY_RELEASE_DAYS,
+    // November 2026 came out on 15 December, when the newest value, of October, was 75 days old.
+    deadline_days: 90,
     layer: "prata",
   },
   over: {
@@ -156,7 +157,7 @@ export const seriesMetadata: Record<string, { display_name: string; sgs_code: nu
   resultado_primario: {
     display_name: "Resultado primário do setor público",
     sgs_code: 4649,
-    deadline_days: LATE_MONTHLY_RELEASE_DAYS,
+    deadline_days: NEXT_MONTH_RELEASE_DAYS,
     layer: "prata",
   },
   selic: {
