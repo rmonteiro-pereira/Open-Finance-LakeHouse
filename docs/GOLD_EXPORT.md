@@ -23,6 +23,7 @@ table, then writes the same rows to a parquet sibling:
 _artifacts/
 ├── ofl_gold.duckdb          # all marts as tables
 ├── mart_bond_secondary_daily.parquet
+├── mart_copom_decisions.parquet
 ├── mart_equity_daily.parquet
 ├── mart_futures_curve.parquet
 ├── mart_fx.parquet

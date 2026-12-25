@@ -30,8 +30,8 @@ from ofl.documents import store
 from ofl.documents.feeds import parse_feed, to_text
 from ofl.documents.http import PoliteClient, RobotsDisallowed
 from ofl.documents.ibge_news import parse_ibge_news
-from ofl.documents.sources import sources_dir
 from ofl.platform.logging import get_logger
+from ofl.registry import sources_dir
 
 log = get_logger(__name__)
 

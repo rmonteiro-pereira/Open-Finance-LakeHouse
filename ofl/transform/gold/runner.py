@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from ofl.bond_identity import bond_family_table
 from ofl.config import get_settings
+from ofl.copom_calendar import copom_meeting_table
 from ofl.platform.io import delta_storage_options, gold_uri, silver_uri
 from ofl.platform.logging import get_logger
 
@@ -42,29 +43,37 @@ MODELS = [
     "mart_open_interest",
     "mart_di_curve_points",
     "mart_di_curve_slope",
+    "mart_copom_decisions",
 ]
 
 # Post-build data checks — the dbt-singular convention without dbt: each file in
 # `checks/` is a SELECT returning *violating rows*; an empty result is a pass.
 # Keyed by the mart whose build triggers them; they run in the same connection,
 # between compute and write, so a violating build never overwrites the last good
-# published mart — the same withhold-on-breach semantics as the bronze Pandera
-# gate in `ofl/ingestion/landing.py`.
+# published mart. A violation also fails the whole gold run, and with it the
+# publication, except for the marts in SELF_WITHHELD_MARTS.
 CHECKS: dict[str, list[str]] = {
     "mart_macro_dashboard": ["assert_macro_panel_has_no_month_gaps"],
     "mart_real_interest": ["assert_real_interest_ipca_recomputes"],
     "mart_di_curve_points": ["assert_di_curve_points_are_bracketed"],
+    "mart_copom_decisions": ["assert_copom_decisions_are_complete"],
 }
+
+# Marts whose failed check holds back only themselves: the stored version stays, the alert metric
+# is sent, and the other marts are still built and published. They feed only the interest rate
+# pages, which can show the previous version, so a mistake in them must not stop the whole site.
+SELF_WITHHELD_MARTS = frozenset({"mart_copom_decisions"})
 
 
 class GoldCheckError(RuntimeError):
-    """A post-build data check returned violating rows; the gold task must fail."""
+    """A post-build data check returned violating rows; the mart must not be written."""
 
 # Silver tables each mart depends on — used to skip marts whose inputs aren't ready.
 # `mart_bond_secondary_daily` reads `fact_bond_trade` and `mart_treasury_flow_daily` reads
 # `fact_treasury_flow`; `mart_equity_daily` reads `fact_security_price`; the derivatives marts read
 # `fact_derivatives_quote` / `fact_open_interest` joined to `dim_instrument`.
 # `dim_bond_family` is not a silver table: it comes from ofl/bond_identity.py (see register_bond_families).
+# `dim_copom_meeting` is not one either: it comes from ofl/copom_calendar.py (see register_copom_meetings).
 _SILVER_TABLES = [
     "fact_observation",
     "dim_series",
@@ -92,13 +101,14 @@ def run_checks(con: "duckdb.DuckDBPyConnection", model: str) -> None:
     Each check queries the just-computed mart (registered on ``con`` under the
     model's name) and/or the silver views. Any returned row is a violation: it is
     logged with a sample, pushed as a DQ metric (same Alertmanager path as the
-    bronze gate), and fails the gold task so the ``gold/marts`` asset is withheld.
+    bronze gate), and raised. What the error stops is decided in :func:`execute_models`.
     """
-    for check in CHECKS.get(model, []):
+    from ofl.platform.metrics import record_gold_check_failure, record_gold_checks_passed
+
+    checks = CHECKS.get(model, [])
+    for check in checks:
         violations = con.execute(_check_sql(check)).to_arrow_table()
         if violations.num_rows:
-            from ofl.platform.metrics import record_gold_check_failure
-
             record_gold_check_failure(model, check=check, violations=violations.num_rows)
             log.error(
                 "gold_check_failed",
@@ -112,6 +122,8 @@ def run_checks(con: "duckdb.DuckDBPyConnection", model: str) -> None:
                 f"{violations.num_rows} violating row(s)"
             )
         log.info("gold_check_passed", model=model, check=check)
+    if checks:
+        record_gold_checks_passed(model)
 
 
 def configure_minio(con: "duckdb.DuckDBPyConnection") -> None:
@@ -159,6 +171,11 @@ def register_bond_families(con: "duckdb.DuckDBPyConnection") -> None:
     con.register("dim_bond_family", bond_family_table().to_arrow())
 
 
+def register_copom_meetings(con: "duckdb.DuckDBPyConnection") -> None:
+    """Expose the Copom meeting calendar as ``dim_copom_meeting``."""
+    con.register("dim_copom_meeting", copom_meeting_table().to_arrow())
+
+
 def register_silver(con: "duckdb.DuckDBPyConnection") -> None:
     """Expose silver Delta tables as DuckDB views the SQL models reference by name.
 
@@ -190,6 +207,10 @@ def execute_models(
     its ``CHECKS`` run *before* the write: a check violation always raises
     (``skip_on_error`` never swallows it — garbage output is a failure, not a
     missing upstream) and the previously published mart is left untouched.
+
+    A mart in ``SELF_WITHHELD_MARTS`` is the exception: its violation is logged and
+    the run goes on without it. It is also removed from ``con``, so a mart that reads
+    it finds no table and is treated as one whose upstream is missing.
     """
     results: dict[str, int] = {}
     for name in models or MODELS:
@@ -203,7 +224,14 @@ def execute_models(
         # Registered so checks — and the one mart-on-mart reader,
         # `mart_di_curve_slope` — can query the result by name.
         con.register(name, arrow)
-        run_checks(con, name)
+        try:
+            run_checks(con, name)
+        except GoldCheckError as exc:
+            if name not in SELF_WITHHELD_MARTS:
+                raise
+            con.unregister(name)
+            log.error("gold_mart_withheld", model=name, error=str(exc))
+            continue
         results[name] = arrow.num_rows
         if write:
             from deltalake import write_deltalake
@@ -227,4 +255,5 @@ def run_gold(write: bool = True) -> dict[str, int]:
     configure_minio(con)
     register_silver(con)
     register_bond_families(con)
+    register_copom_meetings(con)
     return execute_models(con, write=write, skip_on_error=True)

@@ -187,7 +187,7 @@ Heavy deps are **extras**, so the core install stays light:
 
 `mart_macro_dashboard` · `mart_real_interest` · `mart_inflation_panel` · `mart_fx` ·
 `mart_yield_curve` · `mart_treasury_flow_daily` · `mart_bond_secondary_daily` · `mart_equity_daily` · `mart_futures_curve` · `mart_open_interest` ·
-`mart_di_curve_points` · `mart_di_curve_slope`
+`mart_di_curve_points` · `mart_di_curve_slope` · `mart_copom_decisions`
 
 The DI-curve pair resamples the DI1 futures strip onto a fixed tenor grid (6m–10y,
 bracketed linear interpolation, never extrapolated) and reads the curve's shape off it
@@ -204,6 +204,12 @@ and quantity times the average price otherwise (`value_is_derived`). In the Dema
 and prices, not from a source document. Acronyms of the older files, such as `NTNC`, `NTND`, `NTN-R2`, `LFT-A` and `NBCE`
 are not mapped, so those trades do not join any Tesouro Direto row. Rebuild the Demab history with
 `from_month: "2003-01"` on `bacen_demab_trades`; a daily run re-reads the current and the previous month.
+
+`mart_copom_decisions` has one row per Copom meeting since 2020: the meeting day, the first day the decision is in force and the
+Selic target, read from SGS 432 (`selic_meta`). `in_force_since` is the start of the current level, across meetings that kept it.
+The meeting dates are kept by hand in [`sources/copom_meetings.yml`](sources/copom_meetings.yml), with the day the central bank
+announced the 2027 calendar; add the next year when it is announced, or `tests/test_copom_calendar.py` fails once the list ends less
+than five months ahead. The mart is not in the public snapshot yet (`UNRELEASED_MARTS` in [`ofl/publish.py`](ofl/publish.py)).
 
 Column-level detail and query recipes live in
 [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
@@ -850,7 +856,10 @@ The parts that make this behave like a system rather than a set of scripts:
   12-month `ROWS BETWEEN 11 PRECEDING` window), every DI curve point lies between its bracketing
   legs, and the published 12-month IPCA compounding is reconciled to 1e-9 against an independent
   recomputation (calendar-interval `product()` vs the mart's row-window `exp/sum/ln`). A
-  violation fails the gold task and pushes the same DQ metrics the bronze gate does.
+  violation fails the gold task and pushes the same DQ metrics the bronze gate does. The marts in
+  `SELF_WITHHELD_MARTS` (today `mart_copom_decisions`) are the exception: a violation holds back only
+  that mart, whose last good version stays, and the rest of the run and the publication go on. The
+  metrics of a mart clear on its next build that passes.
 - **Per-series observability.** Ingest pods push `ofl_series_last_success_timestamp_seconds` (the
   latest landed *data* date, not wall-clock), plus DQ and failure gauges, keyed by
   `{series, source, domain, cadence}` — the same series key joins Prometheus, OpenMetadata and the
