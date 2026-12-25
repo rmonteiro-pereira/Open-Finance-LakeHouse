@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { rangePosition } from "../domain/comparison";
-import { isYearEndForecast, show, type DisplaySeries } from "../domain/series";
+import { isYearEndForecast, show, yearEndSurvey, type DisplaySeries } from "../domain/series";
 import { change12, dateLabel, extremes, formatChange, periodPoints, type Period } from "../domain/numbers";
 import { type ParsedQuery } from "../domain/query";
 import { ChangeLabel } from "./change-label";
@@ -35,7 +35,7 @@ function Indicators({ series }: { series: DisplaySeries[] }) {
             <b>{show(item, item.points.at(-1)![1])}</b>
             <small>
               {focus ? (
-                `previsão de ${dateLabel(item.last_date)} para o fim de ${item.last_date!.slice(0, 4)}${item.returnNote ? ` · ${item.returnNote}` : ""}`
+                `${yearEndSurvey(item)}${item.returnNote ? ` · ${item.returnNote}` : ""}`
               ) : (
                 <>
                   <ChangeLabel value={change} text={formatChange(change, item.unit.startsWith("percent"))} /> em 12 meses
@@ -81,7 +81,7 @@ function RangeRanking({ series, period }: { series: DisplaySeries[]; period: Per
               <b>{item.label}</b>
               <small>
                 {show(item, minimum[1]).replaceAll(" ", "\u00a0")} a {show(item, maximum[1]).replaceAll(" ", "\u00a0")}
-                {isYearEndForecast(item.key) && ` · previsão de ${dateLabel(item.last_date)}`}
+                {isYearEndForecast(item.key) && ` · ${yearEndSurvey(item)}`}
               </small>
             </div>
             <div className="track">

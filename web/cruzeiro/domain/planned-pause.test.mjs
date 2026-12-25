@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { seriesCards } from "./saved-view";
-import { catalogRow, comparisonForecastNote, isOnPlannedPause, prepareSeries, yearEndNote, yearEndNoteOf } from "./series";
+import { catalogRow, comparisonForecastNote, isOnPlannedPause, prepareSeries, yearEndNote, yearEndNoteOf, yearEndSurvey } from "./series";
 
 function release(asOf, key, lastDate, pause) {
   const observations = [
@@ -21,6 +21,11 @@ test.each(["2026-12-14", "2026-12-24", "2027-01-11", "2027-01-20"])("on %s the p
   expect(item.returnNote).toBe("volta em janeiro, com 2027");
   expect(catalogRow(item).returnNote).toBe("volta em janeiro, com 2027");
   expect(seriesCards([item]).focus_selic_fim_ano.returnNote).toBe("volta em janeiro, com 2027");
+});
+
+test("the survey is the last of the year only during the pause", () => {
+  expect(yearEndSurvey(release("2026-12-24", "focus_selic_fim_ano", "2026-12-09", paused))).toBe("previsão para o fim de 2026, pesquisa de 09/12, a última do ano");
+  expect(yearEndSurvey(release("2026-12-24", "focus_cambio_fim_ano", "2026-12-18"))).toBe("previsão para o fim de 2026, pesquisa de 18/12");
 });
 
 test("from 21 January a forecast that did not return is late and no longer promises January", () => {
