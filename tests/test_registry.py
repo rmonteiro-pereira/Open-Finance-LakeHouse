@@ -117,10 +117,11 @@ def test_active_excludes_planned():
     assert {"tesouro_direto", "ibge", "ipea_nfsp_primario", "b3"} <= active
     # anbima TPF + IMA are paused until real ANBIMA access exists
     assert "b3_cotahist" in active
-    paused_keys = {"anbima", "anbima_ima_b", "anbima_ima_b5", "anbima_irf_m"}
+    # B3 stopped publishing the instrument file
+    paused_keys = {"anbima", "anbima_ima_b", "anbima_ima_b5", "anbima_irf_m", "b3_instruments"}
     assert paused_keys.isdisjoint(active)
-    # B3 derivatives portal: open interest, settlement quotes, instrument dim
-    assert {"b3_oi", "b3_deriv_quotes", "b3_instruments"} <= active
+    # B3 derivatives portal: open interest and settlement quotes
+    assert {"b3_oi", "b3_deriv_quotes"} <= active
     assert len(active) == len(reg.series) - len(paused_keys)
 
 

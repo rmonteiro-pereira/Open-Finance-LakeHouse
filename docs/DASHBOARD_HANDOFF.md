@@ -217,7 +217,7 @@ in `fact_observation` unless marked **[T]** (fact_treasury), **[S]** (fact_secur
 - **derivatives:** `b3_oi` **[OI]** (open interest per futures contract), `b3_deriv_quotes`
   **[DQ]** (futures prices + daily settlement rate). Both from the free B3 public portal
   (`arquivos.b3.com.br`), **futures segments only** (FINANCIAL + AGRIBUSINESS); history from ~Oct 2019.
-- **reference:** `b3_instruments` **[I]** (B3 instrument registry → `dim_instrument`).
+- **reference:** `b3_instruments` **[I]** (B3 instrument registry → `dim_instrument`; paused, so the table is the last snapshot stored and not current).
 
 **Notes / caveats**
 - BRL macro series are floored at the **Plano Real (1994-07-01)**; no pre-1994 history.
