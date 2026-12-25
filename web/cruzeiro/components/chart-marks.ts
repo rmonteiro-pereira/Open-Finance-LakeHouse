@@ -1,0 +1,192 @@
+import { dateLabel, type Point } from "../domain/numbers";
+import { labelShape, shape, textWidth, type Shape } from "./chart-shapes";
+import type { ChartAnnotations, ChartDot } from "./chart-settings";
+import type { Geometry, Inspector, RenderLine, TooltipText } from "./chart-rendering";
+
+export type Segment = { x1: number; y1: number; x2: number; y2: number };
+/** A dot at the place where the chart draws it. */
+export type PlacedDot = { dot: ChartDot; line: RenderLine; x: number; y: number };
+
+const DOT_RADIUS = 4.5;
+const CHOSEN_DOT_RADIUS = 6;
+
+export function hasValue(row: Point): boolean {
+  return Number.isFinite(row[1]);
+}
+
+/** A line without observations is still drawn when it has dots. */
+export function hasContent({ rows, dots }: RenderLine): boolean {
+  return rows.some(hasValue) || Boolean(dots?.length);
+}
+
+/** Where a line ends: its last observation with a value, or its last dot when it has only dots. */
+export function lineEnd({ rows, dots = [] }: RenderLine): Point {
+  const lastRow = rows.findLast(hasValue);
+  if (lastRow) return lastRow;
+  const lastDot = dots.reduce((last, dot) => (dot.date > last.date ? dot : last));
+  return [lastDot.date, lastDot.value];
+}
+
+/** The automatic dot at the end of a line would cover a dot that the chart placed there. */
+export function showsEndDot(line: RenderLine): boolean {
+  if (line.hideEndDot) return false;
+  const [date] = lineEnd(line);
+  return !line.dots?.some((dot) => dot.date === date);
+}
+
+/** The dates of a chart, in order: those of the first line with observations, and those of every dot. */
+export function chartDates(lines: RenderLine[]): string[] {
+  const rowDates = lines.find((line) => line.rows.length)?.rows.map((row) => row[0]) ?? [];
+  const dotDates = lines.flatMap(({ dots = [] }) => dots.map((dot) => dot.date));
+  return dotDates.length ? [...new Set([...rowDates, ...dotDates])].sort() : rowDates;
+}
+
+/** The path of a line. It lifts the pen where a value is missing. */
+export function linePath({ rows, stepped }: RenderLine, { xDate, y }: Pick<Geometry, "xDate" | "y">): string {
+  let penDown = false;
+  return rows
+    .map((row) => {
+      const starts = !penDown;
+      penDown = hasValue(row);
+      if (!penDown) return "";
+      if (starts) return "M" + xDate(row[0]) + " " + y(row[1]);
+      return (stepped ? "H" : "L") + xDate(row[0]) + (stepped ? "V" : " ") + y(row[1]);
+    })
+    .join("");
+}
+
+/** The straight strokes that `linePath` draws. */
+export function lineSegments({ rows, stepped }: RenderLine, { xDate, y }: Pick<Geometry, "xDate" | "y">): Segment[] {
+  return rows.slice(1).flatMap((row, index) => {
+    const previous = rows[index];
+    if (!hasValue(previous) || !hasValue(row)) return [];
+    const start = { x: xDate(previous[0]), y: y(previous[1]) };
+    const end = { x: xDate(row[0]), y: y(row[1]) };
+    if (!stepped) return [{ x1: start.x, y1: start.y, x2: end.x, y2: end.y }];
+    return [
+      { x1: start.x, y1: start.y, x2: end.x, y2: start.y },
+      { x1: end.x, y1: start.y, x2: end.x, y2: end.y },
+    ];
+  });
+}
+
+/** The stroke of a line with its own dash or width. Round ends would close the small spaces of a dotted line. */
+export function ownStroke({ dash, width }: Pick<RenderLine, "dash" | "width">): Shape["attributes"] {
+  const attributes: Shape["attributes"] = {};
+  if (width !== undefined) attributes["stroke-width"] = width;
+  if (dash) {
+    attributes["stroke-dasharray"] = dash;
+    attributes["stroke-linecap"] = "butt";
+  }
+  return attributes;
+}
+
+/** Paint the space between zero and the parts of a line that are below it. */
+export function drawBelowZero(svg: Shape, line: RenderLine, geometry: Geometry) {
+  const zeroY = geometry.y(0);
+  const areas = lineSegments(line, geometry)
+    .filter(({ y1, y2 }) => y1 > zeroY || y2 > zeroY)
+    .map(({ x1, y1, x2, y2 }) => {
+      const crossing = x1 + ((x2 - x1) * (zeroY - y1)) / (y2 - y1);
+      const start = y1 > zeroY ? x1 : crossing;
+      const end = y2 > zeroY ? x2 : crossing;
+      return `M${start} ${zeroY}L${start} ${Math.max(zeroY, y1)}L${end} ${Math.max(zeroY, y2)}L${end} ${zeroY}Z`;
+    });
+  if (areas.length) svg.children.push(shape("path", { d: areas.join(""), fill: "var(--d-c2)", "fill-opacity": 0.24, stroke: "none" }));
+}
+
+/** Move positions apart until neighbours keep `spacing`, without passing the last one. */
+function spreadPositions(positions: number[], spacing: number): number[] {
+  const spread = [...positions];
+  for (let index = 1; index < spread.length; index++) spread[index] = Math.max(spread[index], spread[index - 1] + spacing);
+  spread[spread.length - 1] = positions.at(-1)!;
+  for (let index = spread.length - 2; index >= 0; index--) spread[index] = Math.min(spread[index], spread[index + 1] - spacing);
+  return spread;
+}
+
+/** The dots of every line, in order of date. */
+export function placeDots(lines: RenderLine[], geometry: Geometry, { dotSpacing }: ChartAnnotations): PlacedDot[] {
+  return lines.flatMap((line) => {
+    const dots = (line.dots ?? []).map((dot) => ({ dot, line, x: geometry.xDate(dot.date), y: geometry.y(dot.value) })).sort((first, second) => first.x - second.x);
+    if (!dotSpacing || !dots.length) return dots;
+    const positions = spreadPositions(
+      dots.map(({ x }) => x),
+      dotSpacing,
+    );
+    return dots.map((placed, index) => ({ ...placed, x: positions[index] }));
+  });
+}
+
+/** Join each dot to its earlier value. The tick marks the earlier end. */
+export function drawStems(svg: Shape, dots: PlacedDot[], { y }: Geometry) {
+  dots.forEach(({ dot, x, y: dotY }) => {
+    if (dot.earlier === undefined) return;
+    const earlierY = y(dot.earlier);
+    svg.children.push(shape("line", { x1: x, x2: x, y1: dotY, y2: earlierY, stroke: "var(--d-muted)", "stroke-width": 1 }));
+    svg.children.push(shape("line", { x1: x - 4, x2: x + 4, y1: earlierY, y2: earlierY, stroke: "var(--d-strong)", "stroke-width": 2 }));
+  });
+}
+
+/** The chosen dot is larger, so it stands out without relying on colour. */
+export function drawDots(svg: Shape, dots: PlacedDot[], chosenDot?: string) {
+  dots.forEach(({ dot, line, x, y }) => {
+    const radius = line.dotRadius ?? DOT_RADIUS;
+    svg.children.push(
+      shape("circle", {
+        cx: x,
+        cy: y,
+        r: dot.key === chosenDot ? CHOSEN_DOT_RADIUS : radius,
+        fill: dot.hollow ? "var(--d-surface)" : line.color,
+        stroke: line.color,
+        "stroke-width": radius < 4 ? 1 : 2,
+        "data-dot": dot.key,
+      }),
+    );
+  });
+}
+
+/** A dashed vertical line at one day. Its text moves sideways when it would leave the drawing. */
+export function drawDayMark(svg: Shape, { date, text }: { date: string; text: string }, width: number, { xDate, left, right, top, bottom }: Geometry) {
+  const x = xDate(date);
+  if (x < left || x > right) return;
+  const size = 10;
+  const halfText = textWidth(text, size) / 2;
+  const textX = Math.max(halfText + 2, Math.min(width - halfText - 2, x));
+  svg.children.push(shape("line", { x1: x, x2: x, y1: top, y2: bottom, stroke: "var(--d-neutral)", "stroke-dasharray": "3 4" }));
+  svg.children.push(labelShape(textX, top - 12, text, { anchor: "middle", size }));
+}
+
+/** The tooltip stops at each dot. Dots of several lines at one date share a stop. */
+export function dotReadout(dots: PlacedDot[]): Pick<Inspector, "x" | "count" | "describe"> {
+  const stops = [...new Set(dots.map((dot) => dot.x))].sort((first, second) => first - second);
+  return {
+    x: (index) => stops[index],
+    count: stops.length,
+    describe: (index) => {
+      const here = dots.filter((dot) => dot.x === stops[index]);
+      const [{ dot, line }] = here;
+      return [{ text: line.hideStroke ? dot.name : dateLabel(dot.date), strong: true }, ...here.flatMap(describeDot)];
+    },
+  };
+}
+
+/**
+ * One dot in words, for people who hear the chart: the texts of the tooltip, with the name, date and value first when the
+ * page left them out, and the earlier value that the stem shows only as a drawing.
+ */
+export function dotDescription(placed: PlacedDot): string {
+  const { dot, line } = placed;
+  const format = line.precise ?? line.format;
+  const texts = describeDot(placed).map(({ text }) => text);
+  const isUnsaid = (fact: string) => !texts.some((text) => text.includes(fact));
+  const facts = [dot.name, dateLabel(dot.date), format(dot.value)].filter(isUnsaid);
+  const earlier = dot.earlier !== undefined && isUnsaid(format(dot.earlier)) ? [`Antes: ${format(dot.earlier)}`] : [];
+  return [...facts, ...texts, ...earlier].join(", ");
+}
+
+/** The first text of a dot carries the sample of its line. */
+function describeDot({ dot, line }: PlacedDot): TooltipText[] {
+  const format = line.precise ?? line.format;
+  const texts = dot.details ?? [`${line.hideStroke ? dateLabel(dot.date) : dot.name}: ${format(dot.value)}`];
+  return texts.map((text, index) => (index ? { text } : { text, color: line.color, dash: line.dash }));
+}

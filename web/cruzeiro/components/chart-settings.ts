@@ -2,11 +2,71 @@ import type { ThinnedFrom } from "../domain/chart-line";
 import type { Point } from "../domain/numbers";
 import type { DateAxis } from "./chart-axes";
 
-/** One rendered series, with only the observations used in this chart. */
-export type ChartLine = { key: string; name: string; endLabel?: string; endLabelAtPoint?: boolean; unit: string; points: Point[]; stepped?: boolean; thinnedFrom?: ThinnedFrom };
+/** A colour of the site, by its CSS variable, so a chart follows the theme. */
+export type SiteColor = `var(--d-${string})`;
+
+/** A dot on a line, or on its own when the line hides its stroke. The tooltip of a chart with dots stops only at them. */
+export type ChartDot = {
+  /** Unique in the chart. */
+  key: string;
+  date: string;
+  value: number;
+  name: string;
+  /** Hollow dots set a second group apart without relying on colour. */
+  hollow?: boolean;
+  /** An earlier value, joined to the dot by a stem that ends in a tick. */
+  earlier?: number;
+  /** What the tooltip says about the dot, one text per line, in place of its name and value. The stem shows the earlier value; add it here when the tooltip should say it too. */
+  details?: string[];
+};
+
+/** Receives the key of the dot that a person chose. */
+export type ChooseDot = (key: string) => void;
+
+/** How a line looks. What is left out keeps the look every chart has. */
+export type LineLook = {
+  color?: SiteColor;
+  /** An SVG dash pattern, such as "8 4". */
+  dash?: string;
+  width?: number;
+  hideStroke?: boolean;
+  /** A line ends in an automatic dot, unless it has a dot of its own there or this hides it. */
+  hideEndDot?: boolean;
+  dots?: ChartDot[];
+  dotRadius?: number;
+};
+
+/** One rendered series, with only the observations used in this chart. A value that is not a number leaves a gap in the line, except in a `band` chart, which needs every value. */
+export type ChartLine = LineLook & { key: string; name: string; endLabel?: string; endLabelAtPoint?: boolean; unit: string; points: Point[]; stepped?: boolean; thinnedFrom?: ThinnedFrom };
 /** A real change annotated on the history. */
 export type CycleMark = { date: string; value: number; title: string; detail: string };
 
+/**
+ * Where the names of the lines go.
+ * "column" lists them right of the plot, in the order of the values. "atEnds" keeps each beside the end of its line.
+ * "aboveBelow" puts them inside the plot, over the line ends and under the lowest one. "chosenDot" names only the chosen dot. "none" leaves them out.
+ *
+ * Without a placement, charts of up to four lines keep the names at the right margin, and narrow plots drop them.
+ * Only those default names use `endLabelGap` and `endLabelAtPoint`. Every placement here ignores both.
+ */
+export type EndLabelPlacement = "column" | "atEnds" | "aboveBelow" | "chosenDot" | "none";
+
+/** `gutter` is the space right of the plot. `keys` draws a sample of the line beside its name instead of a connector. */
+export type EndLabelSettings = { placement: EndLabelPlacement; gutter?: number; keys?: boolean };
+
+/** Optional marks. A chart without them is drawn exactly as before they existed. */
+export type ChartAnnotations = {
+  endLabels?: EndLabelSettings;
+  /** A dashed vertical line at one day, with its text above the plot. */
+  dayMark?: { date: string; text: string };
+  /** Paint the area between zero and the first line where the line is negative. */
+  shadeBelowZero?: boolean;
+  /** Least distance in pixels between dots, for dots that share a date or nearly do. */
+  dotSpacing?: number;
+  chosenDot?: string;
+  /** Space above the plot. */
+  topSpace?: number;
+};
 
 export type SeriesChartProps = {
   lines: ChartLine[];
@@ -23,10 +83,17 @@ export type SeriesChartProps = {
   dateDomain?: [string, string];
   endLabelGap?: number;
   unavailableLabel?: string;
+  annotations?: ChartAnnotations;
 };
 
 /** Everything the drawing needs, with the defaults applied. The server and the browser both read it from here, so they draw the same chart. */
-export type SeriesChartSettings = Required<Omit<SeriesChartProps, "title" | "bars" | "dateDomain" | "endLabelGap">> & Pick<SeriesChartProps, "dateDomain" | "endLabelGap"> & { history: boolean };
+export type SeriesChartSettings = Required<Omit<SeriesChartProps, "title" | "bars" | "dateDomain" | "endLabelGap" | "annotations">> &
+  Pick<SeriesChartProps, "dateDomain" | "endLabelGap" | "annotations"> & { history: boolean };
+
+/** The first line leads and the others stay neutral, unless a line brings its own colour. */
+export function lineColor({ color }: LineLook, index: number): SiteColor {
+  return color ?? (index === 0 ? "var(--d-c1)" : "var(--d-neutral)");
+}
 
 /** History charts are taller, and their plot box reserves that height. */
 export function isHistoryChart(title: string): boolean {
@@ -47,7 +114,8 @@ export function chartSettings({
   dateDomain,
   endLabelGap,
   unavailableLabel = "sem dado",
+  annotations,
 }: SeriesChartProps): SeriesChartSettings {
   const history = isHistoryChart(title);
-  return { lines, history, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel };
+  return { lines, history, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, annotations };
 }

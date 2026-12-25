@@ -4,6 +4,7 @@ import { axisTickIndexes, DATE_LABEL_SPACING_PX, type ThinnedFrom } from "../dom
 import { labelShape, shape, type Shape } from "./chart-shapes";
 import { monthText, type RenderLine, type Geometry } from "./chart-rendering";
 import { number } from "../domain/numbers";
+import { lineEnd, showsEndDot } from "./chart-marks";
 
 export type DateAxis = "observations" | "calendar" | "years";
 type DateTick = { date: string; text: string };
@@ -131,7 +132,7 @@ export function endLabelHorizontalPosition(endX: number, right: number, textWidt
 
 export function drawEndLabels(svg: Shape, lines: RenderLine[], geometry: Geometry, gap = 36) {
   const { xDate, y, top, bottom, right } = geometry;
-  const ends = lines.map((line) => ({ line, y: y(line.rows.at(-1)![1]) })).sort((a, b) => a.y - b.y);
+  const ends = lines.map((line) => ({ line, y: y(lineEnd(line)[1]) })).sort((a, b) => a.y - b.y);
   const placements = endLabelPositions(
     ends.map((end) => ({ text: end.line.endLabel ?? end.line.name, y: end.y })),
     top,
@@ -139,7 +140,7 @@ export function drawEndLabels(svg: Shape, lines: RenderLine[], geometry: Geometr
     gap,
   );
   ends.forEach((end, index) => {
-    const last = end.line.rows.at(-1)!;
+    const last = lineEnd(end.line);
     const endX = xDate(last[0]);
     const { labelY, nameLines } = placements[index];
     const valueText = end.line.format(last[1]);
@@ -147,6 +148,7 @@ export function drawEndLabels(svg: Shape, lines: RenderLine[], geometry: Geometr
     const { x, anchor } = endLabelHorizontalPosition(endX, right, textWidth, end.line.endLabelAtPoint);
     nameLines.forEach((text, index) => svg.children.push(labelShape(x, labelY - 9 - (nameLines.length - 1 - index) * END_LABEL_LINE_HEIGHT, text, { sans: true, size: 12, anchor })));
     svg.children.push(labelShape(x, labelY + 9, valueText, { size: 13, strong: true, anchor }));
+    if (!showsEndDot(end.line)) return;
     svg.children.push(shape("circle", { cx: endX, cy: end.y, r: 6, fill: "var(--d-surface)" }));
     svg.children.push(shape("circle", { cx: endX, cy: end.y, r: 4, fill: end.line.color }));
   });

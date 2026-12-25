@@ -2,16 +2,27 @@
 
 import { useCallback, useId, useState } from "react";
 import { ChartPlot, useVisiblePlot } from "./chart-plot";
-import { chartSettings, isHistoryChart, type SeriesChartProps } from "./chart-settings";
+import { chartSettings, isHistoryChart, lineColor, type ChartLine, type ChooseDot, type SeriesChartProps } from "./chart-settings";
 import { shiftMonths, type Point } from "../domain/numbers";
 
 /** The approved band chart writes the Selic target in its short form; the history chart keeps the full name. */
 const legendNames: Record<string, string> = { selic_meta: "Meta Selic" };
 
-/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. */
-export function Chart({ firstDrawing, ...props }: SeriesChartProps & { firstDrawing?: string }) {
-  const { lines, title, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel } = props;
-  const hasPoints = lines.some((line) => line.points.length);
+/** A dashed line shows its pattern, so that the legend does not depend on colour. */
+function LegendSample({ line, index }: { line: ChartLine; index: number }) {
+  const color = lineColor(line, index);
+  if (!line.dash) return <i style={{ background: color }} />;
+  return (
+    <svg width={22} height={10} aria-hidden="true">
+      <line x1={0} x2={22} y1={5} y2={5} stroke={color} strokeWidth={line.width ?? 2.5} strokeDasharray={line.dash} />
+    </svg>
+  );
+}
+
+/** A series chart. `firstDrawing` is the server's version of it, shown until the browser draws its own. `onChooseDot` lets people choose a dot, and `annotations.chosenDot` shows the choice. */
+export function Chart({ firstDrawing, onChooseDot, ...props }: SeriesChartProps & { firstDrawing?: string; onChooseDot?: ChooseDot }) {
+  const { lines, title, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, annotations } = props;
+  const hasPoints = lines.some((line) => line.points.length || line.dots?.length);
   const history = isHistoryChart(title);
   const load = useCallback(async () => {
     if (bars) {
@@ -19,9 +30,9 @@ export function Chart({ firstDrawing, ...props }: SeriesChartProps & { firstDraw
       return (host: HTMLDivElement) => drawBars(host, lines[0].key, lines[0].points);
     }
     const { drawSeriesChart } = await import("./chart-rendering");
-    const settings = chartSettings({ title, lines, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel });
-    return (host: HTMLDivElement) => drawSeriesChart(host, settings);
-  }, [title, lines, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel]);
+    const settings = chartSettings({ title, lines, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, annotations });
+    return (host: HTMLDivElement) => drawSeriesChart(host, settings, onChooseDot);
+  }, [title, lines, bars, band, marks, compact, valueScale, valueSuffix, dateAxis, currencyAxis, trimAxisDecimals, dateDomain, endLabelGap, unavailableLabel, annotations, onChooseDot]);
   return (
     <>
       {bars && (
@@ -38,7 +49,7 @@ export function Chart({ firstDrawing, ...props }: SeriesChartProps & { firstDraw
         <div className="legend">
           {lines.map((item, index) => (
             <span key={item.key}>
-              <i style={{ background: index === 0 ? "var(--d-c1)" : "var(--d-neutral)" }} />
+              <LegendSample line={item} index={index} />
               {(band && legendNames[item.key]) || item.name}
             </span>
           ))}
@@ -47,9 +58,32 @@ export function Chart({ firstDrawing, ...props }: SeriesChartProps & { firstDraw
       {!hasPoints && !bars ? (
         <div className="plot">Não há valores neste período. Escolha outro período.</div>
       ) : (
-        <ChartPlot className="plot" load={load} data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"} data-key={lines[0]?.key} data-reserve data-history={history || undefined} firstDrawing={firstDrawing} />
+        <ChartPlot
+          className="plot"
+          load={load}
+          data-chart={bars ? "bars" : compact ? "mini" : band ? "band" : "history"}
+          data-key={lines[0]?.key}
+          data-reserve
+          data-history={history || undefined}
+          firstDrawing={firstDrawing}
+        />
       )}
     </>
+  );
+}
+
+/**
+ * The chance of one decision as a bar from 0 to 100, with a tick at an earlier chance.
+ * It is hidden from assistive technology: write both numbers beside it.
+ */
+export function ChanceBar({ chance, earlier = null }: { chance: number | null; earlier?: number | null }) {
+  const share = (value: number) => `${Math.max(0, Math.min(100, value))}%`;
+  return (
+    <svg width="100%" height={10} aria-hidden="true" style={{ display: "block", marginTop: 3, overflow: "visible" }}>
+      <rect width="100%" height={10} fill="var(--d-elev)" />
+      {chance !== null && <rect width={share(chance)} height={10} fill="var(--d-c3)" />}
+      {earlier !== null && <rect x={share(earlier)} y={-3} width={2} height={16} fill="var(--d-text)" />}
+    </svg>
   );
 }
 
