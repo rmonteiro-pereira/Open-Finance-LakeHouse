@@ -62,7 +62,7 @@ def con():
         }
     )
 
-    # B3 derivatives: DI1 Jan/27 futures over two sessions (OI, quotes, instrument).
+    # B3 derivatives: DI1 Jan/27 futures over two sessions (OI, quotes, instrument). The numbers are invented.
     oi = pl.DataFrame(
         {
             "symbol": ["DI1F27", "DI1F27", "DI1F28"],
@@ -70,8 +70,8 @@ def con():
             "asset": ["DI1", "DI1", "DI1"],
             "expiration_code": ["F27", "F27", "F28"],
             "segment": ["FINANCIAL"] * 3,
-            "open_interest": [6769291.0, 6851297.0, 4043295.0],
-            "open_interest_var": [12000.0, 82006.0, -39430.0],
+            "open_interest": [4900000.0, 5000000.0, 3000000.0],
+            "open_interest_var": [10000.0, 100000.0, -40000.0],
         }
     )
     dq = pl.DataFrame(
@@ -79,12 +79,12 @@ def con():
             "symbol": ["DI1F27", "DI1F27", "DI1F28"],
             "date": [date(2026, 6, 18), date(2026, 6, 19), date(2026, 6, 19)],
             "segment": ["FINANCIAL"] * 3,
-            "last_price": [14.20, 14.255, 14.82],
-            "settlement_price": [93100.0, 93109.37, 80928.81],
-            "settlement_rate": [14.21, 14.256, 14.814],
+            "last_price": [11.15, 11.17, 11.80],
+            "settlement_price": [95000.0, 95000.5, 85000.0],
+            "settlement_rate": [11.16, 11.18, 11.81],
             "ref_price": [None, None, None],
-            "contracts": [200000.0, 286656.0, 344548.0],
-            "notional": [1.8e10, 2.6691e10, 2.79e10],
+            "contracts": [200000.0, 250000.0, 300000.0],
+            "notional": [1.9e10, 2.375e10, 2.55e10],
         }
     )
     inst = pl.DataFrame(
@@ -207,8 +207,8 @@ def test_futures_curve_joins_quote_oi_and_maturity(con):
         .row(0, named=True)
     )
     assert fc["asset"] == "DI1"
-    assert fc["settlement_rate"] == pytest.approx(14.256, abs=1e-9)
-    assert fc["open_interest"] == pytest.approx(6851297.0, abs=1e-9)
+    assert fc["settlement_rate"] == pytest.approx(11.18, abs=1e-9)
+    assert fc["open_interest"] == pytest.approx(5000000.0, abs=1e-9)
     assert fc["maturity"] == date(2027, 1, 4)
     # 2026-06-19 -> 2027-01-04 is 199 days out.
     assert fc["days_to_maturity"] == 199
@@ -220,8 +220,8 @@ def test_open_interest_aggregates_by_asset(con):
         .filter((pl.col("asset") == "DI1") & (pl.col("date") == date(2026, 6, 19)))
         .row(0, named=True)
     )
-    # Two DI1 maturities trade on 2026-06-19: 6851297 + 4043295.
-    assert oi["total_open_interest"] == pytest.approx(6851297.0 + 4043295.0, abs=1e-6)
+    # Two DI1 maturities trade on 2026-06-19: 5000000 + 3000000.
+    assert oi["total_open_interest"] == pytest.approx(5000000.0 + 3000000.0, abs=1e-6)
     assert oi["n_contracts"] == 2
 
 

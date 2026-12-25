@@ -1,6 +1,6 @@
 """Unit tests for the B3 public-portal handler (arquivos.b3.com.br).
 
-Parsers are tested against synthetic CSV bytes mirroring the real file headers
+Parsers are tested against CSV bytes with the real file headers and invented numbers
 (``;``-separated, Latin-1, decimal comma, optional ``Status do Arquivo`` preamble).
 Network I/O (the token handshake) is not exercised here.
 """
@@ -26,7 +26,7 @@ from ofl.registry import load_registry
 _OI = (
     "RptDt;TckrSymb;ISIN;Asst;XprtnCd;SgmtNm;OpnIntrst;VartnOpnIntrst;DstrbtnId;"
     "CvrdQty;TtlBlckdPos;UcvrdQty;TtlPos;BrrwrQty;LndrQty;CurQty;FwdPric\n"
-    "2026-06-19;DI1F27;BRBMEFD1I4Z0;DI1;F27;FINANCIAL;6851297;82006;;;;;;;;;\n"
+    "2026-06-19;DI1F27;BRBMEFD1I4Z0;DI1;F27;FINANCIAL;5000000;100000;;;;;;;;;\n"
     "2026-06-19;CCMU26;BRBMEFCCMI11;CCM;U26;AGRIBUSINESS;1200;-30;;;;;;;;;\n"
 ).encode("latin-1")
 
@@ -34,8 +34,8 @@ _TRADE = (
     "Status do Arquivo: Final\n"
     "RptDt;TckrSymb;ISIN;SgmtNm;MinPric;MaxPric;TradAvrgPric;LastPric;OscnPctg;"
     "AdjstdQt;AdjstdQtTax;RefPric;TradQty;FinInstrmQty;NtlFinVol\n"
-    "2026-06-19;DI1F27;BRBMEFD1I4Z0;FINANCIAL;14,225;14,265;14,249;14,255;0,06;"
-    "93109,37;14,256;;9681;286656;26691234687,86\n"
+    "2026-06-19;DI1F27;BRBMEFD1I4Z0;FINANCIAL;11,11;11,19;11,15;11,17;0,05;"
+    "95000,5;11,18;;1000;250000;23750125000\n"
 ).encode("latin-1")
 
 # Only the columns the parser references need to be present.
@@ -52,8 +52,8 @@ def test_parse_open_position():
     df = parse_open_position(_OI)
     assert df.height == 2
     di = df.filter(pl.col("symbol") == "DI1F27").row(0, named=True)
-    assert di["open_interest"] == 6851297.0
-    assert di["open_interest_var"] == 82006.0
+    assert di["open_interest"] == 5000000.0
+    assert di["open_interest_var"] == 100000.0
     assert di["asset"] == "DI1" and di["segment"] == "FINANCIAL"
     assert di["date"] == date(2026, 6, 19)
 
@@ -62,9 +62,9 @@ def test_parse_trade_information_skips_preamble_and_decimal_comma():
     df = parse_trade_information(_TRADE)
     assert df.height == 1
     row = df.row(0, named=True)
-    assert row["last_price"] == 14.255
-    assert row["settlement_rate"] == 14.256  # AdjstdQtTax — the settlement rate
-    assert row["contracts"] == 286656.0
+    assert row["last_price"] == 11.17
+    assert row["settlement_rate"] == 11.18  # AdjstdQtTax — the settlement rate
+    assert row["contracts"] == 250000.0
     assert row["ref_price"] is None  # empty field -> null
 
 
@@ -140,8 +140,8 @@ def test_window_replaces_only_returned_dates(monkeypatch, local_bronze, series_k
             return None
         return (
             template.replace(b"2026-06-19", str(day).encode())
-            .replace(b"6851297", b"9999999")
-            .replace(b"14,255", b"99,255")
+            .replace(b"5000000", b"9999999")
+            .replace(b"11,17", b"99,17")
         )
 
     monkeypatch.setattr(b3_arquivos, "_download", download)
