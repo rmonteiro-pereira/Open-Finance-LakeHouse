@@ -427,7 +427,7 @@ An exhausted window returns 429 with `Retry-After`; denied counts still commit.
 | GET route | Scope | Response |
 |---|---|---|
 | `/api/v1/series` | `catalog:read` | `{snapshot_id, series}`; exact `source`, `domain`, `frequency` filters |
-| `/api/v1/series/{key}` | `catalog:read` | Series metadata, `last_date`, `expected_back_by` (last day of a planned pause of the source, or null), `available`, `reason`, `attribution` and `snapshot_id` |
+| `/api/v1/series/{key}` | `catalog:read` | Series metadata, `last_date`, `expected_back_by` (last day of a planned pause of the source, or null), `freshness_limit_days` (how old `last_date` may be before the series is late), `available`, `reason`, `attribution` and `snapshot_id` |
 | `/api/v1/series/{key}/observations` | `series:read` | `{snapshot_id, observations: [{date, value}], next_cursor, attribution}` or CSV; `bond` required for `tesouro_direto` |
 | `/api/v1/tables` | `catalog:read` | `{snapshot_id, tables}` with availability and redistribution metadata |
 | `/api/v1/tables/{name}/file` | `files:read` | Original Parquet bytes, `X-Checksum-Sha256` and attachment filename |
@@ -941,7 +941,7 @@ The parts that make this behave like a system rather than a set of scripts:
   metrics of a mart clear on its next build that passes.
 - **Per-series observability.** Ingest pods push `ofl_series_last_success_timestamp_seconds` (the
   latest landed *data* date, not wall-clock) with `ofl_series_freshness_limit_seconds` (how old it
-  may be: `freshness_sla` of the series, or the budget of its frequency in `ofl/registry.py`; a series on a planned pause of its source
+  may be: `freshness_sla` of the series, or the budget of its frequency in `ofl/registry.py`, the same number the public catalog gives as `freshness_limit_days`; a series on a planned pause of its source
   gets the time to the end of its `expected_back_by` day), plus DQ
   and failure gauges, keyed by
   `{series, source, domain, cadence}` — the same series key joins Prometheus, OpenMetadata and the

@@ -1,0 +1,98 @@
+# When each source published the number of each month. `YYYY-MM` is the month of the number, the value is the day it came out.
+# test_release_calendar.py checks the limits of sources/registry.yml against these days.
+
+credit:  # date on the cover of the monthly credit note of the central bank
+  source: https://www.bcb.gov.br/estatisticas/estatisticasmonetariascredito
+  series: [credito_total, inadimplencia_pf, inadimplencia_pj]
+  released:
+    2025-10: 2025-11-26
+    2025-11: 2025-12-26
+    2025-12: 2026-01-29
+    2026-01: 2026-02-25
+    2026-02: 2026-03-30
+    2026-03: 2026-04-27
+    2026-04: 2026-05-28
+    2026-05: 2026-07-01
+    2026-06: 2026-07-30
+    2026-07: 2026-08-28
+    2026-08: 2026-09-29
+    2026-09: 2026-10-29
+    2026-10: 2026-11-27
+
+public_finance:  # date on the cover of the monthly fiscal note of the central bank
+  source: https://www.bcb.gov.br/estatisticas/estatisticasfiscais
+  series: [divida_pib, dlsp_pib, resultado_primario]
+  released: &public_finance
+    2025-10: 2025-11-28
+    2025-11: 2025-12-30
+    2025-12: 2026-01-30
+    2026-01: 2026-02-27
+    2026-02: 2026-03-31
+    2026-03: 2026-04-30
+    2026-04: 2026-05-29
+    2026-05: 2026-06-30
+    2026-06: 2026-07-31
+    2026-07: 2026-08-31
+    2026-08: 2026-09-30
+    2026-09: 2026-10-29
+    2026-10: 2026-11-30
+
+public_balance_at_ipea:
+  # Ipea shows only its latest update: 7 December 2026, 7 days after the central bank. The earlier days are not public,
+  # so the same 7 days are added to the days of the central bank.
+  source: http://www.ipeadata.gov.br/api/odata4/Metadados('BM12_NFSPPNS12')
+  series: [ipea_nfsp_primario]
+  days_after: 7
+  released: *public_finance
+
+unemployment:
+  source: https://servicodados.ibge.gov.br/api/v3/calendario/9171
+  series: [ibge]
+  released:
+    2025-10: 2025-11-28
+    2025-11: 2025-12-30
+    2025-12: 2026-01-30
+    2026-01: 2026-03-05
+    2026-02: 2026-03-27
+    2026-03: 2026-04-30
+    2026-04: 2026-05-28
+    2026-05: 2026-06-26
+    2026-06: 2026-07-30
+    2026-07: 2026-08-27
+    2026-08: 2026-09-29
+    2026-09: 2026-10-30
+    2026-10: 2026-11-27
+
+activity:  # days on which the press reported the number of the central bank
+  source: https://www.bcb.gov.br/estatisticas/calendario_indicadores
+  series: [ibc_br]
+  released:
+    2025-10: 2025-12-15
+    2025-11: 2026-01-16
+    2025-12: 2026-02-19
+    2026-01: 2026-03-16
+    2026-02: 2026-04-16
+    2026-03: 2026-05-18
+    2026-04: 2026-06-17
+    2026-05: 2026-07-17
+    2026-06: 2026-08-17
+    2026-07: 2026-09-16
+    2026-08: 2026-10-16
+    2026-09: 2026-11-16
+    2026-10: 2026-12-11
+
+monthly_gdp:  # Ipea shows only its latest update, so there is a single day to check
+  source: http://www.ipeadata.gov.br/api/odata4/Metadados('BM12_PIB12')
+  series: [ipea_pib]
+  released:
+    2026-11: 2026-12-15
+
+yearly_debt:
+  # The April edition of the IMF closes the year before. Ipea took 14 days to copy the edition of 13 October 2026, the only day it shows.
+  source: https://www.imf.org/en/Publications/WEO
+  series: [ipea_divida_liquida]
+  days_after: 14
+  released:
+    2023-01: 2024-04-16
+    2024-01: 2025-04-22
+    2025-01: 2026-04-14

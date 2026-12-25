@@ -12,7 +12,6 @@ export type DisplaySeries = PublicSeries & {
   frequencyLabel: string;
   code: string;
   layer: string;
-  deadline: number;
   points: Point[];
   empty: number;
   repeated: number;
@@ -39,6 +38,19 @@ export function isOnPlannedPause(item: Pick<PublicSeries, "expected_back_by">, a
   return !!item.expected_back_by && asOf.slice(0, 10) <= item.expected_back_by;
 }
 
+function ageInDays(lastDate: string, asOf: string): number {
+  return Math.floor((Date.parse(asOf) - Date.parse(lastDate)) / 86_400_000);
+}
+
+/**
+ * Whether the newest observation is as recent as the source allows, by the limit the catalog gives for the series.
+ * A snapshot from before the limit was published cannot tell, so none of its series is called late.
+ */
+export function isOnTime(item: Pick<PublicSeries, "expected_back_by" | "freshness_limit_days">, lastDate: string, asOf: string): boolean {
+  if (!item.freshness_limit_days || isOnPlannedPause(item, asOf)) return true;
+  return ageInDays(lastDate, asOf) <= item.freshness_limit_days;
+}
+
 /** The survey returns in January asking about the new year, which is the year of the last day of the pause. */
 function plannedReturn(item: PublicSeries, asOf: string): string | null {
   return isOnPlannedPause(item, asOf) ? `volta em janeiro, com ${item.expected_back_by!.slice(0, 4)}` : null;
@@ -51,9 +63,7 @@ function decorate(item: PublicSeries, raw: PublicSnapshot["observations"][string
   const months = new Set(dates.map((date) => date.slice(0, 7)));
   const monthIndex = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
   const missing = dates.length && item.frequency !== "annual" ? monthIndex(dates[dates.length - 1]) - monthIndex(dates[0]) + 1 - months.size : 0;
-  const age = Math.floor((Date.parse(generatedAt) - Date.parse(points.at(-1)?.[0] ?? generatedAt)) / 86_400_000);
-  const deadline = metadata?.deadline_days ?? 75;
-  const returnNote = plannedReturn(item, generatedAt);
+  const newestDate = points.at(-1)?.[0] ?? generatedAt;
   return {
     ...item,
     label: metadata?.display_name ?? item.name,
@@ -63,11 +73,10 @@ function decorate(item: PublicSeries, raw: PublicSnapshot["observations"][string
     frequencyLabel: frequencyNames[item.frequency] ?? item.frequency,
     code: metadata?.sgs_code ? `SGS ${metadata.sgs_code}` : ({ bacen_focus: "Focus, Banco Central", ibge: "IBGE, PNAD Contínua", ipea: "Ipea", calculated: "calculada" }[item.source] ?? item.key),
     layer: metadata?.layer ?? "prata",
-    deadline,
     points,
-    age,
-    onTime: age <= deadline || returnNote !== null,
-    returnNote,
+    age: ageInDays(newestDate, generatedAt),
+    onTime: isOnTime(item, newestDate, generatedAt),
+    returnNote: plannedReturn(item, generatedAt),
     empty: raw.length - points.length,
     repeated: dates.length - new Set(dates).size,
     missing,

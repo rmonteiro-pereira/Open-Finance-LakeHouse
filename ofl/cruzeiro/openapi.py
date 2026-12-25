@@ -20,6 +20,7 @@ EXAMPLES = {
         "key": "selic",
         "last_date": "2026-12-10",
         "expected_back_by": None,
+        "freshness_limit_days": 7,
         "available": True,
         "attribution": EXAMPLE_ATTRIBUTION,
     },

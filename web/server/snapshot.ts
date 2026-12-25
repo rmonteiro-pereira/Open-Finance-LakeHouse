@@ -6,7 +6,7 @@ import { compressors } from "hyparquet-compressors";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 import { waitForOtherWork, type EquityColumns } from "../cruzeiro/domain/equity-rows";
-import { isOnPlannedPause } from "../cruzeiro/domain/series";
+import { isOnTime } from "../cruzeiro/domain/series";
 
 import {
   isTreasuryQuoteSlice,
@@ -62,6 +62,8 @@ export type Series = {
   last_date: string | null;
   /** Last day of a planned pause of the source, when the series is on one. Older snapshots do not have the field. */
   expected_back_by?: string | null;
+  /** How many days old the newest observation may be before the series is late. Older snapshots do not have the field. */
+  freshness_limit_days?: number | null;
 };
 
 /** One time series as parallel arrays: epoch milliseconds and values. */
@@ -160,11 +162,6 @@ export async function getDashboard(): Promise<Dashboard> {
   };
 }
 
-// How old the newest observation may be before a series counts as late. A monthly figure
-// is dated the first of its month and released six weeks or more after the month ends,
-// so the newest one is routinely over three months old just before the next release.
-const MAX_AGE_DAYS: Record<string, number> = { daily: 7, weekly: 21, monthly: 110, quarterly: 200, annual: 500 };
-
 export type Status = "fresh" | "late" | "listed only" | "withheld" | "no data";
 
 /** Where a series stands in this snapshot: its licence tier first, then how recent it is. */
@@ -172,9 +169,7 @@ export function status(series: Series, asOf: string): Status {
   if (series.redistribution === "private") return "withheld";
   if (series.redistribution === "derived") return "listed only";
   if (!series.last_date) return "no data";
-  if (isOnPlannedPause(series, asOf)) return "fresh";
-  const ageDays = (Date.parse(asOf) - Date.parse(series.last_date)) / 86_400_000;
-  return ageDays <= (MAX_AGE_DAYS[series.frequency] ?? 75) ? "fresh" : "late";
+  return isOnTime(series, series.last_date, asOf) ? "fresh" : "late";
 }
 
 /** Source attribution and reuse conditions carried by the public catalog. */

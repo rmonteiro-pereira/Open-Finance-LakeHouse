@@ -29,7 +29,7 @@ SECONDS_PER_UNIT = {"h": 3_600, "d": 86_400}
 FRESHNESS_BY_FREQUENCY = {
     "daily": "7d",
     "weekly": "14d",
-    "monthly": "115d",
+    "monthly": "75d",
     "quarterly": "200d",
     "annual": "800d",
 }
@@ -82,6 +82,12 @@ class Series(BaseModel):
         """How old the newest data date may be, or None for a frequency nobody gave a budget."""
         budget = self.freshness_sla or FRESHNESS_BY_FREQUENCY.get(self.frequency)
         return int(budget[:-1]) * SECONDS_PER_UNIT[budget[-1]] if budget else None
+
+    @property
+    def freshness_limit_days(self) -> int | None:
+        """The same limit in whole days, as the public catalog gives it."""
+        seconds = self.freshness_limit_seconds
+        return seconds // SECONDS_PER_UNIT["d"] if seconds else None
 
 
 class HostRequestLimit(BaseModel):

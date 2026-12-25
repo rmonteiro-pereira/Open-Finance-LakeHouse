@@ -23,7 +23,7 @@ function entry(key, source, unit, frequency, newest, pause = {}) {
 function release(asOf, pause) {
   const catalog = [
     entry("selic_meta", "bacen_sgs", "percent_per_year", "daily", "2026-12-23"),
-    entry("focus_selic_fim_ano", "bacen_focus", "percent_per_year", "weekly", "2026-12-09", pause),
+    entry("focus_selic_fim_ano", "bacen_focus", "percent_per_year", "weekly", "2026-12-09", { freshness_limit_days: 10, ...pause }),
     entry("focus_cambio_fim_ano", "bacen_focus", "brl", "weekly", "2026-12-18"),
   ];
   const observations = Object.fromEntries(catalog.map((item) => [item.key, history(5, item.last_date)]));

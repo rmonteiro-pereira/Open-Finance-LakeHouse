@@ -19,6 +19,10 @@
 #   max_value  : optional sanity bound used by quality contracts
 #   start_date : optional ISO floor for the backfill walk (per-series override of
 #                a handler default; pre-floor history is simply not ingested)
+#   freshness_sla : optional age of the newest date after which the series counts as late, such as "105d"; without it the
+#                budget of the frequency applies (FRESHNESS_BY_FREQUENCY in ofl/registry.py). This is the only place of the
+#                number: the alerts, the public catalog and the site read it. Credit, public finance and unemployment come out
+#                about a month after their month ends and use 105 days, which leaves room for a short delay of the source.
 #   survey_pause : optional; `after_last_copom_meeting` says the source stops the survey every year on the day
 #                of the last meeting in copom_meetings.yml and starts again in January, so the series is not late
 #                until 20 January (see expected_back_by in ofl/copom_calendar.py)
@@ -345,6 +349,7 @@ series:
     frequency: monthly
     fact: observation
     max_value: 200.0
+    freshness_sla: "105d"
   dlsp_pib:
     domain: fiscal
     handler: bacen_sgs
@@ -355,6 +360,7 @@ series:
     frequency: monthly
     fact: observation
     max_value: 200.0
+    freshness_sla: "105d"
   ibc_br:
     domain: fiscal
     handler: bacen_sgs
@@ -364,6 +370,8 @@ series:
     unit: index
     frequency: monthly
     fact: observation
+    # The slowest monthly series: November 2025 stayed the newest until 19 February 2026, 110 days.
+    freshness_sla: "115d"
   resultado_primario:
     domain: fiscal
     handler: bacen_sgs
@@ -373,6 +381,7 @@ series:
     unit: brl_million
     frequency: monthly
     fact: observation
+    freshness_sla: "105d"
   reservas_internacionais:
     domain: fiscal
     handler: bacen_sgs
@@ -394,6 +403,8 @@ series:
     unit: brl_million
     frequency: monthly
     fact: observation
+    # Ipea copies the balance about a week after the central bank publishes it.
+    freshness_sla: "105d"
   ipea_divida_liquida:
     domain: fiscal
     handler: ipea
@@ -404,6 +415,8 @@ series:
     frequency: annual
     fact: observation
     max_value: 300.0
+    # The IMF publishes the debt of a year in April of the next one: 2025, dated 1 January 2025, stays the newest until April 2027.
+    freshness_sla: "860d"
   ipea_pib:
     domain: fiscal
     handler: ipea
@@ -413,6 +426,8 @@ series:
     unit: brl_million
     frequency: monthly
     fact: observation
+    # November 2026 came out on 15 December, when the newest value, of October, was 75 days old.
+    freshness_sla: "90d"
 
   # --------------------------------------------------------------- credit ----
   credito_total:
@@ -424,6 +439,7 @@ series:
     unit: brl_million
     frequency: monthly
     fact: observation
+    freshness_sla: "105d"
   inadimplencia_pf:
     domain: credit
     handler: bacen_sgs
@@ -434,6 +450,7 @@ series:
     frequency: monthly
     fact: observation
     max_value: 100.0
+    freshness_sla: "105d"
   inadimplencia_pj:
     domain: credit
     handler: bacen_sgs
@@ -444,6 +461,7 @@ series:
     frequency: monthly
     fact: observation
     max_value: 100.0
+    freshness_sla: "105d"
 
   # ------------------------------------------------ market expectations (Focus) --
   # BACEN's weekly Focus survey via the open Olinda OData API (bacen_focus handler).
@@ -581,6 +599,7 @@ series:
     frequency: monthly
     fact: observation
     max_value: 100.0
+    freshness_sla: "105d"
   anbima:
     domain: market
     handler: anbima           # real Feed API implemented; needs registered credentials
