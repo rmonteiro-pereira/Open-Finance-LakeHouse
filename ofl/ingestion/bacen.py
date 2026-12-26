@@ -23,6 +23,7 @@ log = get_logger(__name__)
 SGS_URL = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{series_id}/dados"
 _MIN_YEAR = 1900
 _BR_DATE = "%d/%m/%Y"
+_LOGGED_BODY_CHARS = 200
 
 
 def _with_year(d: date, year: int) -> date:
@@ -34,6 +35,18 @@ def _with_year(d: date, year: int) -> date:
         return d.replace(year=year)
     except ValueError:
         return d.replace(year=year, day=28)
+
+
+def _log_bad_answer(series_id: int, resp: requests.Response, error: str) -> None:
+    """Keep the status and the start of the body: the parse error alone does not say what the API sent."""
+    log.warning(
+        "sgs_window_error",
+        series_id=series_id,
+        error=error,
+        status_code=resp.status_code,
+        content_type=resp.headers.get("Content-Type"),
+        body_start=resp.text[:_LOGGED_BODY_CHARS],
+    )
 
 
 def _get_window(series_id: int, start: date, end: date) -> tuple[str, list | None]:
@@ -54,12 +67,13 @@ def _get_window(series_id: int, start: date, end: date) -> tuple[str, list | Non
     if resp.status_code == 404:
         return "empty", None  # SGS returns 404 for ranges with no data (before inception)
     if resp.status_code >= 500:
+        _log_bad_answer(series_id, resp, "server error")
         return "error", None
     try:
         resp.raise_for_status()
         payload = resp.json()
     except (requests.HTTPError, ValueError) as exc:
-        log.warning("sgs_window_error", series_id=series_id, error=str(exc))
+        _log_bad_answer(series_id, resp, str(exc))
         return "error", None
     return ("ok", payload) if payload else ("empty", None)
 
