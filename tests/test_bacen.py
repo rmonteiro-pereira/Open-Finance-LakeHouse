@@ -10,6 +10,9 @@ from __future__ import annotations
 from datetime import date
 
 import polars as pl
+import pytest
+import requests
+from structlog.testing import capture_logs
 
 from ofl.ingestion import bacen
 from ofl.ingestion.bacen import fetch_sgs
@@ -120,8 +123,6 @@ def test_walk_returns_empty_frame_when_no_data(monkeypatch):
 
 
 def test_a_window_that_keeps_failing_fails_the_fetch(monkeypatch):
-    import pytest
-
     calls = []
 
     def _always_error(series_id, start, end):
@@ -163,3 +164,24 @@ def test_other_sgs_ingest_keeps_the_existing_window_policy(monkeypatch):
     monkeypatch.setattr(bacen, "land_bronze", lambda _series, df: df)
     assert bacen.ingest_bacen_sgs(load_registry().series["selic"]).equals(frame)
     assert calls == [False]
+
+
+@pytest.mark.parametrize("status_code", [200, 403, 503])
+def test_a_bad_answer_is_logged_with_what_the_api_sent(monkeypatch, status_code):
+    """One night the API sent something that was not JSON, and the log could not say what it was."""
+    response = requests.Response()
+    response.status_code = status_code
+    response.headers["Content-Type"] = "text/html; charset=utf-8"
+    response._content = b"<html>Try again later" + b" " * 1000
+    monkeypatch.setattr(bacen.http, "get", lambda *_args, **_options: response)
+
+    with capture_logs() as logs:
+        answer = bacen._get_window(1178, date(2017, 12, 26), date(2026, 12, 26))
+
+    assert answer == ("error", None)
+    (entry,) = logs
+    assert entry["event"] == "sgs_window_error"
+    assert entry["status_code"] == status_code
+    assert entry["content_type"] == "text/html; charset=utf-8"
+    assert entry["body_start"].startswith("<html>Try again later")
+    assert len(entry["body_start"]) == bacen._LOGGED_BODY_CHARS
