@@ -169,8 +169,8 @@ _SPARK_RESOURCES = k8s.V1ResourceRequirements(
     limits={"cpu": "2000m", "memory": "6Gi"},
 )
 # The list of expected series is read from the registry and sent, which takes about 40 MiB.
-# It starts together with the collections and outside their pool. The namespace's quota counts limits, and
-# four collections nearly fill it, so a collection-sized limit here would make the cluster refuse a pod.
+# It runs outside the pool of the collections, so it may meet them after a delay or a run by hand. The
+# namespace's quota counts limits, and four collections nearly fill it, so this limit has to stay small.
 _EXPECTED_SERIES_RESOURCES = k8s.V1ResourceRequirements(
     requests={"cpu": "50m", "memory": "64Mi"},
     limits={"cpu": "100m", "memory": "256Mi"},
@@ -353,7 +353,9 @@ with DAG(
 # --- the list behind the alert for a series that never runs -------------------
 with DAG(
     dag_id="ofl_expected_series",
-    schedule="@daily",
+    # In the evening, away from the collections of midnight. A series retired during the day leaves the list
+    # before the alert for a silent series, which waits 26 hours from its last collection.
+    schedule="20 22 * * *",
     start_date=pendulum.datetime(2026, 1, 1, tz="America/Sao_Paulo"),
     catchup=False,
     default_args=_DEFAULTS,

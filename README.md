@@ -947,8 +947,9 @@ The parts that make this behave like a system rather than a set of scripts:
   `{series, source, domain, cadence}` — the same series key joins Prometheus, OpenMetadata and the
   OpenLineage job name. Alerts fire per series, only after retries are exhausted.
 - **A series that never runs.** A collection that does not start pushes nothing, so no gauge of its own can
-  tell of it. The DAG `ofl_expected_series` therefore runs `ofl expected-series` once a day, outside the ingest
-  pool. It replaces the list `ofl_series_expected`, with one line per active series, in the Pushgateway group
+  tell of it. The DAG `ofl_expected_series` therefore runs `ofl expected-series` once a day, at 22:20 in
+  São Paulo, outside the ingest pool. It replaces the list `ofl_series_expected`, with one line per active
+  series, in the Pushgateway group
   `job="ofl_registry"`. A paused or planned series is not in it. A failed push, or a registry without active
   series, fails the task and leaves the last list in place. Every run that ends without failing pushes
   `ofl_ingest_finished_timestamp_seconds`, even when it brought no data, and a failed run pushes its failure. So

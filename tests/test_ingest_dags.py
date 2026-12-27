@@ -114,5 +114,5 @@ def test_the_list_of_expected_series_waits_for_no_collection(ofl_dags):
     dag = ofl_dags.expected_series_dag
     (task,) = dag.tasks.values()
     assert task.arguments == ["expected-series"]
-    assert (dag.schedule, task.waits_for) == ("@daily", set())
+    assert (dag.schedule, task.waits_for) == ("20 22 * * *", set())
     assert task.pool == "default_pool"
