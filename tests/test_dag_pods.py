@@ -58,3 +58,10 @@ def test_every_task_clears_its_failure_alert_on_success(ofl_dags):
     for dag in dags:
         for task in dag.tasks:
             assert task.on_success_callback, task.task_id
+
+
+def test_the_list_of_expected_series_leaves_the_quota_to_the_collections(ofl_dags):
+    task = ofl_dags.expected_series_dag.get_task("push_expected_series")
+
+    # The namespace keeps 256 MiB free next to four collections, the news and the letters.
+    assert task.container_resources.limits == {"cpu": "100m", "memory": "256Mi"}

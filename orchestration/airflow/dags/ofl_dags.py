@@ -168,6 +168,13 @@ _SPARK_RESOURCES = k8s.V1ResourceRequirements(
     requests={"cpu": "250m", "memory": "256Mi"},
     limits={"cpu": "2000m", "memory": "6Gi"},
 )
+# The list of expected series is read from the registry and sent, which takes about 40 MiB.
+# It starts together with the collections and outside their pool. The namespace's quota counts limits, and
+# four collections nearly fill it, so a collection-sized limit here would make the cluster refuse a pod.
+_EXPECTED_SERIES_RESOURCES = k8s.V1ResourceRequirements(
+    requests={"cpu": "50m", "memory": "64Mi"},
+    limits={"cpu": "100m", "memory": "256Mi"},
+)
 
 # No task may run forever: a series stuck on a dead endpoint once held its source DAG (and so
 # silver) for 47 minutes with nothing to stop it. Ingest and gold get one limit, Spark another.
@@ -354,8 +361,8 @@ with DAG(
     tags=["ofl", "alerts"],
 ) as expected_series_dag:
     # Airflow's own pool, which always exists: a stuck ingest queue is what the list helps to detect, so the
-    # list must not wait in it. The pod only reads the registry, so it needs no memory guard.
-    _pod("push_expected_series", ["expected-series"], pool="default_pool")
+    # list must not wait in it.
+    _pod("push_expected_series", ["expected-series"], pool="default_pool", resources=_EXPECTED_SERIES_RESOURCES)
 
 # --- manual full-rebuild button (idempotent) ----------------------------------
 with DAG(
