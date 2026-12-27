@@ -168,6 +168,13 @@ _SPARK_RESOURCES = k8s.V1ResourceRequirements(
     requests={"cpu": "250m", "memory": "256Mi"},
     limits={"cpu": "2000m", "memory": "6Gi"},
 )
+# The list of expected series is read from the registry and sent, which takes about 40 MiB.
+# It runs outside the pool of the collections, so it may meet them after a delay or a run by hand. The
+# namespace's quota counts limits, and four collections nearly fill it, so this limit has to stay small.
+_EXPECTED_SERIES_RESOURCES = k8s.V1ResourceRequirements(
+    requests={"cpu": "50m", "memory": "64Mi"},
+    limits={"cpu": "100m", "memory": "256Mi"},
+)
 
 # No task may run forever: a series stuck on a dead endpoint once held its source DAG (and so
 # silver) for 47 minutes with nothing to stop it. Ingest and gold get one limit, Spark another.
@@ -346,7 +353,10 @@ with DAG(
 # --- the list behind the alert for a series that never runs -------------------
 with DAG(
     dag_id="ofl_expected_series",
-    schedule="@daily",
+    # In the evening, away from the collections of midnight. A series retired before this hour leaves the list
+    # before the alert for a silent series, which waits 26 hours from its last collection. After a release later
+    # in the evening that retires a series, run this DAG by hand.
+    schedule="20 22 * * *",
     start_date=pendulum.datetime(2026, 1, 1, tz="America/Sao_Paulo"),
     catchup=False,
     default_args=_DEFAULTS,
@@ -354,8 +364,8 @@ with DAG(
     tags=["ofl", "alerts"],
 ) as expected_series_dag:
     # Airflow's own pool, which always exists: a stuck ingest queue is what the list helps to detect, so the
-    # list must not wait in it. The pod only reads the registry, so it needs no memory guard.
-    _pod("push_expected_series", ["expected-series"], pool="default_pool")
+    # list must not wait in it.
+    _pod("push_expected_series", ["expected-series"], pool="default_pool", resources=_EXPECTED_SERIES_RESOURCES)
 
 # --- manual full-rebuild button (idempotent) ----------------------------------
 with DAG(

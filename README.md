@@ -947,8 +947,9 @@ The parts that make this behave like a system rather than a set of scripts:
   `{series, source, domain, cadence}` — the same series key joins Prometheus, OpenMetadata and the
   OpenLineage job name. Alerts fire per series, only after retries are exhausted.
 - **A series that never runs.** A collection that does not start pushes nothing, so no gauge of its own can
-  tell of it. The DAG `ofl_expected_series` therefore runs `ofl expected-series` once a day, outside the ingest
-  pool. It replaces the list `ofl_series_expected`, with one line per active series, in the Pushgateway group
+  tell of it. The DAG `ofl_expected_series` therefore runs `ofl expected-series` once a day, at 22:20 in
+  São Paulo, outside the ingest pool. It replaces the list `ofl_series_expected`, with one line per active
+  series, in the Pushgateway group
   `job="ofl_registry"`. A paused or planned series is not in it. A failed push, or a registry without active
   series, fails the task and leaves the last list in place. Every run that ends without failing pushes
   `ofl_ingest_finished_timestamp_seconds`, even when it brought no data, and a failed run pushes its failure. So
@@ -962,6 +963,9 @@ The parts that make this behave like a system rather than a set of scripts:
   Both are silent while the list itself is missing; `absent(ofl_series_expected)` tells of that. A B3 series held
   back because an earlier one failed did not run, so it counts as silent too. A run that ends
   without data is not a silent series here: the freshness limit and the missing trading days cover it.
+
+  After a release later than 22:20 that retires a series, run `ofl_expected_series` by hand, with no collection
+  running. Otherwise the series stays on the list until the next evening, and the first rule raises a false alert.
 - **Resilient extractors.** The BACEN SGS lane walks the API's forced 10-year windows and dedups the
   overlap; the B3 portal lane retries its two-step token handshake, logs why a day brought no data
   (`no_file`, `empty_answer`, `unreadable_file`, `no_answer`) and goes on with the others. A refusal by B3
