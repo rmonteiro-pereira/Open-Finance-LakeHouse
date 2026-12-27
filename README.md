@@ -963,6 +963,9 @@ The parts that make this behave like a system rather than a set of scripts:
   Both are silent while the list itself is missing; `absent(ofl_series_expected)` tells of that. A B3 series held
   back because an earlier one failed did not run, so it counts as silent too. A run that ends
   without data is not a silent series here: the freshness limit and the missing trading days cover it.
+
+  After a release later than 22:20 that retires a series, run `ofl_expected_series` by hand, with no collection
+  running. Otherwise the series stays on the list until the next evening, and the first rule raises a false alert.
 - **Resilient extractors.** The BACEN SGS lane walks the API's forced 10-year windows and dedups the
   overlap; the B3 portal lane retries its two-step token handshake, logs why a day brought no data
   (`no_file`, `empty_answer`, `unreadable_file`, `no_answer`) and goes on with the others. A refusal by B3

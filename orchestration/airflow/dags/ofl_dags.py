@@ -353,8 +353,9 @@ with DAG(
 # --- the list behind the alert for a series that never runs -------------------
 with DAG(
     dag_id="ofl_expected_series",
-    # In the evening, away from the collections of midnight. A series retired during the day leaves the list
-    # before the alert for a silent series, which waits 26 hours from its last collection.
+    # In the evening, away from the collections of midnight. A series retired before this hour leaves the list
+    # before the alert for a silent series, which waits 26 hours from its last collection. After a release later
+    # in the evening that retires a series, run this DAG by hand.
     schedule="20 22 * * *",
     start_date=pendulum.datetime(2026, 1, 1, tz="America/Sao_Paulo"),
     catchup=False,
