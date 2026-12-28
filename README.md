@@ -137,7 +137,8 @@ Design decisions worth calling out:
 | Platform | **Talos Linux Kubernetes**, **Flux CD**, **Sealed Secrets**, **GHCR** | GitOps-managed self-hosted cluster; see [`GUIA_ACESSO_FERRAMENTAS.md`](GUIA_ACESSO_FERRAMENTAS.md) |
 
 Heavy deps are **extras**, so the core install stays light:
-`.[spark]`, `.[streaming]`, `.[airflow]`, `.[yahoo]`, `.[lineage]`, `.[dev]`, `.[cruzeiro]`.
+`.[spark]`, `.[streaming]`, `.[yahoo]`, `.[lineage]`, `.[dev]`, `.[cruzeiro]`.
+Airflow is not one of them: the DAGs run on the official Airflow image.
 
 ---
 
