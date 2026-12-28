@@ -1549,10 +1549,10 @@ MUTATIONS.extend(
             "tests/cruzeiro/test_account_erasure.py::test_cleanup_audits_each_request_and_rolls_back",
         ),
         (
-            "commit timing dependency bound",
-            "pyproject.toml",
-            "fastapi>=0.115,<0.118",
-            "fastapi>=0.115,<1",
+            "account commit before the answer",
+            "ofl/cruzeiro/account_api.py",
+            'Depends(account_session, scope="function")',
+            "Depends(account_session)",
             "tests/cruzeiro/test_account_boundaries.py::test_failed_commit_is_never_answered_as_success",
         ),
     ]
