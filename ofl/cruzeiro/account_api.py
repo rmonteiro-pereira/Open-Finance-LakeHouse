@@ -23,7 +23,8 @@ from .queries import acquire_version, require_followable_series
 from .snapshot_contract import Identifier
 
 router = APIRouter(prefix="/account-api", include_in_schema=False)
-Session = Annotated[AccountSession, Depends(account_session)]
+# The function scope commits before the response is sent, so nobody is told of a change that was not stored.
+Session = Annotated[AccountSession, Depends(account_session, scope="function")]
 
 
 class KeyBody(keys.KeyRequest):
