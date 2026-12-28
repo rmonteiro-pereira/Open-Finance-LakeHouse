@@ -45,7 +45,8 @@ network isolation is part of that authentication boundary.
 ## Archive fidelity before inferred financial meaning
 
 All supplied item types are cataloged. OCR can be searched without numeric
-approval. Candidates retain source regions/cell boxes; approval requires resolved
+approval. Scanned images are read as PNG, JPEG or TIFF, judged by content; any
+other format leaves the asset failed. Candidates retain source regions/cell boxes; approval requires resolved
 dates, units, market and column mapping. Approved observations are a separate fact,
 not replacements for COTAHIST. Audio/video transcription and unattended source-site
 acquisition remain outside this delivery.

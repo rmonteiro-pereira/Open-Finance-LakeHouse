@@ -11,9 +11,22 @@ from .db import digest, lock_item
 
 VERSION = "pages-v1"
 
+# Pillow recognises a file by its content, not its name, so a renamed file could reach any decoder.
+SCAN_FORMATS = ("PNG", "JPEG", "TIFF")
+
 
 def _run(argv, *, timeout=180):
     return subprocess.run(argv, check=True, capture_output=True, timeout=timeout).stdout
+
+
+def scan_preview(scan: Path, preview: Path):
+    """Save an upright PNG of a scanned page, refusing files outside SCAN_FORMATS."""
+    from PIL import Image, ImageOps
+
+    with Image.open(scan, formats=SCAN_FORMATS) as img:
+        img = ImageOps.exif_transpose(img)
+        img.thumbnail((2200, 2200))
+        img.convert("RGB").save(preview)
 
 
 def ocr_image(image: Path, psm=3):
@@ -165,12 +178,7 @@ def _page(db, store, asset, number, path, page, heartbeat):
             ]
         )
     else:
-        from PIL import Image, ImageOps
-
-        with Image.open(path) as img:
-            img = ImageOps.exif_transpose(img)
-            img.thumbnail((2200, 2200))
-            img.convert("RGB").save(image)
+        scan_preview(path, image)
     method = "text"
     candidates = []
     if len(text.strip()) < 40:
