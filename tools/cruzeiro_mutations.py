@@ -614,7 +614,8 @@ MUTATIONS.extend(
             "HTTP routed path for limits",
             "ofl/cruzeiro/auth.py",
             'request.scope["path"]',
-            "request.url.path",
+            # Starlette 1 no longer lets the Host header into url.path, so this reads the path as the old one did.
+            '"/" + (request.headers["host"] + request.scope["path"]).partition("/")[2].partition("?")[0]',
             HTTP_FAILURE_TESTS + "test_host_header_cannot_hide_a_file_request_from_its_limit",
         ),
         (
@@ -1549,10 +1550,10 @@ MUTATIONS.extend(
             "tests/cruzeiro/test_account_erasure.py::test_cleanup_audits_each_request_and_rolls_back",
         ),
         (
-            "commit timing dependency bound",
-            "pyproject.toml",
-            "fastapi>=0.115,<0.118",
-            "fastapi>=0.115,<1",
+            "account commit before the answer",
+            "ofl/cruzeiro/account_api.py",
+            'Depends(account_session, scope="function")',
+            "Depends(account_session)",
             "tests/cruzeiro/test_account_boundaries.py::test_failed_commit_is_never_answered_as_success",
         ),
     ]

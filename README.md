@@ -346,8 +346,8 @@ atomic rate counters, a verified snapshot reader and the public HTTP API and MCP
 verification and transactional admission are domain functions, exposed separately through
 `/account-api`. It does not use research credentials or data.
 
-Install with `uv sync --locked --extra dev --extra cruzeiro`. Cruzeiro requires FastAPI below
-0.118 so account transactions commit before their HTTP response is sent. The `dev` extra includes
+Install with `uv sync --locked --extra dev --extra cruzeiro`. Account transactions commit
+before their HTTP response is sent: the session dependency has FastAPI's `function` scope. The `dev` extra includes
 HTTPX for the HTTP integration tests. Configure:
 
 | Variable | Purpose |
