@@ -614,7 +614,8 @@ MUTATIONS.extend(
             "HTTP routed path for limits",
             "ofl/cruzeiro/auth.py",
             'request.scope["path"]',
-            "request.url.path",
+            # Starlette 1 no longer lets the Host header into url.path, so this reads the path as the old one did.
+            '"/" + (request.headers["host"] + request.scope["path"]).partition("/")[2].partition("?")[0]',
             HTTP_FAILURE_TESTS + "test_host_header_cannot_hide_a_file_request_from_its_limit",
         ),
         (
