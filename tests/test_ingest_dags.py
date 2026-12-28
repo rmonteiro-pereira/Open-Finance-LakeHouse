@@ -12,6 +12,8 @@ from ofl.registry import load_registry
 
 DAGS_DIR = Path(__file__).resolve().parents[1] / "orchestration" / "airflow" / "dags"
 DEFAULT_RETRIES = 2
+# The files that import Airflow.
+_DAG_MODULES = ("ofl_dags", "_quota_wait")
 
 
 class _Dag:
@@ -61,6 +63,7 @@ def ofl_dags(monkeypatch):
         "airflow.providers.cncf.kubernetes.operators.pod": {"KubernetesPodOperator": _Task},
         "airflow.providers.standard.operators.empty": {"EmptyOperator": _Task},
         "kubernetes.client": {"models": MagicMock()},
+        "kubernetes.client.exceptions": {"ApiException": Exception},
         "pendulum": {"duration": MagicMock(), "datetime": MagicMock()},
     }
     for name, attributes in stand_ins.items():
@@ -68,10 +71,12 @@ def ofl_dags(monkeypatch):
         vars(module).update(attributes)
         monkeypatch.setitem(sys.modules, name, module)
     monkeypatch.syspath_prepend(str(DAGS_DIR))
-    monkeypatch.delitem(sys.modules, "ofl_dags", raising=False)
+    for name in _DAG_MODULES:
+        monkeypatch.delitem(sys.modules, name, raising=False)
     yield importlib.import_module("ofl_dags")
-    # Another test may import the same file with the real Airflow.
-    sys.modules.pop("ofl_dags", None)
+    # Another test may import the same files with the real Airflow.
+    for name in _DAG_MODULES:
+        sys.modules.pop(name, None)
 
 
 def _series_tasks(ofl_dags, handler):
@@ -104,6 +109,13 @@ def test_the_series_of_the_other_sources_stay_apart_and_keep_their_retries(ofl_d
     for handler in others:
         for task in _series_tasks(ofl_dags, handler):
             assert (task.retries, task.waits_for) == (DEFAULT_RETRIES, set()), task.task_id
+
+
+def test_only_b3s_sites_get_a_second_try_for_a_pod_without_room(ofl_dags):
+    for handler in {series.handler for series in load_registry().active()}:
+        expected = "QuotaWaitPodOperator" if handler in {"b3_arquivos", "b3_cotahist"} else "_Task"
+        for task in _series_tasks(ofl_dags, handler):
+            assert type(task).__name__ == expected, task.task_id
 
 
 def test_the_full_rebuild_is_not_retried(ofl_dags):
