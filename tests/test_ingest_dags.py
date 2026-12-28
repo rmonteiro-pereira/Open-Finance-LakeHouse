@@ -1,6 +1,7 @@
 """The shape of the DAGs, read with stand-ins for Airflow so that it is checked without installing it."""
 
 import importlib
+import re
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -10,7 +11,8 @@ import pytest
 
 from ofl.registry import load_registry
 
-DAGS_DIR = Path(__file__).resolve().parents[1] / "orchestration" / "airflow" / "dags"
+REPO = Path(__file__).resolve().parents[1]
+DAGS_DIR = REPO / "orchestration" / "airflow" / "dags"
 DEFAULT_RETRIES = 2
 
 
@@ -116,3 +118,28 @@ def test_the_list_of_expected_series_waits_for_no_collection(ofl_dags):
     assert task.arguments == ["expected-series"]
     assert (dag.schedule, task.waits_for) == ("20 22 * * *", set())
     assert task.pool == "default_pool"
+
+
+def test_the_readme_gives_the_counts_of_the_registry(ofl_dags):
+    readme = " ".join((REPO / "README.md").read_text(encoding="utf-8").split())
+    registry = load_registry()
+    registered, active = len(registry.series), len(registry.active())
+    handlers = len(registry.handlers())
+    collecting = len({series.handler for series in registry.active()})
+    dags = len({id(dag) for dag in vars(ofl_dags).values() if isinstance(dag, _Dag)})
+
+    # Each pattern is one place of the README. A place that is gone fails too, so that this test is not left behind.
+    counts_in_readme = {
+        r"data — (\d+) registered series across (\d+) source handlers": (registered, handlers),
+        r"not one mega-DAG, not (\d+) DAGs to babysit": (active,),
+        r"\*\*(\d+) DAGs / (\d+) bronze assets\*\*": (dags, active),
+        r"ofl_ingest_<handler> \(x(\d+) ": (collecting,),
+        r"bronze/<series>\) \(x(\d+)\)": (active,),
+        r"ingest/<handler>\) \(x(\d+)\)": (collecting,),
+        r"\*\*(\d+) registered series across (\d+) source handlers\*\* \((\d+) active": (registered, handlers, active),
+    }
+    for pattern, expected in counts_in_readme.items():
+        found = re.findall(pattern, readme)
+        assert len(found) == 1, pattern
+        numbers = found[0] if isinstance(found[0], tuple) else (found[0],)
+        assert tuple(int(number) for number in numbers) == expected, pattern

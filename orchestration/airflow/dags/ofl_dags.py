@@ -1,13 +1,13 @@
 """Airflow 3 DAGs for the Open-Finance LakeHouse — generated from the registry.
 
 Topology (data-aware, isolated per series, shared layers). The shape is derived
-from ``sources/registry.yml`` at parse time, so the counts below are whatever the
-registry currently yields — today 12 handlers / 55 registered series:
+from ``sources/registry.yml`` at parse time. The README gives today's counts, and a
+test compares them with the registry:
 
-    ofl_ingest_<source>  (x12, one per HANDLER with >=1 active series)
-        ├─ one static task per series  --emit--> Asset(bronze/<series>)   (55 assets)
+    ofl_ingest_<source>  (one per HANDLER with >=1 active series)
+        ├─ one static task per series  --emit--> Asset(bronze/<series>)
         └─ ingest_done (runs when every series task has ended, pass or fail)
-                                       --emit--> Asset(ingest/<source>)   (12 assets)
+                                       --emit--> Asset(ingest/<source>)
                                                       |
     ofl_silver  (schedule = ALL ingest/<source> assets)
                                        --emit--> Asset(silver/fact_observation)
@@ -37,7 +37,7 @@ Granularity (committee decision, see ofl-pipeline-observability memory):
     hand, trigger ``ofl_silver`` by hand too.
 
 Node memory is governed by Airflow POOLS, not granularity: all ingest pods share
-``ofl_ingest`` (2 slots) and Spark runs alone in ``ofl_spark`` (1 slot). These
+``ofl_ingest`` (4 slots) and Spark runs alone in ``ofl_spark`` (1 slot). These
 pools must exist in Airflow (created via Helm values / `airflow pools set`).
 """
 
@@ -80,7 +80,7 @@ PULL_SECRET = os.getenv("OFL_PULL_SECRET", "ghcr-pull")
 ANBIMA_SECRET = os.getenv("OFL_ANBIMA_SECRET", "anbima-creds")
 
 # Concurrency pools — the load-bearing memory guardrail on the single node.
-INGEST_POOL = os.getenv("OFL_INGEST_POOL", "ofl_ingest")  # slots=2
+INGEST_POOL = os.getenv("OFL_INGEST_POOL", "ofl_ingest")  # slots=4
 SPARK_POOL = os.getenv("OFL_SPARK_POOL", "ofl_spark")  # slots=1, Spark never co-runs with ingest
 
 # "cycle": silver runs once, after every source DAG has finished. "any": silver runs
