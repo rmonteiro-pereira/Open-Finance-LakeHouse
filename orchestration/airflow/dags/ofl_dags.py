@@ -27,6 +27,8 @@ Granularity (committee decision, see ofl-pipeline-observability memory):
     B3's two sites are the exception, the portal (b3_arquivos) and the yearly files
     (b3_cotahist): the tasks of each run in registry order, without retries, and
     stop at the first failure, so that a site is not asked again after refusing us.
+    A pod that the namespace's quota refused never asked the site: it gets one more
+    try, ten minutes later (``_quota_wait.py``).
   * silver/gold stay shared singletons, scheduled by Asset events with
     max_active_runs=1 + idempotent MERGE, so partial/bursty bronze is safe.
   * silver runs ONCE per ingest wave: it waits for every source DAG to finish
@@ -62,6 +64,7 @@ except ImportError:  # pragma: no cover - fallback for shims without AssetAny
 from ofl.registry import load_registry
 
 from _alerts import ofl_clear_failure_alert, ofl_failure_alert
+from _quota_wait import QuotaWaitPodOperator
 
 # --- cluster wiring (override via Airflow env) --------------------------------
 # Two lane-specific images (see docker/): the slim image runs Polars ingest +
@@ -189,6 +192,7 @@ _DEFAULTS = {
 
 # Sources that must not be asked again on the day they refuse us. Their tasks run one after the other, so a failure
 # holds back the rest, and Airflow does not retry them: their collectors already try passing errors again.
+# A pod that the quota refused never asked the source, so QuotaWaitPodOperator tries that one once more.
 _STOP_AT_THE_FIRST_FAILURE = {"b3_arquivos", "b3_cotahist"}
 
 
@@ -215,9 +219,10 @@ def _pod(
     resources: "k8s.V1ResourceRequirements" = _RESOURCES,
     env_from: list | None = None,
     env_vars: list | None = None,
+    operator: type[KubernetesPodOperator] = KubernetesPodOperator,
     **kwargs,
 ) -> KubernetesPodOperator:
-    return KubernetesPodOperator(
+    return operator(
         task_id=task_id,
         name=task_id.replace("_", "-"),
         namespace=NAMESPACE,
@@ -276,8 +281,15 @@ for handler in registry.handlers():
         # The exception is a source in _STOP_AT_THE_FIRST_FAILURE.
         stops_at_the_first_failure = handler in _STOP_AT_THE_FIRST_FAILURE
         retries = 0 if stops_at_the_first_failure else _DEFAULTS["retries"]
+        operator = QuotaWaitPodOperator if stops_at_the_first_failure else KubernetesPodOperator
         tasks = [
-            _pod(f"ingest_{s.key}", ["ingest", "--series", s.key], outlets=[asset_bronze(s.key)], retries=retries)
+            _pod(
+                f"ingest_{s.key}",
+                ["ingest", "--series", s.key],
+                operator=operator,
+                outlets=[asset_bronze(s.key)],
+                retries=retries,
+            )
             for s in series
         ]
         if stops_at_the_first_failure:

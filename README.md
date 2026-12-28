@@ -108,6 +108,8 @@ Design decisions worth calling out:
   the exception, the portal (`b3_arquivos`) and the yearly price files (`b3_cotahist`): the tasks of each run
   one after the other, without Airflow retries, and stop at the first failure, so that a site is not asked
   again on the day it refuses us. A refusal by one site does not stop the other.
+  One failure gets a second try, ten minutes later: a pod that the namespace's quota refused, because it was
+  never created and so never asked the site.
 - **DAG per *handler*, not per domain.** The blast radius of an API outage, an expired token or a
   rate-limit is the *source*, so that is the DAG boundary.
 - **Silver/gold stay singletons** with `max_active_runs=1` and idempotent `MERGE`, so a bursty
@@ -866,7 +868,7 @@ ofl/                          # the package
   streaming/                  # Spark Structured Streaming lane: producer, bronze, event-time silver, NRT mart
   quality/                    # Pandera contracts
 sources/registry.yml          # single source of truth — drives ingestion, DAGs, dims, catalog
-orchestration/airflow/dags/   # Asset DAGs generated from the registry + failure-alert callback
+orchestration/airflow/dags/   # Asset DAGs generated from the registry + failure-alert callback + wait for quota room
 docker/                       # :slim and :spark offline images (see docker/README.md)
 docs/                         # architecture/redesign.md · STREAMING.md · DASHBOARD_HANDOFF.md · GOLD_EXPORT.md
 tools/                        # gold export + the streaming idempotence harness
