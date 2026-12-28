@@ -56,9 +56,8 @@ research = [
     "fastapi>=0.115,<1",
     "httpx>=0.27,<1",
     "pdfplumber>=0.11,<1",
-    "pillow>=11,<13",
+    "pillow>=13,<14",
     "psycopg[binary]>=3.2,<4",
-    "pypdf>=5,<7",
     "uvicorn>=0.30,<1",
 ]
 research-ocr = [
