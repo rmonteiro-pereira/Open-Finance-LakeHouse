@@ -6,7 +6,7 @@ table review, private dashboard and hybrid-search pilot: [research guide](docs/R
 [![tests](https://github.com/rmonteiro-pereira/Open-Finance-LakeHouse/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rmonteiro-pereira/Open-Finance-LakeHouse/actions/workflows/tests.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**A production-shaped medallion lakehouse for Brazilian macro & financial data — 54 registered
+**A production-shaped medallion lakehouse for Brazilian macro & financial data — 55 registered
 series across 12 source handlers (BACEN, IPEA, IBGE, Tesouro Nacional, ANBIMA, B3, Yahoo Finance),
 landed as Delta on MinIO, conformed by Spark into a star schema, and served as DuckDB marts.
 Metadata-driven end to end, orchestrated by Airflow 3 Assets, running on a self-hosted Kubernetes
@@ -81,14 +81,14 @@ s3://lakehouse/
 
 ### Orchestration topology
 
-Airflow 3 **data-aware Asset scheduling** — not one mega-DAG, not 54 DAGs to babysit. The whole
-topology is generated from the registry at parse time, so it is **16 DAGs / 54 bronze assets**
+Airflow 3 **data-aware Asset scheduling** — not one mega-DAG, not 50 DAGs to babysit. The whole
+topology is generated from the registry at parse time, so it is **15 DAGs / 50 bronze assets**
 today and re-derives itself the moment a series is added:
 
 ```
-ofl_ingest_<handler>   (x12 — one DAG per source handler, the unit that actually fails together)
-   ├── one static task per series ──emit──▶ Asset(lakehouse://bronze/<series>)   (x54)
-   └── ingest_done (all series ended) ──emit──▶ Asset(lakehouse://ingest/<handler>) (x12)
+ofl_ingest_<handler>   (x11 — one DAG per source handler with an active series, the unit that actually fails together)
+   ├── one static task per series ──emit──▶ Asset(lakehouse://bronze/<series>)   (x50)
+   └── ingest_done (all series ended) ──emit──▶ Asset(lakehouse://ingest/<handler>) (x11)
                                                     │  all sources finished
                                                     ▼
                           ofl_silver  (Spark MERGE) ──emit──▶ Asset(silver/fact_observation)
@@ -113,7 +113,7 @@ Design decisions worth calling out:
 - **Silver/gold stay singletons** with `max_active_runs=1` and idempotent `MERGE`, so a bursty
   stream of bronze asset events coalesces into one safe run.
 - **Memory is governed by Airflow pools**, not by DAG granularity: all ingest pods share
-  `ofl_ingest` (2 slots); Spark runs alone in `ofl_spark` (1 slot) on the single node.
+  `ofl_ingest` (4 slots); Spark runs alone in `ofl_spark` (1 slot) on the single node.
 - Every lane runs as a `KubernetesPodOperator` pod on one of two purpose-built offline images —
   `:slim` (Polars ingest + DuckDB gold, no JVM) and `:spark` (silver conform/MERGE).
 
@@ -286,6 +286,7 @@ Configuration is environment-driven — no secrets in code:
 | `OFL_PUBLISH_FIRST_RUN` | Optional first visible run id (inclusive, lexicographic order). Older runs are omitted from `index.json` and protected from retention deletion; their files stay in storage. Publishing a run id older than this is refused. Unset preserves normal retention. |
 | `OFL_REGISTRY` | Registry path override (defaults to `sources/registry.yml`) |
 | `OFL_SPARK_DRIVER_MEMORY` / `OFL_SPARK_JARS_PACKAGED` | Silver-lane Spark tuning |
+| `OFL_INGEST_POOL` / `OFL_SPARK_POOL` | Read by the DAGs: names of the Airflow pools for the collections and gold (default `ofl_ingest`) and for Spark (default `ofl_spark`). The deployment creates both and sets their slots, 4 and 1 |
 | `OPENLINEAGE_URL` / `OFL_PUSHGATEWAY_URL` | Lineage & metrics backends (optional; unset = no-op) |
 | `OFL_B3_WINDOW` | `YYYY-MM-DD..YYYY-MM-DD` backfill window for the B3 portal lane, which also raises its request limit to the back-fill one; fact tables replace only returned dates (also for registry `start`/`end`), preserving all others. Instruments remain a latest-day whole-table snapshot; daily fact runs append. |
 
