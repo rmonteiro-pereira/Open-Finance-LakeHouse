@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import time
 
+from airflow.exceptions import AirflowException
 from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
 from kubernetes.client.exceptions import ApiException
 
@@ -37,4 +38,7 @@ class QuotaWaitPodOperator(KubernetesPodOperator):
                 WAIT_SECONDS,
             )
         time.sleep(WAIT_SECONDS)
+        # Airflow's stop signal does not end the sleep. Without this, a stopped task would still ask the source.
+        if self._killed:
+            raise AirflowException("The task was stopped while it waited for room in the quota.")
         return super().get_or_create_pod(pod_request_obj, context)

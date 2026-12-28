@@ -23,15 +23,20 @@ pytest.importorskip("airflow.providers.cncf.kubernetes")
 from airflow.exceptions import AirflowException
 from kubernetes.client import ApiClient, Configuration, CoreV1Api
 from kubernetes.client.exceptions import ApiException
+from urllib3.exceptions import HTTPError
 
 DAGS_DIR = Path(__file__).resolve().parents[1] / "orchestration" / "airflow" / "dags"
 PODS = "/api/v1/namespaces/ofl/pods"
+LOST = "lost"
 QUOTA = 'pods "x" is forbidden: exceeded quota: capacity, requested: limits.memory=5Gi, used: limits.memory=21760Mi, limited: limits.memory=22016Mi'
 NO_RIGHT = 'pods is forbidden: User "x" cannot create resource "pods" in API group "" in the namespace "ofl"'
 
 
 class Cluster(ThreadingHTTPServer):
-    """Answers each creation with the next item of `answers`: a refusal, or None to take the pod."""
+    """Answers each creation with the next item of `answers`: a refusal, None to take the pod, or LOST.
+
+    With LOST the pod is created, but the connection ends before the answer.
+    """
 
     def __init__(self, answers, last_phase="Succeeded"):
         super().__init__(("127.0.0.1", 0), _Handler)
@@ -56,6 +61,10 @@ class _Handler(BaseHTTPRequestHandler):
         pod = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         cluster.creations += 1
         refusal = cluster.answers.pop(0)
+        if refusal == LOST:
+            cluster.asked_b3.append(pod["spec"]["containers"][0]["args"])
+            self.close_connection = True
+            return
         if refusal:
             code, message = refusal
             self._answer(
@@ -117,16 +126,19 @@ def collect(dags, monkeypatch):
         addresses.add(address)
         return connect(self, address)
 
-    def run(cluster):
+    def run(cluster, stopped_while_waiting=False):
         waits = []
         threading.Thread(target=cluster.serve_forever, daemon=True).start()
         monkeypatch.setattr(socket.socket, "connect", note_address)
-        monkeypatch.setattr(
-            sys.modules["_quota_wait"].time,
-            "sleep",
-            lambda seconds: waits.append((seconds, len(cluster.asked_b3))),
-        )
         task = dags.ofl_ingest_b3_cotahist.get_task("ingest_b3_cotahist")
+
+        def wait(seconds):
+            waits.append((seconds, len(cluster.asked_b3)))
+            if stopped_while_waiting:
+                task.on_kill()
+
+        # Only this module's clock: the provider and the client keep theirs.
+        monkeypatch.setattr(sys.modules["_quota_wait"], "time", SimpleNamespace(sleep=wait))
         task.__dict__["client"] = CoreV1Api(
             ApiClient(Configuration(host=f"http://127.0.0.1:{cluster.server_port}"))
         )
@@ -168,5 +180,19 @@ def test_any_other_answer_of_the_cluster_ends_the_task(collect, answer):
 def test_a_collection_that_failed_after_it_began_is_not_repeated(collect):
     cluster = Cluster([None], last_phase="Failed")
     with pytest.raises(AirflowException):
+        collect(cluster)
+    assert (cluster.creations, len(cluster.asked_b3)) == (1, 1)
+
+
+def test_a_task_stopped_while_it_waits_does_not_ask_b3(collect):
+    cluster = Cluster([(403, QUOTA), None])
+    with pytest.raises(AirflowException, match="stopped"):
+        collect(cluster, stopped_while_waiting=True)
+    assert (cluster.creations, cluster.asked_b3) == (1, [])
+
+
+def test_a_creation_without_an_answer_is_not_repeated(collect):
+    cluster = Cluster([LOST, None])
+    with pytest.raises(HTTPError):
         collect(cluster)
     assert (cluster.creations, len(cluster.asked_b3)) == (1, 1)

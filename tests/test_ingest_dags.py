@@ -59,6 +59,7 @@ class _Task:
 def ofl_dags(monkeypatch):
     stand_ins = {
         "airflow": {"DAG": _Dag},
+        "airflow.exceptions": {"AirflowException": Exception},
         "airflow.sdk": {"Asset": MagicMock(), "AssetAny": MagicMock()},
         "airflow.providers.cncf.kubernetes.operators.pod": {"KubernetesPodOperator": _Task},
         "airflow.providers.standard.operators.empty": {"EmptyOperator": _Task},
