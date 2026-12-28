@@ -33,6 +33,10 @@ looking at. `.github/workflows/tests.yml` installs base + `dev` only.
 **Keep it that way.** A test that needs a network service, a credential or a running cluster
 belongs behind an extra and a marker, not in the default run.
 
+Hand Arrow data to `write_deltalake`, never a polars frame: convert it with `.to_arrow()` first.
+`tests/conftest.py` fails any test that does otherwise, because polars 1.43.1 stored wrong text on that
+path without an error.
+
 The separate `silver-integrity` CI job runs local Spark/Delta regressions with Java 17,
 Python 3.11 and the locked `spark` extra. It uses temporary local tables, two worker cores
 and a 1 GiB driver heap. To run these checks locally:
