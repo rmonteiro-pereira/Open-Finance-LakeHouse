@@ -77,11 +77,12 @@ Processing refuses new writes that would cross a 25% filesystem free-space
 reserve or `OFL_RESEARCH_MINIMUM_FREE_BYTES`, whichever is larger. This is a
 filesystem guard, not a guarantee about the remote S3 bucket's remaining capacity.
 
-A document that meets the reserve goes back to the queue and is tried again every 15
-minutes, until there is space. Other jobs fail and wait for their schedule or for a
-person. With `OFL_PUSHGATEWAY_URL` set, the worker raises `ofl_ingest_failed` for
-`research_documents`, with the reason `disk_reserve`, and clears it when a document is
-read again.
+A document that meets the reserve goes back to the queue. The worker tries it again after
+at least 15 minutes, until there is space. Other jobs fail and wait for their schedule or
+for a person, and so do documents that already had the state `failed`. With
+`OFL_PUSHGATEWAY_URL` set, the worker checks the reserve after every document and library
+sync: it raises `ofl_ingest_failed` for `research_documents`, with the reason
+`disk_reserve`, while there is no room, and clears it when there is.
 
 ## COTAHIST contract
 

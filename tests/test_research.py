@@ -547,18 +547,33 @@ def test_a_document_waits_for_disk_space_and_is_read_when_it_returns(research, m
     assert alerts.pop()[1].endswith(" 0\n")
 
 
-def test_other_jobs_still_fail_when_the_disk_is_full(research, monkeypatch):
+def test_a_sync_reports_the_full_disk_and_leaves_the_retry_to_its_schedule(research, monkeypatch):
+    from ofl.platform import metrics
     from ofl.research import storage, worker
 
     db, store = research
-    db.enqueue("export", {})
+    alerts = []
+    monkeypatch.setenv("OFL_PUSHGATEWAY_URL", "http://gateway")
+    monkeypatch.setattr(metrics, "_send", lambda base, group, body, method: alerts.append(body))
+    disk = shutil.disk_usage(store.root)
+    monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: disk._replace(free=0))
 
-    def export(*_):
-        raise storage.StorageFull("no space")
-
-    monkeypatch.setattr(worker, "execute", export)
+    monkeypatch.setattr(worker, "execute", lambda _db, store, *_: store.check_space())
+    db.enqueue("library_sync", {})
     assert worker.run_once(db, store) is True
     assert db.rows("SELECT state FROM jobs")[0]["state"] == "failed"
+    assert alerts.pop().endswith(" 1\n")
+
+    # A job that needs no space does not clear the alert while the disk is still full.
+    monkeypatch.setattr(worker, "execute", lambda *_: None)
+    db.enqueue("library_sync", {})
+    assert worker.run_once(db, store) is True
+    assert alerts.pop().endswith(" 1\n")
+
+    monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: disk._replace(free=disk.total))
+    db.enqueue("library_sync", {})
+    assert worker.run_once(db, store) is True
+    assert alerts.pop().endswith(" 0\n")
 
 
 def test_bulletin_csv_is_a_reviewable_asset(research, tmp_path):

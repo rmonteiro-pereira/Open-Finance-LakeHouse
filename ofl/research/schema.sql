@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS imports (
  counts jsonb NOT NULL DEFAULT '{}', error text, created_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE(source,sha256,parser_version)
 );
+-- lease_until: on a running job, when its lease ends; on a queued job, the earliest next try (NULL is now).
 CREATE TABLE IF NOT EXISTS jobs (
  id text PRIMARY KEY, kind text NOT NULL, payload jsonb NOT NULL,
  state text NOT NULL DEFAULT 'queued', progress jsonb NOT NULL DEFAULT '{}', error text,

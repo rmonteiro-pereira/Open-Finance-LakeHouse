@@ -9,6 +9,7 @@ from pathlib import Path
 from .archive import add_candidate, import_csv_table, index_text
 from .db import digest, lock_item
 
+PAGE_SPACE_BYTES = 64 * 1024**2
 VERSION = "pages-v1"
 
 
@@ -144,7 +145,7 @@ def _page(db, store, asset, number, path, page, heartbeat):
     if marker.exists() and json.loads(marker.read_text()).get("revision") == revision:
         heartbeat({"asset_id": asset["id"], "page": number, "resumed": True})
         return
-    store.check_space(64 * 1024**2)
+    store.check_space(PAGE_SPACE_BYTES)
     text = page.extract_text() or "" if page else ""
     words = []
     image = folder / "preview.png"

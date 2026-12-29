@@ -8,12 +8,22 @@ from ofl.platform.metrics import record_ingest_failure_raw, record_task_success
 from .archive import import_archive
 from .db import uid
 from .imports import import_quotes
-from .processing import process_asset
+from .processing import PAGE_SPACE_BYTES, process_asset
 from .storage import StorageFull
 
 # The name that the alert gives to the reading of documents.
 DOCUMENTS_TASK = "research_documents"
 FULL_DISK_WAIT_SECONDS = 15 * 60
+
+
+def report_disk_space(store):
+    """Raise the alert while the disk has no room for one more page, and clear it when it has."""
+    try:
+        store.check_space(PAGE_SPACE_BYTES)
+    except StorageFull:
+        record_ingest_failure_raw(DOCUMENTS_TASK, reason="disk_reserve")
+    else:
+        record_task_success(DOCUMENTS_TASK)
 
 
 def build_observations(db, store):
@@ -188,16 +198,12 @@ def _run_claimed(db, store, kinds=None, *, guard=None):
         result = execute(db, store, job, heartbeat)
         heartbeat({"result": result})
         db.finish(job["id"], owner)
-        if job["kind"] == "process_asset":
-            record_task_success(DOCUMENTS_TASK)
     except Exception as exc:
         message = f"{type(exc).__name__}: {exc}"[:2000]
-        if isinstance(exc, StorageFull):
-            record_ingest_failure_raw(DOCUMENTS_TASK, reason="disk_reserve")
-            # Nothing else would try this document again. A schedule or a person asks again for the other kinds.
-            if job["kind"] == "process_asset":
-                db.postpone(job["id"], owner, message, FULL_DISK_WAIT_SECONDS)
-                return True
+        # Nothing else would try this document again. A schedule or a person asks again for the other kinds.
+        if isinstance(exc, StorageFull) and job["kind"] == "process_asset":
+            db.postpone(job["id"], owner, message, FULL_DISK_WAIT_SECONDS)
+            return True
         db.finish(job["id"], owner, message)
         with db.connect() as con:
             if job["kind"] == "import":
@@ -213,6 +219,9 @@ def _run_claimed(db, store, kinds=None, *, guard=None):
     finally:
         stop.set()
         thread.join(timeout=5)
+        # The library sync runs on a schedule, so the alert is kept up to date even with no document waiting.
+        if job["kind"] in {"library_sync", "process_asset"}:
+            report_disk_space(store)
     return True
 
 
