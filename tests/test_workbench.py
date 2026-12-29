@@ -178,7 +178,8 @@ def test_bad_news_has_no_partial_batch_publication(research):
     db, store = research
     key = "news/items/official-source/2026-01-06/batch.jsonl"
     payload = "\n".join(json.dumps(row) for row in [news(), news(source="different-source")])
-    with pytest.raises(ValueError, match="failed inputs"):
+    reason = f"1 failed inputs.* {key}: news source does not match its collector object"
+    with pytest.raises(ValueError, match=reason):
         sync_library(db, store, "news", source=LibraryFixture({key: payload.encode()}))
     assert not db.rows("SELECT id FROM items")
     assert not db.rows("SELECT * FROM library_entries")

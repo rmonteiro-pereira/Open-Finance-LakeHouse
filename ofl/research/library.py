@@ -33,6 +33,8 @@ from .db import digest, lock_item
 COLLECTION = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 SHA = re.compile(r"^[a-f0-9]{64}$")
 TIERS = {"official", "feed_fulltext", "headline_only"}
+# The error of a job is cut at 2,000 characters.
+REFUSALS_NAMED = 10
 
 
 class LibrarySource:
@@ -464,6 +466,7 @@ def sync_library(
     else:
         candidates = _letter_candidates(db, source, collection, latest_year=date.today().year)
     policies = getattr(source, "news_tiers", {}) if kind == "news" else {}
+    refused = []
     for candidate in candidates:
         key, signature = candidate["key"], candidate["signature"]
         if kind == "news":
@@ -529,11 +532,13 @@ def sync_library(
                 count = 1
             result["processed"] += 1
             result["items"] += count
-        except (ValueError, OSError, LookupError):
+        except (ValueError, OSError, LookupError) as refusal:
             result["errors"] += 1
+            refused.append(f"{key}: {refusal}")
         heartbeat(result.copy())
     if result["errors"]:
         raise ValueError(
-            f"library sync has {result['errors']} failed inputs; committed entries are resumable"
+            f"library sync has {result['errors']} failed inputs; committed entries are resumable. "
+            + "; ".join(refused[:REFUSALS_NAMED])
         )
     return result
