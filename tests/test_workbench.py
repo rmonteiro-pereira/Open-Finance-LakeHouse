@@ -16,6 +16,7 @@ from ofl.research.db import digest
 from ofl.research.library import _letter_candidates, date_interval, inputs_aside, sync_library
 from ofl.research.macro import catalog, export_series, series_query, sync_macro
 from ofl.research.search import search
+from ofl.research.storage import StorageFull
 from tests.test_research import research  # noqa: F401
 
 
@@ -218,14 +219,53 @@ def test_an_error_of_the_storage_does_not_count_as_a_refusal(research):
             sync_library(db, store, "news", source=source)
 
 
-def test_a_paragraph_mark_inside_the_text_does_not_cut_the_record(research):
+HIDDEN_LINE_ENDS = ["\u2028", "\u2029", "\x85"]
+
+
+@pytest.mark.parametrize("mark", HIDDEN_LINE_ENDS)
+def test_a_hidden_line_end_does_not_cut_a_news_record(research, mark):
     db, store = research
     key = "news/items/official-source/2026-01-06/batch.jsonl"
-    title = "Primeira parte\u2029segunda parte"
+    title = f"Primeira parte{mark}segunda parte"
     payload = json.dumps(news(title=title), ensure_ascii=False)
     source = LibraryFixture({key: payload.encode()})
     assert sync_library(db, store, "news", source=source)["items"] == 1
     assert db.rows("SELECT title FROM items")[0]["title"] == title
+
+
+@pytest.mark.parametrize("mark", HIDDEN_LINE_ENDS)
+def test_a_hidden_line_end_does_not_cut_a_letter_record(research, mark):
+    db, store = research
+    pdf = b"%PDF-1.7\nsynthetic original\n"
+    sha = hashlib.sha256(pdf).hexdigest()
+    record = {
+        "url": "https://example.org/letter",
+        "title": f"Carta{mark}de gestão",
+        "published": "",
+        "status": "stored",
+        "sha256": sha,
+    }
+    manifest = json.dumps(record, ensure_ascii=False).encode()
+    source = LibraryFixture(
+        {
+            "letters/manifest/manager.jsonl": manifest,
+            f"letters/files/manager/{sha}.pdf": pdf,
+        }
+    )
+    assert sync_library(db, store, "letters", source=source)["processed"] == 1
+
+
+def test_a_full_disk_never_leaves_an_input_aside(research, monkeypatch):
+    db, store = research
+    key = "news/items/official-source/2026-01-06/batch.jsonl"
+    source = LibraryFixture({key: json.dumps(news()).encode()})
+    with monkeypatch.context() as full_disk:
+        full_disk.setattr(store, "minimum_free_bytes", 2**62)
+        for _ in range(4):
+            with pytest.raises(StorageFull):
+                sync_library(db, store, "news", source=source)
+    assert inputs_aside(db) == []
+    assert sync_library(db, store, "news", source=source)["processed"] == 1
 
 
 def test_letter_original_is_verified_and_date_is_not_invented(research):
