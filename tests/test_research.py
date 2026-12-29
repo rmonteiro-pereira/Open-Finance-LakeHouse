@@ -1,8 +1,10 @@
 """Offline parser tests and PostgreSQL tests in unique disposable schemas."""
 
 import hashlib
+import io
 import json
 import os
+import shutil
 import zipfile
 from decimal import Decimal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -498,6 +500,65 @@ def test_expired_job_lease_can_be_reclaimed(research):
     assert db.claim("second")["id"] == job
     with pytest.raises(RuntimeError, match="lease lost"):
         db.heartbeat(job, "first")
+
+
+def test_a_document_waits_for_disk_space_and_is_read_when_it_returns(research, monkeypatch):
+    from PIL import Image
+
+    from ofl.platform import metrics
+    from ofl.research import processing, storage
+    from ofl.research.archive import upsert_item
+    from ofl.research.library import _asset
+    from ofl.research.worker import run_once
+
+    db, store = research
+    picture = io.BytesIO()
+    Image.new("RGB", (10, 10)).save(picture, "PNG")
+    picture.seek(0)
+    key, sha, _ = store.put(picture, max_bytes=10_000)
+    with db.connect() as con:
+        item = upsert_item(con, "manager_letter", {"source_id": "one", "title": "Carta"}, "one")
+        _asset(con, db, item, key, sha, "letter.png", "image/png", process=True)
+    alerts = []
+    monkeypatch.setenv("OFL_PUSHGATEWAY_URL", "http://gateway")
+    monkeypatch.setattr(
+        metrics, "_send", lambda base, group, body, method: alerts.append((group, body))
+    )
+    monkeypatch.setattr(processing, "ocr_image", lambda *_, **__: ("Carta de dezembro", []))
+    disk = shutil.disk_usage(store.root)
+
+    monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: disk._replace(free=0))
+    assert run_once(db, store) is True
+    job = db.rows("SELECT id,state,error FROM jobs")[0]
+    assert job["state"] == "queued"
+    assert "storage reserve" in job["error"]
+    assert db.rows("SELECT state FROM assets")[0]["state"] == "queued"
+    group, body = alerts.pop()
+    assert group == "job/ofl_ingest/series/research_documents"
+    assert 'reason="disk_reserve"' in body and body.endswith(" 1\n")
+
+    monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: disk._replace(free=disk.total))
+    assert run_once(db, store) is False, "the document must wait before the next try"
+    with db.connect() as con:
+        con.execute("UPDATE jobs SET lease_until=now()-interval '1 second'")
+    assert run_once(db, store) is True
+    assert db.rows("SELECT state,error FROM jobs")[0] == {"state": "done", "error": None}
+    assert db.rows("SELECT state FROM assets")[0]["state"] == "processed"
+    assert alerts.pop()[1].endswith(" 0\n")
+
+
+def test_other_jobs_still_fail_when_the_disk_is_full(research, monkeypatch):
+    from ofl.research import storage, worker
+
+    db, store = research
+    db.enqueue("export", {})
+
+    def export(*_):
+        raise storage.StorageFull("no space")
+
+    monkeypatch.setattr(worker, "execute", export)
+    assert worker.run_once(db, store) is True
+    assert db.rows("SELECT state FROM jobs")[0]["state"] == "failed"
 
 
 def test_bulletin_csv_is_a_reviewable_asset(research, tmp_path):
