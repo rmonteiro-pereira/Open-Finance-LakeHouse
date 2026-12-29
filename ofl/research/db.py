@@ -234,6 +234,15 @@ class Database:
                     (job, Jsonb({"error": reason})),
                 )
 
+    def has_postponed(self, kind):
+        return bool(
+            self.rows(
+                """SELECT 1 FROM jobs WHERE kind=%s AND state='queued'
+                AND lease_until IS NOT NULL LIMIT 1""",
+                (kind,),
+            )
+        )
+
     def finish(self, job, owner, error=None):
         with self.connect() as con:
             updated = con.execute(

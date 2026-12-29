@@ -109,8 +109,8 @@ def _push(series_key: str, body: str) -> None:
 def record_research_disk(*, full: bool) -> None:
     """Say whether the Research worker has no disk space for new documents.
 
-    It is not a series: the alert on ``ofl_ingest_failed`` ignores a name that is not in the list of
-    expected series. The gateway keeps the last value, so the alert ends only when a zero is sent.
+    It is not a series, and it has an alert of its own. The gateway keeps the last value, so the alert
+    ends only when a zero is sent.
     """
     base = os.getenv(_ENV)
     if not base:
