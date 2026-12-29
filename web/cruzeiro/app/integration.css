@@ -123,6 +123,8 @@ button.select[data-popup-open] {
   }
   .ofl[data-look="v5"] .tabbar {
     background: var(--d-surface);
+    /* The menu is not a whole number of pixels high, so the browser can leave one line of the page visible below it. */
+    box-shadow: 0 1px 0 var(--d-surface);
   }
   /* The values of a chart at the bottom of the screen show over the menu. */
   .ofl .tip {
