@@ -7,6 +7,10 @@ import tempfile
 from pathlib import Path
 
 
+class StorageFull(RuntimeError):
+    """The write would leave the disk with less free space than the reserve."""
+
+
 class Store:
     def __init__(self, root: Path, minimum_free_bytes=0, mirror=None):
         self.root = root.resolve()
@@ -57,7 +61,7 @@ class Store:
     def check_space(self, needed=0):
         usage = shutil.disk_usage(self.root)
         if usage.free - needed < max(self.minimum_free_bytes, int(usage.total * 0.25)):
-            raise RuntimeError("storage reserve would be exceeded; import remains pending")
+            raise StorageFull("storage reserve would be exceeded; import remains pending")
 
     def put(self, stream, *, max_bytes: int):
         self.check_space()
