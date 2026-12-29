@@ -215,6 +215,25 @@ def test_a_refused_input_is_left_aside_after_three_tries_until_it_changes(resear
     assert inputs_aside(db) == []
 
 
+def test_an_input_aside_is_not_counted_once_it_is_in_or_gone(research):
+    db, store = research
+    refused = refused_news(NEWS_KEY)
+    refuse(db, store, refused, times=3)
+    # An earlier image reads the file and records it, without knowing of the refusal.
+    with db.connect() as con:
+        con.execute(
+            """INSERT INTO library_entries(kind,source_key,signature)
+            SELECT 'news',source_key,signature FROM library_entries"""
+        )
+    assert inputs_aside(db) == []
+    with db.connect() as con:
+        con.execute("DELETE FROM library_entries WHERE kind='news'")
+    assert len(inputs_aside(db)) == 1
+
+    sync_library(db, store, "news", source=LibraryFixture({}))
+    assert inputs_aside(db) == []
+
+
 def test_a_new_reader_tries_the_inputs_left_aside_again(research, monkeypatch):
     db, store = research
     refused = refused_news(NEWS_KEY)

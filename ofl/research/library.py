@@ -477,13 +477,29 @@ def _refusals(db, kind):
 
 
 def inputs_aside(db):
-    """The stored files that syncs no longer try. The originals stay where they were."""
+    """The stored files that syncs no longer try. The originals stay where they were.
+
+    An earlier image can bring in a file that this one refused, and it leaves the refusal behind.
+    """
     return db.rows(
-        """SELECT kind,source_key,detail->>'reason' AS reason FROM library_entries
+        """SELECT kind,source_key,detail->>'reason' AS reason FROM library_entries refused
         WHERE kind=ANY(%s) AND detail->>'reader'=%s AND (detail->>'refusals')::int >= %s
+        AND NOT EXISTS (SELECT 1 FROM library_entries done
+         WHERE refused.kind='refused_' || done.kind AND done.source_key=refused.source_key
+         AND done.signature=refused.signature)
         ORDER BY kind,source_key""",
         ([_refusal_kind("news"), _refusal_kind("letters")], READER_VERSION, REFUSALS_BEFORE_ASIDE),
     )
+
+
+def _forget_removed(db, kind, candidates):
+    """Drop the refusals of inputs that are no longer in the store."""
+    keys = [candidate["key"] for candidate in candidates]
+    with db.connect() as con:
+        con.execute(
+            "DELETE FROM library_entries WHERE kind=%s AND NOT source_key=ANY(%s)",
+            (_refusal_kind(kind), keys),
+        )
 
 
 def _refuse_null(row):
@@ -539,6 +555,8 @@ def sync_library(
             publisher = candidate["key"].removeprefix("news/items/").split("/", 1)[0]
             policy = policies.get(publisher, "headline_only")
             candidate["signature"] = digest([candidate["signature"], "collector-bridge-v1", policy])
+    if not collection:
+        _forget_removed(db, kind, candidates)
     earlier = _refusals(db, kind)
     if retry_refused:
         aside = [
