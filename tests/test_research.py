@@ -1,8 +1,10 @@
 """Offline parser tests and PostgreSQL tests in unique disposable schemas."""
 
 import hashlib
+import io
 import json
 import os
+import shutil
 import zipfile
 from decimal import Decimal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -498,6 +500,152 @@ def test_expired_job_lease_can_be_reclaimed(research):
     assert db.claim("second")["id"] == job
     with pytest.raises(RuntimeError, match="lease lost"):
         db.heartbeat(job, "first")
+
+
+def queue_picture(db, store):
+    """Store a one-page letter and queue its reading. Returns the key of the original."""
+    from PIL import Image
+
+    from ofl.research.archive import upsert_item
+    from ofl.research.library import _asset
+
+    picture = io.BytesIO()
+    Image.new("RGB", (10, 10)).save(picture, "PNG")
+    picture.seek(0)
+    key, sha, _ = store.put(picture, max_bytes=10_000)
+    with db.connect() as con:
+        item = upsert_item(con, "manager_letter", {"source_id": "one", "title": "Carta"}, "one")
+        _asset(con, db, item, key, sha, "letter.png", "image/png", process=True)
+    return key
+
+
+@pytest.fixture
+def disk_alerts(monkeypatch):
+    """The bodies sent to the alert gateway, newest last."""
+    from ofl.platform import metrics
+
+    bodies = []
+    monkeypatch.setenv("OFL_PUSHGATEWAY_URL", "http://gateway")
+    monkeypatch.setattr(
+        metrics, "_send", lambda _base, group, body, method: bodies.append(f"{group} {body}")
+    )
+    return bodies
+
+
+DISK_FULL = "job/ofl_research ofl_research_disk_full{} 1\n"
+DISK_HAS_SPACE = "job/ofl_research ofl_research_disk_full{} 0\n"
+
+
+def end_the_wait(db):
+    with db.connect() as con:
+        con.execute("UPDATE jobs SET lease_until=now()-interval '1 second' WHERE state='queued'")
+
+
+def test_a_document_waits_for_disk_space_and_is_read_when_it_returns(
+    research, disk_alerts, monkeypatch
+):
+    from ofl.research import processing, storage
+    from ofl.research.worker import run_once
+
+    db, store = research
+    queue_picture(db, store)
+    monkeypatch.setattr(processing, "ocr_image", lambda *_, **__: ("Carta de dezembro", []))
+    disk = shutil.disk_usage(store.root)
+
+    monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: disk._replace(free=0))
+    assert run_once(db, store) is True
+    job = db.rows("SELECT state,error FROM jobs")[0]
+    assert job["state"] == "queued"
+    assert "storage reserve" in job["error"]
+    assert db.rows("SELECT state,error FROM assets")[0] == job
+    assert disk_alerts[-1] == DISK_FULL
+
+    monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: disk._replace(free=disk.total))
+    assert run_once(db, store) is False, "the document must wait before the next try"
+    end_the_wait(db)
+    assert run_once(db, store) is True
+    assert db.rows("SELECT state,error FROM jobs")[0] == {"state": "done", "error": None}
+    assert db.rows("SELECT state,error FROM assets")[0] == {"state": "processed", "error": None}
+    assert disk_alerts[-1] == DISK_HAS_SPACE
+
+
+def test_the_alert_stays_while_a_large_original_waits_although_a_page_fits(
+    research, disk_alerts, monkeypatch
+):
+    from ofl.research import storage, worker
+
+    db, store = research
+    key = queue_picture(db, store)
+    # The original is only in the object store, and it is larger than the space above the reserve.
+    store.path(key).unlink()
+
+    class ObjectStore:
+        def head_object(self, **_):
+            return {"ContentLength": 300 * 1024**2}
+
+    store.mirror = (ObjectStore(), "bucket")
+    disk = shutil.disk_usage(store.root)
+    reserve = max(store.minimum_free_bytes, int(disk.total * 0.25))
+    monkeypatch.setattr(
+        storage.shutil, "disk_usage", lambda _: disk._replace(free=reserve + 100 * 1024**2)
+    )
+    assert worker.run_once(db, store) is True
+    assert db.rows("SELECT state FROM jobs")[0]["state"] == "queued"
+    assert disk_alerts[-1] == DISK_FULL
+
+    monkeypatch.setattr(worker, "execute", lambda *_: None)
+    db.enqueue("library_sync", {})
+    assert worker.run_once(db, store) is True
+    assert disk_alerts[-1] == DISK_FULL, "another job must not clear the alert"
+
+
+def test_a_document_that_fails_for_another_reason_is_not_tried_again_on_a_full_disk(
+    research, disk_alerts, monkeypatch
+):
+    from ofl.research import storage, worker
+
+    db, store = research
+    queue_picture(db, store)
+
+    def unreadable(*_):
+        raise ValueError("the file is damaged")
+
+    monkeypatch.setattr(worker, "process_asset", unreadable)
+    disk = shutil.disk_usage(store.root)
+    monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: disk._replace(free=0))
+    assert worker.run_once(db, store) is True
+    assert db.rows("SELECT state,lease_until FROM jobs")[0] == {
+        "state": "failed",
+        "lease_until": None,
+    }
+    assert worker.run_once(db, store) is False
+
+
+def test_a_sync_reports_the_full_disk_and_leaves_the_retry_to_its_schedule(
+    research, disk_alerts, monkeypatch
+):
+    from ofl.research import storage, worker
+
+    db, store = research
+    disk = shutil.disk_usage(store.root)
+    monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: disk._replace(free=0))
+
+    monkeypatch.setattr(worker, "execute", lambda _db, store, *_: store.check_space())
+    db.enqueue("library_sync", {})
+    assert worker.run_once(db, store) is True
+    assert db.rows("SELECT state FROM jobs")[0]["state"] == "failed"
+    assert disk_alerts[-1] == DISK_FULL
+
+    # A job that needs no space does not clear the alert while the disk is still full.
+    monkeypatch.setattr(worker, "execute", lambda *_: None)
+    db.enqueue("library_sync", {})
+    assert worker.run_once(db, store) is True
+    assert disk_alerts[-1] == DISK_FULL
+
+    monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: disk._replace(free=disk.total))
+    db.enqueue("library_sync", {})
+    assert worker.run_once(db, store) is True
+    assert disk_alerts[-1] == DISK_HAS_SPACE
 
 
 def test_bulletin_csv_is_a_reviewable_asset(research, tmp_path):

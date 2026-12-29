@@ -187,8 +187,8 @@ class Database:
                 raise ValueError("worker kind selection cannot be empty")
             scope = " AND kind=ANY(%s)" if kinds is not None else ""
             row = con.execute(
-                """SELECT id FROM jobs WHERE (state='queued' OR
-                (state='running' AND lease_until < now()))"""
+                """SELECT id FROM jobs WHERE ((state='queued' AND lease_until IS NULL)
+                OR (state IN ('queued','running') AND lease_until < now()))"""
                 + scope
                 + """ ORDER BY created_at
                 FOR UPDATE SKIP LOCKED LIMIT 1""",
@@ -218,6 +218,30 @@ class Database:
             )
             if cur.rowcount != 1:
                 raise RuntimeError("job lease lost")
+
+    def postpone(self, job, owner, reason, seconds):
+        """Put a claimed job back in the queue; nobody can claim it again before ``seconds`` pass."""
+        with self.connect() as con:
+            updated = con.execute(
+                """UPDATE jobs SET state='queued',error=%s,lease_owner=NULL,
+                lease_until=now()+(%s * interval '1 second'),updated_at=now()
+                WHERE id=%s AND lease_owner=%s AND state='running'""",
+                (reason, seconds, job, owner),
+            )
+            if updated.rowcount:
+                con.execute(
+                    "INSERT INTO job_events(job_id,state,detail) VALUES (%s,'queued',%s)",
+                    (job, Jsonb({"error": reason})),
+                )
+
+    def has_postponed(self, kind):
+        return bool(
+            self.rows(
+                """SELECT 1 FROM jobs WHERE kind=%s AND state='queued'
+                AND lease_until IS NOT NULL LIMIT 1""",
+                (kind,),
+            )
+        )
 
     def finish(self, job, owner, error=None):
         with self.connect() as con:
