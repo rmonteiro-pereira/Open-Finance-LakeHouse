@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { TreasurySource } from "./treasury-source";
 import { Search } from "./global-search";
-import { ThemeToggle } from "../app/theme-toggle";
+import { ThemeToggle, useTheme } from "../app/theme-toggle";
 import { APPLY_SHELL_THEME_SCRIPT } from "../app/theme-script";
 import { Icon, Mark } from "./icons";
 import { ACCESS_PATH, ACCOUNT_PATH, ADMIN_AREA_PATH, ADMIN_PATH, APP_PATH_PREFIX } from "../domain/account-routes";
@@ -30,22 +30,8 @@ export function Shell({ children, items = [], latest }: { children: ReactNode; i
   const { session } = useSession(pathname.startsWith(APP_PATH_PREFIX) || signedInBefore);
   const links = shellLinks(session);
   const [openChoice, setOpenChoice] = useState<string | null>(null);
-  const [theme, setTheme] = useState("light");
+  const theme = useTheme();
   const [overlayHost, setOverlayHost] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    function synchronize() {
-      setTheme(document.documentElement.dataset.theme ?? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
-    }
-    const observer = new MutationObserver(synchronize);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
-    synchronize();
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
   function current(href: string) {
     if (href === ACCESS_PATH || href === ACCOUNT_PATH) return pathname.startsWith(APP_PATH_PREFIX) && !pathname.startsWith(ADMIN_AREA_PATH);
     if (href === ADMIN_PATH) return pathname.startsWith(ADMIN_AREA_PATH);
