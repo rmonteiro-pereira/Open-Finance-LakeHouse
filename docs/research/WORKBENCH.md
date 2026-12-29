@@ -97,8 +97,11 @@ ofl research tag-jurisdiction --limit 1000
 
 A sync that refuses an input fails and names it with the reason; the other inputs are saved.
 After three refusals of the same content, the syncs leave that input aside. The original stays in
-the store, `library_entries` keeps the reason, and the worker sends their number as
-`ofl_research_inputs_aside`. An input returns when its content changes, or when a person asks:
+the store, `library_entries` keeps the reason under `refused_news` or `refused_letters`, and the
+worker sends their number as `ofl_research_inputs_aside`. That metric needs an alert rule: once
+an input is aside, the sync ends well again. The input returns when its content changes or when
+`READER_VERSION` in `ofl/research/library.py` does; change it together with the way a file is
+read. A person can also ask for one more try:
 
 ```sh
 ofl research sync --kind news --retry-refused

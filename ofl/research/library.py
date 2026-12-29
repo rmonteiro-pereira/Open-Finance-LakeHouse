@@ -1,5 +1,6 @@
 """Bridge existing private collectors into the research catalog; never crawl websites."""
 
+import hashlib
 import io
 import json
 import re
@@ -37,6 +38,8 @@ TIERS = {"official", "feed_fulltext", "headline_only"}
 REFUSALS_NAMED = 10
 # After this many refusals of the same content, a sync leaves the input aside.
 REFUSALS_BEFORE_ASIDE = 3
+# Change it with the way a stored file is read, so that every input left aside is tried again.
+READER_VERSION = "reader-2"
 
 
 class LibrarySource:
@@ -213,6 +216,7 @@ def index_news(con, db, store, row, object_key, *, policies=None):
         )
     }
     captured.update(tier=tier, summary=summary, body=body)
+    _refuse_null(captured)
     encoded = json.dumps(captured, ensure_ascii=False, sort_keys=True).encode()
     key, sha, _ = store.put(io.BytesIO(encoded), max_bytes=db.settings.bridge_metadata_bytes)
     record = _metadata(
@@ -441,6 +445,14 @@ def _letter_candidate(manager, url, row, period):
     }
 
 
+def _save_done(con, kind, key, signature, detail):
+    """Record that an input is in, and forget its earlier refusals."""
+    _save_entry(con, kind, key, signature, detail)
+    con.execute(
+        "DELETE FROM library_entries WHERE kind=%s AND source_key=%s", (_refusal_kind(kind), key)
+    )
+
+
 def _save_entry(con, kind, key, signature, detail):
     con.execute(
         """INSERT INTO library_entries(kind,source_key,signature,detail) VALUES (%s,%s,%s,%s)
@@ -449,20 +461,35 @@ def _save_entry(con, kind, key, signature, detail):
     )
 
 
-def _refusals(entry, signature):
-    """How many times this same content was already refused."""
-    if not entry or entry["signature"] != signature:
-        return 0
-    return entry["detail"].get("refusals", 0)
+def _refusal_kind(kind):
+    """Refusals have entries of their own: an entry of the plain kind means that the input is in."""
+    return f"refused_{kind}"
+
+
+def _refusals(db, kind):
+    """How many times the current reader refused each input, by its key and signature."""
+    rows = db.rows("SELECT * FROM library_entries WHERE kind=%s", (_refusal_kind(kind),))
+    return {
+        (row["source_key"], row["signature"]): row["detail"]["refusals"]
+        for row in rows
+        if row["detail"]["reader"] == READER_VERSION
+    }
 
 
 def inputs_aside(db):
     """The stored files that syncs no longer try. The originals stay where they were."""
     return db.rows(
         """SELECT kind,source_key,detail->>'reason' AS reason FROM library_entries
-        WHERE (detail->>'refusals')::int >= %s ORDER BY kind,source_key""",
-        (REFUSALS_BEFORE_ASIDE,),
+        WHERE kind=ANY(%s) AND detail->>'reader'=%s AND (detail->>'refusals')::int >= %s
+        ORDER BY kind,source_key""",
+        ([_refusal_kind("news"), _refusal_kind("letters")], READER_VERSION, REFUSALS_BEFORE_ASIDE),
     )
+
+
+def _refuse_null(row):
+    """PostgreSQL keeps no null character, and its error would stop the whole sync."""
+    if any("\x00" in str(value) for value in row.values()):
+        raise ValueError("record holds a null character")
 
 
 def sync_library(
@@ -480,7 +507,8 @@ def sync_library(
 
     An input that is refused fails the sync, but not the other inputs. The refusal is kept with
     its reason, and after REFUSALS_BEFORE_ASIDE of them the input is left aside until its content
-    changes or a person asks with ``retry_refused``.
+    or READER_VERSION changes. With ``retry_refused`` the sync takes only the inputs left aside,
+    the least refused first, so those that fail again do not hide the others.
     """
     if kind not in {"news", "letters"} or not 1 <= limit <= 200:
         raise ValueError("invalid library sync scope")
@@ -506,19 +534,27 @@ def sync_library(
     else:
         candidates = _letter_candidates(db, source, collection, latest_year=date.today().year)
     policies = getattr(source, "news_tiers", {}) if kind == "news" else {}
+    if kind == "news":
+        for candidate in candidates:
+            publisher = candidate["key"].removeprefix("news/items/").split("/", 1)[0]
+            policy = policies.get(publisher, "headline_only")
+            candidate["signature"] = digest([candidate["signature"], "collector-bridge-v1", policy])
+    earlier = _refusals(db, kind)
+    if retry_refused:
+        aside = [
+            candidate
+            for candidate in candidates
+            if earlier.get((candidate["key"], candidate["signature"]), 0) >= REFUSALS_BEFORE_ASIDE
+        ]
+        candidates = sorted(aside, key=lambda row: earlier[row["key"], row["signature"]])
     refused = []
     for candidate in candidates:
         key, signature = candidate["key"], candidate["signature"]
-        if kind == "news":
-            publisher = key.removeprefix("news/items/").split("/", 1)[0]
-            signature = digest(
-                [signature, "collector-bridge-v1", policies.get(publisher, "headline_only")]
-            )
         old = done.get(key)
-        refusals = _refusals(old, signature)
-        if old and old["signature"] == signature and not refusals:
+        if old and old["signature"] == signature:
             result["unchanged"] += 1
             continue
+        refusals = earlier.get((key, signature), 0)
         if refusals >= REFUSALS_BEFORE_ASIDE and not retry_refused:
             result["aside"] += 1
             continue
@@ -536,18 +572,21 @@ def sync_library(
                     count = sum(
                         index_news(con, db, store, row, key, policies=policies) for row in rows
                     )
-                    _save_entry(con, kind, key, signature, {"items": count})
+                    _save_done(con, kind, key, signature, {"items": count})
             else:
                 row, manager = candidate["row"], candidate["manager"]
                 source_key = f"letters/files/{manager}/{row['sha256']}.pdf"
                 raw = source.read(source_key, db.settings.bridge_asset_bytes)
+                # A wrong file in the store can be replaced by the right one, and the manifest
+                # would not change. So it is an error of the storage, not a refusal.
+                if hashlib.sha256(raw).hexdigest() != row["sha256"]:
+                    raise OSError("letter original checksum does not match manifest")
+                _refuse_null(row)
                 if b"%PDF-" not in raw[:1024]:
                     raise ValueError("stored letter is not a PDF")
                 stored_key, sha, _ = store.put(
                     io.BytesIO(raw), max_bytes=db.settings.bridge_asset_bytes
                 )
-                if sha != row["sha256"]:
-                    raise ValueError("letter original checksum does not match manifest")
                 # The upload date stays the letter's date when the manifest has one;
                 # otherwise the month the letter covers dates it.
                 record = _metadata(
@@ -573,7 +612,7 @@ def sync_library(
                         "application/pdf",
                         process=True,
                     )
-                    _save_entry(con, kind, key, signature, {"item_id": item_id})
+                    _save_done(con, kind, key, signature, {"item_id": item_id})
                 count = 1
             result["processed"] += 1
             result["items"] += count
@@ -582,9 +621,13 @@ def sync_library(
             refused.append(f"{key}: {refusal}")
             # Only bad content is counted: a storage or network error may pass by itself.
             if isinstance(refusal, ValueError):
-                detail = {"refusals": refusals + 1, "reason": str(refusal)[:500]}
+                detail = {
+                    "refusals": refusals + 1,
+                    "reason": str(refusal)[:500],
+                    "reader": READER_VERSION,
+                }
                 with db.connect() as con:
-                    _save_entry(con, kind, key, signature, detail)
+                    _save_entry(con, _refusal_kind(kind), key, signature, detail)
         heartbeat(result.copy())
     if result["errors"]:
         raise ValueError(

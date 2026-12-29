@@ -185,24 +185,103 @@ def test_bad_news_has_no_partial_batch_publication(research):
     assert not db.rows("SELECT id FROM items")
 
 
+NEWS_KEY = "news/items/official-source/2026-01-06/batch.jsonl"
+
+
+def refuse(db, store, source, *, times, kind="news"):
+    for _ in range(times):
+        with pytest.raises(ValueError, match="failed inputs"):
+            sync_library(db, store, kind, source=source)
+
+
+def refused_news(*keys):
+    return LibraryFixture({key: json.dumps(news(source="other-source")).encode() for key in keys})
+
+
 def test_a_refused_input_is_left_aside_after_three_tries_until_it_changes(research):
     db, store = research
-    key = "news/items/official-source/2026-01-06/batch.jsonl"
-    refused = LibraryFixture({key: json.dumps(news(source="different-source")).encode()})
-    for _ in range(3):
-        assert inputs_aside(db) == []
-        with pytest.raises(ValueError, match="failed inputs"):
-            sync_library(db, store, "news", source=refused)
-
+    refused = refused_news(NEWS_KEY)
+    refuse(db, store, refused, times=2)
+    assert inputs_aside(db) == []
+    refuse(db, store, refused, times=1)
     assert sync_library(db, store, "news", source=refused)["aside"] == 1
     reason = "news source does not match its collector object"
-    assert inputs_aside(db) == [{"kind": "news", "source_key": key, "reason": reason}]
-    with pytest.raises(ValueError, match="failed inputs"):
-        sync_library(db, store, "news", source=refused, retry_refused=True)
+    assert inputs_aside(db) == [{"kind": "refused_news", "source_key": NEWS_KEY, "reason": reason}]
+    # The image before this rule takes an entry of the kind "news" as an input that is in.
+    assert not db.rows("SELECT * FROM library_entries WHERE kind='news'")
 
-    corrected = LibraryFixture({key: json.dumps(news()).encode()})
+    corrected = LibraryFixture({NEWS_KEY: json.dumps(news()).encode()})
     assert sync_library(db, store, "news", source=corrected)["processed"] == 1
     assert inputs_aside(db) == []
+
+
+def test_a_new_reader_tries_the_inputs_left_aside_again(research, monkeypatch):
+    db, store = research
+    refused = refused_news(NEWS_KEY)
+    refuse(db, store, refused, times=3)
+    monkeypatch.setattr("ofl.research.library.READER_VERSION", "next-reader")
+    assert inputs_aside(db) == []
+    refuse(db, store, refused, times=1)
+
+
+def test_a_request_takes_the_inputs_left_aside_in_turns(research):
+    db, store = research
+    keys = [f"news/items/official-source/2026-01-06/{number}.jsonl" for number in range(3)]
+    source = refused_news(*keys)
+    refuse(db, store, source, times=3)
+    source.reads.clear()
+    for _ in keys:
+        with pytest.raises(ValueError, match="1 failed inputs"):
+            sync_library(db, store, "news", source=source, limit=1, retry_refused=True)
+    assert sorted(source.reads) == keys
+
+
+def test_a_wrong_letter_file_enters_when_the_right_one_replaces_it(research):
+    db, store = research
+    pdf = b"%PDF-1.7\nthe right original\n"
+    sha = hashlib.sha256(pdf).hexdigest()
+    record = {"url": "https://example.org/letter", "title": "Carta", "status": "stored"}
+    record.update(published="", sha256=sha)
+    stored = f"letters/files/manager/{sha}.pdf"
+    source = LibraryFixture(
+        {"letters/manifest/manager.jsonl": json.dumps(record).encode(), stored: b"%PDF-1.7 wrong"}
+    )
+    refuse(db, store, source, times=4, kind="letters")
+    source.blobs[stored] = pdf
+    assert sync_library(db, store, "letters", source=source)["processed"] == 1
+
+
+def test_a_null_character_is_refused_without_stopping_the_other_news(research):
+    db, store = research
+    good = "news/items/official-source/2026-01-06/good.jsonl"
+    source = LibraryFixture(
+        {
+            NEWS_KEY: json.dumps(news(title="Texto\x00cortado")).encode(),
+            good: json.dumps(news()).encode(),
+        }
+    )
+    with pytest.raises(ValueError, match="1 failed inputs.*null character"):
+        sync_library(db, store, "news", source=source)
+    assert db.rows("SELECT source_key FROM library_entries WHERE kind='news'") == [
+        {"source_key": good}
+    ]
+
+
+def test_a_database_error_never_counts_as_a_refusal(research, monkeypatch):
+    import psycopg
+
+    db, store = research
+
+    def unavailable(*_, **__):
+        raise psycopg.OperationalError("server closed the connection")
+
+    source = LibraryFixture({NEWS_KEY: json.dumps(news()).encode()})
+    with monkeypatch.context() as broken:
+        broken.setattr("ofl.research.library.index_news", unavailable)
+        for _ in range(4):
+            with pytest.raises(psycopg.OperationalError):
+                sync_library(db, store, "news", source=source)
+    assert sync_library(db, store, "news", source=source)["processed"] == 1
 
 
 def test_an_error_of_the_storage_does_not_count_as_a_refusal(research):
