@@ -95,6 +95,22 @@ ofl research sync --kind letters --collection SOURCE_ID --sync-limit 20
 ofl research tag-jurisdiction --limit 1000
 ```
 
+A sync that refuses an input fails and names it with the reason; the other inputs are saved.
+After three refusals of the same content, the syncs leave that input aside. The original stays in
+the store, `library_entries` keeps the reason under `refused_news` or `refused_letters`, and the
+worker sends their number as `ofl_research_inputs_aside`. That metric needs an alert rule: once
+an input is aside, the sync ends well again. The input returns when its content changes or when
+`READER_VERSION` in `ofl/research/library.py` does; change it together with the way a file is
+read. The refusal is dropped when the file leaves the store. A person can also ask for one more try:
+
+```sh
+ofl research sync --kind news --retry-refused
+```
+
+A stored letter that does not match its checksum is an error of the store and is never left
+aside. It is tried on every sync and takes a place in `--sync-limit`: with a limit of 3, three
+such letters keep the others out until the files are repaired. The sync fails and names them.
+
 `ofl letters collect` downloads at most 20 new letters per manager; the rest are counted as
 `deferred` and wait for the next run. A first collection or a long backlog needs an explicit
 `--limit N`, which also raises the request limit of each site (see "Request limits" in the README).

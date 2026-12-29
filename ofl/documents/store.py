@@ -102,7 +102,7 @@ def load_manifest(backend: Backend, manager: str) -> dict[str, dict]:
     raw = backend.read(manifest_key(manager))
     if not raw:
         return {}
-    rows = (json.loads(line) for line in raw.decode("utf-8").splitlines() if line.strip())
+    rows = (json.loads(line) for line in raw.decode("utf-8").split("\n") if line.strip())
     return {row["url"]: row for row in rows}
 
 

@@ -77,6 +77,17 @@ Processing refuses new writes that would cross a 25% filesystem free-space
 reserve or `OFL_RESEARCH_MINIMUM_FREE_BYTES`, whichever is larger. This is a
 filesystem guard, not a guarantee about the remote S3 bucket's remaining capacity.
 
+A document that meets the reserve goes back to the queue. The worker tries it again after
+at least 15 minutes, until there is space. Other jobs fail and wait for their schedule or
+for a person, and so do documents that already had the state `failed`. With
+`OFL_PUSHGATEWAY_URL` set, the worker checks the reserve after every document and library
+sync: it sends `ofl_research_disk_full` as 1 while a document waits or there is no room for
+a page, and as 0 otherwise. The alert needs a rule on that metric.
+
+An image from before this behaviour ignores the wait: it takes every waiting document at
+once and marks it as failed if the disk is still full. Go back to one only with space above
+the reserve; otherwise stop the worker. It also never clears the metric.
+
 ## COTAHIST contract
 
 The parser follows B3's 245-byte revision-02 layout and preserves **all fields**.

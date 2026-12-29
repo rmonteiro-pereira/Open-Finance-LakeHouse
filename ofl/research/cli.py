@@ -59,6 +59,11 @@ def configure(subparsers):
         parser.add_argument("--kind", choices=("news", "letters", "macro"))
         parser.add_argument("--collection")
         parser.add_argument("--sync-limit", type=int, default=20)
+        parser.add_argument(
+            "--retry-refused",
+            action="store_true",
+            help="sync: try again the news or letters that were left aside after repeated refusals",
+        )
         parser.set_defaults(func=dispatch)
 
 
@@ -142,7 +147,12 @@ def dispatch(args):
         result = {
             "job_id": db.enqueue(
                 "library_sync",
-                {"kind": args.kind, "limit": args.sync_limit, "collection": args.collection},
+                {
+                    "kind": args.kind,
+                    "limit": args.sync_limit,
+                    "collection": args.collection,
+                    "retry_refused": args.retry_refused,
+                },
             )
         }
     elif args.action == "coverage":

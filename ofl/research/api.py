@@ -1064,7 +1064,8 @@ def create_app(settings=None):
     def job_events(job_id: str, _user=Depends(identity)):
         return response(
             db.rows(
-                "SELECT state,detail,created_at FROM job_events WHERE job_id=%s ORDER BY id LIMIT 500",
+                """SELECT state,detail,created_at FROM (
+                SELECT * FROM job_events WHERE job_id=%s ORDER BY id DESC LIMIT 500) newest ORDER BY id""",
                 (job_id,),
             )
         )

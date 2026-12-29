@@ -3,10 +3,28 @@
 import threading
 import time
 
+from ofl.platform.metrics import record_research_disk, record_research_inputs_aside
+
 from .archive import import_archive
 from .db import uid
 from .imports import import_quotes
-from .processing import process_asset
+from .processing import PAGE_SPACE_BYTES, process_asset
+from .storage import StorageFull
+
+FULL_DISK_WAIT_SECONDS = 15 * 60
+
+
+def report_disk_space(db, store):
+    """Raise the alert while a document waits for space or one more page does not fit, and clear it otherwise.
+
+    A large original can wait although a page still fits.
+    """
+    try:
+        store.check_space(PAGE_SPACE_BYTES)
+        full = db.has_postponed("process_asset")
+    except StorageFull:
+        full = True
+    record_research_disk(full=full)
 
 
 def build_observations(db, store):
@@ -97,6 +115,7 @@ def execute(db, store, job, heartbeat):
             limit=payload.get("limit", 20),
             collection=payload.get("collection"),
             heartbeat=heartbeat,
+            retry_refused=payload.get("retry_refused", False),
         )
     if job["kind"] == "process_asset":
         return process_asset(db, store, payload["asset_id"], heartbeat)
@@ -183,6 +202,15 @@ def _run_claimed(db, store, kinds=None, *, guard=None):
         db.finish(job["id"], owner)
     except Exception as exc:
         message = f"{type(exc).__name__}: {exc}"[:2000]
+        # Nothing else would try this document again. A schedule or a person asks again for the other kinds.
+        if isinstance(exc, StorageFull) and job["kind"] == "process_asset":
+            db.postpone(job["id"], owner, message, FULL_DISK_WAIT_SECONDS)
+            with db.connect() as con:
+                con.execute(
+                    "UPDATE assets SET state='queued',error=%s WHERE id=%s",
+                    (message, job["payload"]["asset_id"]),
+                )
+            return True
         db.finish(job["id"], owner, message)
         with db.connect() as con:
             if job["kind"] == "import":
@@ -198,6 +226,13 @@ def _run_claimed(db, store, kinds=None, *, guard=None):
     finally:
         stop.set()
         thread.join(timeout=5)
+        if job["kind"] == "library_sync":
+            from .library import inputs_aside
+
+            record_research_inputs_aside(len(inputs_aside(db)))
+        # The library sync runs on a schedule, so the alert is kept up to date even with no document waiting.
+        if job["kind"] in {"library_sync", "process_asset"}:
+            report_disk_space(db, store)
     return True
 
 
