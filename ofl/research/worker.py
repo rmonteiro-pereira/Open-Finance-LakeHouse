@@ -3,7 +3,7 @@
 import threading
 import time
 
-from ofl.platform.metrics import record_research_disk
+from ofl.platform.metrics import record_research_disk, record_research_inputs_aside
 
 from .archive import import_archive
 from .db import uid
@@ -115,6 +115,7 @@ def execute(db, store, job, heartbeat):
             limit=payload.get("limit", 20),
             collection=payload.get("collection"),
             heartbeat=heartbeat,
+            retry_refused=payload.get("retry_refused", False),
         )
     if job["kind"] == "process_asset":
         return process_asset(db, store, payload["asset_id"], heartbeat)
@@ -225,6 +226,10 @@ def _run_claimed(db, store, kinds=None, *, guard=None):
     finally:
         stop.set()
         thread.join(timeout=5)
+        if job["kind"] == "library_sync":
+            from .library import inputs_aside
+
+            record_research_inputs_aside(len(inputs_aside(db)))
         # The library sync runs on a schedule, so the alert is kept up to date even with no document waiting.
         if job["kind"] in {"library_sync", "process_asset"}:
             report_disk_space(db, store)

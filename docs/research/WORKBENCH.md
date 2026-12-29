@@ -95,6 +95,15 @@ ofl research sync --kind letters --collection SOURCE_ID --sync-limit 20
 ofl research tag-jurisdiction --limit 1000
 ```
 
+A sync that refuses an input fails and names it with the reason; the other inputs are saved.
+After three refusals of the same content, the syncs leave that input aside. The original stays in
+the store, `library_entries` keeps the reason, and the worker sends their number as
+`ofl_research_inputs_aside`. An input returns when its content changes, or when a person asks:
+
+```sh
+ofl research sync --kind news --retry-refused
+```
+
 `ofl letters collect` downloads at most 20 new letters per manager; the rest are counted as
 `deferred` and wait for the next run. A first collection or a long backlog needs an explicit
 `--limit N`, which also raises the request limit of each site (see "Request limits" in the README).

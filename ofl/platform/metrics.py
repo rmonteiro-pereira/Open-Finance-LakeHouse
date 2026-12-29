@@ -36,6 +36,7 @@ One metric lives in a group of its own, ``job=ofl_registry``, and has only the l
 The Research worker is not a series. It has the group ``job=ofl_research``, without labels:
 
     ofl_research_disk_full                      1 while the disk has no space for new documents, 0 otherwise.
+    ofl_research_inputs_aside                   stored news and letters that the library refused and no longer tries.
 
 The grouping key is just ``series`` (one Pushgateway group per series). Pushes use
 POST so same-named metrics are replaced while the others in the group survive — a
@@ -106,24 +107,28 @@ def _push(series_key: str, body: str) -> None:
         log.warning("pushgateway_push_failed", series=series_key, error=str(exc))
 
 
-def record_research_disk(*, full: bool) -> None:
-    """Say whether the Research worker has no disk space for new documents.
-
-    It is not a series, and it has an alert of its own. The gateway keeps the last value, so the alert
-    ends only when a zero is sent.
-    """
+def _push_research(name: str, value: int) -> None:
+    """POST one gauge of the Research worker. The gateway keeps it until another value is sent."""
     base = os.getenv(_ENV)
     if not base:
         return
     try:
-        _send(
-            base,
-            f"job/{_RESEARCH_JOB}",
-            _line("ofl_research_disk_full", int(full), {}),
-            method="POST",
-        )
+        _send(base, f"job/{_RESEARCH_JOB}", _line(name, value, {}), method="POST")
     except Exception as exc:  # noqa: BLE001 - metrics are best-effort
         log.warning("pushgateway_push_failed", job=_RESEARCH_JOB, error=str(exc))
+
+
+def record_research_inputs_aside(count: int) -> None:
+    """Say how many stored files the library syncs stopped trying, because their content was refused."""
+    _push_research("ofl_research_inputs_aside", count)
+
+
+def record_research_disk(*, full: bool) -> None:
+    """Say whether the Research worker has no disk space for new documents.
+
+    It is not a series, and it has an alert of its own, which ends only when a zero is sent.
+    """
+    _push_research("ofl_research_disk_full", int(full))
 
 
 def push_expected_series(expected: list[Series]) -> None:

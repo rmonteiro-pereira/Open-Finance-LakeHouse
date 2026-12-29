@@ -35,6 +35,8 @@ SHA = re.compile(r"^[a-f0-9]{64}$")
 TIERS = {"official", "feed_fulltext", "headline_only"}
 # The error of a job is cut at 2,000 characters.
 REFUSALS_NAMED = 10
+# After this many refusals of the same content, a sync leaves the input aside.
+REFUSALS_BEFORE_ASIDE = 3
 
 
 class LibrarySource:
@@ -311,7 +313,7 @@ def _manifest_letters(db, source, collection):
         if not COLLECTION.fullmatch(manager) or (collection and manager != collection):
             continue
         raw = source.read(obj["key"], db.settings.bridge_metadata_bytes)
-        for line in raw.decode().splitlines():
+        for line in raw.decode().split("\n"):
             if not line.strip():
                 continue
             row = json.loads(line)
@@ -447,9 +449,39 @@ def _save_entry(con, kind, key, signature, detail):
     )
 
 
+def _refusals(entry, signature):
+    """How many times this same content was already refused."""
+    if not entry or entry["signature"] != signature:
+        return 0
+    return entry["detail"].get("refusals", 0)
+
+
+def inputs_aside(db):
+    """The stored files that syncs no longer try. The originals stay where they were."""
+    return db.rows(
+        """SELECT kind,source_key,detail->>'reason' AS reason FROM library_entries
+        WHERE (detail->>'refusals')::int >= %s ORDER BY kind,source_key""",
+        (REFUSALS_BEFORE_ASIDE,),
+    )
+
+
 def sync_library(
-    db, store, kind, *, limit=20, collection=None, source=None, heartbeat=lambda _: None
+    db,
+    store,
+    kind,
+    *,
+    limit=20,
+    collection=None,
+    source=None,
+    heartbeat=lambda _: None,
+    retry_refused=False,
 ):
+    """Bring stored news or letters into the library, up to ``limit`` inputs.
+
+    An input that is refused fails the sync, but not the other inputs. The refusal is kept with
+    its reason, and after REFUSALS_BEFORE_ASIDE of them the input is left aside until its content
+    changes or a person asks with ``retry_refused``.
+    """
     if kind not in {"news", "letters"} or not 1 <= limit <= 200:
         raise ValueError("invalid library sync scope")
     if collection and not COLLECTION.fullmatch(collection):
@@ -459,7 +491,15 @@ def sync_library(
         row["source_key"]: row
         for row in db.rows("SELECT * FROM library_entries WHERE kind=%s", (kind,))
     }
-    result = {"kind": kind, "processed": 0, "items": 0, "unchanged": 0, "errors": 0, "remaining": 0}
+    result = {
+        "kind": kind,
+        "processed": 0,
+        "items": 0,
+        "unchanged": 0,
+        "errors": 0,
+        "aside": 0,
+        "remaining": 0,
+    }
     if kind == "news":
         prefix = "news/items/" + (collection + "/" if collection else "")
         candidates = source.objects(prefix)
@@ -475,8 +515,12 @@ def sync_library(
                 [signature, "collector-bridge-v1", policies.get(publisher, "headline_only")]
             )
         old = done.get(key)
-        if old and old["signature"] == signature:
+        refusals = _refusals(old, signature)
+        if old and old["signature"] == signature and not refusals:
             result["unchanged"] += 1
+            continue
+        if refusals >= REFUSALS_BEFORE_ASIDE and not retry_refused:
+            result["aside"] += 1
             continue
         if result["processed"] + result["errors"] >= limit:
             result["remaining"] += 1
@@ -484,7 +528,8 @@ def sync_library(
         try:
             if kind == "news":
                 raw = source.read(key, db.settings.bridge_metadata_bytes)
-                rows = [json.loads(line) for line in raw.decode().splitlines() if line.strip()]
+                # splitlines also cuts at marks such as U+2029, which a text may hold unescaped.
+                rows = [json.loads(line) for line in raw.decode().split("\n") if line.strip()]
                 if len(rows) > 1000:
                     raise ValueError("split news batches into at most 1000 rows")
                 with db.connect() as con:
@@ -535,6 +580,11 @@ def sync_library(
         except (ValueError, OSError, LookupError) as refusal:
             result["errors"] += 1
             refused.append(f"{key}: {refusal}")
+            # Only bad content is counted: a storage or network error may pass by itself.
+            if isinstance(refusal, ValueError):
+                detail = {"refusals": refusals + 1, "reason": str(refusal)[:500]}
+                with db.connect() as con:
+                    _save_entry(con, kind, key, signature, detail)
         heartbeat(result.copy())
     if result["errors"]:
         raise ValueError(

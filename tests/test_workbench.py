@@ -13,7 +13,7 @@ pytest.importorskip("psycopg")
 from ofl.documents.periods import HEADER_CHARACTERS
 from ofl.research.archive import index_text, item_identity
 from ofl.research.db import digest
-from ofl.research.library import _letter_candidates, date_interval, sync_library
+from ofl.research.library import _letter_candidates, date_interval, inputs_aside, sync_library
 from ofl.research.macro import catalog, export_series, series_query, sync_macro
 from ofl.research.search import search
 from tests.test_research import research  # noqa: F401
@@ -182,7 +182,50 @@ def test_bad_news_has_no_partial_batch_publication(research):
     with pytest.raises(ValueError, match=reason):
         sync_library(db, store, "news", source=LibraryFixture({key: payload.encode()}))
     assert not db.rows("SELECT id FROM items")
-    assert not db.rows("SELECT * FROM library_entries")
+
+
+def test_a_refused_input_is_left_aside_after_three_tries_until_it_changes(research):
+    db, store = research
+    key = "news/items/official-source/2026-01-06/batch.jsonl"
+    refused = LibraryFixture({key: json.dumps(news(source="different-source")).encode()})
+    for _ in range(3):
+        assert inputs_aside(db) == []
+        with pytest.raises(ValueError, match="failed inputs"):
+            sync_library(db, store, "news", source=refused)
+
+    assert sync_library(db, store, "news", source=refused)["aside"] == 1
+    reason = "news source does not match its collector object"
+    assert inputs_aside(db) == [{"kind": "news", "source_key": key, "reason": reason}]
+    with pytest.raises(ValueError, match="failed inputs"):
+        sync_library(db, store, "news", source=refused, retry_refused=True)
+
+    corrected = LibraryFixture({key: json.dumps(news()).encode()})
+    assert sync_library(db, store, "news", source=corrected)["processed"] == 1
+    assert inputs_aside(db) == []
+
+
+def test_an_error_of_the_storage_does_not_count_as_a_refusal(research):
+    db, store = research
+    key = "news/items/official-source/2026-01-06/batch.jsonl"
+    source = LibraryFixture({key: json.dumps(news()).encode()})
+
+    def unreachable(*_, **__):
+        raise OSError("storage does not answer")
+
+    source.read = unreachable
+    for _ in range(4):
+        with pytest.raises(ValueError, match="storage does not answer"):
+            sync_library(db, store, "news", source=source)
+
+
+def test_a_paragraph_mark_inside_the_text_does_not_cut_the_record(research):
+    db, store = research
+    key = "news/items/official-source/2026-01-06/batch.jsonl"
+    title = "Primeira parte\u2029segunda parte"
+    payload = json.dumps(news(title=title), ensure_ascii=False)
+    source = LibraryFixture({key: payload.encode()})
+    assert sync_library(db, store, "news", source=source)["items"] == 1
+    assert db.rows("SELECT title FROM items")[0]["title"] == title
 
 
 def test_letter_original_is_verified_and_date_is_not_invented(research):
