@@ -3,7 +3,7 @@
 import threading
 import time
 
-from ofl.platform.metrics import record_ingest_failure_raw, record_task_success
+from ofl.platform.metrics import record_research_disk
 
 from .archive import import_archive
 from .db import uid
@@ -11,8 +11,6 @@ from .imports import import_quotes
 from .processing import PAGE_SPACE_BYTES, process_asset
 from .storage import StorageFull
 
-# The name that the alert gives to the reading of documents.
-DOCUMENTS_TASK = "research_documents"
 FULL_DISK_WAIT_SECONDS = 15 * 60
 
 
@@ -21,9 +19,9 @@ def report_disk_space(store):
     try:
         store.check_space(PAGE_SPACE_BYTES)
     except StorageFull:
-        record_ingest_failure_raw(DOCUMENTS_TASK, reason="disk_reserve")
+        record_research_disk(full=True)
     else:
-        record_task_success(DOCUMENTS_TASK)
+        record_research_disk(full=False)
 
 
 def build_observations(db, store):

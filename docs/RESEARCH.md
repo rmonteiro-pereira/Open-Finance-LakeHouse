@@ -81,8 +81,8 @@ A document that meets the reserve goes back to the queue. The worker tries it ag
 at least 15 minutes, until there is space. Other jobs fail and wait for their schedule or
 for a person, and so do documents that already had the state `failed`. With
 `OFL_PUSHGATEWAY_URL` set, the worker checks the reserve after every document and library
-sync: it raises `ofl_ingest_failed` for `research_documents`, with the reason
-`disk_reserve`, while there is no room, and clears it when there is.
+sync: it sends `ofl_research_disk_full` as 1 while there is no room, and as 0 when there
+is. The alert needs a rule on that metric.
 
 ## COTAHIST contract
 

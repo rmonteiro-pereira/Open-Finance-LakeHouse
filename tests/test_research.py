@@ -534,8 +534,8 @@ def test_a_document_waits_for_disk_space_and_is_read_when_it_returns(research, m
     assert "storage reserve" in job["error"]
     assert db.rows("SELECT state FROM assets")[0]["state"] == "queued"
     group, body = alerts.pop()
-    assert group == "job/ofl_ingest/series/research_documents"
-    assert 'reason="disk_reserve"' in body and body.endswith(" 1\n")
+    assert group == "job/ofl_research"
+    assert body == "ofl_research_disk_full{} 1\n"
 
     monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: disk._replace(free=disk.total))
     assert run_once(db, store) is False, "the document must wait before the next try"
@@ -544,7 +544,7 @@ def test_a_document_waits_for_disk_space_and_is_read_when_it_returns(research, m
     assert run_once(db, store) is True
     assert db.rows("SELECT state,error FROM jobs")[0] == {"state": "done", "error": None}
     assert db.rows("SELECT state FROM assets")[0]["state"] == "processed"
-    assert alerts.pop()[1].endswith(" 0\n")
+    assert alerts.pop()[1] == "ofl_research_disk_full{} 0\n"
 
 
 def test_a_sync_reports_the_full_disk_and_leaves_the_retry_to_its_schedule(research, monkeypatch):
